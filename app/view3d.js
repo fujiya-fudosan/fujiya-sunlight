@@ -52,7 +52,7 @@ export function createView3D(C) {
       renderer.render(scene, camera);
     },
   };
-  map.on('load', () => map.addLayer(layer));
+  map.on('load', () => map.addLayer(layer, map.getLayer('labels') ? 'labels' : undefined)); // 地名の文字より下に描く
 
   function setQuality(q) {
     quality = q;
