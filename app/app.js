@@ -192,6 +192,7 @@ function draw() {
   const sun = sunPosition(curDate(), ll.lat, ll.lng);
   $('sunAlt').textContent = sun.altitude > -1 ? `${sun.altitude.toFixed(1)}°` : '日没後';
   $('sunAz').textContent = `${sun.azimuth.toFixed(1)}°`;
+  renderClock(sun);
   if (!S.target) return;
   buildShadow(sun);
   paintOverlay();
@@ -338,8 +339,9 @@ function refreshAll() {
 
 function syncInputs() {
   $('date').value = S.ymd;
-  $('time').value = `${String(Math.floor(S.minutes / 60)).padStart(2, '0')}:${String(Math.round(S.minutes % 60)).padStart(2, '0')}`;
-  $('slider').value = S.minutes;
+  const mm = Math.min(1439, Math.round(S.minutes));
+  $('time').value = `${String(Math.floor(mm / 60)).padStart(2, '0')}:${String(mm % 60).padStart(2, '0')}`;
+  $('slider').value = mm;
   $('hm').value = S.hm;
   document.querySelectorAll('[data-hm]').forEach((b) => b.classList.toggle('on', Number(b.dataset.hm) === S.hm));
   document.querySelectorAll('[data-time]').forEach((b) => b.classList.toggle('on', Number(b.dataset.time) === S.minutes));
@@ -447,6 +449,58 @@ $('step').addEventListener('change', (e) => { S.step = Number(e.target.value); r
 const setHm = (v) => { if (!Number.isFinite(v) || v < 0 || v > 100) { toast('測定高さは0〜100mで入力してください'); return; } S.hm = Math.round(v * 10) / 10; refreshAll(); };
 document.querySelectorAll('[data-hm]').forEach((b) => b.addEventListener('click', () => setHm(Number(b.dataset.hm))));
 $('hm').addEventListener('change', (e) => setHm(Number(e.target.value)));
+
+// ---------- 日影アニメーション ----------
+// 日の出から日の入りまでを再生する。再生速度は「1秒あたり何分進むか」で指定する
+const anim = { on: false, last: 0, id: 0 };
+function animFrame(ts) {
+  if (!anim.on) return;
+  const dt = anim.last ? Math.min(0.25, (ts - anim.last) / 1000) : 0;
+  anim.last = ts;
+  const end = S.times?.sunset ?? 1439;
+  const next = S.minutes + dt * Number($('animSpeed').value);
+  if (next >= end) { setMinutes(end); pauseAnim(); return; }
+  S.minutes = next;
+  syncInputs();
+  draw();
+  anim.id = requestAnimationFrame(animFrame);
+}
+function playAnim() {
+  if (!S.target) { toast('先に対象物件を指定してください'); return; }
+  const rise = S.times?.sunrise ?? 0, set = S.times?.sunset ?? 1439;
+  if (S.minutes < rise || S.minutes >= set - 1) S.minutes = Math.ceil(rise);
+  anim.on = true; anim.last = 0;
+  $('animPlay').textContent = '❚❚ 一時停止'; $('animPlay').setAttribute('aria-label', '一時停止'); $('animPlay').classList.add('on');
+  anim.id = requestAnimationFrame(animFrame);
+}
+function pauseAnim() {
+  anim.on = false; cancelAnimationFrame(anim.id);
+  $('animPlay').textContent = '▶ 再生'; $('animPlay').setAttribute('aria-label', '再生'); $('animPlay').classList.remove('on');
+  S.minutes = Math.round(S.minutes); syncInputs(); scheduleDraw();
+}
+$('animPlay').addEventListener('click', () => (anim.on ? pauseAnim() : playAnim()));
+$('animStop').addEventListener('click', () => { pauseAnim(); setMinutes(Math.ceil(S.times?.sunrise ?? 360)); });
+$('animBack').addEventListener('click', () => setMinutes(Math.max(Math.ceil(S.times?.sunrise ?? 0), S.minutes - 30)));
+$('animFwd').addEventListener('click', () => setMinutes(Math.min(Math.floor(S.times?.sunset ?? 1439), S.minutes + 30)));
+$('animWinter').addEventListener('click', () => {
+  pauseAnim();
+  S.ymd = seasonalPoints(Number(S.ymd.slice(0, 4))).winter.ymd;
+  refreshAll();
+  S.minutes = Math.ceil(S.times.sunrise);
+  playAnim();
+});
+// スライダーや時刻を手で動かしたら再生を止める
+['slider', 'time', 'date'].forEach((id) => $(id).addEventListener('pointerdown', () => anim.on && pauseAnim()));
+
+// 地図上の日時表示（お客様に画面を見せるとき用）
+function renderClock(sun) {
+  const c = $('clock');
+  if (!S.target) { c.hidden = true; return; }
+  c.hidden = false;
+  const [, mo, d] = S.ymd.split('-').map(Number);
+  c.replaceChildren(document.createTextNode(`${mo}月${d}日`), el('b', null, fmtTime(S.minutes)),
+    sun.altitude > 0 ? el('span', 'sunv', `太陽高度 ${sun.altitude.toFixed(1)}°`) : el('span', 'night', '日の出前・日没後'));
+}
 
 // ---------- 表示の切り替え ----------
 $('basemap').addEventListener('change', (e) => {

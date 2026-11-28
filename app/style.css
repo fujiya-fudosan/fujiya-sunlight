@@ -99,6 +99,18 @@ details summary { cursor: pointer; color: var(--green-dark); min-height: 32px; }
 .notes li { margin-bottom: 4px; }
 .credit { padding: 12px 18px 24px; font-size: 11px; color: var(--gray); }
 
+/* 日影アニメーション */
+.player { display: grid; grid-template-columns: auto 1fr auto auto; gap: 6px; margin-top: 8px; }
+.player select { grid-column: 1 / -1; min-height: 40px; font-size: 14px; }
+.player button { min-height: 44px; padding: 6px 10px; font-size: 14px; white-space: nowrap; }
+.player .play { font-weight: 700; }
+.player .play.on { background: var(--sun); border-color: var(--sun); }
+.winter-play { width: 100%; margin-top: 8px; border-color: var(--green); color: var(--green-dark); font-weight: 500; }
+.clock { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); background: rgba(255,255,255,.95); border-radius: 10px; padding: 6px 14px; box-shadow: 0 1px 4px rgba(0,0,0,.25); font-weight: 700; font-size: 15px; white-space: nowrap; pointer-events: none; }
+.clock b { font-size: 20px; margin: 0 6px; }
+.clock .sunv { color: var(--sun); }
+.clock .night { color: var(--gray); }
+
 /* 地図 */
 #mapWrap { position: relative; flex: 1; }
 #map { position: absolute; inset: 0; }

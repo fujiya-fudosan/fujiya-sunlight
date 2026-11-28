@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=6" rel="stylesheet">
+<link href="style.css?v=7" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -46,6 +46,18 @@
         <input id="slider" type="range" min="0" max="1440" step="15" aria-label="時刻スライダー">
         <div class="slider-scale"><span id="sliderMin"></span><span id="sliderMax"></span></div>
       </div>
+      <div class="player" role="group" aria-label="日影アニメーション">
+        <button id="animBack" type="button" aria-label="30分戻す">−30分</button>
+        <button id="animPlay" type="button" class="primary play" aria-label="再生">▶ 再生</button>
+        <button id="animStop" type="button" aria-label="停止">■ 停止</button>
+        <button id="animFwd" type="button" aria-label="30分進める">＋30分</button>
+        <select id="animSpeed" aria-label="再生速度">
+          <option value="10">ゆっくり（1秒で10分）</option>
+          <option value="30" selected>標準（1秒で30分）</option>
+          <option value="60">速い（1秒で1時間）</option>
+        </select>
+      </div>
+      <button id="animWinter" type="button" class="winter-play">冬至の朝から夕方まで再生する</button>
       <div class="chips" role="group" aria-label="時刻のショートカット">
         <button type="button" data-time="540">9時</button>
         <button type="button" data-time="720">12時</button>
@@ -178,11 +190,12 @@
   <main id="mapWrap">
     <div id="map" aria-label="地図"></div>
     <div id="north" class="north" aria-label="真北"><span>N</span><i></i></div>
+    <div id="clock" class="clock" aria-live="off" hidden></div>
     <div id="loading" class="loading" hidden>建物データを読み込み中…</div>
     <div id="toast" class="toast" role="status" hidden></div>
   </main>
 </div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script type="module" src="app.js?v=6"></script>
+<script type="module" src="app.js?v=7"></script>
 </body>
 </html>
