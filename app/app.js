@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js?v=37';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=37';
-import { initFeatures } from './features.js?v=37';
-import { createView3D, RADIUS_3D } from './view3d.js?v=37';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js?v=38';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=38';
+import { initFeatures } from './features.js?v=38';
+import { createView3D, RADIUS_3D } from './view3d.js?v=38';
 
 const DATA = './'; // 建物データ（同じ GitHub Pages から配信）
 const HALF = 700; // 日影を描く範囲（対象地点から東西南北 700m）
@@ -792,6 +792,9 @@ let toastTimer = 0;
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 2600); }
 
 // ---------- URLパラメータ（既存の顧客専用マップからの起動用） ----------
+// 同じタブでお客様用URL（#view=…）を開いたり、別のお客様用URLに貼り替えたりしたときは、読み込み直して必ずURLの内容で表示する
+window.addEventListener('hashchange', () => location.reload());
+
 async function applyUrlParams() {
   const vm = location.hash.match(/^#view=([A-Za-z0-9_-]+)$/);
   if (vm && await openViewer(vm[1])) return;
