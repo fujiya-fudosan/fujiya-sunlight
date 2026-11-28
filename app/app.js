@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js?v=21';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=21';
-import { initFeatures } from './features.js?v=21';
-import { createView3D, RADIUS_3D } from './view3d.js?v=21';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js?v=22';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=22';
+import { initFeatures } from './features.js?v=22';
+import { createView3D, RADIUS_3D } from './view3d.js?v=22';
 
 const DATA = './'; // 建物データ（同じ GitHub Pages から配信）
 const HALF = 700; // 日影を描く範囲（対象地点から東西南北 700m）
@@ -313,7 +313,6 @@ function paintOverlay() {
   octx.lineWidth = 1.5 / Math.hypot(a, b);
   octx.stroke();
   octx.globalCompositeOperation = 'source-over';
-  if (S.cum) { octx.setTransform(1, 0, 0, 1, 0, 0); octx.clearRect(0, 0, overlay.width, overlay.height); } // 累積日影図の表示中は、その時刻の影を隠す
   F.paintExtra(T);
 }
 map.on('render', paintOverlay);
