@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js?v=41';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=41';
-import { initFeatures } from './features.js?v=41';
-import { createView3D, RADIUS_3D } from './view3d.js?v=41';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js?v=42';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=42';
+import { initFeatures } from './features.js?v=42';
+import { createView3D, RADIUS_3D } from './view3d.js?v=42';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -59,7 +59,7 @@ map.getCanvasContainer().appendChild(overlay);
 const octx = overlay.getContext('2d');
 const targetMarker = new maplibregl.Marker({ element: Object.assign(document.createElement('div'), { className: 'target-marker' }) });
 
-// 第3段階の機能（シナリオ・新築・窓・累積日影図・画像保存）
+// 第3段階の機能（検討プラン・新築・窓・累積日影図・画像保存）
 const F = initFeatures({
   S, map, $, el, toast: (m) => toast(m), overlay,
   applyHeights: () => applyHeights(), refreshAll: () => refreshAll(), draw: () => draw(), scheduleDraw: () => scheduleDraw(),
@@ -72,7 +72,7 @@ const F = initFeatures({
   importEdits: (edits) => { Object.assign(S.edits, edits); saveEdits(); },
   // 現況のデータ修正を1棟だけ元に戻す（変更の一覧から）
   revertEdit: (id) => { delete S.edits[id]; saveEdits(); applyHeights(); refreshAll(); },
-  // 既存建物の一部の高さの変更は、現況のデータ修正として保存する（すべてのシナリオに反映）
+  // 既存建物の一部の高さの変更は、現況のデータ修正として保存する（すべての検討プランに反映）
   setCuts: (id, cuts) => {
     const cur = { ...(S.edits[id] || {}) };
     if (cuts.length) cur.cuts = cuts; else delete cur.cuts;
@@ -215,7 +215,7 @@ function applyHeights() {
     b.slopeEdit = ed?.slope || null; // 屋根の斜線（現況のデータ修正）
     if ((b.cuts || b.slopeEdit) && b.state !== 'edit') b.state = 'edit';
   }
-  F.compose(); // シナリオ・新築建物を反映した一覧（S.buildings）を作る
+  F.compose(); // 検討プラン・新築建物を反映した一覧（S.buildings）を作る
   updateBuildingLayer();
 }
 
@@ -427,7 +427,7 @@ function describe(b) {
   if (b.kind === 'extra') return `地図にない既存建物「${b.userItem.name}」（${b.H.toFixed(1)}m）`;
   if (b.kind === 'plan') return S.viewOnly ? `建て替え後の建物（${b.H.toFixed(1)}m）` : `計画建物「${b.userItem.name}」（${b.H.toFixed(1)}m）`;
   const u = USAGE[b.r.u] || '建物';
-  return `${u}${b.r.s ? `・${b.r.s}階` : ''}（${b.H.toFixed(1)}m${b.state === 'scen' ? (S.viewOnly ? '・建て替え後の想定' : '・シナリオで変更') : ''}）`;
+  return `${u}${b.r.s ? `・${b.r.s}階` : ''}（${b.H.toFixed(1)}m${b.state === 'scen' ? (S.viewOnly ? '・建て替え後の想定' : '・検討プランで変更') : ''}）`;
 }
 function selectBuilding(id) {
   S.selected = id ? S.byId.get(id) : null;
@@ -439,7 +439,7 @@ function selectBuilding(id) {
   scheduleDraw(); // 選んだ建物の影の強調を描き直す
 }
 
-// 「選択した建物」欄の表示位置：計画建物は「建て替えシナリオ」の下、地図にない既存建物は「建物の追加」の下、それ以外は元の位置
+// 「選択した建物」欄の表示位置：計画建物は「検討プラン」の下、地図にない既存建物は「建物の追加」の下、それ以外は元の位置
 function placeBuildingSection() {
   const sec = $('bldgSection'), b = S.selected;
   const anchor = b?.kind === 'plan' ? $('scenSection') : b?.kind === 'extra' ? $('addSection') : $('bldgHome');
@@ -473,7 +473,7 @@ function renderBuilding() {
     F.renderBuildingExtra(b);
     return;
   }
-  const src = b.state === 'scen' ? ['scen', 'シナリオで変更'] : b.state === 'edit' ? ['edit', '手動入力'] : ['src', 'PLATEAU'];
+  const src = b.state === 'scen' ? ['scen', '検討プランで変更'] : b.state === 'edit' ? ['edit', '手動入力'] : ['src', 'PLATEAU'];
   row('計算に使う高さ', `${b.H.toFixed(1)} m`, b.state === 'est' ? ['est', '推定（一律3m）'] : src);
   row('LOD1の高さ', `${b.lod1H.toFixed(1)} m（屋根の中央値）`);
   row('実測高さ', r.h != null ? `${r.h.toFixed(1)} m（最も高い部分）` : '未取得');
@@ -495,7 +495,7 @@ function renderBuilding() {
 
 function editSelected(patch) {
   const b = S.selected; if (!b) return;
-  if (F.editBuilding(b, patch)) return; // シナリオ中はシナリオに保存
+  if (F.editBuilding(b, patch)) return; // 検討プラン中は検討プランに保存
   if (b.userItem) return;
   const cur = S.edits[b.id] || {};
   const next = { ...cur, ...patch };
@@ -510,7 +510,7 @@ $('bldgApply').addEventListener('click', () => {
   toast('建物の高さを変更しました');
 });
 $('bldgDelete').addEventListener('click', () => editSelected({ deleted: !S.selected?.deleted }));
-$('bldgReset').addEventListener('click', () => { if (!S.selected) return; if (F.resetBuilding(S.selected)) { toast('シナリオでの変更を元に戻しました'); return; } delete S.edits[S.selected.id]; saveEdits(); applyHeights(); refreshAll(); toast('元のデータに戻しました'); });
+$('bldgReset').addEventListener('click', () => { if (!S.selected) return; if (F.resetBuilding(S.selected)) { toast('検討プランでの変更を元に戻しました'); return; } delete S.edits[S.selected.id]; saveEdits(); applyHeights(); refreshAll(); toast('元のデータに戻しました'); });
 $('bldgTarget').addEventListener('click', () => {
   const b = S.selected; if (!b) return;
   const [lng, lat] = S.proj.toLL(b.cx, b.cy);
@@ -686,7 +686,7 @@ function renderDataInfo() {
     if (top) row('主な調査年', `${top[0]}年`);
     row('高さ未取得', `${S.buildings.filter((b) => b.estimated).length}棟`);
     row('手動修正', `${Object.keys(S.edits).filter((id) => S.byId.has(id)).length}棟`);
-    if (S.scenario) row('シナリオ', `「${S.scenario.name}」：変更${Object.keys(S.scenario.changes).length}棟・計画建物${S.scenario.added.length}棟`);
+    if (S.scenario) row('検討プラン', `「${S.scenario.name}」：変更${Object.keys(S.scenario.changes).length}棟・計画建物${S.scenario.added.length}棟`);
   }
   if (S.groundZ != null) row('対象地点の地盤', `${S.groundZ.toFixed(2)} m（${S.groundSrc}）`);
 }
@@ -703,7 +703,7 @@ $('share').addEventListener('click', async () => {
 });
 
 // ---------- お客様用（見るだけ）の画面 ----------
-// 担当者が作った条件（シナリオ・建物の修正・窓・日時・階）を、URLの「#」以降に圧縮して入れる。
+// 担当者が作った条件（検討プラン・建物の修正・窓・日時・階）を、URLの「#」以降に圧縮して入れる。
 // 「#」以降はサーバーに送られないため、内容はお客様の端末の中だけで読み取られる。
 const b64u = { enc: (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); },
   dec: (t) => { const s = atob(t.replace(/-/g, '+').replace(/_/g, '/')); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; } };
@@ -731,7 +731,7 @@ $('makeViewUrl').addEventListener('click', async () => {
   try {
     const url = `${location.origin}${location.pathname}#view=${await packView(payload)}`;
     $('viewUrlOut').value = url; $('viewUrlOpen').href = url; $('viewUrlBox').hidden = false;
-    $('viewUrlMsg').textContent = `${sc ? `シナリオ「${sc.n}」` : '現況'}・${S.ymd.slice(5).replace('-', '月')}日 ${fmtTime(S.minutes)}・高さ${S.hm}mで作成しました（${url.length.toLocaleString()}文字）。お客様の名前などは入っていません。`;
+    $('viewUrlMsg').textContent = `${sc ? `検討プラン「${sc.n}」` : '現況'}・${S.ymd.slice(5).replace('-', '月')}日 ${fmtTime(S.minutes)}・高さ${S.hm}mで作成しました（${url.length.toLocaleString()}文字）。お客様の名前などは入っていません。`;
     try { await navigator.clipboard.writeText(url); $('viewUrlMsg').textContent += ' URLをコピーしました。'; } catch { /* コピーできない環境では欄から選んでコピー */ }
   } catch { $('viewUrlMsg').textContent = 'URLを作成できませんでした（このブラウザでは圧縮機能が使えません）'; }
 });

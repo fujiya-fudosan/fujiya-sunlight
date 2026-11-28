@@ -1,6 +1,6 @@
-// 第3段階の機能：建て替えシナリオ、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=41';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect } from './shadow.js?v=41';
+// 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=42';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect } from './shadow.js?v=42';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -19,7 +19,7 @@ export function initFeatures(C) {
   S.windows = load(WIN_KEY, {});
   S.extra = load(EXTRA_KEY, []);
   S.trash = load(TRASH_KEY, []);
-  S.scenario = null; // 選択中のシナリオ（null は現況）
+  S.scenario = null; // 選択中の検討プラン（null は現況）
   S.compare = false;
   S.drawMode = null; // { kind:'plan'|'reshape', pts:[[lng,lat]], bid }
   const saveScen = () => save(SCEN_KEY, S.scenarios);
@@ -36,7 +36,7 @@ export function initFeatures(C) {
     const d = new Date(); const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const a = document.createElement('a'); a.href = url; a.download = `日当たり作業データ_${ymd}.json`; document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
-    toast(`作業データを書き出しました（シナリオ${S.scenarios.length}件・建物の修正${Object.keys(S.edits).length}棟・地図にない建物${S.extra.length}棟）`);
+    toast(`作業データを書き出しました（検討プラン${S.scenarios.length}件・建物の修正${Object.keys(S.edits).length}棟・地図にない建物${S.extra.length}棟）`);
   });
   $('importData').addEventListener('click', () => $('importFile').click());
   $('importFile').addEventListener('change', async (e) => {
@@ -51,9 +51,9 @@ export function initFeatures(C) {
     // 建物の修正
     const edits = {};
     if (isObj(d.edits)) for (const [id, v] of Object.entries(d.edits)) if (isObj(v) && /^[\w.#-]{1,80}$/.test(id)) edits[id] = v;
-    // シナリオ
+    // 検討プラン
     const scen = (Array.isArray(d.scenarios) ? d.scenarios : []).filter((sc) => isObj(sc) && typeof sc.id === 'string' && isObj(sc.changes) && Array.isArray(sc.added))
-      .map((sc) => ({ ...sc, name: str(sc.name, 40) || 'シナリオ', added: sc.added.filter((a) => isObj(a) && typeof a.id === 'string' && ring(a.ring)).map((a) => ({ ...a, name: str(a.name, 40) })) }));
+      .map((sc) => ({ ...sc, name: str(sc.name, 40) || '検討プラン', added: sc.added.filter((a) => isObj(a) && typeof a.id === 'string' && ring(a.ring)).map((a) => ({ ...a, name: str(a.name, 40) })) }));
     // 地図にない建物
     const extra = (Array.isArray(d.extra) ? d.extra : []).filter((a) => isObj(a) && typeof a.id === 'string' && ring(a.ring) && Number.isFinite(a.H)).map((a) => ({ ...a, name: str(a.name, 40) }));
     // 窓
@@ -70,7 +70,7 @@ export function initFeatures(C) {
     saveScen(); saveExtra(); saveWin(); C.importEdits(edits);
     renderScenList();
     if (S.target) { C.applyHeights(); C.refreshAll(); } // 対象物件を指定する前でも、保存だけは済ませる
-    toast(`読み込みました（シナリオ${scen.length}件・建物の修正${nE}棟・地図にない建物${extra.length}棟・窓${nW}か所）`);
+    toast(`読み込みました（検討プラン${scen.length}件・建物の修正${nE}棟・地図にない建物${extra.length}棟・窓${nW}か所）`);
   });
 
   // ---------- 地図の追加レイヤー ----------
@@ -86,7 +86,7 @@ export function initFeatures(C) {
     map.addLayer({ id: 'draft-pt', type: 'circle', source: 'draft', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 5, 'circle-color': '#fff', 'circle-stroke-color': '#c8102e', 'circle-stroke-width': 2 } });
   });
 
-  // ---------- 建物一覧の組み立て（現況＋シナリオ＋新築） ----------
+  // ---------- 建物一覧の組み立て（現況＋検討プラン＋新築） ----------
   function mkBuilding(id, r, extra = {}) {
     const xy = r.g[0].map(([lng, lat]) => S.proj.toXY(lng, lat));
     let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity, cx = 0, cy = 0;
@@ -95,7 +95,7 @@ export function initFeatures(C) {
   }
   const ringLL = (xy) => xy.map(([x, y]) => S.proj.toLL(x, y));
 
-  /** シナリオを適用した建物一覧を作る（scen が null なら現況） */
+  /** 検討プランを適用した建物一覧を作る（scen が null なら現況） */
   function extraBuildings() {
     return S.extra.map((it) => {
       const base = Number.isFinite(it.base) ? it.base : (S.groundZ ?? 0);
@@ -177,7 +177,7 @@ export function initFeatures(C) {
       const r = { g: [a.ring], b: base, t: base + a.H, h: a.H, s: a.floors ?? null, u: 'plan', y: null, c: null, ht: null, l2: 0, w: null };
       const nb = mkBuilding(a.id, r, { planned: true, plan: a, userItem: a, kind: 'plan' });
       nb.H = a.H; nb.top = base + a.H; nb.lod1H = a.H; nb.estimated = false; nb.deleted = false; nb.state = 'plan';
-      // 計画地に建っている既存建物は、このシナリオでは取り壊したものとする
+      // 計画地に建っている既存建物は、この検討プランでは取り壊したものとする
       nb.demolished = [];
       if (a.demolish !== false) {
         for (let i = 0; i < out.length; i++) {
@@ -202,7 +202,7 @@ export function initFeatures(C) {
     if (S.selected) S.selected = S.byId.get(S.selected.id) || null;
   }
 
-  // ---------- 建て替えシナリオ ----------
+  // ---------- 検討プラン ----------
   const scenSelect = $('scenSelect');
   function renderScenList() {
     scenSelect.replaceChildren(el('option', null, '現況（PLATEAUのデータ）'));
@@ -213,7 +213,7 @@ export function initFeatures(C) {
     scenSelect.value = S.scenario?.id || '';
     const on = !!S.scenario;
     $('scenTools').hidden = !on;
-    $('scenMode').textContent = on ? `編集先：シナリオ「${S.scenario.name}」` : '編集先：現況のデータ修正';
+    $('scenMode').textContent = on ? `編集先：検討プラン「${S.scenario.name}」` : '編集先：現況のデータ修正';
     $('scenMode').className = on ? 'mode scen' : 'mode';
     $('scenCompare').checked = S.compare;
     renderPlanList();
@@ -223,7 +223,7 @@ export function initFeatures(C) {
     if (!S.scenario) S.compare = false;
     C.applyHeights(); C.refreshAll(); renderScenList();
   }
-  // シナリオを選んだら、そのシナリオを作ったときの対象物件の場所へ移動する（同じ物件なら移動しない）
+  // 検討プランを選んだら、その検討プランを作ったときの対象物件の場所へ移動する（同じ物件なら移動しない）
   scenSelect.addEventListener('change', async () => {
     const sc = S.scenarios.find((x) => x.id === scenSelect.value);
     const t = sc?.target;
@@ -231,7 +231,7 @@ export function initFeatures(C) {
       || Math.hypot((t.lat - S.target.lat) * 111000, (t.lng - S.target.lng) * 111000 * Math.cos((t.lat * Math.PI) / 180)) > 1);
     if (!far) { setScenario(scenSelect.value); return; }
     S.scenario = sc; renderScenList();
-    toast(`シナリオ「${sc.name}」の物件（${t.name || '対象物件'}）へ移動します`);
+    toast(`検討プラン「${sc.name}」の物件（${t.name || '対象物件'}）へ移動します`);
     await C.setTarget(t.lat, t.lng, { name: t.name, address: t.address });
     renderScenList();
   });
@@ -240,7 +240,7 @@ export function initFeatures(C) {
     const name = ($('scenName').value || '').trim().slice(0, 40) || `建て替え想定${S.scenarios.length + 1}`;
     const sc = { id: uid('sc'), name, created: new Date().toISOString(), target: { lat: S.target.lat, lng: S.target.lng, name: S.target.name, address: S.target.address || '' }, changes: {}, added: [] };
     S.scenarios.push(sc); saveScen(); $('scenName').value = '';
-    setScenario(sc.id); toast(`シナリオ「${name}」を作成しました`);
+    setScenario(sc.id); toast(`検討プラン「${name}」を作成しました`);
   });
   $('scenCopy').addEventListener('click', () => {
     if (!S.scenario) return;
@@ -256,14 +256,14 @@ export function initFeatures(C) {
   });
   $('scenDelete').addEventListener('click', () => {
     if (!S.scenario) return;
-    if ($('scenDelete').dataset.confirm !== '1') { $('scenDelete').dataset.confirm = '1'; $('scenDelete').textContent = 'もう一度押すと削除'; setTimeout(() => { $('scenDelete').dataset.confirm = ''; $('scenDelete').textContent = 'シナリオを削除'; }, 3000); return; }
+    if ($('scenDelete').dataset.confirm !== '1') { $('scenDelete').dataset.confirm = '1'; $('scenDelete').textContent = 'もう一度押すと削除'; setTimeout(() => { $('scenDelete').dataset.confirm = ''; $('scenDelete').textContent = '検討プランを削除'; }, 3000); return; }
     S.scenarios = S.scenarios.filter((s) => s !== S.scenario); saveScen();
-    $('scenDelete').dataset.confirm = ''; $('scenDelete').textContent = 'シナリオを削除';
+    $('scenDelete').dataset.confirm = ''; $('scenDelete').textContent = '検討プランを削除';
     setScenario('');
   });
   $('scenCompare').addEventListener('change', (e) => { S.compare = e.target.checked && !!S.scenario; C.applyHeights(); C.refreshAll(); });
 
-  /** 選択中の建物への変更（シナリオ中ならシナリオへ、現況ならデータ修正へ） */
+  /** 選択中の建物への変更（検討プラン中なら検討プランへ、現況ならデータ修正へ） */
   function editBuilding(b, patch) {
     if (b.userItem) { // 手で追加した建物（計画建物・地図にない既存建物）は、その建物自体を書き換える
       if (Number.isFinite(patch.H)) { b.userItem.H = patch.H; b.userItem.floors = Math.max(1, Math.round(patch.H / 3)); }
@@ -290,10 +290,10 @@ export function initFeatures(C) {
     return true;
   }
 
-  // 形状の操作（移動・回転）：平面座標の外周を変形してシナリオに保存
+  // 形状の操作（移動・回転）：平面座標の外周を変形して検討プランに保存
   function transformSelected(fn) {
     const b = S.selected; if (!b) return;
-    if (!S.scenario && !b.userItem) { toast('既存建物の形や位置の変更は、シナリオを作成してから行ってください'); return; }
+    if (!S.scenario && !b.userItem) { toast('既存建物の形や位置の変更は、検討プランを作成してから行ってください'); return; }
     const it = b.userItem;
     if (it?.rect) { fn(null, it.rect); it.ring = ringLL(rectRing(it.rect.cx, it.rect.cy, it.rect.w, it.rect.d, it.rect.rot)); persist(b); C.applyHeights(); C.refreshAll(); return; }
     const ring = ringLL(fn(b.xy.map((p) => p.slice()), null));
@@ -315,17 +315,17 @@ export function initFeatures(C) {
   // 長方形で建て替える：今の外周を囲む最小の長方形を初期値にし、寸法・高さを変えて置き換える
   $('rbApply').addEventListener('click', () => {
     const b = S.selected; if (!b || b.userItem) return;
-    if (!S.scenario) { toast('建て替えは、シナリオを作成してから行ってください'); return; }
+    if (!S.scenario) { toast('建て替えは、検討プランを作成してから行ってください'); return; }
     const w = Number($('rbW').value), d = Number($('rbD').value), rot = Number($('rbRot').value) || 0, H = Number($('rbH').value);
     if (!(w > 0 && w <= 200 && d > 0 && d <= 200)) { toast('間口・奥行は0〜200mで入力してください'); return; }
     if (!(H > 0 && H <= 300)) { toast('高さは0〜300mで入力してください'); return; }
     const base = S.selected.rb || minRect(b.xy);
     editBuilding(b, { ring: ringLL(rectRing(base.cx, base.cy, w, d, rot)), H });
-    toast('長方形で建て替えました（シナリオに保存）');
+    toast('長方形で建て替えました（検討プランに保存）');
   });
   $('reshape').addEventListener('click', () => {
     if (!S.selected) return;
-    if (!S.scenario && !S.selected.userItem) { toast('既存建物の外周の描き直しは、シナリオを作成してから行ってください'); return; }
+    if (!S.scenario && !S.selected.userItem) { toast('既存建物の外周の描き直しは、検討プランを作成してから行ってください'); return; }
     startDraw('reshape', S.selected.id);
   });
 
@@ -334,10 +334,10 @@ export function initFeatures(C) {
     if (S.scenario) return S.scenario;
     const sc = { id: uid('sc'), name: defaultName, created: new Date().toISOString(), target: { lat: S.target.lat, lng: S.target.lng, name: S.target.name, address: S.target.address || '' }, changes: {}, added: [] };
     S.scenarios.push(sc); saveScen(); S.scenario = sc;
-    toast(`シナリオ「${defaultName}」を作成し、そこに追加します`);
+    toast(`検討プラン「${defaultName}」を作成し、そこに追加します`);
     return sc;
   }
-  // 地図にない既存建物を現況に追加する（どのシナリオにも入る）
+  // 地図にない既存建物を現況に追加する（どの検討プランにも入る）
   async function addExtra(ring, rect, H) {
     const it = { id: uid('ex'), name: `地図にない建物${S.extra.length + 1}`, ring, rect: rect || undefined, H, floors: Math.max(1, Math.round(H / 3)), created: new Date().toISOString() };
     S.extra.push(it); saveExtra();
@@ -360,7 +360,7 @@ export function initFeatures(C) {
     C.applyHeights(); C.refreshAll(); renderScenList();
     C.selectBuilding(a.id);
     const n = S.byId.get(a.id)?.demolished?.length || 0;
-    if (n) toast(`計画地の既存建物${n}棟を、このシナリオでは取り壊した扱いにしました`);
+    if (n) toast(`計画地の既存建物${n}棟を、この検討プランでは取り壊した扱いにしました`);
   }
   $('planDraw').addEventListener('click', () => {
     if (!S.target) { toast('先に対象物件（計画地）を指定してください'); return; }
@@ -458,7 +458,7 @@ export function initFeatures(C) {
     const DIR8 = ['北', '北東', '東', '南東', '南', '南西', '西', '北西'];
     const wallTxt = (b.slopeWalls || []).map((w) => `${DIR8[Math.round(w.az / 45) % 8]}向きの壁（真北から${w.deg.toFixed(0)}°）軒の高さ ${w.eave.toFixed(2)}m`).join('、');
     $('slopeNote').textContent = sl ? `反映中：${wallTxt || '斜線は効いていません'}。最も高い部分 ${(b.top - b.base).toFixed(1)}m（入力した高さ ${b.H.toFixed(1)}m）` : ([1, 2, 3].includes(dk) ? `この場所は建物データでは第${dk}種高度地区です。` : dk === 4 ? 'この場所は建物データでは斜線のない高度地区（最高限度・最低限度の指定のみ）です。' : '');
-    $('editTarget').textContent = b.kind === 'plan' ? `計画建物（シナリオ「${S.scenario?.name}」）` : b.kind === 'extra' ? '地図にない既存建物（現況のデータに追加、全シナリオ共通）' : S.scenario ? `シナリオ「${S.scenario.name}」で変更` : '現況のデータ修正';
+    $('editTarget').textContent = b.kind === 'plan' ? `計画建物（検討プラン「${S.scenario?.name}」）` : b.kind === 'extra' ? '地図にない既存建物（現況のデータに追加、全検討プラン共通）' : S.scenario ? `検討プラン「${S.scenario.name}」で変更` : '現況のデータ修正';
     renderWindows(); renderCauses();
   }
   // ---------- 一部の高さを変える（ポーチ・下屋など） ----------
@@ -495,7 +495,7 @@ export function initFeatures(C) {
     const b = S.selected; if (!b) return;
     setSlopeOf(b, null);
   });
-  /** 屋根の斜線の保存先：計画建物・地図にない建物はその建物、シナリオで建て替えた既存建物はシナリオ、それ以外の既存建物は現況のデータ修正 */
+  /** 屋根の斜線の保存先：計画建物・地図にない建物はその建物、検討プランで建て替えた既存建物は検討プラン、それ以外の既存建物は現況のデータ修正 */
   function setSlopeOf(b, slope) {
     if (b.userItem) { editBuilding(b, { slope }); return; }
     if (S.scenario?.changes?.[b.id]) { editBuilding(b, { slope }); if (slope) return; }
@@ -561,7 +561,7 @@ export function initFeatures(C) {
     // 1. 現況のデータ修正
     const ids = Object.keys(S.edits || {});
     const nearIds = ids.filter(near), farN = ids.length - nearIds.length;
-    box.append(el('p', 'chg-h', '現況のデータ修正（すべてのシナリオに反映）'));
+    box.append(el('p', 'chg-h', '現況のデータ修正（すべての検討プランに反映）'));
     let ul = el('ul', 'chg-list'); box.append(ul);
     for (const id of nearIds) {
       const b = S.byId.get(id); total++;
@@ -576,13 +576,13 @@ export function initFeatures(C) {
     for (const a of ex) { const b = S.byId.get(a.id); total++; chgRow(ul, a.name, `高さ ${Number(a.H).toFixed(1)}m`, [['地図で見る', () => focusOn(b)], ['削除', () => removeUserItem(b)]]); }
     if (!ex.length) box.append(el('p', 'chg-empty', 'この物件の周りにはありません'));
     if ((S.extra || []).length > ex.length) box.append(el('p', 'chg-other', `ほかの物件の周り：${S.extra.length - ex.length}棟`));
-    // 3. 選んでいるシナリオの変更
-    box.append(el('p', 'chg-h', S.scenario ? `シナリオ「${S.scenario.name}」の変更` : 'シナリオの変更（シナリオを選ぶと表示します）'));
+    // 3. 選んでいる検討プランの変更
+    box.append(el('p', 'chg-h', S.scenario ? `検討プラン「${S.scenario.name}」の変更` : '検討プランの変更（検討プランを選ぶと表示します）'));
     if (S.scenario) {
       ul = el('ul', 'chg-list'); box.append(ul);
       for (const [id, ch] of Object.entries(S.scenario.changes)) {
         const b = S.byId.get(id); total++;
-        chgRow(ul, baseName(b), editText(ch, b), [['地図で見る', () => focusOn(b)], ['元に戻す', () => { delete S.scenario.changes[id]; saveScen(); C.applyHeights(); C.refreshAll(); toast('シナリオでの変更を元に戻しました'); }]]);
+        chgRow(ul, baseName(b), editText(ch, b), [['地図で見る', () => focusOn(b)], ['元に戻す', () => { delete S.scenario.changes[id]; saveScen(); C.applyHeights(); C.refreshAll(); toast('検討プランでの変更を元に戻しました'); }]]);
       }
       for (const a of S.scenario.added) {
         const b = S.byId.get(a.id); total++;
@@ -594,7 +594,7 @@ export function initFeatures(C) {
     box.append(el('p', 'chg-h', '削除した建物'));
     ul = el('ul', 'chg-list'); box.append(ul);
     for (const t of S.trash) {
-      const where = t.kind === 'extra' ? '地図にない建物' : `計画建物（シナリオ「${t.scenName || '—'}」）`;
+      const where = t.kind === 'extra' ? '地図にない建物' : `計画建物（検討プラン「${t.scenName || '—'}」）`;
       chgRow(ul, t.item.name || '建物', `${where}・${fmtDT(t.removed)}に削除`, [['戻す', () => restoreTrash(t), true], ['完全に消す', () => { S.trash = S.trash.filter((x) => x !== t); saveTrash(); renderChanges(); }]]);
     }
     if (!S.trash.length) box.append(el('p', 'chg-empty', 'ありません'));
@@ -610,10 +610,10 @@ export function initFeatures(C) {
       saveExtra();
     } else {
       const sc = S.scenarios.find((x) => x.id === t.scenId);
-      if (!sc) { toast(`シナリオ「${t.scenName || ''}」がないため戻せません`); return; }
+      if (!sc) { toast(`検討プラン「${t.scenName || ''}」がないため戻せません`); return; }
       if (!sc.added.some((a) => a.id === t.item.id)) sc.added.push(t.item);
       saveScen();
-      if (S.scenario?.id !== sc.id) toast(`シナリオ「${sc.name}」に戻しました（そのシナリオを選ぶと表示されます）`);
+      if (S.scenario?.id !== sc.id) toast(`検討プラン「${sc.name}」に戻しました（その検討プランを選ぶと表示されます）`);
     }
     if (t.windows) { S.windows[t.item.id] = t.windows; saveWin(); }
     S.trash = S.trash.filter((x) => x !== t); saveTrash();
@@ -842,7 +842,7 @@ export function initFeatures(C) {
     if (!tr) return;
     cctx.setTransform(tr.a * dpr, tr.b * dpr, tr.c * dpr, tr.d * dpr, tr.e * dpr, tr.f * dpr);
     if (S.compare && S.baseBuildings && C.lastSun && C.lastSun.altitude > 0) {
-      // 新たに日影になる範囲＝シナリオの影 − 現況の影
+      // 新たに日影になる範囲＝検討プランの影 − 現況の影
       cumCanvas.style.opacity = '0.55';
       const sun = C.lastSun, zz = C.z0(), ex = C.excludeId();
       const pathOf = (list) => {
@@ -976,7 +976,7 @@ export function initFeatures(C) {
       const sun = sunPosition(jstDate(S.ymd, S.minutes), S.target.lat, S.target.lng);
       const [, mo, d] = S.ymd.split('-').map(Number);
       const info = [S.target.address ? `所在地：${S.target.address}` : '', `${S.ymd.slice(0, 4)}年${mo}月${d}日 ${fmtTime(S.minutes)}（日本標準時）　測定面の高さ ${S.hm}m　${sunText(sun)}`,
-        S.scenario ? `シナリオ：${S.scenario.name}` : ''].filter(Boolean).join('\n');
+        S.scenario ? `検討プラン：${S.scenario.name}` : ''].filter(Boolean).join('\n');
       download(composeImage([snapshotPanel(scale)], null, { scale, info }), fileName(fmtTime(S.minutes).replace(':', '')));
     } catch (e) { toast('画像を保存できませんでした（地図の画像が使えない状態です）'); console.error(e); }
   });
@@ -993,7 +993,7 @@ export function initFeatures(C) {
         panels.push(snapshotPanel(scale)); labels.push(`${fmtTime(m)}　${sunText(sun)}`);
       }
       const [, mo, d] = S.ymd.split('-').map(Number);
-      const info = [S.target.address ? `所在地：${S.target.address}` : '', `${S.ymd.slice(0, 4)}年${mo}月${d}日（日本標準時）　測定面の高さ ${S.hm}m　9時・12時・15時の比較`, S.scenario ? `シナリオ：${S.scenario.name}` : ''].filter(Boolean).join('\n');
+      const info = [S.target.address ? `所在地：${S.target.address}` : '', `${S.ymd.slice(0, 4)}年${mo}月${d}日（日本標準時）　測定面の高さ ${S.hm}m　9時・12時・15時の比較`, S.scenario ? `検討プラン：${S.scenario.name}` : ''].filter(Boolean).join('\n');
       download(composeImage(panels, labels, { scale, info }), fileName('9時12時15時'));
     } catch (e) { toast('画像を保存できませんでした'); console.error(e); }
     S.ymd = keep.ymd; S.minutes = keep.minutes; C.refreshAll();
