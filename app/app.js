@@ -1,8 +1,10 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js?v=38';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=38';
-import { initFeatures } from './features.js?v=38';
-import { createView3D, RADIUS_3D } from './view3d.js?v=38';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js?v=39';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=39';
+import { initFeatures } from './features.js?v=39';
+import { createView3D, RADIUS_3D } from './view3d.js?v=39';
+// お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
+import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
 const DATA = './'; // 建物データ（同じ GitHub Pages から配信）
 const HALF = 700; // 日影を描く範囲（対象地点から東西南北 700m）
@@ -703,14 +705,15 @@ $('share').addEventListener('click', async () => {
 const b64u = { enc: (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); },
   dec: (t) => { const s = atob(t.replace(/-/g, '+').replace(/_/g, '/')); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; } };
 async function packView(obj) {
-  const data = new TextEncoder().encode(JSON.stringify(obj));
-  const out = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
-  return b64u.enc(out);
+  return b64u.enc(deflateSync(new TextEncoder().encode(JSON.stringify(obj)), { level: 9 }));
 }
 async function unpackView(t) {
-  const raw = b64u.dec(t);
-  const txt = await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
-  return JSON.parse(txt);
+  return JSON.parse(new TextDecoder().decode(inflateSync(b64u.dec(t))));
+}
+function viewerError() {
+  const d = el('div', 'viewer-error');
+  d.append(el('p', 'v-err-t', 'このURLは読み取れませんでした'), el('p', null, 'お手数ですが、株式会社富士屋不動産の担当者にお問い合わせください。'), el('p', null, 'TEL 03-5248-6228'));
+  document.body.append(d);
 }
 $('makeViewUrl').addEventListener('click', async () => {
   if (!S.target) { $('viewUrlMsg').textContent = '先に対象物件を指定してください'; return; }
@@ -759,10 +762,10 @@ $('vPlay').addEventListener('click', () => {
 });
 async function openViewer(token) {
   let p;
-  try { p = await unpackView(token); } catch { toast('このURLは読み取れませんでした。担当者にお問い合わせください'); return false; }
+  try { p = await unpackView(token); } catch { return false; }
   const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
   const str = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f<>]/g, '').slice(0, n) : '');
-  if (!isObj(p) || p.v !== 1 || !isObj(p.t) || !Number.isFinite(p.t.la) || !Number.isFinite(p.t.ln) || !inArea(p.t.la, p.t.ln)) { toast('このURLは読み取れませんでした'); return false; }
+  if (!isObj(p) || p.v !== 1 || !isObj(p.t) || !Number.isFinite(p.t.la) || !Number.isFinite(p.t.ln) || !inArea(p.t.la, p.t.ln)) return false;
   S.viewOnly = true;
   document.body.classList.add('viewer');
   document.title = `${str(p.t.n, 60) || '物件'}の日当たり｜株式会社富士屋不動産`;
@@ -797,7 +800,7 @@ window.addEventListener('hashchange', () => location.reload());
 
 async function applyUrlParams() {
   const vm = location.hash.match(/^#view=([A-Za-z0-9_-]+)$/);
-  if (vm && await openViewer(vm[1])) return;
+  if (vm) { if (!(await openViewer(vm[1]))) viewerError(); return; }
   const q = new URLSearchParams(location.search);
   const text = (k, max = 100) => { const v = q.get(k); return v ? v.replace(/[\u0000-\u001f<>]/g, '').slice(0, max) : ''; };
   const date = q.get('date'), time = q.get('time'), height = q.get('height');

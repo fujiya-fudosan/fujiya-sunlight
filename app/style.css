@@ -236,3 +236,6 @@ body.viewer #shadeCause button { pointer-events: none; }
   .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom: var(--sheet-h, 0px); transition: bottom .2s; }
   body.viewer #panel, body.viewer #panel.open { max-height: 46dvh; }
 }
+
+.viewer-error { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 24px; background: #fff; text-align: center; font-size: 15px; }
+.viewer-error .v-err-t { font-size: 18px; font-weight: 700; color: var(--green-dark); }
