@@ -1,7 +1,7 @@
 // 計算の自動検証（依頼書「17．動作確認」と国立天文台の暦要項との照合）
 // 実行: node app/test.mjs
 import { sunPosition, sunTimes, seasonalPoints, jstDate, fmtTime } from './sun.js';
-import { makeProjector, shadowExtent, isSunlit, shadowPolygons, pointInRing, pointInShadow, placeWindow, windowSunlit, rectRing, azDiff } from './shadow.js';
+import { makeProjector, shadowExtent, isSunlit, shadowPolygons, pointInRing, pointInShadow, placeWindow, windowSunlit, rectRing, azDiff, sunBlocker } from './shadow.js';
 
 let ok = 0, ng = 0;
 const check = (name, cond, detail) => { if (cond) { ok++; console.log(`OK  ${name}  ${detail ?? ''}`); } else { ng++; console.log(`NG  ${name}  ${detail ?? ''}`); } };
@@ -96,6 +96,17 @@ check('東京 2026-06-20 日の出 4:25・日の入り 19:00', fmtTime(tokyo2.su
   check('入隅の壁を指定できる', azDiff(wIn.normalAz, 90) < 1 && Math.abs(wIn.x - 6.3) < 0.01, `壁の向き ${wIn.normalAz.toFixed(0)}°`);
   const lit = (m) => windowSunlit({ ...wIn, z: 1.5 }, sunPosition(jstDate('2026-12-22', m), T.lat, T.lng), [L]);
   check('L字の入隅の窓は建物自身の影になる時間がある', [480, 540, 600, 660].some((m) => !lit(m)), [480, 540, 600, 660].map((m) => `${m / 60}時:${lit(m) ? '日照' : '日影'}`).join(' '));
+}
+
+// 11) 影の原因の建物を特定できる（地図にない建物を追加した場合）
+{
+  const plan = { id: 'P', xy: rectRing(0, 0, 7, 9, 0), base: 0, top: 9, bbox: [-3.5, -4.5, 3.5, 4.5] };
+  const added = { id: 'A', xy: rectRing(0, -14, 8, 8, 0), base: 0, top: 12, bbox: [-4, -18, 4, -10] }; // 南側に高さ12mの建物
+  const w = placeWindow(plan.xy, 180, 0.5);
+  const noon = sunPosition(jstDate('2026-12-22', 11 * 60 + 40), T.lat, T.lng);
+  const blk = sunBlocker(w.x, w.y, 1.5, noon, [plan, added], null);
+  check('南側に追加した建物が窓の影の原因として特定される', blk && blk.id === 'A');
+  check('追加した建物がなければ日が当たる', sunBlocker(w.x, w.y, 1.5, noon, [plan], null) === null);
 }
 
 console.log(`\n結果: OK ${ok} / NG ${ng}`);

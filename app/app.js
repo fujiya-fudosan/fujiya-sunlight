@@ -63,6 +63,7 @@ const F = initFeatures({
   selectBuilding: (id) => selectBuilding(id), openSheet: (o) => openSheet(o),
   z0: () => z0(), excludeId: () => excludeId(), screenTransform: () => screenTransform(),
   get lastSun() { return S.lastSun; },
+  describe: (b) => describe(b),
 });
 
 // 動作確認用（ブラウザの開発者ツールから状態を確認できるようにする）
@@ -75,13 +76,14 @@ map.on('load', async () => {
   map.addLayer({ id: 'shadow3d', type: 'fill', source: 'shadow3d', layout: { visibility: 'none' }, paint: { 'fill-color': '#2b2b2b', 'fill-opacity': 0.3, 'fill-antialias': false } });
   map.addSource('bldg', { type: 'geojson', data: empty, promoteId: 'id' });
   map.addLayer({ id: 'bldg-fill', type: 'fill', source: 'bldg', paint: {
-    'fill-color': ['match', ['get', 'st'], 'edit', '#f6c27a', 'est', '#e6e6e3', 'scen', '#a9c8ea', 'plan', '#f2b8c0', ['interpolate', ['linear'], ['get', 'H'], 3, '#f3eee2', 10, '#ddd2ba', 20, '#b9c2ae', 45, '#7f9a8c', 90, '#2f5d50']],
+    'fill-color': ['match', ['get', 'st'], 'edit', '#f6c27a', 'est', '#e6e6e3', 'scen', '#a9c8ea', 'plan', '#f2b8c0', 'added', '#f0c08a', ['interpolate', ['linear'], ['get', 'H'], 3, '#f3eee2', 10, '#ddd2ba', 20, '#b9c2ae', 45, '#7f9a8c', 90, '#2f5d50']],
     'fill-opacity': 0.88 } });
   map.addLayer({ id: 'bldg-line', type: 'line', source: 'bldg', filter: ['!=', ['get', 'st'], 'est'], paint: { 'line-color': '#8a8a84', 'line-width': 0.6 } });
   map.addLayer({ id: 'bldg-line-est', type: 'line', source: 'bldg', filter: ['==', ['get', 'st'], 'est'], paint: { 'line-color': '#777', 'line-width': 0.8, 'line-dasharray': [2, 2] } });
   map.addLayer({ id: 'bldg-3d', type: 'fill-extrusion', source: 'bldg', layout: { visibility: 'none' }, paint: {
-    'fill-extrusion-color': ['match', ['get', 'st'], 'edit', '#f6c27a', 'est', '#dcdcd8', 'scen', '#a9c8ea', 'plan', '#f2b8c0', ['interpolate', ['linear'], ['get', 'H'], 3, '#efe9dc', 20, '#b9c2ae', 90, '#2f5d50']],
-    'fill-extrusion-base': ['get', 'B'], 'fill-extrusion-height': ['+', ['get', 'B'], ['get', 'H']], 'fill-extrusion-opacity': 0.92 } });
+    'fill-extrusion-color': ['match', ['get', 'st'], 'edit', '#f8cf8f', 'est', '#e8e8e4', 'scen', '#bcd5f0', 'plan', '#f6c9cf', 'added', '#f3cc9c', ['interpolate', ['linear'], ['get', 'H'], 3, '#f6f2e8', 20, '#d3dacb', 90, '#7f9a8c']],
+    'fill-extrusion-base': ['get', 'B'], 'fill-extrusion-height': ['+', ['get', 'B'], ['get', 'H']], 'fill-extrusion-opacity': 0.95,
+    'fill-extrusion-vertical-gradient': false } });
   map.addLayer({ id: 'bldg-sel', type: 'line', source: 'bldg', filter: ['==', ['get', 'id'], ''], paint: { 'line-color': '#2f5d50', 'line-width': 3 } });
   map.addLayer({ id: 'bldg-plan', type: 'line', source: 'bldg', filter: ['==', ['get', 'st'], 'plan'], paint: { 'line-color': '#c8102e', 'line-width': 2, 'line-dasharray': [3, 2] } });
   map.addLayer({ id: 'bldg-target', type: 'line', source: 'bldg', filter: ['==', ['get', 'id'], ''], paint: { 'line-color': '#c8102e', 'line-width': 3.5 } });
@@ -123,7 +125,7 @@ async function setTarget(lat, lng, info = {}) {
 
 async function fetchGround(lat, lng) {
   // 対象地点が既存建物の中なら、その建物の地盤の標高（PLATEAU）を使う。建物外は国土地理院の標高を使う
-  if (S.targetBldg && !S.targetBldg.planned) { S.groundZ = S.targetBldg.base; S.groundSrc = '対象建物の地盤（PLATEAU）'; applyHeights(); refreshAll(); return; }
+  if (S.targetBldg && !S.targetBldg.userItem) { S.groundZ = S.targetBldg.base; S.groundSrc = '対象建物の地盤（PLATEAU）'; applyHeights(); refreshAll(); return; }
   try {
     const r = await (await fetch(`https://cyberjapandata2.gsi.go.jp/general/dem/scripts/getelevation.php?lon=${lng}&lat=${lat}&outtype=JSON`)).json();
     const z = Number(r.elevation);
@@ -212,6 +214,7 @@ function draw() {
   $('sunAz').textContent = `${sun.azimuth.toFixed(1)}°`;
   renderClock(sun);
   S.lastSun = sun;
+  if (S.view3d) applySunLight(sun);
   if (!S.target) return;
   buildShadow(sun);
   paintOverlay();
@@ -225,6 +228,17 @@ function draw() {
   if (sun.altitude > 0 && sun.altitude < MIN_ALT_FOR_RANGE) st.textContent += '　※太陽が低く、遠くの建物の影が含まれない場合があります';
   drawTimelineNow();
   F.onDraw(sun);
+}
+
+// 3D表示の照明を太陽の方位・高度に合わせる（太陽を向いた側面が明るく、反対側が暗くなる）
+let lastLight = '';
+function applySunLight(sun) {
+  const up = sun.altitude > 0;
+  const pos = [1.5, Math.round(sun.azimuth), Math.round(up ? Math.max(5, 90 - sun.altitude) : 90)];
+  const key = pos.join() + up;
+  if (key === lastLight) return;
+  lastLight = key;
+  map.setLight({ anchor: 'map', position: pos, color: up ? '#fff6e5' : '#c9d2dc', intensity: up ? 0.75 : 0.25 });
 }
 
 // 影の形を計算する（時刻・高さ・建物が変わったときだけ）。建物ごとに外接矩形と多角形の配列を持つ
@@ -384,12 +398,20 @@ function syncInputs() {
 }
 
 // ---------- 建物情報・編集 ----------
+// 建物の短い説明（影の原因の一覧などで使う）
+function describe(b) {
+  if (b.kind === 'extra') return `地図にない既存建物「${b.userItem.name}」（${b.H.toFixed(1)}m）`;
+  if (b.kind === 'plan') return `計画建物「${b.userItem.name}」（${b.H.toFixed(1)}m）`;
+  const u = USAGE[b.r.u] || '建物';
+  return `${u}${b.r.s ? `・${b.r.s}階` : ''}（${b.H.toFixed(1)}m${b.state === 'scen' ? '・シナリオで変更' : ''}）`;
+}
 function selectBuilding(id) {
   S.selected = id ? S.byId.get(id) : null;
   map.setFilter('bldg-sel', ['==', ['get', 'id'], id || '']);
   $('bldgSection').hidden = !S.selected;
   if (S.selected) { renderBuilding(); openSheet(true); $('bldgSection').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
   else F.onRefresh();
+  scheduleDraw(); // 選んだ建物の影の強調を描き直す
 }
 
 function renderBuilding() {
@@ -397,11 +419,13 @@ function renderBuilding() {
   const r = b.r, dl = $('bldgInfo');
   dl.replaceChildren();
   const row = (k, v, tag) => { dl.append(el('dt', null, k)); const dd = el('dd', null, v); if (tag) dd.append(el('span', `tag ${tag[0]}`, tag[1])); dl.append(dd); };
-  if (b.planned) {
-    row('建物', b.plan.name, ['plan', '計画建物']);
-    row('高さ', `${b.H.toFixed(1)} m（約${b.plan.floors}階相当）`);
-    if (b.plan.rect) row('間口・奥行', `${b.plan.rect.w} m × ${b.plan.rect.d} m（回転 ${b.plan.rect.rot}°）`);
-    row('地盤の標高', `${b.base.toFixed(2)} m（対象地点の地盤）`);
+  if (b.userItem) {
+    const it = b.userItem;
+    row('建物', it.name, b.kind === 'extra' ? ['added', '地図にない既存建物（手動追加）'] : ['plan', '計画建物']);
+    row('高さ', `${b.H.toFixed(1)} m（約${it.floors}階相当）`);
+    if (it.rect) row('間口・奥行', `${it.rect.w} m × ${it.rect.d} m（回転 ${it.rect.rot}°）`);
+    row('地盤の標高', `${b.base.toFixed(2)} m（${b.kind === 'extra' && Number.isFinite(it.base) ? '国土地理院の標高' : '対象地点の地盤'}）`);
+    if (S.groundZ != null && b.kind === 'extra') row('対象地点との地盤差', `${(b.base - S.groundZ >= 0 ? '+' : '') + (b.base - S.groundZ).toFixed(2)} m`);
     $('bldgH').value = b.H.toFixed(1);
     F.renderBuildingExtra(b);
     return;
@@ -427,7 +451,7 @@ function renderBuilding() {
 function editSelected(patch) {
   const b = S.selected; if (!b) return;
   if (F.editBuilding(b, patch)) return; // シナリオ中はシナリオに保存
-  if (b.planned) return;
+  if (b.userItem) return;
   const cur = S.edits[b.id] || {};
   const next = { ...cur, ...patch };
   if (next.H == null && !next.deleted) delete S.edits[b.id]; else S.edits[b.id] = next;

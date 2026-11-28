@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=13" rel="stylesheet">
+<link href="style.css?v=14" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -113,6 +113,7 @@
         <div id="timelineBar" class="timeline-bar" aria-hidden="true"></div>
         <div id="timelineSum" class="timeline-sum">対象物件を指定すると表示されます</div>
         <ol id="timelineList" class="timeline-list"></ol>
+        <div id="shadeCause"></div>
         <p class="hint">天候や雲の影響を除いた、幾何学的な直射日光の照射可能時間です（5分刻みで判定）。地図上の点としての判定で、窓の向きや対象建物自身による遮蔽は含みません。</p>
       </section>
 
@@ -182,8 +183,14 @@
       </section>
 
       <section>
-        <h2>新築建物の配置</h2>
-        <p class="hint">土地をご検討の方向けに、計画建物を置いて周辺建物の影響を確認できます。計画建物はシナリオに保存されます。</p>
+        <h2>建物の追加（新築計画・地図にない建物）</h2>
+        <label class="inline">追加する建物
+          <select id="addKind" class="full">
+            <option value="plan">新築の計画建物（シナリオに保存、対象地点に置く）</option>
+            <option value="extra">地図にない既存建物（現況に追加、地図の中心に置く）</option>
+          </select>
+        </label>
+        <p class="hint">計画建物は、土地をご検討の方向けに建てる予定の建物です。地図にない既存建物は、PLATEAUのデータ整備後に建った建物などで、追加するとすべてのシナリオで影を落とします。地図を動かして置きたい場所を画面の中央にしてから「長方形で置く」を押すか、「地図に外周を描く」で角をクリックしてください。</p>
         <div class="grid3">
           <label>間口（m）<input id="planW" type="number" min="1" max="200" step="0.1" value="7"></label>
           <label>奥行（m）<input id="planD" type="number" min="1" max="200" step="0.1" value="9"></label>
@@ -191,7 +198,7 @@
         </div>
         <label class="inline">回転（°、時計回り）<input id="planRot" type="number" min="-360" max="360" step="1" value="0"></label>
         <div class="row wrap">
-          <button id="planRect" type="button" class="primary">対象地点に長方形で置く</button>
+          <button id="planRect" type="button" class="primary">長方形で置く</button>
           <button id="planDraw" type="button">地図に外周を描く</button>
         </div>
         <ul id="planList" class="results"></ul>
@@ -275,6 +282,8 @@
           <span><i class="lg-edit"></i>手動修正</span>
           <span><i class="lg-scen"></i>シナリオで変更</span>
           <span><i class="lg-plan"></i>計画建物</span>
+          <span><i class="lg-added"></i>地図にない建物（手動追加）</span>
+          <span><i class="lg-sel"></i>選んだ建物の影</span>
           <span><i class="lg-est"></i>高さ未取得・推定</span>
         </div>
       </section>
@@ -322,6 +331,6 @@
   </main>
 </div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script type="module" src="app.js?v=13"></script>
+<script type="module" src="app.js?v=14"></script>
 </body>
 </html>

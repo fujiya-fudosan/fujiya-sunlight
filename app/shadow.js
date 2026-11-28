@@ -104,6 +104,12 @@ export { pointInRing };
  */
 export function isSunlit(x, y, z0, sun, buildings, excludeId) {
   if (!sun || sun.altitude <= 0) return false;
+  return sunBlocker(x, y, z0, sun, buildings, excludeId) === null;
+}
+
+/** 点(x,y,z0)から太陽の方向を遮っている建物を返す（遮るものがなければ null）。太陽が出ていなければ undefined */
+export function sunBlocker(x, y, z0, sun, buildings, excludeId) {
+  if (!sun || sun.altitude <= 0) return undefined;
   const t = Math.tan(sun.altitude * RAD);
   const dx = -Math.sin(sun.azimuth * RAD), dy = -Math.cos(sun.azimuth * RAD);
   for (const b of buildings) {
@@ -113,9 +119,9 @@ export function isSunlit(x, y, z0, sun, buildings, excludeId) {
     const ex = x - dx * s1, ey = y - dy * s1;
     if (Math.max(x, ex) < b.bbox[0] || Math.min(x, ex) > b.bbox[2] || Math.max(y, ey) < b.bbox[1] || Math.min(y, ey) > b.bbox[3]) continue;
     const ext = { s0: Math.max(0, b.base - z0) / t, s1, dx, dy };
-    if (pointInShadow(x, y, b.xy, ext)) return false;
+    if (pointInShadow(x, y, b.xy, ext)) return b;
   }
-  return true;
+  return null;
 }
 
 /** 1日の日照タイムライン（step分刻み）。sunAt(分)→太陽位置 を受け取る。返り値は [{from,to,sun:bool}] */
