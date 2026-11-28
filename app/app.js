@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js?v=23';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=23';
-import { initFeatures } from './features.js?v=23';
-import { createView3D, RADIUS_3D } from './view3d.js?v=23';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js?v=22';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=22';
+import { initFeatures } from './features.js?v=22';
+import { createView3D, RADIUS_3D } from './view3d.js?v=22';
 
 const DATA = './'; // 建物データ（同じ GitHub Pages から配信）
 const HALF = 700; // 日影を描く範囲（対象地点から東西南北 700m）
@@ -32,12 +32,7 @@ const map = new maplibregl.Map({
   container: 'map',
   style: {
     version: 8,
-    glyphs: 'https://maps.gsi.go.jp/xyz/noto-jp/{fontstack}/{range}.pbf', // 地名の文字（漢字・かなは端末の文字で描く）
-    sources: {
-      pale: GSI('pale', 'png', 18), std: GSI('std', 'png', 18), photo: GSI('seamlessphoto', 'jpg', 18),
-      // 地理院地図Vector（地名・施設名などの注記だけを使う）
-      gsiv: { type: 'vector', tiles: ['https://cyberjapandata.gsi.go.jp/xyz/optimal_bvmap-v1/{z}/{x}/{y}.pbf'], minzoom: 4, maxzoom: 16, attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">地理院地図Vector</a>' },
-    },
+    sources: { pale: GSI('pale', 'png', 18), std: GSI('std', 'png', 18), photo: GSI('seamlessphoto', 'jpg', 18) },
     layers: [
       { id: 'bg', type: 'background', paint: { 'background-color': '#fbfaf7' } },
       { id: 'pale', type: 'raster', source: 'pale' },
@@ -97,12 +92,6 @@ map.on('load', async () => {
   map.addLayer({ id: 'bldg-sel', type: 'line', source: 'bldg', filter: ['==', ['get', 'id'], ''], paint: { 'line-color': '#2f5d50', 'line-width': 3 } });
   map.addLayer({ id: 'bldg-plan', type: 'line', source: 'bldg', filter: ['==', ['get', 'st'], 'plan'], paint: { 'line-color': '#c8102e', 'line-width': 2, 'line-dasharray': [3, 2] } });
   map.addLayer({ id: 'bldg-target', type: 'line', source: 'bldg', filter: ['==', ['get', 'id'], ''], paint: { 'line-color': '#c8102e', 'line-width': 3.5 } });
-  // 地名・施設名・駅名（建物と3Dの上に、白い縁取りで表示）
-  map.addLayer({
-    id: 'labels', type: 'symbol', source: 'gsiv', 'source-layer': 'Anno', filter: ['has', 'vt_text'],
-    layout: { 'text-field': ['get', 'vt_text'], 'text-font': ['NotoSansCJKjp-Regular'], 'text-size': ['interpolate', ['linear'], ['zoom'], 15, 11, 18, 13.5], 'text-padding': 4, 'text-max-width': 12 },
-    paint: { 'text-color': '#222', 'text-halo-color': 'rgba(255,255,255,0.95)', 'text-halo-width': 1.8 },
-  });
 
   try { S.index = await (await fetch(DATA + 'index.json')).json(); } catch { toast('建物データの一覧を読み込めませんでした'); }
   renderDataInfo();
@@ -614,7 +603,6 @@ $('view3d').addEventListener('click', () => {
   map.easeTo({ pitch: S.view3d ? 55 : 0, duration: 700 });
 });
 $('basis').addEventListener('change', (e) => { S.basis = e.target.value; applyHeights(); refreshAll(); });
-$('showLabels').addEventListener('change', (e) => map.setLayoutProperty('labels', 'visibility', e.target.checked ? 'visible' : 'none'));
 $('shadowQ').addEventListener('change', (e) => V.setQuality(Number(e.target.value)));
 $('includeTarget').addEventListener('change', (e) => { S.includeTarget = e.target.checked; refreshAll(); });
 
