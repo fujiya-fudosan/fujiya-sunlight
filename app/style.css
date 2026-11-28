@@ -44,8 +44,8 @@ button[aria-pressed=true], .chips button.on { background: var(--green); color: #
 :focus-visible { outline: 3px solid #8fb8aa; outline-offset: 1px; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.chips button { min-height: 40px; padding: 6px 12px; font-size: 14px; border-radius: 20px; }
-.chips select { min-height: 40px; font-size: 14px; border-radius: 20px; }
+.chips button { min-height: 44px; padding: 6px 14px; font-size: 15px; border-radius: 22px; }
+.chips select { min-height: 44px; font-size: 16px; border-radius: 22px; }
 
 .target-line { display: flex; gap: 10px; align-items: flex-start; }
 .pin { width: 14px; height: 14px; margin-top: 5px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 3px #fff, 0 0 0 4px var(--red); flex: none; }
@@ -77,7 +77,7 @@ details summary { cursor: pointer; color: var(--green-dark); min-height: 32px; }
 .timeline-bar .shade { background: #9a9d9b; }
 .timeline-bar .now { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--red); }
 .timeline-sum { margin-top: 8px; font-weight: 700; }
-.timeline-list { list-style: none; padding: 0; margin: 6px 0 0; font-size: 14px; columns: 2; column-gap: 12px; }
+.timeline-list { list-style: none; padding: 0; margin: 6px 0 0; font-size: 14px; }
 .timeline-list li { white-space: nowrap; break-inside: avoid; }
 .timeline-list .s { color: #8a4f00; }
 .timeline-list .d { color: var(--gray); }
@@ -103,7 +103,7 @@ details summary { cursor: pointer; color: var(--green-dark); min-height: 32px; }
 
 /* 日影アニメーション */
 .player { display: grid; grid-template-columns: auto 1fr auto auto; gap: 6px; margin-top: 8px; }
-.player select { grid-column: 1 / -1; min-height: 40px; font-size: 14px; }
+.player select { grid-column: 1 / -1; min-height: 44px; font-size: 16px; }
 .player button { min-height: 44px; padding: 6px 10px; font-size: 14px; white-space: nowrap; }
 .player .play { font-weight: 700; }
 .player .play.on { background: var(--sun); border-color: var(--sun); }
@@ -213,3 +213,24 @@ table.elev td { min-width: 56px; height: 34px; text-align: center; border-radius
   .sun-info dd { font-size: 14px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* ---------- お客様用（見るだけ）の画面 ---------- */
+.v-only { display: none; }
+body.viewer .v-only { display: block; }
+body.viewer #details > section:not(.v-keep), body.viewer #bldgHome, body.viewer .sheet-toggle { display: none !important; }
+body.viewer #details { display: block !important; }
+.v-cond { margin: 0 0 4px; font-size: 15px; font-weight: 700; color: var(--green-dark); }
+.v-date { margin: 0; font-size: 14px; color: var(--gray); }
+.v-play { margin-top: 10px; min-height: 48px; font-size: 16px; }
+.v-play.on { background: var(--sun); border-color: var(--sun); }
+#vWin { margin-top: 14px; }
+#vWin .mini { display: none; }
+.v-credit p { margin: 0 0 6px; font-size: 13px; color: #3d413f; line-height: 1.6; }
+.share-box { margin: 10px 0; }
+.share-box input { flex: 1; min-width: 0; font-size: 14px; }
+.btn-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; color: var(--green-dark); font-weight: 700; }
+/* スマートフォン：地図の縮尺・出典を、下のパネルに重ならない位置へ */
+@media (max-width: 899px) {
+  .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom: var(--sheet-h, 0px); transition: bottom .2s; }
+  body.viewer #panel, body.viewer #panel.open { max-height: 46dvh; }
+}

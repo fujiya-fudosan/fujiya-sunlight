@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=35" rel="stylesheet">
+<link href="style.css?v=36" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -34,6 +34,21 @@
     </section>
 
     <div id="details" class="details">
+      <!-- お客様用（見るだけ）の画面でだけ表示する欄 -->
+      <section id="viewerSection" class="v-only v-keep">
+        <p id="vCond" class="v-cond"></p>
+        <p id="vDate" class="v-date"></p>
+        <div class="chips v-days" role="group" aria-label="季節の切り替え">
+          <button type="button" data-vday="spring">春分</button>
+          <button type="button" data-vday="summer">夏至</button>
+          <button type="button" data-vday="autumn">秋分</button>
+          <button type="button" data-vday="winter">冬至</button>
+        </div>
+        <button id="vPlay" type="button" class="primary full v-play">▶ 朝から夕方まで再生</button>
+        <div id="vWin" hidden>
+          <h2>窓ごとの日当たり</h2>
+        </div>
+      </section>
       <section>
         <h2>表示</h2>
         <div class="row wrap">
@@ -105,7 +120,7 @@
         <p class="hint">対象地点の地盤面からの高さです。周辺建物との地盤の高低差も計算に含めます。</p>
       </section>
 
-      <section>
+      <section id="timelineSection" class="v-keep">
         <h2>この地点の1日の日照</h2>
         <div id="timelineBar" class="timeline-bar" aria-hidden="true"></div>
         <div id="timelineSum" class="timeline-sum">対象物件を指定すると表示されます</div>
@@ -216,6 +231,15 @@
           <button id="scenCopy" type="button">複製</button>
           <button id="scenRename" type="button">名前を変更</button>
           <button id="scenDelete" type="button">シナリオを削除</button>
+        </div>
+        <div class="share-box">
+          <button id="makeViewUrl" type="button" class="primary full">お客様用のURLを作る（見るだけの画面）</button>
+          <div id="viewUrlBox" class="row wrap" hidden>
+            <input id="viewUrlOut" type="text" readonly aria-label="お客様用のURL">
+            <button id="viewUrlCopy" type="button">コピー</button>
+            <a id="viewUrlOpen" class="btn-link" target="_blank" rel="noopener">開いて確認</a>
+          </div>
+          <p id="viewUrlMsg" class="hint" role="status"></p>
         </div>
         <label class="check"><input id="scenCompare" type="checkbox"> 現況と比較する（新たに日影になる範囲を橙色で表示）</label>
         <div id="compareSum" class="compare-sum" hidden></div>
@@ -343,7 +367,7 @@
         <p id="shareMsg" class="hint" role="status"></p>
       </section>
 
-      <section>
+      <section class="v-keep">
         <details class="notes">
           <summary>注意事項・計算の前提</summary>
           <ul>
@@ -356,6 +380,10 @@
             <li>取得範囲外の建物や、太陽高度が6°未満のときの非常に長い影は、計算に含まれない場合があります。</li>
           </ul>
         </details>
+      </section>
+      <section class="v-only v-keep v-credit">
+        <p><b>株式会社富士屋不動産</b>　TEL 03-5248-6228<br>東京都板橋区仲宿48番10号1階　宅地建物取引業 東京都知事(4)第93007号</p>
+        <p>この画面は担当者が作成した条件での日当たりの目安です。天候・樹木・塀などは含みません。</p>
       </section>
       <footer class="credit">出典：国土交通省 Project PLATEAU 3D都市モデル（加工して作成）、国土地理院 地理院タイル・標高・住所検索</footer>
     </div>
@@ -376,6 +404,6 @@
   </main>
 </div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script type="module" src="app.js?v=35"></script>
+<script type="module" src="app.js?v=36"></script>
 </body>
 </html>

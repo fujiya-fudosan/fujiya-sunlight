@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js?v=35';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=35';
-import { initFeatures } from './features.js?v=35';
-import { createView3D, RADIUS_3D } from './view3d.js?v=35';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js?v=36';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=36';
+import { initFeatures } from './features.js?v=36';
+import { createView3D, RADIUS_3D } from './view3d.js?v=36';
 
 const DATA = './'; // 建物データ（同じ GitHub Pages から配信）
 const HALF = 700; // 日影を描く範囲（対象地点から東西南北 700m）
@@ -14,7 +14,7 @@ const CITY = { 13104: '新宿区', 13105: '文京区', 13114: '中野区', 13116
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const loadEdits = () => { try { return JSON.parse(localStorage.getItem(EDIT_KEY) || '{}'); } catch { return {}; } };
-const saveEdits = () => { try { localStorage.setItem(EDIT_KEY, JSON.stringify(S.edits)); } catch { /* 保存できない環境では保存しない */ } };
+const saveEdits = () => { if (document.body.classList.contains('viewer')) return; try { localStorage.setItem(EDIT_KEY, JSON.stringify(S.edits)); } catch { /* 保存できない環境では保存しない */ } };
 
 const S = {
   index: null, target: null, proj: null, groundZ: null, groundSrc: '',
@@ -116,6 +116,7 @@ map.on('load', async () => {
 });
 
 map.on('click', (e) => {
+  if (S.viewOnly) return; // お客様用（見るだけ）の画面では、地図をタップしても何も変えない
   if (F.onMapClick(e)) return; // 外周の描画中
   if (!map.getLayer('bldg-fill')) return;
   const f = map.queryRenderedFeatures(e.point, { layers: ['bldg-fill'] })[0];
@@ -396,6 +397,7 @@ function refreshAll() {
   if (S.selected) renderBuilding();
   renderDataInfo();
   F.onRefresh();
+  if (S.viewOnly) renderViewer();
 }
 
 function syncInputs() {
@@ -575,11 +577,13 @@ function playAnim() {
   if (S.minutes < rise || S.minutes >= set - 1) S.minutes = Math.ceil(rise);
   anim.on = true; anim.last = 0;
   $('animPlay').textContent = '❚❚ 一時停止'; $('animPlay').setAttribute('aria-label', '一時停止'); $('animPlay').classList.add('on');
+  $('vPlay').textContent = '■ 止める'; $('vPlay').classList.add('on');
   anim.id = requestAnimationFrame(animFrame);
 }
 function pauseAnim() {
   anim.on = false; cancelAnimationFrame(anim.id);
   $('animPlay').textContent = '▶ 再生'; $('animPlay').setAttribute('aria-label', '再生'); $('animPlay').classList.remove('on');
+  $('vPlay').textContent = '▶ 朝から夕方まで再生'; $('vPlay').classList.remove('on');
   S.minutes = Math.round(S.minutes); syncInputs(); scheduleDraw();
 }
 $('animPlay').addEventListener('click', () => (anim.on ? pauseAnim() : playAnim()));
@@ -693,11 +697,104 @@ $('share').addEventListener('click', async () => {
   catch { $('shareMsg').textContent = url; }
 });
 
+// ---------- お客様用（見るだけ）の画面 ----------
+// 担当者が作った条件（シナリオ・建物の修正・窓・日時・階）を、URLの「#」以降に圧縮して入れる。
+// 「#」以降はサーバーに送られないため、内容はお客様の端末の中だけで読み取られる。
+const b64u = { enc: (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); },
+  dec: (t) => { const s = atob(t.replace(/-/g, '+').replace(/_/g, '/')); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; } };
+async function packView(obj) {
+  const data = new TextEncoder().encode(JSON.stringify(obj));
+  const out = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+  return b64u.enc(out);
+}
+async function unpackView(t) {
+  const raw = b64u.dec(t);
+  const txt = await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+  return JSON.parse(txt);
+}
+$('makeViewUrl').addEventListener('click', async () => {
+  if (!S.target) { $('viewUrlMsg').textContent = '先に対象物件を指定してください'; return; }
+  const near = (id) => S.byId.has(id); // 読み込み済みの範囲（対象物件の周り）の建物だけを入れる
+  const pick = (o) => Object.fromEntries(Object.entries(o || {}).filter(([id]) => near(id)));
+  const sc = S.scenario ? { n: S.scenario.name, c: S.scenario.changes, a: S.scenario.added } : null;
+  const payload = {
+    v: 1, t: { la: +S.target.lat.toFixed(7), ln: +S.target.lng.toFixed(7), n: S.target.name || '', a: S.target.address || '' },
+    d: S.ymd, m: Math.round(S.minutes), h: S.hm, b: S.basis, v3: S.view3d ? 1 : 0,
+    sc, e: pick(S.edits), x: (S.extra || []).filter((a) => near(a.id)), w: pick(S.windows),
+  };
+  try {
+    const url = `${location.origin}${location.pathname}#view=${await packView(payload)}`;
+    $('viewUrlOut').value = url; $('viewUrlOpen').href = url; $('viewUrlBox').hidden = false;
+    $('viewUrlMsg').textContent = `${sc ? `シナリオ「${sc.n}」` : '現況'}・${S.ymd.slice(5).replace('-', '月')}日 ${fmtTime(S.minutes)}・高さ${S.hm}mで作成しました（${url.length.toLocaleString()}文字）。お客様の名前などは入っていません。`;
+    try { await navigator.clipboard.writeText(url); $('viewUrlMsg').textContent += ' URLをコピーしました。'; } catch { /* コピーできない環境では欄から選んでコピー */ }
+  } catch { $('viewUrlMsg').textContent = 'URLを作成できませんでした（このブラウザでは圧縮機能が使えません）'; }
+});
+$('viewUrlCopy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('viewUrlOut').value); $('viewUrlMsg').textContent = 'URLをコピーしました'; } catch { $('viewUrlOut').select(); }
+});
+const SEASON = { spring: '春分', summer: '夏至', autumn: '秋分', winter: '冬至' };
+function renderViewer() {
+  const sp = seasonalPoints(Number(S.ymd.slice(0, 4)));
+  const key = Object.keys(SEASON).find((k) => sp[k].ymd === S.ymd);
+  const [, mo, d] = S.ymd.split('-').map(Number);
+  const floor = S.hm === 0 ? '地面' : `高さ${S.hm}m（${S.hm < 3 ? '1階' : `${Math.floor(S.hm / 3) + 1}階`}の窓のあたり）`;
+  $('vCond').textContent = S.scenario ? `条件：${S.scenario.name}` : '条件：現在の周りの建物のまま';
+  $('vDate').textContent = `${mo}月${d}日${key ? `（${SEASON[key]}）` : ''}の日当たり・${floor}`;
+  document.querySelectorAll('[data-vday]').forEach((b) => b.classList.toggle('on', b.dataset.vday === key));
+  // 窓：対象建物に窓があれば、窓ごとの日当たりを表示する
+  const host = S.targetBldg, list = host ? S.windows[host.id] : null;
+  const vw = $('vWin');
+  vw.hidden = !list?.length;
+  if (list?.length && $('winList').parentElement !== vw) vw.append($('winList'));
+}
+document.querySelectorAll('[data-vday]').forEach((b) => b.addEventListener('click', () => {
+  pauseAnim();
+  S.ymd = seasonalPoints(Number(S.ymd.slice(0, 4)))[b.dataset.vday].ymd;
+  refreshAll();
+}));
+$('vPlay').addEventListener('click', () => {
+  if (anim.on) { pauseAnim(); return; }
+  S.minutes = Math.ceil(S.times?.sunrise ?? 360);
+  playAnim();
+});
+async function openViewer(token) {
+  let p;
+  try { p = await unpackView(token); } catch { toast('このURLは読み取れませんでした。担当者にお問い合わせください'); return false; }
+  const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+  const str = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f<>]/g, '').slice(0, n) : '');
+  if (!isObj(p) || p.v !== 1 || !isObj(p.t) || !Number.isFinite(p.t.la) || !Number.isFinite(p.t.ln) || !inArea(p.t.la, p.t.ln)) { toast('このURLは読み取れませんでした'); return false; }
+  S.viewOnly = true;
+  document.body.classList.add('viewer');
+  document.title = `${str(p.t.n, 60) || '物件'}の日当たり｜株式会社富士屋不動産`;
+  // 見るだけの画面では、この端末に保存されたデータは使わず、URLの内容だけで表示する（保存もしない）
+  S.edits = isObj(p.e) ? p.e : {};
+  S.extra = Array.isArray(p.x) ? p.x : [];
+  S.windows = isObj(p.w) ? p.w : {};
+  S.scenarios = isObj(p.sc) ? [{ id: 'view', name: str(p.sc.n, 40) || '想定', target: { lat: p.t.la, lng: p.t.ln }, changes: isObj(p.sc.c) ? p.sc.c : {}, added: Array.isArray(p.sc.a) ? p.sc.a : [] }] : [];
+  S.scenario = S.scenarios[0] || null;
+  if (typeof p.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.d)) S.ymd = p.d;
+  if (Number.isFinite(p.m) && p.m >= 0 && p.m < 1440) S.minutes = p.m;
+  if (Number.isFinite(p.h) && p.h >= 0 && p.h <= 100) S.hm = p.h;
+  if (p.b === 'measured' || p.b === 'lod1') { S.basis = p.b; $('basis').value = p.b; }
+  openSheet(true);
+  await setTarget(p.t.la, p.t.ln, { name: str(p.t.n, 60) || '物件', address: str(p.t.a, 200) });
+  if (p.v3 && !S.view3d) $('view3d').click();
+  return true;
+}
+
+// スマートフォン：パネルの高さに合わせて、地図の縮尺・出典の表示位置を上げる
+new ResizeObserver(() => {
+  const mobile = window.matchMedia('(max-width: 899px)').matches;
+  document.documentElement.style.setProperty('--sheet-h', mobile ? `${Math.round($('panel').getBoundingClientRect().height)}px` : '0px');
+}).observe($('panel'));
+
 let toastTimer = 0;
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 2600); }
 
 // ---------- URLパラメータ（既存の顧客専用マップからの起動用） ----------
 async function applyUrlParams() {
+  const vm = location.hash.match(/^#view=([A-Za-z0-9_-]+)$/);
+  if (vm && await openViewer(vm[1])) return;
   const q = new URLSearchParams(location.search);
   const text = (k, max = 100) => { const v = q.get(k); return v ? v.replace(/[\u0000-\u001f<>]/g, '').slice(0, max) : ''; };
   const date = q.get('date'), time = q.get('time'), height = q.get('height');
@@ -721,6 +818,6 @@ async function applyUrlParams() {
 // 初期表示（パラメータなし）：冬至・12時・1階窓
 (() => {
   const sp = seasonalPoints(Number(S.ymd.slice(0, 4)));
-  if (!location.search) { S.ymd = sp.winter.ymd; S.minutes = 720; }
+  if (!location.search && !location.hash) { S.ymd = sp.winter.ymd; S.minutes = 720; }
   refreshAll();
 })();
