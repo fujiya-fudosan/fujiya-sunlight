@@ -22,6 +22,8 @@ const S = {
   edits: loadEdits(), times: null, timeline: null,
 };
 
+const anim = { on: false, last: 0, id: 0 }; // 日影アニメーションの状態
+
 // ---------- 地図 ----------
 const GSI = (id, ext, max) => ({ type: 'raster', tiles: [`https://cyberjapandata.gsi.go.jp/xyz/${id}/{z}/{x}/{y}.${ext}`], tileSize: 256, maxzoom: max, attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">地理院タイル</a>' });
 const map = new maplibregl.Map({
@@ -243,7 +245,8 @@ const hit = (bb, v) => !(bb[2] < v[0] || bb[0] > v[2] || bb[3] < v[1] || bb[1] >
 
 // 地図の表示に合わせて描画面に影を描く（地図を動かすたびに実行。画面に見えている範囲の建物だけを描く）
 function paintOverlay() {
-  const cw = map.getCanvas().clientWidth, ch = map.getCanvas().clientHeight, dpr = window.devicePixelRatio || 1;
+  const cw = map.getCanvas().clientWidth, ch = map.getCanvas().clientHeight;
+  const dpr = anim.on ? 1 : Math.min(2, window.devicePixelRatio || 1); // 再生中は解像度を抑えて軽くする
   if (overlay.width !== Math.round(cw * dpr) || overlay.height !== Math.round(ch * dpr)) {
     overlay.width = Math.round(cw * dpr); overlay.height = Math.round(ch * dpr);
     overlay.style.width = `${cw}px`; overlay.style.height = `${ch}px`;
@@ -452,10 +455,9 @@ $('hm').addEventListener('change', (e) => setHm(Number(e.target.value)));
 
 // ---------- 日影アニメーション ----------
 // 日の出から日の入りまでを再生する。再生速度は「1秒あたり何分進むか」で指定する
-const anim = { on: false, last: 0, id: 0 };
 function animFrame(ts) {
   if (!anim.on) return;
-  const dt = anim.last ? Math.min(0.25, (ts - anim.last) / 1000) : 0;
+  const dt = anim.last ? Math.min(0.6, (ts - anim.last) / 1000) : 0; // 描画が遅い端末でも再生速度を保つ
   anim.last = ts;
   const end = S.times?.sunset ?? 1439;
   const next = S.minutes + dt * Number($('animSpeed').value);
