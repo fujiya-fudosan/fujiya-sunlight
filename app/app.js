@@ -415,9 +415,17 @@ function selectBuilding(id) {
   S.selected = id ? S.byId.get(id) : null;
   map.setFilter('bldg-sel', ['==', ['get', 'id'], id || '']);
   $('bldgSection').hidden = !S.selected;
+  placeBuildingSection();
   if (S.selected) { renderBuilding(); openSheet(true); $('bldgSection').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
   else F.onRefresh();
   scheduleDraw(); // 選んだ建物の影の強調を描き直す
+}
+
+// 「選択した建物」欄の表示位置：計画建物は「建て替えシナリオ」の下、地図にない既存建物は「建物の追加」の下、それ以外は元の位置
+function placeBuildingSection() {
+  const sec = $('bldgSection'), b = S.selected;
+  const anchor = b?.kind === 'plan' ? $('scenSection') : b?.kind === 'extra' ? $('addSection') : $('bldgHome');
+  if (anchor.nextElementSibling !== sec) anchor.after(sec);
 }
 
 function renderBuilding() {
