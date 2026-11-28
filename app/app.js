@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js?v=39';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=39';
-import { initFeatures } from './features.js?v=39';
-import { createView3D, RADIUS_3D } from './view3d.js?v=39';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js?v=40';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=40';
+import { initFeatures } from './features.js?v=40';
+import { createView3D, RADIUS_3D } from './view3d.js?v=40';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -142,7 +142,8 @@ async function setTarget(lat, lng, info = {}) {
   $('targetName').textContent = S.target.name;
   $('targetSub').textContent = S.viewOnly ? S.target.address : [S.target.address, `${lat.toFixed(6)}, ${lng.toFixed(6)}`].filter(Boolean).join('　');
   targetMarker.setLngLat([lng, lat]).addTo(map);
-  if (!info.keepView) map.easeTo({ center: [lng, lat], zoom: Math.max(map.getZoom(), 17.3), duration: 600, padding: mapPadding() });
+  if (info.jump) map.jumpTo({ center: [lng, lat], zoom: Math.max(map.getZoom(), 17.3), padding: mapPadding() });
+  else if (!info.keepView) map.easeTo({ center: [lng, lat], zoom: Math.max(map.getZoom(), 17.3), duration: 600, padding: mapPadding() });
   await loadBuildings();
   S.groundZ = null;
   await fetchGround(lat, lng);
@@ -780,8 +781,11 @@ async function openViewer(token) {
   if (Number.isFinite(p.h) && p.h >= 0 && p.h <= 100) S.hm = p.h;
   if (p.b === 'measured' || p.b === 'lod1') { S.basis = p.b; $('basis').value = p.b; }
   openSheet(true);
-  await setTarget(p.t.la, p.t.ln, { name: str(p.t.n, 60) || '物件', address: str(p.t.a, 200) });
+  await setTarget(p.t.la, p.t.ln, { name: str(p.t.n, 60) || '物件', address: str(p.t.a, 200), jump: true });
   if (p.v3 && !S.view3d) $('view3d').click();
+  // 3D表示の切り替えで地図が動いても、必ず物件を中心に表示し直す
+  map.stop();
+  map.jumpTo({ center: [p.t.ln, p.t.la], zoom: Math.max(map.getZoom(), 17.5), pitch: S.view3d ? 55 : 0, padding: mapPadding() });
   return true;
 }
 
