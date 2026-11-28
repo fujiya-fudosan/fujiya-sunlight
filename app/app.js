@@ -44,6 +44,9 @@ map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-
 map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
 map.on('rotate', () => { $('north').querySelector('i').style.transform = `rotate(${-map.getBearing()}deg)`; });
 
+// 動作確認用（ブラウザの開発者ツールから状態を確認できるようにする）
+window.__sim = { get state() { return S; }, map, get canvas() { return shadowCanvas; } };
+
 const shadowCanvas = document.createElement('canvas');
 shadowCanvas.width = shadowCanvas.height = CANVAS_PX;
 const sctx = shadowCanvas.getContext('2d');
@@ -94,7 +97,7 @@ async function setTarget(lat, lng, info = {}) {
   map.getSource('target').setData({ type: 'Feature', geometry: { type: 'Point', coordinates: [lng, lat] }, properties: {} });
   const c = (x, y) => S.proj.toLL(x, y);
   map.getSource('shadow').setCoordinates([c(-HALF, HALF), c(HALF, HALF), c(HALF, -HALF), c(-HALF, -HALF)]);
-  if (!info.keepView) map.easeTo({ center: [lng, lat], zoom: Math.max(map.getZoom(), 17.3), duration: 600 });
+  if (!info.keepView) map.easeTo({ center: [lng, lat], zoom: Math.max(map.getZoom(), 17.3), duration: 600, padding: mapPadding() });
   await loadBuildings();
   S.groundZ = null;
   await fetchGround(lat, lng);
@@ -410,6 +413,11 @@ $('basis').addEventListener('change', (e) => { S.basis = e.target.value; applyHe
 $('includeTarget').addEventListener('change', (e) => { S.includeTarget = e.target.checked; refreshAll(); });
 
 // ---------- スマートフォンの下部シート ----------
+// 下部シートに隠れない位置に対象地点を表示するための余白
+function mapPadding() {
+  const mobile = window.matchMedia('(max-width: 899px)').matches;
+  return { top: 0, left: 0, right: 0, bottom: mobile ? $('panel').getBoundingClientRect().height : 0 };
+}
 function openSheet(open) {
   const p = $('panel');
   p.classList.toggle('open', open);
