@@ -81,7 +81,8 @@ for (const w of wards) {
   console.log(`${w.name}: 建物ファイル ${files.length} 個`);
   let count = 0;
   for (const f of files) {
-    const recs = parseCityGml(await readEntry(res.url, f));
+    // 抜き出した文字列が元の全文（約100MB）を参照し続けないよう、JSON経由で完全に複製する
+    const recs = JSON.parse(JSON.stringify(parseCityGml(await readEntry(res.url, f))));
     for (const b of recs) {
       const [x, y] = centroid(b.g[0]);
       const code = halfMeshCode(x, y);
