@@ -4,7 +4,6 @@ import { makeProjector, shadowExtent, shadowPolygons, isSunlit, dayTimeline, poi
 
 const DATA = './'; // 建物データ（同じ GitHub Pages から配信）
 const HALF = 700; // 日影を描く範囲（対象地点から東西南北 700m）
-const CANVAS_PX = 2048;
 const MIN_ALT_FOR_RANGE = 6; // 取得範囲の決定に使う最小太陽高度（°）
 const EDIT_KEY = 'fujiya-sunlight-edits-v1';
 const USAGE = { 401: '業務施設', 402: '商業施設', 403: '宿泊施設', 404: '商業系複合施設', 411: '住宅', 412: '共同住宅', 413: '店舗等併用住宅', 414: '店舗等併用共同住宅', 415: '作業所併用住宅', 421: '官公庁施設', 422: '文教厚生施設', 431: '運輸倉庫施設', 441: '工場', 451: '農林漁業用施設', 452: '供給処理施設', 453: '防衛施設', 454: 'その他', 461: '不明' };
@@ -45,17 +44,23 @@ map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-
 map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
 map.on('rotate', () => { $('north').querySelector('i').style.transform = `rotate(${-map.getBearing()}deg)`; });
 
-// 動作確認用（ブラウザの開発者ツールから状態を確認できるようにする）
-window.__sim = { get state() { return S; }, map, get canvas() { return shadowCanvas; } };
+// 2D表示の日影は、地図の上に重ねた描画面に直接描く。
+// 影は不透明で塗ってから描画面全体を半透明にするため、複数の建物の影が重なっても濃くならない。
+// 建物の部分はくり抜き、建物と対象物件の枠が見えるようにする。
+const overlay = document.createElement('canvas');
+overlay.className = 'shadow-overlay';
+map.getCanvasContainer().appendChild(overlay);
+const octx = overlay.getContext('2d');
+const targetMarker = new maplibregl.Marker({ element: Object.assign(document.createElement('div'), { className: 'target-marker' }) });
 
-const shadowCanvas = document.createElement('canvas');
-shadowCanvas.width = shadowCanvas.height = CANVAS_PX;
-const sctx = shadowCanvas.getContext('2d');
+// 動作確認用（ブラウザの開発者ツールから状態を確認できるようにする）
+window.__sim = { get state() { return S; }, map, overlay };
 
 map.on('load', async () => {
   const empty = { type: 'FeatureCollection', features: [] };
-  map.addSource('shadow', { type: 'canvas', canvas: shadowCanvas, animate: false, coordinates: [[139.70, 35.76], [139.71, 35.76], [139.71, 35.75], [139.70, 35.75]] });
-  map.addLayer({ id: 'shadow', type: 'raster', source: 'shadow', paint: { 'raster-opacity': 0.42, 'raster-fade-duration': 0, 'raster-resampling': 'linear' } });
+  // 3D表示用の日影（地面に描き、その上に立体の建物を表示）
+  map.addSource('shadow3d', { type: 'geojson', data: empty });
+  map.addLayer({ id: 'shadow3d', type: 'fill', source: 'shadow3d', layout: { visibility: 'none' }, paint: { 'fill-color': '#2b2b2b', 'fill-opacity': 0.3, 'fill-antialias': false } });
   map.addSource('bldg', { type: 'geojson', data: empty, promoteId: 'id' });
   map.addLayer({ id: 'bldg-fill', type: 'fill', source: 'bldg', paint: {
     'fill-color': ['match', ['get', 'st'], 'edit', '#f6c27a', 'est', '#e6e6e3', ['interpolate', ['linear'], ['get', 'H'], 3, '#f3eee2', 10, '#ddd2ba', 20, '#b9c2ae', 45, '#7f9a8c', 90, '#2f5d50']],
@@ -67,8 +72,6 @@ map.on('load', async () => {
     'fill-extrusion-base': ['get', 'B'], 'fill-extrusion-height': ['+', ['get', 'B'], ['get', 'H']], 'fill-extrusion-opacity': 0.92 } });
   map.addLayer({ id: 'bldg-sel', type: 'line', source: 'bldg', filter: ['==', ['get', 'id'], ''], paint: { 'line-color': '#2f5d50', 'line-width': 3 } });
   map.addLayer({ id: 'bldg-target', type: 'line', source: 'bldg', filter: ['==', ['get', 'id'], ''], paint: { 'line-color': '#c8102e', 'line-width': 3.5 } });
-  map.addSource('target', { type: 'geojson', data: empty });
-  map.addLayer({ id: 'target', type: 'circle', source: 'target', paint: { 'circle-radius': 8, 'circle-color': '#c8102e', 'circle-stroke-color': '#fff', 'circle-stroke-width': 3 } });
 
   try { S.index = await (await fetch(DATA + 'index.json')).json(); } catch { toast('建物データの一覧を読み込めませんでした'); }
   renderDataInfo();
@@ -95,9 +98,7 @@ async function setTarget(lat, lng, info = {}) {
   S.proj = makeProjector(lat, lng);
   $('targetName').textContent = S.target.name;
   $('targetSub').textContent = [S.target.address, `${lat.toFixed(6)}, ${lng.toFixed(6)}`].filter(Boolean).join('　');
-  map.getSource('target').setData({ type: 'Feature', geometry: { type: 'Point', coordinates: [lng, lat] }, properties: {} });
-  const c = (x, y) => S.proj.toLL(x, y);
-  map.getSource('shadow').setCoordinates([c(-HALF, HALF), c(HALF, HALF), c(HALF, -HALF), c(-HALF, -HALF)]);
+  targetMarker.setLngLat([lng, lat]).addTo(map);
   if (!info.keepView) map.easeTo({ center: [lng, lat], zoom: Math.max(map.getZoom(), 17.3), duration: 600, padding: mapPadding() });
   await loadBuildings();
   S.groundZ = null;
@@ -168,6 +169,7 @@ function applyHeights() {
 }
 
 function updateBuildingLayer() {
+  buildFootprints();
   const g0 = S.targetBldg ? S.targetBldg.base : 0;
   const fc = { type: 'FeatureCollection', features: S.buildings.filter((b) => !b.deleted).map((b) => ({
     type: 'Feature', properties: { id: b.id, H: b.H, B: Math.max(0, Math.round((b.base - (S.groundZ ?? g0)) * 10) / 10), st: b.state },
@@ -192,42 +194,8 @@ function draw() {
   $('sunAlt').textContent = sun.altitude > -1 ? `${sun.altitude.toFixed(1)}°` : '日没後';
   $('sunAz').textContent = `${sun.azimuth.toFixed(1)}°`;
   if (!S.target) return;
-  // 日影（測定面の高さ z0 に落ちる影）を描く。重なった部分は不透明で塗ってからレイヤー全体を半透明にするため、濃くならない
-  sctx.setTransform(1, 0, 0, 1, 0, 0);
-  sctx.clearRect(0, 0, CANVAS_PX, CANVAS_PX);
-  const k = CANVAS_PX / (2 * HALF);
-  sctx.setTransform(k, 0, 0, -k, CANVAS_PX / 2, CANVAS_PX / 2);
-  sctx.fillStyle = '#2b2b2b';
-  if (sun.altitude > 0) {
-    const zz = z0(), ex = excludeId();
-    sctx.beginPath();
-    for (const b of S.buildings) {
-      if (b.deleted || b.id === ex) continue;
-      // 影を受ける面の高さ：対象地点の近く（100m以内）は対象地点の地盤＋測定高さ、
-      // 遠く（200m以上）は各建物の足元の地盤＋測定高さ。間はなめらかに切り替える（台地・低地の高低差で影が不自然に伸びないように）
-      const d = Math.hypot(b.cx, b.cy), w = Math.max(0, Math.min(1, (d - 100) / 100));
-      const zPlane = (1 - w) * zz + w * (b.base + S.hm);
-      const ext = shadowExtent(b.base, b.top, zPlane, sun);
-      if (!ext) continue;
-      if (b.bbox[2] + ext.s1 < -HALF || b.bbox[0] - ext.s1 > HALF || b.bbox[3] + ext.s1 < -HALF || b.bbox[1] - ext.s1 > HALF) continue;
-      for (const poly of shadowPolygons(b.xy, ext)) {
-        // すべて同じ向き（反時計回り）にそろえ、1つのパスで塗る（重なりが打ち消されないように）
-        let a = 0; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) a += poly[j][0] * poly[i][1] - poly[i][0] * poly[j][1];
-        if (Math.abs(a) < 1e-4) continue;
-        const p = a > 0 ? poly : poly.slice().reverse();
-        sctx.moveTo(p[0][0], p[0][1]);
-        for (let i = 1; i < p.length; i++) sctx.lineTo(p[i][0], p[i][1]);
-        sctx.closePath();
-      }
-    }
-    sctx.fill('nonzero');
-  } else {
-    // 夜間は全面を日影として示す
-    sctx.fillRect(-HALF, -HALF, 2 * HALF, 2 * HALF);
-  }
-  // 影の画像を地図に反映（1フレーム描画してから更新を止める）
-  const src = map.getSource('shadow');
-  if (src) { src.play(); map.once('render', () => requestAnimationFrame(() => src.pause())); }
+  buildShadow(sun);
+  paintOverlay();
 
   // 対象地点の現在の状態
   const st = $('statusNow');
@@ -238,6 +206,80 @@ function draw() {
   if (sun.altitude > 0 && sun.altitude < MIN_ALT_FOR_RANGE) st.textContent += '　※太陽が低く、遠くの建物の影が含まれない場合があります';
   drawTimelineNow();
 }
+
+// 影の形を計算し、メートル単位の座標で Path2D にまとめる（時刻・高さ・建物が変わったときだけ）
+function buildShadow(sun) {
+  const path = new Path2D();
+  const feats = [];
+  S.night = !(sun.altitude > 0);
+  if (!S.night) {
+    const zz = z0(), ex = excludeId();
+    for (const b of S.buildings) {
+      if (b.deleted || b.id === ex) continue;
+      // 影を受ける面の高さ：対象地点の近く（100m以内）は対象地点の地盤＋測定高さ、
+      // 遠く（200m以上）は各建物の足元の地盤＋測定高さ。間はなめらかに切り替える（台地・低地の高低差で影が不自然に伸びないように）
+      const d = Math.hypot(b.cx, b.cy), w = Math.max(0, Math.min(1, (d - 100) / 100));
+      const ext = shadowExtent(b.base, b.top, (1 - w) * zz + w * (b.base + S.hm), sun);
+      if (!ext) continue;
+      if (b.bbox[2] + ext.s1 < -HALF || b.bbox[0] - ext.s1 > HALF || b.bbox[3] + ext.s1 < -HALF || b.bbox[1] - ext.s1 > HALF) continue;
+      const polys = [];
+      for (const poly of shadowPolygons(b.xy, ext)) {
+        // すべて同じ向きにそろえて1つのパスで塗る（重なりが打ち消されないように）
+        let a = 0; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) a += poly[j][0] * poly[i][1] - poly[i][0] * poly[j][1];
+        if (Math.abs(a) < 1e-4) continue;
+        const p = a > 0 ? poly : poly.slice().reverse();
+        path.moveTo(p[0][0], p[0][1]);
+        for (let i = 1; i < p.length; i++) path.lineTo(p[i][0], p[i][1]);
+        path.closePath();
+        if (S.view3d && d < 450) polys.push([p.map(([x, y]) => S.proj.toLL(x, y)).concat([S.proj.toLL(p[0][0], p[0][1])])]);
+      }
+      if (polys.length) feats.push({ type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: polys } });
+    }
+  }
+  S.shadowPath = path;
+  if (S.view3d) map.getSource('shadow3d')?.setData({ type: 'FeatureCollection', features: feats });
+}
+
+// 建物の外周（くり抜き用）
+function buildFootprints() {
+  const fp = new Path2D();
+  for (const b of S.buildings) {
+    if (b.deleted) continue;
+    fp.moveTo(b.xy[0][0], b.xy[0][1]);
+    for (let i = 1; i < b.xy.length; i++) fp.lineTo(b.xy[i][0], b.xy[i][1]);
+    fp.closePath();
+  }
+  S.footPath = fp;
+}
+
+// 地図の表示に合わせて描画面に影を描く（地図を動かすたびに実行。計算済みの形を描くだけなので軽い）
+function paintOverlay() {
+  const cw = map.getCanvas().clientWidth, ch = map.getCanvas().clientHeight, dpr = window.devicePixelRatio || 1;
+  if (overlay.width !== Math.round(cw * dpr) || overlay.height !== Math.round(ch * dpr)) {
+    overlay.width = Math.round(cw * dpr); overlay.height = Math.round(ch * dpr);
+    overlay.style.width = `${cw}px`; overlay.style.height = `${ch}px`;
+  }
+  octx.setTransform(1, 0, 0, 1, 0, 0);
+  octx.clearRect(0, 0, overlay.width, overlay.height);
+  if (!S.target || !S.shadowPath || S.view3d) return;
+  // メートル座標 → 画面座標（真上から見た表示では、狭い範囲は一次変換で正確に表せる）
+  const p0 = map.project([S.target.lng, S.target.lat]);
+  const pe = map.project(S.proj.toLL(100, 0)), pn = map.project(S.proj.toLL(0, 100));
+  const a = (pe.x - p0.x) / 100, b = (pe.y - p0.y) / 100, c = (pn.x - p0.x) / 100, d = (pn.y - p0.y) / 100;
+  octx.setTransform(a * dpr, b * dpr, c * dpr, d * dpr, p0.x * dpr, p0.y * dpr);
+  octx.globalCompositeOperation = 'source-over';
+  octx.fillStyle = '#2b2b2b';
+  if (S.night) octx.fillRect(-HALF, -HALF, 2 * HALF, 2 * HALF);
+  else octx.fill(S.shadowPath, 'nonzero');
+  if (S.footPath) {
+    octx.globalCompositeOperation = 'destination-out';
+    octx.fill(S.footPath);
+    octx.lineWidth = 1.5 / Math.hypot(a, b);
+    octx.stroke(S.footPath);
+    octx.globalCompositeOperation = 'source-over';
+  }
+}
+map.on('render', paintOverlay);
 
 function computeTimeline() {
   if (!S.target || !S.times || S.times.sunrise == null) { S.timeline = null; return; }
@@ -413,6 +455,8 @@ $('view3d').addEventListener('click', () => {
   $('view3d').setAttribute('aria-pressed', String(S.view3d));
   map.setLayoutProperty('bldg-3d', 'visibility', S.view3d ? 'visible' : 'none');
   map.setLayoutProperty('bldg-fill', 'visibility', S.view3d ? 'none' : 'visible');
+  map.setLayoutProperty('shadow3d', 'visibility', S.view3d ? 'visible' : 'none');
+  draw();
   map.easeTo({ pitch: S.view3d ? 55 : 0, duration: 700 });
 });
 $('basis').addEventListener('change', (e) => { S.basis = e.target.value; applyHeights(); refreshAll(); });

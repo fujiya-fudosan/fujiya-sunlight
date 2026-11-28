@@ -102,6 +102,8 @@ details summary { cursor: pointer; color: var(--green-dark); min-height: 32px; }
 /* 地図 */
 #mapWrap { position: relative; flex: 1; }
 #map { position: absolute; inset: 0; }
+.shadow-overlay { position: absolute; left: 0; top: 0; pointer-events: none; opacity: .42; }
+.target-marker { width: 18px; height: 18px; border-radius: 50%; background: var(--red); border: 3px solid #fff; box-shadow: 0 0 0 1px var(--red), 0 1px 4px rgba(0,0,0,.4); pointer-events: none; }
 .north { position: absolute; top: 10px; left: 10px; width: 44px; height: 54px; background: #fff; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,.25); display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
 .north span { font-weight: 700; color: var(--red); font-size: 14px; line-height: 1; }
 .north i { width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 22px solid var(--ink); margin-top: 2px; transform-origin: 50% 70%; }
