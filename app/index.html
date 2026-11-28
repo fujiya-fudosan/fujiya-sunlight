@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>日当たり・日影シミュレーター｜株式会社富士屋不動産</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<link href="style.css" rel="stylesheet">
+</head>
+<body>
+<div id="app">
+  <aside id="panel" aria-label="操作パネル">
+    <header class="brand">
+      <div class="brand-name">株式会社富士屋不動産</div>
+      <h1>日当たり・日影シミュレーター</h1>
+      <button id="sheetToggle" class="sheet-toggle" type="button" aria-expanded="false">詳細設定を開く</button>
+    </header>
+
+    <!-- いつも見える主要操作（スマートフォンでは画面下部） -->
+    <section class="quick">
+      <div class="target-line">
+        <span class="pin" aria-hidden="true"></span>
+        <div>
+          <div id="targetName" class="target-name">対象物件が未指定です</div>
+          <div id="targetSub" class="target-sub">住所を検索するか、地図をクリックしてください</div>
+        </div>
+      </div>
+      <div id="statusNow" class="status-now" hidden></div>
+
+      <div class="row date-row">
+        <input id="date" type="date" aria-label="日付">
+        <input id="time" type="time" step="60" aria-label="時刻（1分単位）">
+      </div>
+      <div class="chips" role="group" aria-label="日付のショートカット">
+        <button type="button" data-day="today">本日</button>
+        <button type="button" data-day="spring">春分</button>
+        <button type="button" data-day="summer">夏至</button>
+        <button type="button" data-day="autumn">秋分</button>
+        <button type="button" data-day="winter">冬至</button>
+      </div>
+      <div class="slider-wrap">
+        <input id="slider" type="range" min="0" max="1440" step="15" aria-label="時刻スライダー">
+        <div class="slider-scale"><span id="sliderMin"></span><span id="sliderMax"></span></div>
+      </div>
+      <div class="chips" role="group" aria-label="時刻のショートカット">
+        <button type="button" data-time="540">9時</button>
+        <button type="button" data-time="720">12時</button>
+        <button type="button" data-time="900">15時</button>
+        <select id="step" aria-label="スライダーの刻み">
+          <option value="5">5分刻み</option>
+          <option value="15" selected>15分刻み</option>
+        </select>
+      </div>
+      <dl class="sun-info">
+        <div><dt>太陽高度</dt><dd id="sunAlt">—</dd></div>
+        <div><dt>方位角</dt><dd id="sunAz">—</dd></div>
+        <div><dt>日の出</dt><dd id="sunrise">—</dd></div>
+        <div><dt>日の入り</dt><dd id="sunset">—</dd></div>
+      </dl>
+    </section>
+
+    <div id="details" class="details">
+      <section>
+        <h2>対象物件</h2>
+        <form id="searchForm" class="row">
+          <input id="address" type="search" placeholder="住所（例：板橋区仲宿48-10）" autocomplete="off" aria-label="住所">
+          <button type="submit" class="primary">検索</button>
+        </form>
+        <ul id="searchResults" class="results"></ul>
+        <details class="sub">
+          <summary>緯度・経度で指定</summary>
+          <form id="llForm" class="row">
+            <input id="lat" type="number" step="0.000001" placeholder="緯度 35.75" aria-label="緯度">
+            <input id="lng" type="number" step="0.000001" placeholder="経度 139.71" aria-label="経度">
+            <button type="submit">移動</button>
+          </form>
+        </details>
+        <p class="hint">地図上の建物以外の場所をクリックすると、その地点を対象にします。建物をクリックすると建物情報が開きます。</p>
+      </section>
+
+      <section>
+        <h2>測定する高さ</h2>
+        <div class="chips" role="group" aria-label="測定高さ">
+          <button type="button" data-hm="0">地盤面 0m</button>
+          <button type="button" data-hm="1.5">1階窓 1.5m</button>
+          <button type="button" data-hm="4.5">2階窓 4.5m</button>
+          <button type="button" data-hm="7.5">3階窓 7.5m</button>
+        </div>
+        <label class="row inline">任意の高さ
+          <input id="hm" type="number" min="0" max="100" step="0.1" value="1.5" aria-label="測定高さ（m）"> m
+        </label>
+        <p class="hint">対象地点の地盤面からの高さです。周辺建物との地盤の高低差も計算に含めます。</p>
+      </section>
+
+      <section>
+        <h2>この地点の1日の日照</h2>
+        <div id="timelineBar" class="timeline-bar" aria-hidden="true"></div>
+        <div id="timelineSum" class="timeline-sum">対象物件を指定すると表示されます</div>
+        <ol id="timelineList" class="timeline-list"></ol>
+        <p class="hint">天候や雲の影響を除いた、幾何学的な直射日光の照射可能時間です（5分刻みで判定）。地図上の点としての判定で、窓の向きや対象建物自身による遮蔽は含みません。</p>
+      </section>
+
+      <section id="bldgSection" hidden>
+        <h2>選択した建物</h2>
+        <dl id="bldgInfo" class="kv"></dl>
+        <label class="row inline">建物の高さ
+          <input id="bldgH" type="number" min="0" max="400" step="0.1" aria-label="建物の高さ（m）"> m
+          <button id="bldgApply" type="button" class="primary">反映</button>
+        </label>
+        <div class="row wrap">
+          <button id="bldgTarget" type="button">この建物を対象物件にする</button>
+          <button id="bldgDelete" type="button">この建物を除外</button>
+          <button id="bldgReset" type="button">元のデータに戻す</button>
+        </div>
+        <p class="hint">修正した値は、このブラウザだけに保存されます。PLATEAUのデータそのものは変わりません。</p>
+      </section>
+
+      <section>
+        <h2>表示</h2>
+        <div class="row wrap">
+          <label class="inline">地図
+            <select id="basemap">
+              <option value="pale">淡色地図</option>
+              <option value="std">標準地図</option>
+              <option value="photo">航空写真</option>
+              <option value="none">建物のみ（2D建物モデル）</option>
+            </select>
+          </label>
+          <button id="view3d" type="button" aria-pressed="false">3D表示</button>
+        </div>
+        <label class="inline">建物の高さの基準
+          <select id="basis">
+            <option value="lod1">LOD1の高さ（屋根の中央値）</option>
+            <option value="measured">実測高さ（最も高い部分）</option>
+          </select>
+        </label>
+        <label class="check"><input id="includeTarget" type="checkbox"> 対象建物自身の影も表示する</label>
+        <div class="legend">
+          <span><i class="lg-shadow"></i>日影</span>
+          <span><i class="lg-target"></i>対象物件</span>
+          <span><i class="lg-edit"></i>手動修正</span>
+          <span><i class="lg-est"></i>高さ未取得・推定</span>
+        </div>
+      </section>
+
+      <section>
+        <h2>データ</h2>
+        <dl id="dataInfo" class="kv"></dl>
+        <div class="row wrap">
+          <button id="share" type="button">この条件のURLをコピー</button>
+          <button id="resetAll" type="button">手動修正をすべて戻す</button>
+        </div>
+        <p id="shareMsg" class="hint" role="status"></p>
+      </section>
+
+      <section>
+        <details class="notes">
+          <summary>注意事項・計算の前提</summary>
+          <ul>
+            <li>本シミュレーションは住宅購入検討用の参考資料です。実際の日照や、建築基準法上の日影規制への適合を保証するものではありません。</li>
+            <li>建物はPLATEAUのLOD1（外周形状を垂直に立ち上げた箱型）で計算しています。勾配屋根、庇、バルコニー、屋上設備、樹木、塀による影は含みません。</li>
+            <li>建物データは整備時点（主に2021年度調査）のものです。その後の新築・建て替え・解体は反映されていません。必ず現地でご確認ください。</li>
+            <li>建物の高さには計測誤差があります。高さが取得できなかった建物は一律3mとして扱い、「推定」と表示します。</li>
+            <li>影は対象地点の地盤面を基準とする水平な面で計算し、周辺建物の地盤の高低差を反映しています。斜面上に落ちる影の形は簡略化しています。</li>
+            <li>時刻は日本標準時です。正午と太陽が真南に来る時刻（南中時刻）は一致しません。</li>
+            <li>取得範囲外の建物や、太陽高度が6°未満のときの非常に長い影は、計算に含まれない場合があります。</li>
+          </ul>
+        </details>
+      </section>
+      <footer class="credit">出典：国土交通省 Project PLATEAU 3D都市モデル（加工して作成）、国土地理院 地理院タイル・標高・住所検索</footer>
+    </div>
+  </aside>
+
+  <main id="mapWrap">
+    <div id="map" aria-label="地図"></div>
+    <div id="north" class="north" aria-label="真北"><span>N</span><i></i></div>
+    <div id="loading" class="loading" hidden>建物データを読み込み中…</div>
+    <div id="toast" class="toast" role="status" hidden></div>
+  </main>
+</div>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

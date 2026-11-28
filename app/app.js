@@ -1,0 +1,480 @@
+// 富士屋不動産 日当たり・日影シミュレーター（第2段階）
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js';
+import { makeProjector, shadowExtent, shadowPolygons, isSunlit, dayTimeline, pointInRing } from './shadow.js';
+
+const DATA = './'; // 建物データ（同じ GitHub Pages から配信）
+const HALF = 700; // 日影を描く範囲（対象地点から東西南北 700m）
+const CANVAS_PX = 2048;
+const MIN_ALT_FOR_RANGE = 6; // 取得範囲の決定に使う最小太陽高度（°）
+const EDIT_KEY = 'fujiya-sunlight-edits-v1';
+const USAGE = { 401: '業務施設', 402: '商業施設', 403: '宿泊施設', 404: '商業系複合施設', 411: '住宅', 412: '共同住宅', 413: '店舗等併用住宅', 414: '店舗等併用共同住宅', 415: '作業所併用住宅', 421: '官公庁施設', 422: '文教厚生施設', 431: '運輸倉庫施設', 441: '工場', 451: '農林漁業用施設', 452: '供給処理施設', 453: '防衛施設', 454: 'その他', 461: '不明' };
+const CITY = { 13104: '新宿区', 13105: '文京区', 13114: '中野区', 13116: '豊島区', 13117: '北区', 13118: '荒川区', 13119: '板橋区', 13120: '練馬区', 13121: '足立区' };
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const loadEdits = () => { try { return JSON.parse(localStorage.getItem(EDIT_KEY) || '{}'); } catch { return {}; } };
+const saveEdits = () => { try { localStorage.setItem(EDIT_KEY, JSON.stringify(S.edits)); } catch { /* 保存できない環境では保存しない */ } };
+
+const S = {
+  index: null, target: null, proj: null, groundZ: null, groundSrc: '',
+  ymd: toJst(new Date()).ymd, minutes: 720, hm: 1.5, step: 15,
+  basis: 'lod1', includeTarget: false, base: 'pale', view3d: false,
+  meshCache: new Map(), buildings: [], byId: new Map(), targetBldg: null, selected: null,
+  edits: loadEdits(), times: null, timeline: null,
+};
+
+// ---------- 地図 ----------
+const GSI = (id, ext, max) => ({ type: 'raster', tiles: [`https://cyberjapandata.gsi.go.jp/xyz/${id}/{z}/{x}/{y}.${ext}`], tileSize: 256, maxzoom: max, attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">地理院タイル</a>' });
+const map = new maplibregl.Map({
+  container: 'map',
+  style: {
+    version: 8,
+    sources: { pale: GSI('pale', 'png', 18), std: GSI('std', 'png', 18), photo: GSI('seamlessphoto', 'jpg', 18) },
+    layers: [
+      { id: 'bg', type: 'background', paint: { 'background-color': '#fbfaf7' } },
+      { id: 'pale', type: 'raster', source: 'pale' },
+      { id: 'std', type: 'raster', source: 'std', layout: { visibility: 'none' } },
+      { id: 'photo', type: 'raster', source: 'photo', layout: { visibility: 'none' } },
+    ],
+  },
+  center: [139.7089, 35.7565], zoom: 16.5, maxZoom: 20, minZoom: 11, maxPitch: 70,
+  customAttribution: '国土交通省 PLATEAU（加工）',
+});
+map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
+map.on('rotate', () => { $('north').querySelector('i').style.transform = `rotate(${-map.getBearing()}deg)`; });
+
+const shadowCanvas = document.createElement('canvas');
+shadowCanvas.width = shadowCanvas.height = CANVAS_PX;
+const sctx = shadowCanvas.getContext('2d');
+
+map.on('load', async () => {
+  const empty = { type: 'FeatureCollection', features: [] };
+  map.addSource('shadow', { type: 'canvas', canvas: shadowCanvas, animate: false, coordinates: [[139.70, 35.76], [139.71, 35.76], [139.71, 35.75], [139.70, 35.75]] });
+  map.addLayer({ id: 'shadow', type: 'raster', source: 'shadow', paint: { 'raster-opacity': 0.42, 'raster-fade-duration': 0, 'raster-resampling': 'linear' } });
+  map.addSource('bldg', { type: 'geojson', data: empty, promoteId: 'id' });
+  map.addLayer({ id: 'bldg-fill', type: 'fill', source: 'bldg', paint: {
+    'fill-color': ['match', ['get', 'st'], 'edit', '#f6c27a', 'est', '#e6e6e3', ['interpolate', ['linear'], ['get', 'H'], 3, '#f3eee2', 10, '#ddd2ba', 20, '#b9c2ae', 45, '#7f9a8c', 90, '#2f5d50']],
+    'fill-opacity': 0.88 } });
+  map.addLayer({ id: 'bldg-line', type: 'line', source: 'bldg', filter: ['!=', ['get', 'st'], 'est'], paint: { 'line-color': '#8a8a84', 'line-width': 0.6 } });
+  map.addLayer({ id: 'bldg-line-est', type: 'line', source: 'bldg', filter: ['==', ['get', 'st'], 'est'], paint: { 'line-color': '#777', 'line-width': 0.8, 'line-dasharray': [2, 2] } });
+  map.addLayer({ id: 'bldg-3d', type: 'fill-extrusion', source: 'bldg', layout: { visibility: 'none' }, paint: {
+    'fill-extrusion-color': ['match', ['get', 'st'], 'edit', '#f6c27a', 'est', '#dcdcd8', ['interpolate', ['linear'], ['get', 'H'], 3, '#efe9dc', 20, '#b9c2ae', 90, '#2f5d50']],
+    'fill-extrusion-base': ['get', 'B'], 'fill-extrusion-height': ['+', ['get', 'B'], ['get', 'H']], 'fill-extrusion-opacity': 0.92 } });
+  map.addLayer({ id: 'bldg-sel', type: 'line', source: 'bldg', filter: ['==', ['get', 'id'], ''], paint: { 'line-color': '#2f5d50', 'line-width': 3 } });
+  map.addLayer({ id: 'bldg-target', type: 'line', source: 'bldg', filter: ['==', ['get', 'id'], ''], paint: { 'line-color': '#c8102e', 'line-width': 3.5 } });
+  map.addSource('target', { type: 'geojson', data: empty });
+  map.addLayer({ id: 'target', type: 'circle', source: 'target', paint: { 'circle-radius': 8, 'circle-color': '#c8102e', 'circle-stroke-color': '#fff', 'circle-stroke-width': 3 } });
+
+  try { S.index = await (await fetch(DATA + 'index.json')).json(); } catch { toast('建物データの一覧を読み込めませんでした'); }
+  renderDataInfo();
+  await applyUrlParams();
+});
+
+map.on('click', (e) => {
+  const f = map.queryRenderedFeatures(e.point, { layers: [S.view3d ? 'bldg-3d' : 'bldg-fill'] })[0];
+  if (f) { selectBuilding(f.properties.id); return; }
+  selectBuilding(null);
+  setTarget(e.lngLat.lat, e.lngLat.lng, { name: '地図で指定した地点' });
+});
+map.on('mousemove', (e) => {
+  const f = map.queryRenderedFeatures(e.point, { layers: [S.view3d ? 'bldg-3d' : 'bldg-fill'] })[0];
+  map.getCanvas().style.cursor = f ? 'pointer' : 'crosshair';
+});
+
+// ---------- 対象地点の設定と建物の読み込み ----------
+const inArea = (lat, lng) => lat > 35.4 && lat < 36.0 && lng > 139.4 && lng < 140.1;
+
+async function setTarget(lat, lng, info = {}) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || !inArea(lat, lng)) { toast('東京23区周辺の地点を指定してください'); return; }
+  S.target = { lat, lng, name: info.name || '対象物件', address: info.address || '', id: info.id || '' };
+  S.proj = makeProjector(lat, lng);
+  $('targetName').textContent = S.target.name;
+  $('targetSub').textContent = [S.target.address, `${lat.toFixed(6)}, ${lng.toFixed(6)}`].filter(Boolean).join('　');
+  map.getSource('target').setData({ type: 'Feature', geometry: { type: 'Point', coordinates: [lng, lat] }, properties: {} });
+  const c = (x, y) => S.proj.toLL(x, y);
+  map.getSource('shadow').setCoordinates([c(-HALF, HALF), c(HALF, HALF), c(HALF, -HALF), c(-HALF, -HALF)]);
+  if (!info.keepView) map.easeTo({ center: [lng, lat], zoom: Math.max(map.getZoom(), 17.3), duration: 600 });
+  await loadBuildings();
+  S.groundZ = null;
+  await fetchGround(lat, lng);
+}
+
+async function fetchGround(lat, lng) {
+  // 対象地点が既存建物の中なら、その建物の地盤の標高（PLATEAU）を使う。建物外は国土地理院の標高を使う
+  if (S.targetBldg) { S.groundZ = S.targetBldg.base; S.groundSrc = '対象建物の地盤（PLATEAU）'; refreshAll(); return; }
+  try {
+    const r = await (await fetch(`https://cyberjapandata2.gsi.go.jp/general/dem/scripts/getelevation.php?lon=${lng}&lat=${lat}&outtype=JSON`)).json();
+    const z = Number(r.elevation);
+    if (Number.isFinite(z)) { S.groundZ = z; S.groundSrc = `国土地理院 標高（${r.hsrc || ''}）`; }
+  } catch { /* 下の代替値を使う */ }
+  if (S.groundZ == null) {
+    const near = S.buildings.map((b) => ({ b, d: Math.hypot(b.cx, b.cy) })).sort((a, b) => a.d - b.d).slice(0, 7).map((x) => x.b.base).sort((a, b) => a - b);
+    S.groundZ = near.length ? near[near.length >> 1] : 0; S.groundSrc = '周辺建物の地盤（推定）';
+  }
+  refreshAll();
+}
+
+function meshDistance(m) { // 対象地点から区画の外接矩形までの距離（m）
+  const [x1, y1] = S.proj.toXY(m.bbox[0], m.bbox[1]), [x2, y2] = S.proj.toXY(m.bbox[2], m.bbox[3]);
+  const dx = Math.max(x1 - 0, 0, 0 - x2), dy = Math.max(y1 - 0, 0, 0 - y2);
+  return Math.hypot(dx, dy);
+}
+
+async function loadBuildings() {
+  if (!S.index) return;
+  // 表示範囲（700m）に加え、背の高い建物は太陽高度6°の影が届く距離まで取得する
+  const need = S.index.meshes.filter((m) => { const d = meshDistance(m); return d <= HALF || d <= Math.min(2500, m.maxH / Math.tan(MIN_ALT_FOR_RANGE * Math.PI / 180)); });
+  const missing = need.filter((m) => !S.meshCache.has(m.m));
+  if (missing.length) {
+    $('loading').hidden = false;
+    $('loading').textContent = `建物データを読み込み中…（${missing.length}区画）`;
+    await Promise.all(missing.map(async (m) => {
+      try { S.meshCache.set(m.m, await (await fetch(`${DATA}bldg/${m.m}.json`)).json()); } catch { S.meshCache.set(m.m, []); }
+    }));
+    $('loading').hidden = true;
+  }
+  S.buildings = []; S.byId = new Map();
+  for (const m of need) for (const r of S.meshCache.get(m.m) || []) {
+    if (S.byId.has(r.i)) continue;
+    const xy = r.g[0].map(([lng, lat]) => S.proj.toXY(lng, lat));
+    let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity, cx = 0, cy = 0;
+    for (const [x, y] of xy) { minx = Math.min(minx, x); maxx = Math.max(maxx, x); miny = Math.min(miny, y); maxy = Math.max(maxy, y); cx += x; cy += y; }
+    const b = { id: r.i, r, xy, bbox: [minx, miny, maxx, maxy], cx: cx / xy.length, cy: cy / xy.length, base: r.b };
+    S.buildings.push(b); S.byId.set(b.id, b);
+  }
+  S.targetBldg = S.buildings.find((b) => b.bbox[0] <= 0 && b.bbox[2] >= 0 && b.bbox[1] <= 0 && b.bbox[3] >= 0 && pointInRing(0, 0, b.xy)) || null;
+  applyHeights();
+  S.meshesUsed = need.length;
+}
+
+// 高さの基準・手動修正を反映して、各建物の上端標高（top）を決める
+function applyHeights() {
+  for (const b of S.buildings) {
+    const r = b.r, ed = S.edits[b.id];
+    const lod1H = Math.round((r.t - r.b) * 100) / 100;
+    const estimated = r.h == null; // 実測高さがない建物は一律値（推定）
+    let H = S.basis === 'measured' && r.h != null ? r.h : lod1H;
+    b.state = estimated ? 'est' : 'plateau';
+    if (ed && Number.isFinite(ed.H)) { H = ed.H; b.state = 'edit'; }
+    b.deleted = !!(ed && ed.deleted);
+    b.H = H; b.top = r.b + H; b.lod1H = lod1H; b.estimated = estimated;
+  }
+  updateBuildingLayer();
+}
+
+function updateBuildingLayer() {
+  const g0 = S.targetBldg ? S.targetBldg.base : 0;
+  const fc = { type: 'FeatureCollection', features: S.buildings.filter((b) => !b.deleted).map((b) => ({
+    type: 'Feature', properties: { id: b.id, H: b.H, B: Math.max(0, Math.round((b.base - (S.groundZ ?? g0)) * 10) / 10), st: b.state },
+    geometry: { type: 'Polygon', coordinates: b.r.g.map((ring) => ring.concat([ring[0]])) },
+  })) };
+  if (!map.getLayer('bldg-target')) return;
+  map.getSource('bldg').setData(fc);
+  map.setFilter('bldg-target', ['==', ['get', 'id'], S.targetBldg ? S.targetBldg.id : '']);
+}
+
+// ---------- 計算と描画 ----------
+const curDate = () => jstDate(S.ymd, S.minutes);
+const z0 = () => (S.groundZ ?? 0) + S.hm;
+const excludeId = () => (S.includeTarget ? null : S.targetBldg?.id);
+
+let raf = 0;
+function scheduleDraw() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(); }); }
+
+function draw() {
+  const ll = S.target ?? { lat: map.getCenter().lat, lng: map.getCenter().lng };
+  const sun = sunPosition(curDate(), ll.lat, ll.lng);
+  $('sunAlt').textContent = sun.altitude > -1 ? `${sun.altitude.toFixed(1)}°` : '日没後';
+  $('sunAz').textContent = `${sun.azimuth.toFixed(1)}°`;
+  if (!S.target) return;
+  // 日影（測定面の高さ z0 に落ちる影）を描く。重なった部分は不透明で塗ってからレイヤー全体を半透明にするため、濃くならない
+  sctx.setTransform(1, 0, 0, 1, 0, 0);
+  sctx.clearRect(0, 0, CANVAS_PX, CANVAS_PX);
+  const k = CANVAS_PX / (2 * HALF);
+  sctx.setTransform(k, 0, 0, -k, CANVAS_PX / 2, CANVAS_PX / 2);
+  sctx.fillStyle = '#2b2b2b';
+  if (sun.altitude > 0) {
+    const zz = z0(), ex = excludeId();
+    sctx.beginPath();
+    for (const b of S.buildings) {
+      if (b.deleted || b.id === ex) continue;
+      const ext = shadowExtent(b.base, b.top, zz, sun);
+      if (!ext) continue;
+      if (b.bbox[2] + ext.s1 < -HALF || b.bbox[0] - ext.s1 > HALF || b.bbox[3] + ext.s1 < -HALF || b.bbox[1] - ext.s1 > HALF) continue;
+      for (const poly of shadowPolygons(b.xy, ext)) {
+        // すべて同じ向き（反時計回り）にそろえ、1つのパスで塗る（重なりが打ち消されないように）
+        let a = 0; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) a += poly[j][0] * poly[i][1] - poly[i][0] * poly[j][1];
+        if (Math.abs(a) < 1e-4) continue;
+        const p = a > 0 ? poly : poly.slice().reverse();
+        sctx.moveTo(p[0][0], p[0][1]);
+        for (let i = 1; i < p.length; i++) sctx.lineTo(p[i][0], p[i][1]);
+        sctx.closePath();
+      }
+    }
+    sctx.fill('nonzero');
+  } else {
+    // 夜間は全面を日影として示す
+    sctx.fillRect(-HALF, -HALF, 2 * HALF, 2 * HALF);
+  }
+  const src = map.getSource('shadow');
+  if (src) { src.play(); src.pause(); }
+
+  // 対象地点の現在の状態
+  const st = $('statusNow');
+  st.hidden = false;
+  if (sun.altitude <= 0) { st.className = 'status-now shade'; st.textContent = '太陽が出ていない時間です（直射日光なし）'; }
+  else if (isSunlit(0, 0, z0(), sun, S.buildings, excludeId())) { st.className = 'status-now sun'; st.textContent = `いま日が当たっています（高さ${S.hm}m）`; }
+  else { st.className = 'status-now shade'; st.textContent = `いま日影です（高さ${S.hm}m）`; }
+  if (sun.altitude > 0 && sun.altitude < MIN_ALT_FOR_RANGE) st.textContent += '　※太陽が低く、遠くの建物の影が含まれない場合があります';
+  drawTimelineNow();
+}
+
+function computeTimeline() {
+  if (!S.target || !S.times || S.times.sunrise == null) { S.timeline = null; return; }
+  const { lat, lng } = S.target, zz = z0(), ex = excludeId();
+  S.timeline = dayTimeline(S.times.sunrise, S.times.sunset, 5, (m) => sunPosition(jstDate(S.ymd, m), lat, lng), (sun) => isSunlit(0, 0, zz, sun, S.buildings, ex));
+  const bar = $('timelineBar'), list = $('timelineList');
+  bar.replaceChildren(); list.replaceChildren();
+  const span = S.times.sunset - S.times.sunrise;
+  let sunMin = 0, shadeMin = 0;
+  for (const seg of S.timeline) {
+    const s = el('span', seg.sun ? 'sun' : 'shade'); s.style.width = `${((seg.to - seg.from) / span) * 100}%`; bar.append(s);
+    const li = el('li', seg.sun ? 's' : 'd', `${fmtTime(seg.from)}〜${fmtTime(seg.to)}　${seg.sun ? '日照' : '日影'}`); list.append(li);
+    if (seg.sun) sunMin += seg.to - seg.from; else shadeMin += seg.to - seg.from;
+  }
+  bar.append(el('i', 'now'));
+  const hm = (m) => `${Math.floor(Math.round(m) / 60)}時間${Math.round(m) % 60}分`;
+  const first = S.timeline.find((x) => x.sun), last = [...S.timeline].reverse().find((x) => x.sun);
+  $('timelineSum').textContent = sunMin
+    ? `合計日照時間 ${hm(sunMin)}（日影 ${hm(shadeMin)}）　日照 ${fmtTime(first.from)}〜${fmtTime(last.to)}`
+    : `終日日影です（日影 ${hm(shadeMin)}）`;
+  drawTimelineNow();
+}
+function drawTimelineNow() {
+  const now = $('timelineBar').querySelector('.now');
+  if (!now || !S.times || S.times.sunrise == null) return;
+  const p = (S.minutes - S.times.sunrise) / (S.times.sunset - S.times.sunrise);
+  now.style.left = `${Math.max(0, Math.min(1, p)) * 100}%`;
+  now.hidden = p < 0 || p > 1;
+}
+
+function refreshDay() {
+  const ll = S.target ?? { lat: 35.7565, lng: 139.7089 };
+  S.times = sunTimes(S.ymd, ll.lat, ll.lng);
+  $('sunrise').textContent = S.times.sunrise != null ? fmtTime(S.times.sunrise) : '—';
+  $('sunset').textContent = S.times.sunset != null ? fmtTime(S.times.sunset) : '—';
+  const sl = $('slider'), step = S.step;
+  sl.step = step;
+  sl.min = Math.floor(S.times.sunrise / step) * step;
+  sl.max = Math.ceil(S.times.sunset / step) * step;
+  $('sliderMin').textContent = `日の出 ${fmtTime(S.times.sunrise)}`;
+  $('sliderMax').textContent = `日の入り ${fmtTime(S.times.sunset)}`;
+}
+
+function refreshAll() {
+  refreshDay();
+  syncInputs();
+  updateBuildingLayer();
+  computeTimeline();
+  scheduleDraw();
+  if (S.selected) renderBuilding();
+  renderDataInfo();
+}
+
+function syncInputs() {
+  $('date').value = S.ymd;
+  $('time').value = `${String(Math.floor(S.minutes / 60)).padStart(2, '0')}:${String(Math.round(S.minutes % 60)).padStart(2, '0')}`;
+  $('slider').value = S.minutes;
+  $('hm').value = S.hm;
+  document.querySelectorAll('[data-hm]').forEach((b) => b.classList.toggle('on', Number(b.dataset.hm) === S.hm));
+  document.querySelectorAll('[data-time]').forEach((b) => b.classList.toggle('on', Number(b.dataset.time) === S.minutes));
+  const sp = seasonalPoints(Number(S.ymd.slice(0, 4)));
+  document.querySelectorAll('[data-day]').forEach((b) => {
+    const k = b.dataset.day;
+    b.classList.toggle('on', k === 'today' ? S.ymd === toJst(new Date()).ymd : sp[k]?.ymd === S.ymd);
+    if (sp[k]) b.title = sp[k].ymd;
+  });
+}
+
+// ---------- 建物情報・編集 ----------
+function selectBuilding(id) {
+  S.selected = id ? S.byId.get(id) : null;
+  map.setFilter('bldg-sel', ['==', ['get', 'id'], id || '']);
+  $('bldgSection').hidden = !S.selected;
+  if (S.selected) { renderBuilding(); openSheet(true); $('bldgSection').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+}
+
+function renderBuilding() {
+  const b = S.selected; if (!b) return;
+  const r = b.r, dl = $('bldgInfo');
+  dl.replaceChildren();
+  const row = (k, v, tag) => { dl.append(el('dt', null, k)); const dd = el('dd', null, v); if (tag) dd.append(el('span', `tag ${tag[0]}`, tag[1])); dl.append(dd); };
+  const src = b.state === 'edit' ? ['edit', '手動入力'] : ['src', 'PLATEAU'];
+  row('計算に使う高さ', `${b.H.toFixed(1)} m`, b.state === 'est' ? ['est', '推定（一律3m）'] : src);
+  row('LOD1の高さ', `${b.lod1H.toFixed(1)} m（屋根の中央値）`);
+  row('実測高さ', r.h != null ? `${r.h.toFixed(1)} m（最も高い部分）` : '未取得');
+  row('地上階数', r.s != null ? `${r.s}階` : '未取得');
+  row('用途', USAGE[r.u] || (r.u ? `コード ${r.u}` : '未取得'));
+  row('地盤の標高', `${r.b.toFixed(2)} m`);
+  if (S.groundZ != null) row('対象地点との地盤差', `${(r.b - S.groundZ >= 0 ? '+' : '') + (r.b - S.groundZ).toFixed(2)} m`);
+  row('調査年', r.y && r.y !== '0001' ? `${r.y}年` : '不明');
+  row('データ作成日', r.c || '不明');
+  row('所在区', CITY[r.w] || r.w || '不明');
+  row('建物ID', b.id);
+  if (b.deleted) row('状態', '計算から除外中', ['edit', '手動']);
+  $('bldgH').value = b.H.toFixed(1);
+  $('bldgDelete').textContent = b.deleted ? '除外を取り消す' : 'この建物を除外';
+}
+
+function editSelected(patch) {
+  const b = S.selected; if (!b) return;
+  const cur = S.edits[b.id] || {};
+  const next = { ...cur, ...patch };
+  if (next.H == null && !next.deleted) delete S.edits[b.id]; else S.edits[b.id] = next;
+  saveEdits(); applyHeights(); refreshAll();
+}
+
+$('bldgApply').addEventListener('click', () => {
+  const v = Number($('bldgH').value);
+  if (!Number.isFinite(v) || v < 0 || v > 400) { toast('高さは0〜400mで入力してください'); return; }
+  editSelected({ H: Math.round(v * 10) / 10 });
+  toast('建物の高さを変更しました');
+});
+$('bldgDelete').addEventListener('click', () => editSelected({ deleted: !S.selected?.deleted }));
+$('bldgReset').addEventListener('click', () => { if (!S.selected) return; delete S.edits[S.selected.id]; saveEdits(); applyHeights(); refreshAll(); toast('元のデータに戻しました'); });
+$('bldgTarget').addEventListener('click', () => {
+  const b = S.selected; if (!b) return;
+  const [lng, lat] = S.proj.toLL(b.cx, b.cy);
+  selectBuilding(null);
+  setTarget(lat, lng, { name: S.target?.name || '対象物件', address: S.target?.address, id: S.target?.id, keepView: true });
+});
+$('resetAll').addEventListener('click', () => { S.edits = {}; saveEdits(); applyHeights(); refreshAll(); toast('手動修正をすべて元に戻しました'); });
+
+// ---------- 住所検索 ----------
+$('searchForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const q = $('address').value.trim();
+  if (!q) return;
+  S.urlName = ''; S.urlId = '';
+  await searchAddress(q, true);
+});
+async function searchAddress(q, pickFirst) {
+  const ul = $('searchResults'); ul.replaceChildren(el('li', 'hint', '検索中…'));
+  try {
+    const res = await (await fetch(`https://msearch.gsi.go.jp/address-search/AddressSearch?q=${encodeURIComponent(q)}`)).json();
+    ul.replaceChildren();
+    if (!res.length) { ul.append(el('li', 'hint', '見つかりませんでした。番地を省くか、地図をクリックしてください。')); return; }
+    res.slice(0, 6).forEach((r, i) => {
+      const [lng, lat] = r.geometry.coordinates;
+      const btn = el('button', null, r.properties.title); btn.type = 'button';
+      btn.addEventListener('click', () => { S.urlName = ''; setTarget(lat, lng, { name: r.properties.title, address: r.properties.title }); });
+      const li = el('li'); li.append(btn); ul.append(li);
+      if (i === 0 && pickFirst) setTarget(lat, lng, { name: S.urlName || r.properties.title, address: r.properties.title, id: S.urlId || '' });
+    });
+    if (res.length > 1) ul.prepend(el('li', 'hint', '候補が複数あります。違う場合は選び直してください。'));
+  } catch { ul.replaceChildren(el('li', 'hint', '住所検索に接続できませんでした。')); }
+}
+$('llForm').addEventListener('submit', (e) => { e.preventDefault(); setTarget(Number($('lat').value), Number($('lng').value), { name: '緯度・経度で指定した地点' }); });
+
+// ---------- 日付・時刻・高さの操作 ----------
+const setMinutes = (m) => { S.minutes = Math.max(0, Math.min(1439, Math.round(m))); syncInputs(); scheduleDraw(); };
+$('slider').addEventListener('input', (e) => setMinutes(Number(e.target.value)));
+$('time').addEventListener('change', (e) => { const [h, m] = e.target.value.split(':').map(Number); if (Number.isFinite(h)) setMinutes(h * 60 + (m || 0)); });
+$('date').addEventListener('change', (e) => { if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) { S.ymd = e.target.value; refreshAll(); } });
+document.querySelectorAll('[data-time]').forEach((b) => b.addEventListener('click', () => setMinutes(Number(b.dataset.time))));
+document.querySelectorAll('[data-day]').forEach((b) => b.addEventListener('click', () => {
+  const k = b.dataset.day;
+  if (k === 'today') S.ymd = toJst(new Date()).ymd;
+  else S.ymd = seasonalPoints(Number(S.ymd.slice(0, 4)))[k].ymd;
+  refreshAll();
+}));
+$('step').addEventListener('change', (e) => { S.step = Number(e.target.value); refreshDay(); });
+const setHm = (v) => { if (!Number.isFinite(v) || v < 0 || v > 100) { toast('測定高さは0〜100mで入力してください'); return; } S.hm = Math.round(v * 10) / 10; refreshAll(); };
+document.querySelectorAll('[data-hm]').forEach((b) => b.addEventListener('click', () => setHm(Number(b.dataset.hm))));
+$('hm').addEventListener('change', (e) => setHm(Number(e.target.value)));
+
+// ---------- 表示の切り替え ----------
+$('basemap').addEventListener('change', (e) => {
+  S.base = e.target.value;
+  for (const id of ['pale', 'std', 'photo']) map.setLayoutProperty(id, 'visibility', id === S.base ? 'visible' : 'none');
+});
+$('view3d').addEventListener('click', () => {
+  S.view3d = !S.view3d;
+  $('view3d').setAttribute('aria-pressed', String(S.view3d));
+  map.setLayoutProperty('bldg-3d', 'visibility', S.view3d ? 'visible' : 'none');
+  map.setLayoutProperty('bldg-fill', 'visibility', S.view3d ? 'none' : 'visible');
+  map.easeTo({ pitch: S.view3d ? 55 : 0, duration: 700 });
+});
+$('basis').addEventListener('change', (e) => { S.basis = e.target.value; applyHeights(); refreshAll(); });
+$('includeTarget').addEventListener('change', (e) => { S.includeTarget = e.target.checked; refreshAll(); });
+
+// ---------- スマートフォンの下部シート ----------
+function openSheet(open) {
+  const p = $('panel');
+  p.classList.toggle('open', open);
+  $('sheetToggle').setAttribute('aria-expanded', String(open));
+  $('sheetToggle').textContent = open ? '地図を広く表示' : '詳細設定を開く';
+}
+$('sheetToggle').addEventListener('click', () => openSheet(!$('panel').classList.contains('open')));
+
+// ---------- データ情報・共有 ----------
+function renderDataInfo() {
+  const dl = $('dataInfo'); dl.replaceChildren();
+  const row = (k, v) => { dl.append(el('dt', null, k)); dl.append(el('dd', null, v)); };
+  if (!S.index) { row('建物データ', '読み込めませんでした'); return; }
+  row('建物データ', S.index.sources.map((s) => `${s.name}（${s.year}年度）`).join('、'));
+  row('データ更新', S.index.generated.slice(0, 10));
+  if (S.buildings.length) {
+    const years = {}; for (const b of S.buildings) if (b.r.y && b.r.y !== '0001') years[b.r.y] = (years[b.r.y] || 0) + 1;
+    const top = Object.entries(years).sort((a, b) => b[1] - a[1])[0];
+    row('計算対象の建物', `${S.buildings.length.toLocaleString()}棟（${S.meshesUsed}区画）`);
+    if (top) row('主な調査年', `${top[0]}年`);
+    row('高さ未取得', `${S.buildings.filter((b) => b.estimated).length}棟`);
+    row('手動修正', `${Object.keys(S.edits).filter((id) => S.byId.has(id)).length}棟`);
+  }
+  if (S.groundZ != null) row('対象地点の地盤', `${S.groundZ.toFixed(2)} m（${S.groundSrc}）`);
+}
+
+$('share').addEventListener('click', async () => {
+  if (!S.target) { $('shareMsg').textContent = '先に対象物件を指定してください'; return; }
+  const p = new URLSearchParams({ lat: S.target.lat.toFixed(6), lng: S.target.lng.toFixed(6), date: S.ymd, time: $('time').value, height: String(S.hm) });
+  if (S.target.name) p.set('name', S.target.name);
+  if (S.target.address) p.set('address', S.target.address);
+  if (S.target.id) p.set('id', S.target.id);
+  const url = `${location.origin}${location.pathname}?${p}`;
+  try { await navigator.clipboard.writeText(url); $('shareMsg').textContent = 'URLをコピーしました'; }
+  catch { $('shareMsg').textContent = url; }
+});
+
+let toastTimer = 0;
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 2600); }
+
+// ---------- URLパラメータ（既存の顧客専用マップからの起動用） ----------
+async function applyUrlParams() {
+  const q = new URLSearchParams(location.search);
+  const text = (k, max = 100) => { const v = q.get(k); return v ? v.replace(/[\u0000-\u001f<>]/g, '').slice(0, max) : ''; };
+  const date = q.get('date'), time = q.get('time'), height = q.get('height');
+  if (date && /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(jstDate(date, 0).getTime())) S.ymd = date;
+  if (time && /^\d{1,2}:\d{2}$/.test(time)) { const [h, m] = time.split(':').map(Number); if (h < 24 && m < 60) S.minutes = h * 60 + m; }
+  if (height != null && height !== '') { const v = Number(height); if (Number.isFinite(v) && v >= 0 && v <= 100) S.hm = Math.round(v * 10) / 10; }
+  const name = text('name'), id = text('id', 40), address = text('address', 200) || text('addr', 200);
+  S.urlName = name; S.urlId = id;
+  const lat = Number(q.get('lat')), lng = Number(q.get('lng'));
+  refreshAll();
+  if (q.has('lat') && q.has('lng') && Number.isFinite(lat) && Number.isFinite(lng) && inArea(lat, lng)) {
+    await setTarget(lat, lng, { name: name || address || '対象物件', address, id });
+  } else if (address) {
+    $('address').value = address;
+    await searchAddress(address, true);
+  } else if (q.has('lat') || q.has('lng')) {
+    toast('URLの緯度・経度が正しくありません');
+  }
+}
+
+// 初期表示（パラメータなし）：冬至・12時・1階窓
+(() => {
+  const sp = seasonalPoints(Number(S.ymd.slice(0, 4)));
+  if (!location.search) { S.ymd = sp.winter.ymd; S.minutes = 720; }
+  refreshAll();
+})();

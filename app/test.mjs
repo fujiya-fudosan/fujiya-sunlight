@@ -1,0 +1,64 @@
+// 計算の自動検証（依頼書「17．動作確認」と国立天文台の暦要項との照合）
+// 実行: node app/test.mjs
+import { sunPosition, sunTimes, seasonalPoints, jstDate, fmtTime } from './sun.js';
+import { makeProjector, shadowExtent, isSunlit } from './shadow.js';
+
+let ok = 0, ng = 0;
+const check = (name, cond, detail) => { if (cond) { ok++; console.log(`OK  ${name}  ${detail ?? ''}`); } else { ng++; console.log(`NG  ${name}  ${detail ?? ''}`); } };
+const near = (a, b, tol) => Math.abs(a - b) <= tol;
+
+// 1) 建物高さ9m・太陽高度30°：水平面の影は約15.59m、測定高さ4.5mでは約7.79m
+const sun30 = { altitude: 30, azimuth: 180 };
+const e1 = shadowExtent(0, 9, 0, sun30), e2 = shadowExtent(0, 9, 4.5, sun30);
+check('影の長さ 9m/30°', near(e1.s1, 15.59, 0.005), e1.s1.toFixed(2) + 'm');
+check('影の長さ 測定高さ4.5m', near(e2.s1, 7.79, 0.005), e2.s1.toFixed(2) + 'm');
+
+// 2) 朝は西側、夕方は東側に影が伸びる（東京・冬至）
+const T = { lat: 35.756493, lng: 139.708878 };
+const am = sunPosition(jstDate('2026-12-22', 9 * 60), T.lat, T.lng), pm = sunPosition(jstDate('2026-12-22', 15 * 60), T.lat, T.lng);
+const eAm = shadowExtent(0, 9, 0, am), ePm = shadowExtent(0, 9, 0, pm);
+check('朝9時は影が西向き', eAm.dx < 0, `影の東西成分 ${eAm.dx.toFixed(2)}`);
+check('夕方15時は影が東向き', ePm.dx > 0, `影の東西成分 ${ePm.dx.toFixed(2)}`);
+
+// 3) 東京の冬至正午付近の太陽高度は約31°
+const st = sunTimes('2026-12-22', T.lat, T.lng);
+check('冬至の南中高度 約31°', near(st.transitAltitude, 31, 0.5), `${st.transitAltitude.toFixed(2)}°（南中 ${fmtTime(st.transit)}）`);
+
+// 4) 夏至と冬至で影の長さが変化（正午）
+const sS = sunPosition(jstDate('2026-06-21', 720), T.lat, T.lng), sW = sunPosition(jstDate('2026-12-22', 720), T.lat, T.lng);
+const lS = shadowExtent(0, 9, 0, sS).s1, lW = shadowExtent(0, 9, 0, sW).s1;
+check('夏至の影は冬至より短い', lS < lW / 3, `夏至 ${lS.toFixed(2)}m / 冬至 ${lW.toFixed(2)}m`);
+
+// 5) 地盤に高低差がある場合：測定面より3m高い地盤に建つ高さ9mの建物
+const eHigh = shadowExtent(3, 12, 0, sun30);
+check('高台の建物の影は離れた位置から始まり長くなる', near(eHigh.s0, 5.196, 0.01) && near(eHigh.s1, 20.78, 0.01), `${eHigh.s0.toFixed(2)}〜${eHigh.s1.toFixed(2)}m`);
+const eLow = shadowExtent(-3, 6, 0, sun30);
+check('低い地盤の建物の影は短くなる', near(eLow.s1, 10.39, 0.01), `${eLow.s1.toFixed(2)}m`);
+
+// 6) 建物高さを変えると影が変わる／南側の建物による1階・2階の違い
+const P = makeProjector(T.lat, T.lng);
+const box = (cx, cy, w, d) => [[cx - w / 2, cy - d / 2], [cx + w / 2, cy - d / 2], [cx + w / 2, cy + d / 2], [cx - w / 2, cy + d / 2]];
+const south = (h) => ({ id: 'S', xy: box(0, -8, 10, 8), base: 0, top: h, bbox: [-5, -12, 5, -4] }); // 対象地点の4m南に奥行8mの建物
+const noonW = sunPosition(jstDate('2026-12-22', 11 * 60 + 42), T.lat, T.lng);
+check('南側3階建て(9m)：1階窓(1.5m)は日影', !isSunlit(0, 0, 1.5, noonW, [south(9)]));
+check('南側3階建て(9m)：3階窓(7.5m)は日照', isSunlit(0, 0, 7.5, noonW, [south(9)]));
+check('建物高さを変えると影の長さが変わる', shadowExtent(0, 12, 0, noonW).s1 > shadowExtent(0, 9, 0, noonW).s1, `9m→${shadowExtent(0, 9, 0, noonW).s1.toFixed(1)}m、12m→${shadowExtent(0, 12, 0, noonW).s1.toFixed(1)}m`);
+const lit1 = isSunlit(0, 0, 1.5, noonW, [south(3)]);
+check('南側を平屋(3m)に変更すると1階窓に日が当たる', lit1);
+
+// 7) 日没後に直射日光が当たる表示にならない
+const night = sunPosition(jstDate('2026-12-22', 18 * 60), T.lat, T.lng);
+check('日没後は日照にならない', !isSunlit(0, 0, 0, night, []), `高度 ${night.altitude.toFixed(1)}°`);
+
+// 8) 国立天文台 暦要項との照合（二十四節気・東京の日出入）
+const sp26 = seasonalPoints(2026), sp27 = seasonalPoints(2027);
+const naoj = { 2026: ['2026-03-20', '2026-06-21', '2026-09-23', '2026-12-22'], 2027: ['2027-03-21', '2027-06-21', '2027-09-23', '2027-12-22'] };
+check('2026年の春分・夏至・秋分・冬至', [sp26.spring, sp26.summer, sp26.autumn, sp26.winter].map((x) => x.ymd).join() === naoj[2026].join(), `冬至 ${sp26.winter.ymd} ${fmtTime(sp26.winter.minutes)}（天文台 5時50分）`);
+check('2027年の春分・夏至・秋分・冬至', [sp27.spring, sp27.summer, sp27.autumn, sp27.winter].map((x) => x.ymd).join() === naoj[2027].join(), `冬至 ${sp27.winter.ymd} ${fmtTime(sp27.winter.minutes)}（天文台 11時42分）`);
+const tokyo = sunTimes('2026-01-01', 35.6581, 139.7414); // 暦要項の「東京」の地点
+check('東京 2026-01-01 日の出 6:51・日の入り 16:38', fmtTime(tokyo.sunrise) === '6:51' && fmtTime(tokyo.sunset) === '16:38', `${fmtTime(tokyo.sunrise)} / ${fmtTime(tokyo.sunset)}`);
+const tokyo2 = sunTimes('2026-06-20', 35.6581, 139.7414);
+check('東京 2026-06-20 日の出 4:25・日の入り 19:00', fmtTime(tokyo2.sunrise) === '4:25' && fmtTime(tokyo2.sunset) === '19:00', `${fmtTime(tokyo2.sunrise)} / ${fmtTime(tokyo2.sunset)}`);
+
+console.log(`\n結果: OK ${ok} / NG ${ng}`);
+process.exit(ng ? 1 : 0);
