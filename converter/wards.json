@@ -1,0 +1,5 @@
+[
+  { "code": "13119", "name": "板橋区", "year": 2025, "dataset": "plateau-13119-itabashi-ku-2025" },
+  { "code": "13117", "name": "北区", "year": 2025, "dataset": "plateau-13117-kita-ku-2025" },
+  { "code": "13116", "name": "豊島区", "year": 2025, "dataset": "plateau-13116-toshima-ku-2025" }
+]
