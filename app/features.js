@@ -530,10 +530,13 @@ export function initFeatures(C) {
   }
   function composeImage(panels, labels, opt) {
     const scale = opt.scale, pw = panels[0].width, ph = panels[0].height, gap = Math.round(8 * scale);
-    const W = pw * panels.length + gap * (panels.length - 1), headH = Math.round(86 * scale), labH = labels ? Math.round(34 * scale) : 0;
+    const W = pw * panels.length + gap * (panels.length - 1), labH = labels ? Math.round(34 * scale) : 0;
     const out = document.createElement('canvas');
     const font = (w, px) => `${w} ${Math.round(px * scale)}px 'Noto Sans JP','Hiragino Sans','Yu Gothic',sans-serif`;
-    const tmp = out.getContext('2d'); tmp.font = font(400, 12);
+    const tmp = out.getContext('2d'); tmp.font = font(400, 13);
+    const infoLines = opt.info.split('\n').flatMap((t) => wrapText(tmp, t.trim(), W - 32 * scale));
+    const headH = Math.round((66 + infoLines.length * 19) * scale);
+    tmp.font = font(400, 12);
     const notes = [
       '本資料は住宅購入検討用の参考資料であり、実際の日照や建築基準法上の日影規制への適合を保証するものではありません。天候・雲の影響は含みません。',
       '建物はPLATEAUのLOD1（箱型）で計算しています。勾配屋根・庇・バルコニー・屋上設備・樹木の影、データ整備後の新築・解体は反映されていません。',
@@ -550,7 +553,7 @@ export function initFeatures(C) {
     x.fillStyle = '#2f5d50'; x.font = font(700, 13); x.fillText('株式会社富士屋不動産', 16 * scale, 26 * scale);
     x.fillStyle = '#1f2523'; x.font = font(700, 18); x.fillText(`日当たり・日影シミュレーション　${S.target.name || ''}`, 16 * scale, 50 * scale);
     x.font = font(400, 13); x.fillStyle = '#3d413f';
-    x.fillText(opt.info, 16 * scale, 74 * scale);
+    infoLines.forEach((l, i) => x.fillText(l, 16 * scale, (74 + i * 19) * scale));
     panels.forEach((p, i) => {
       const ox = i * (pw + gap);
       if (labels) { x.fillStyle = '#f3efe6'; x.fillRect(ox, headH, pw, labH); x.fillStyle = '#1f2523'; x.font = font(700, 14); x.fillText(labels[i], ox + 12 * scale, headH + 23 * scale); }
@@ -578,7 +581,8 @@ export function initFeatures(C) {
       const scale = Math.min(2, window.devicePixelRatio || 1);
       const sun = sunPosition(jstDate(S.ymd, S.minutes), S.target.lat, S.target.lng);
       const [, mo, d] = S.ymd.split('-').map(Number);
-      const info = `${S.target.address || ''}　${S.ymd.slice(0, 4)}年${mo}月${d}日 ${fmtTime(S.minutes)}（日本標準時）　測定面 ${S.hm}m　${sunText(sun)}${S.scenario ? `　シナリオ：${S.scenario.name}` : ''}${S.cum ? `　累積日影 ${fmtTime(S.cum.from)}〜${fmtTime(S.cum.to)}・測定面${S.cum.h}m` : ''}`;
+      const info = [S.target.address ? `所在地：${S.target.address}` : '', `${S.ymd.slice(0, 4)}年${mo}月${d}日 ${fmtTime(S.minutes)}（日本標準時）　測定面の高さ ${S.hm}m　${sunText(sun)}`,
+        S.scenario ? `シナリオ：${S.scenario.name}` : '', S.cum ? `累積日影図：${fmtTime(S.cum.from)}〜${fmtTime(S.cum.to)}・測定面${S.cum.h}m・${S.cum.res}m間隔` : ''].filter(Boolean).join('\n');
       download(composeImage([snapshotPanel(scale)], null, { scale, info }), fileName(fmtTime(S.minutes).replace(':', '')));
     } catch (e) { toast('画像を保存できませんでした（地図の画像が使えない状態です）'); console.error(e); }
   });
@@ -596,7 +600,7 @@ export function initFeatures(C) {
         panels.push(snapshotPanel(scale)); labels.push(`${fmtTime(m)}　${sunText(sun)}`);
       }
       const [, mo, d] = S.ymd.split('-').map(Number);
-      const info = `${S.target.address || ''}　${S.ymd.slice(0, 4)}年${mo}月${d}日（日本標準時）　測定面 ${S.hm}m　9時・12時・15時の比較${S.scenario ? `　シナリオ：${S.scenario.name}` : ''}`;
+      const info = [S.target.address ? `所在地：${S.target.address}` : '', `${S.ymd.slice(0, 4)}年${mo}月${d}日（日本標準時）　測定面の高さ ${S.hm}m　9時・12時・15時の比較`, S.scenario ? `シナリオ：${S.scenario.name}` : ''].filter(Boolean).join('\n');
       download(composeImage(panels, labels, { scale, info }), fileName('9時12時15時'));
     } catch (e) { toast('画像を保存できませんでした'); console.error(e); }
     S.ymd = keep.ymd; S.minutes = keep.minutes; S.cum = keep.cum; C.refreshAll();
