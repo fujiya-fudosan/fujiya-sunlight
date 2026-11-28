@@ -20,6 +20,7 @@ body { font: 15px/1.6 'Noto Sans JP', 'Hiragino Sans', 'Yu Gothic UI', sans-seri
 .sheet-toggle { display: none; }
 section { padding: 14px 18px; border-bottom: 1px solid var(--line); }
 section.quick { background: var(--beige); }
+section.time-sec { background: var(--beige); }
 h2 { margin: 0 0 10px; font-size: 14px; color: var(--green-dark); font-weight: 700; }
 .hint { margin: 8px 0 0; font-size: 12px; color: var(--gray); line-height: 1.55; }
 

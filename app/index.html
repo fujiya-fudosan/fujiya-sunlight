@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=32" rel="stylesheet">
+<link href="style.css?v=33" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -31,48 +31,6 @@
       </div>
       <div id="statusNow" class="status-now" hidden></div>
 
-      <div class="row date-row">
-        <input id="date" type="date" aria-label="日付">
-        <input id="time" type="time" step="60" aria-label="時刻（1分単位）">
-      </div>
-      <div class="chips" role="group" aria-label="日付のショートカット">
-        <button type="button" data-day="today">本日</button>
-        <button type="button" data-day="spring">春分</button>
-        <button type="button" data-day="summer">夏至</button>
-        <button type="button" data-day="autumn">秋分</button>
-        <button type="button" data-day="winter">冬至</button>
-      </div>
-      <div class="slider-wrap">
-        <input id="slider" type="range" min="0" max="1440" step="15" aria-label="時刻スライダー">
-        <div class="slider-scale"><span id="sliderMin"></span><span id="sliderMax"></span></div>
-      </div>
-      <div class="player" role="group" aria-label="日影アニメーション">
-        <button id="animBack" type="button" aria-label="30分戻す">−30分</button>
-        <button id="animPlay" type="button" class="primary play" aria-label="再生">▶ 再生</button>
-        <button id="animStop" type="button" aria-label="停止">■ 停止</button>
-        <button id="animFwd" type="button" aria-label="30分進める">＋30分</button>
-        <select id="animSpeed" aria-label="再生速度">
-          <option value="10">ゆっくり（1秒で10分）</option>
-          <option value="30" selected>標準（1秒で30分）</option>
-          <option value="60">速い（1秒で1時間）</option>
-        </select>
-      </div>
-      <button id="animWinter" type="button" class="winter-play">冬至の朝から夕方まで再生する</button>
-      <div class="chips" role="group" aria-label="時刻のショートカット">
-        <button type="button" data-time="540">9時</button>
-        <button type="button" data-time="720">12時</button>
-        <button type="button" data-time="900">15時</button>
-        <select id="step" aria-label="スライダーの刻み">
-          <option value="5">5分刻み</option>
-          <option value="15" selected>15分刻み</option>
-        </select>
-      </div>
-      <dl class="sun-info">
-        <div><dt>太陽高度</dt><dd id="sunAlt">—</dd></div>
-        <div><dt>方位角</dt><dd id="sunAz">—</dd></div>
-        <div><dt>日の出</dt><dd id="sunrise">—</dd></div>
-        <div><dt>日の入り</dt><dd id="sunset">—</dd></div>
-      </dl>
     </section>
 
     <div id="details" class="details">
@@ -312,6 +270,52 @@
         <p class="hint">窓の判定は、太陽が壁の正面側にあり、窓から太陽の方向が周辺建物にもその建物自身にも遮られないときに「日が当たる」とします。上の「この地点の1日の日照」（地図上の点の判定）とは別の計算です。庇・バルコニー・軒の出による影は含みません。</p>
       </section>
 
+      <section id="timeSection" class="time-sec">
+        <h2>日付・時刻・再生</h2>
+        <div class="row date-row">
+          <input id="date" type="date" aria-label="日付">
+          <input id="time" type="time" step="60" aria-label="時刻（1分単位）">
+        </div>
+        <div class="chips" role="group" aria-label="日付のショートカット">
+          <button type="button" data-day="today">本日</button>
+          <button type="button" data-day="spring">春分</button>
+          <button type="button" data-day="summer">夏至</button>
+          <button type="button" data-day="autumn">秋分</button>
+          <button type="button" data-day="winter">冬至</button>
+        </div>
+        <div class="slider-wrap">
+          <input id="slider" type="range" min="0" max="1440" step="15" aria-label="時刻スライダー">
+          <div class="slider-scale"><span id="sliderMin"></span><span id="sliderMax"></span></div>
+        </div>
+        <div class="player" role="group" aria-label="日影アニメーション">
+          <button id="animBack" type="button" aria-label="30分戻す">−30分</button>
+          <button id="animPlay" type="button" class="primary play" aria-label="再生">▶ 再生</button>
+          <button id="animStop" type="button" aria-label="停止">■ 停止</button>
+          <button id="animFwd" type="button" aria-label="30分進める">＋30分</button>
+          <select id="animSpeed" aria-label="再生速度">
+            <option value="10">ゆっくり（1秒で10分）</option>
+            <option value="30" selected>標準（1秒で30分）</option>
+            <option value="60">速い（1秒で1時間）</option>
+          </select>
+        </div>
+        <button id="animWinter" type="button" class="winter-play">冬至の朝から夕方まで再生する</button>
+        <div class="chips" role="group" aria-label="時刻のショートカット">
+          <button type="button" data-time="540">9時</button>
+          <button type="button" data-time="720">12時</button>
+          <button type="button" data-time="900">15時</button>
+          <select id="step" aria-label="スライダーの刻み">
+            <option value="5">5分刻み</option>
+            <option value="15" selected>15分刻み</option>
+          </select>
+        </div>
+        <dl class="sun-info">
+          <div><dt>太陽高度</dt><dd id="sunAlt">—</dd></div>
+          <div><dt>方位角</dt><dd id="sunAz">—</dd></div>
+          <div><dt>日の出</dt><dd id="sunrise">—</dd></div>
+          <div><dt>日の入り</dt><dd id="sunset">—</dd></div>
+        </dl>
+      </section>
+
       <section>
         <h2>画像の保存</h2>
         <div class="row wrap">
@@ -366,6 +370,6 @@
   </main>
 </div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script type="module" src="app.js?v=32"></script>
+<script type="module" src="app.js?v=33"></script>
 </body>
 </html>
