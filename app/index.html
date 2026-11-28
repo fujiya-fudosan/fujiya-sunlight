@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=26" rel="stylesheet">
+<link href="style.css?v=27" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -147,6 +147,16 @@
           <button id="bldgTarget" type="button">この建物を対象物件にする</button>
           <button id="bldgDelete" type="button">この建物を除外</button>
           <button id="bldgReset" type="button">元のデータに戻す</button>
+        </div>
+        <div id="partBox" class="rebuild">
+          <div class="sub-h">一部の高さを変える（ポーチ・下屋など）</div>
+          <label class="row inline">高さ
+            <input id="partH" type="number" min="0" max="300" step="0.1" value="3" aria-label="部分の高さ（m）"> m
+            <button id="partDraw" type="button" class="primary">範囲を描く</button>
+            <button id="partUndo" type="button" hidden>1つ戻す</button>
+          </label>
+          <p id="partInfo" class="hint"></p>
+          <p class="hint">PLATEAUの建物は1棟を1つの高さの箱で表すため、ポーチや下屋も建物の高い部分と同じ高さになっています。低い部分を囲むように描くと、建物の中の囲んだ部分だけがその高さになります。へこみのない形（長方形など）で描いてください。既存建物の場合は、現況のデータ修正としてすべてのシナリオに反映します。</p>
         </div>
         <div id="shapeTools" class="shape-tools" hidden>
           <div class="sub-h">位置・形の変更（シナリオ中のみ）</div>
@@ -356,6 +366,6 @@
   </main>
 </div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script type="module" src="app.js?v=26"></script>
+<script type="module" src="app.js?v=27"></script>
 </body>
 </html>

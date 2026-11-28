@@ -1,6 +1,6 @@
 // 第3段階の機能：建て替えシナリオ、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=26';
-import { buildingShadow, slopeParts, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect } from './shadow.js?v=26';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=27';
+import { buildingShadow, slopeParts, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect } from './shadow.js?v=27';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -57,16 +57,34 @@ export function initFeatures(C) {
       return nb;
     });
   }
-  /** 高度地区の北側斜線で建物を切り下げる（sl：{ kind, north, abs }）。切った部分は nb.parts に入れる */
-  function applySlope(nb, sl) {
-    if (!sl || ![1, 2, 3].includes(sl.kind)) return nb;
-    const parts = slopeParts(nb.xy, nb.H, sl.kind, sl.north, sl.abs || Infinity).map((p) => {
+  /**
+   * 建物を高さの違う部分に分ける。cuts：一部の高さの変更 [{ ring（[経度,緯度]）, h }]、sl：高度地区の斜線 { kind, north, abs }
+   * 分けた部分は nb.parts（[{ xy, top, bbox }]）に入れ、nb.top は最も高い部分の標高にする
+   */
+  function applyShape(nb, cuts, sl) {
+    const useSlope = sl && [1, 2, 3].includes(sl.kind);
+    if (!cuts?.length && !useSlope) return nb;
+    let pieces = [{ xy: nb.xy, h: nb.H }];
+    for (const c of cuts || []) {
+      const cxy = c.ring.map(([lng, lat]) => S.proj.toXY(lng, lat));
+      const next = [];
+      for (const p of pieces) {
+        const { inside, outside } = splitByConvex(p.xy, cxy);
+        for (const o of outside) next.push({ xy: o, h: p.h });
+        if (inside) next.push({ xy: inside, h: c.h });
+      }
+      pieces = next;
+    }
+    if (useSlope) pieces = pieces.flatMap((p) => slopeParts(p.xy, p.h, sl.kind, sl.north, sl.abs || Infinity, 0.5, nb.bbox[3]));
+    const parts = pieces.filter((p) => p.h > 0).map((p) => {
       let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
       for (const [x, y] of p.xy) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); }
       return { xy: p.xy, top: nb.base + p.h, bbox: [a, b, c, d] };
     });
     if (!parts.length) return nb;
-    nb.parts = parts; nb.slope = sl;
+    nb.parts = parts;
+    if (useSlope) nb.slope = sl;
+    if (cuts?.length) nb.cutCount = cuts.length;
     nb.top = Math.max(...parts.map((p) => p.top));
     return nb;
   }
@@ -85,13 +103,14 @@ export function initFeatures(C) {
     const out = [];
     for (const b of (S.baseList || []).concat(extraBuildings())) {
       const ch = scen?.changes?.[b.id];
-      if (!ch) { out.push(b.userItem?.slope ? applySlope({ ...b }, b.userItem.slope) : b); continue; }
+      const cuts0 = b.userItem ? b.userItem.cuts : b.cuts;
+      if (!ch) { out.push(cuts0?.length || b.userItem?.slope ? applyShape({ ...b }, cuts0, b.userItem?.slope) : b); continue; }
       const r = ch.ring ? { ...b.r, g: [ch.ring] } : b.r;
       const nb = ch.ring ? mkBuilding(b.id, r, b.userItem ? { userItem: b.userItem, kind: b.kind } : {}) : { ...b };
       nb.H = Number.isFinite(ch.H) ? ch.H : b.H;
       nb.top = nb.base + nb.H; nb.lod1H = b.lod1H; nb.estimated = b.estimated;
       nb.deleted = !!ch.deleted || b.deleted; nb.state = 'scen'; nb.scenChanged = true;
-      out.push(applySlope(nb, ch.slope));
+      out.push(applyShape(nb, ch.ring ? null : cuts0, ch.slope)); // 建て替え（外周の変更）では元の部分の高さは使わない
     }
     for (const a of scen?.added || []) {
       const base = S.groundZ ?? 0;
@@ -110,7 +129,7 @@ export function initFeatures(C) {
           nb.demolished.push(o.id);
         }
       }
-      out.push(applySlope(nb, a.slope));
+      out.push(applyShape(nb, a.cuts, a.slope));
     }
     return out;
   }
@@ -287,10 +306,10 @@ export function initFeatures(C) {
   }
 
   // 地図上で外周を描く
-  function startDraw(kind, bid) {
-    S.drawMode = { kind, bid, pts: [] };
+  function startDraw(kind, bid, h) {
+    S.drawMode = { kind, bid, pts: [], h };
     $('drawBar').hidden = false;
-    $('drawMsg').textContent = kind === 'reshape' ? '建物の角を順にクリックして、新しい外周を描いてください' : addKind() === 'extra' ? '地図にない建物の角を順にクリックしてください' : '計画建物の角を順にクリックしてください';
+    $('drawMsg').textContent = kind === 'part' ? `高さを${S.drawMode.h}mにする範囲の角を順にクリックしてください（建物からはみ出してもかまいません）` : kind === 'reshape' ? '建物の角を順にクリックして、新しい外周を描いてください' : addKind() === 'extra' ? '地図にない建物の角を順にクリックしてください' : '計画建物の角を順にクリックしてください';
     C.setDrawView(true);
     updateDraft(); C.openSheet(false);
   }
@@ -311,6 +330,7 @@ export function initFeatures(C) {
     const ring = dm.pts.map((p) => p.slice());
     endDraw();
     if (dm.kind === 'plan') addPlan(ring, null, Number($('planH').value) || 9);
+    else if (dm.kind === 'part') { const b = S.byId.get(dm.bid); if (b) addCut(b, { ring, h: dm.h }); }
     else { const b = S.byId.get(dm.bid); if (b) editBuilding(b, { ring }); }
   });
   function onMapClick(e) {
@@ -353,6 +373,10 @@ export function initFeatures(C) {
       const names = (b.demolished || []).map((id) => S.byId.get(id)).filter(Boolean).map((x) => C.describe(x));
       $('planDemoInfo').textContent = b.userItem.demolish === false ? '既存建物は残したまま計算しています。' : names.length ? `取り壊す既存建物：${names.length}棟（${names.slice(0, 4).join('、')}${names.length > 4 ? ' ほか' : ''}）` : '計画地に重なる既存建物はありません。';
     }
+    // 一部の高さの変更
+    const nCut = (b.userItem ? b.userItem.cuts : S.edits[b.id]?.cuts)?.length || 0;
+    $('partUndo').hidden = !nCut;
+    $('partInfo').textContent = nCut ? `高さを変えた部分：${nCut}か所（最も高い部分 ${(b.top - b.base).toFixed(1)}m）` : '';
     // 高度地区の斜線（建物データの種別を初期値にする）
     const sl = b.slope;
     const dk = kodoOf(b);
@@ -364,6 +388,23 @@ export function initFeatures(C) {
     $('editTarget').textContent = b.kind === 'plan' ? `計画建物（シナリオ「${S.scenario?.name}」）` : b.kind === 'extra' ? '地図にない既存建物（現況のデータに追加、全シナリオ共通）' : S.scenario ? `シナリオ「${S.scenario.name}」で変更` : '現況のデータ修正';
     renderWindows(); renderCauses();
   }
+  // ---------- 一部の高さを変える（ポーチ・下屋など） ----------
+  function addCut(b, cut) {
+    if (b.userItem) { (b.userItem.cuts ||= []).push(cut); persist(b); C.applyHeights(); C.refreshAll(); }
+    else C.setCuts(b.id, [...(S.edits[b.id]?.cuts || []), cut]);
+    toast(`囲んだ部分の高さを ${cut.h}m にしました`);
+  }
+  $('partDraw').addEventListener('click', () => {
+    const b = S.selected; if (!b) return;
+    const h = Number($('partH').value);
+    if (!(h >= 0 && h <= 300)) { toast('高さは0〜300mで入力してください'); return; }
+    startDraw('part', b.id, Math.round(h * 10) / 10);
+  });
+  $('partUndo').addEventListener('click', () => {
+    const b = S.selected; if (!b) return;
+    if (b.userItem) { b.userItem.cuts?.pop(); if (!b.userItem.cuts?.length) delete b.userItem.cuts; persist(b); C.applyHeights(); C.refreshAll(); }
+    else C.setCuts(b.id, (S.edits[b.id]?.cuts || []).slice(0, -1));
+  });
   $('planDemolish').addEventListener('change', (e) => {
     const b = S.selected; if (b?.kind !== 'plan') return;
     editBuilding(b, { demolish: e.target.checked });
@@ -499,12 +540,14 @@ export function initFeatures(C) {
   S.elevOn = false;
   $('elevRun').addEventListener('click', () => { S.elevOn = true; renderElevation(); });
   $('elevClose').addEventListener('click', () => { S.elevOn = false; $('elevBox').replaceChildren(); $('elevClose').hidden = true; });
-  /** 斜線で削った建物の、南北位置 y での屋根の高さ（標高） */
-  function topAt(b, y) {
+  /** 部分に分けた建物の、点 (x, y) にいちばん近い部分の屋根の高さ（標高） */
+  function topAt(b, x, y) {
     if (!b.parts) return b.top;
+    const segD = (px, py, a, c) => { const dx = c[0] - a[0], dy = c[1] - a[1], L = dx * dx + dy * dy; const t = L ? Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / L)) : 0; return Math.hypot(px - a[0] - t * dx, py - a[1] - t * dy); };
     let best = null, bd = Infinity;
     for (const p of b.parts) {
-      const d = y < p.bbox[1] ? p.bbox[1] - y : y > p.bbox[3] ? y - p.bbox[3] : 0;
+      let d = pointInRing(x, y, p.xy) ? 0 : Infinity;
+      if (d) for (let i = 0; i < p.xy.length; i++) d = Math.min(d, segD(x, y, p.xy[i], p.xy[(i + 1) % p.xy.length]));
       if (d < bd - 1e-6 || (Math.abs(d - bd) < 1e-6 && p.top < best.top)) { bd = d; best = p; }
     }
     return best.top;
@@ -534,7 +577,7 @@ export function initFeatures(C) {
         let tot = 0, n = 0;
         for (const pos of poss) {
           const g = placeWindow(b.xy, w.az, pos, w.i); if (!g) continue;
-          if (h >= topAt(b, g.y) - b.base) continue; // 斜線で削った部分には階がない
+          if (h >= topAt(b, g.x, g.y) - b.base) continue; // 低くした部分・斜線で削った部分には、その階がない
           n++;
           const gz = { ...g, z: b.base + h };
           for (const [dt, sun] of suns) if (windowSunlit(gz, sun, near)) tot += dt;

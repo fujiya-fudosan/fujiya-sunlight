@@ -1,7 +1,7 @@
 // 計算の自動検証（依頼書「17．動作確認」と国立天文台の暦要項との照合）
 // 実行: node app/test.mjs
 import { sunPosition, sunTimes, seasonalPoints, jstDate, fmtTime } from './sun.js';
-import { makeProjector, shadowExtent, isSunlit, shadowPolygons, pointInRing, pointInShadow, placeWindow, windowSunlit, rectRing, azDiff, sunBlocker, minRect, heightLimit, slopeParts, buildingShadow } from './shadow.js';
+import { makeProjector, shadowExtent, isSunlit, shadowPolygons, pointInRing, pointInShadow, placeWindow, windowSunlit, rectRing, azDiff, sunBlocker, minRect, heightLimit, slopeParts, buildingShadow, splitByConvex, ringArea } from './shadow.js';
 import { parseCityGml } from '../converter/parse.mjs';
 
 let ok = 0, ng = 0;
@@ -163,6 +163,33 @@ check('東京 2026-06-20 日の出 4:25・日の入り 19:00', fmtTime(tokyo2.su
   </bldg:Building></core:cityObjectMember>`;
   const r = parseCityGml(gml);
   check('高度地区（key 105）のコードを読み取れる', r.length === 1 && r[0].k === 3, JSON.stringify(r[0]?.k));
+}
+
+// 16) 建物の一部の高さを変える（ポーチを低くする）
+{
+  const house = rectRing(0, 0, 10, 8, 0);            // 間口10m×奥行8m
+  const porch = rectRing(4, -3, 4, 4, 0);            // 南東の角にかかる範囲（建物からはみ出している）
+  const { inside, outside } = splitByConvex(house, porch);
+  const ain = Math.abs(ringArea(inside)), aout = outside.reduce((t, o) => t + Math.abs(ringArea(o)), 0);
+  check('囲んだ範囲のうち建物の中だけを切り分けられる', near(ain, 9, 1e-6) && near(ain + aout, 80, 1e-6), `中 ${ain}㎡・残り ${aout}㎡`);
+  const dent = [[0, 0], [6, 0], [6, 6], [3, 2], [0, 6]];  // へこみのある範囲は外側を囲む形で切る
+  const r2 = splitByConvex(rectRing(3, 3, 6, 6, 0), dent);
+  check('へこみのある範囲は外側を囲む形で切る', near(Math.abs(ringArea(r2.inside)), 36, 1e-6));
+  // 低くした部分は影が短い：高さ18mの建物の南端から2m（y=-4〜-2）を3mに
+  const b18 = { xy: house, bbox: [-5, -4, 5, 4], base: 0, top: 18 };
+  const s1 = splitByConvex(house, rectRing(0, -3, 12, 2, 0));
+  const parts = [...s1.outside.map((xy) => ({ xy, top: 18 })), { xy: s1.inside, top: 3 }].map((p) => ({ ...p, bbox: [Math.min(...p.xy.map((q) => q[0])), Math.min(...p.xy.map((q) => q[1])), Math.max(...p.xy.map((q) => q[0])), Math.max(...p.xy.map((q) => q[1]))] }));
+  const sunN = { altitude: 30, azimuth: 0 }; // 北から日が当たり、影は南へ伸びる
+  const south = (sh) => Math.min(...sh.polys.flat().map((q) => q[1]));
+  const full = buildingShadow(b18, 0, sunN), cut = buildingShadow({ ...b18, parts }, 0, sunN);
+  check('南端から2mの部分を低くすると、南へ伸びる影がちょうど2m短くなる', near(south(cut) - south(full), 2, 1e-6), `${south(full).toFixed(2)}m → ${south(cut).toFixed(2)}m`);
+}
+
+// 17) 部分ごとに斜線をかけるときは、建物全体の北端を基準にする
+{
+  const south = rectRing(0, -2, 8, 4, 0); // 建物の南半分（北端 y=0）。建物全体の北端は y=2
+  const own = slopeParts(south, 20, 2, 1), ref = slopeParts(south, 20, 2, 1, Infinity, 0.5, 2);
+  check('建物全体の北端を基準にすると、南側の部分の上限は高くなる', Math.min(...ref.map((p) => p.h)) > Math.min(...own.map((p) => p.h)), `部分の北端基準 ${Math.min(...own.map((p) => p.h))}m／建物の北端基準 ${Math.min(...ref.map((p) => p.h))}m`);
 }
 
 console.log(`\n結果: OK ${ok} / NG ${ng}`);

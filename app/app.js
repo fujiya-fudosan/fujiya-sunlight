@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js?v=26';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=26';
-import { initFeatures } from './features.js?v=26';
-import { createView3D, RADIUS_3D } from './view3d.js?v=26';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js?v=27';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=27';
+import { initFeatures } from './features.js?v=27';
+import { createView3D, RADIUS_3D } from './view3d.js?v=27';
 
 const DATA = './'; // 建物データ（同じ GitHub Pages から配信）
 const HALF = 700; // 日影を描く範囲（対象地点から東西南北 700m）
@@ -65,6 +65,13 @@ const F = initFeatures({
   z0: () => z0(), excludeId: () => excludeId(), screenTransform: () => screenTransform(),
   get lastSun() { return S.lastSun; },
   describe: (b) => describe(b), setDrawView: (on) => setDrawView(on),
+  // 既存建物の一部の高さの変更は、現況のデータ修正として保存する（すべてのシナリオに反映）
+  setCuts: (id, cuts) => {
+    const cur = { ...(S.edits[id] || {}) };
+    if (cuts.length) cur.cuts = cuts; else delete cur.cuts;
+    if (cur.H == null && !cur.deleted && !cur.cuts) delete S.edits[id]; else S.edits[id] = cur;
+    saveEdits(); applyHeights(); refreshAll();
+  },
   get V() { return V; },
 });
 
@@ -188,6 +195,8 @@ function applyHeights() {
     if (ed && Number.isFinite(ed.H)) { H = ed.H; b.state = 'edit'; }
     b.deleted = !!(ed && ed.deleted);
     b.H = H; b.top = r.b + H; b.lod1H = lod1H; b.estimated = estimated;
+    b.cuts = ed?.cuts?.length ? ed.cuts : null; // 一部の高さの変更（ポーチ・下屋など）
+    if (b.cuts && b.state !== 'edit') b.state = 'edit';
   }
   F.compose(); // シナリオ・新築建物を反映した一覧（S.buildings）を作る
   updateBuildingLayer();
@@ -423,6 +432,7 @@ function placeBuildingSection() {
 const KODO = { 1: '第1種高度地区', 2: '第2種高度地区', 3: '第3種高度地区', 4: '最高限度・最低限度の指定のみ', 9: '不明' };
 const ABS_TXT = (v) => (v ? `、絶対高さ ${v}m` : '');
 function slopeRows(b, row) {
+  if (b.cutCount) row('一部の高さ', `${b.cutCount}か所を変更（最も高い部分 ${(b.top - b.base).toFixed(1)}m）`, ['edit', '手動入力']);
   const sl = b.slope; if (!sl) return;
   const top = Math.max(...b.parts.map((p) => p.top)) - b.base;
   row('斜線の反映', `${KODO[sl.kind]}・北側境界線まで ${sl.north}m${ABS_TXT(sl.abs)}（最も高い部分 ${top.toFixed(1)}m）`, ['scen', '斜線カット']);
@@ -471,7 +481,7 @@ function editSelected(patch) {
   if (b.userItem) return;
   const cur = S.edits[b.id] || {};
   const next = { ...cur, ...patch };
-  if (next.H == null && !next.deleted) delete S.edits[b.id]; else S.edits[b.id] = next;
+  if (next.H == null && !next.deleted && !next.cuts?.length) delete S.edits[b.id]; else S.edits[b.id] = next;
   saveEdits(); applyHeights(); refreshAll();
 }
 

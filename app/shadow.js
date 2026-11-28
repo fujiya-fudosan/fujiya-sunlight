@@ -253,12 +253,14 @@ export function clipBand(ring, y0, y1) {
  * 高度地区の北側斜線で建物を切り下げ、高さの違う帯状の部分に分ける。
  * 北側の境界線は、建物の最も北の位置から northDist（m）北にある東西方向の線とみなす。
  * 帯の北端（いちばん厳しい位置）で上限を決めるので、各部分は必ず上限以下になる。
+ * yMaxRef：建物全体のいちばん北の y（省略時はこの外周の北端）
  * 返り値：[{ xy, h（地盤面からの高さ） }]
  */
-export function slopeParts(ringXY, H, kind, northDist, absMax = Infinity, step = 0.5) {
+export function slopeParts(ringXY, H, kind, northDist, absMax = Infinity, step = 0.5, yMaxRef = null) {
   let minY = Infinity, maxY = -Infinity;
   for (const [, y] of ringXY) { minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
-  const yN = maxY + Math.max(0, northDist);
+  // 北側の境界線の位置は、建物全体のいちばん北（yMaxRef）を基準にする（部分ごとに切るときも同じ線になるように）
+  const yN = (yMaxRef ?? maxY) + Math.max(0, northDist);
   const cap = Math.min(H, absMax || Infinity);
   const bands = [];
   for (let y = minY; y < maxY - 1e-6; y += step) {
@@ -296,4 +298,42 @@ export function buildingShadow(b, z0, sun) {
     }
   }
   return polys.length ? { polys, bbox: bb } : null;
+}
+
+// ---------- 建物の一部の高さを変える（ポーチ・下屋など） ----------
+export const ringArea = (xy) => { let a = 0; for (let i = 0; i < xy.length; i++) { const p = xy[i], q = xy[(i + 1) % xy.length]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; };
+
+/** 外周を直線 a→b で切り、左側（left=true）または右側を残す（Sutherland–Hodgman 法の1辺分） */
+function clipLine(poly, a, b, left) {
+  const side = (p) => { const v = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]); return left ? v >= 0 : v <= 0; };
+  const out = [];
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i], q = poly[(i + 1) % poly.length];
+    const ip = side(p), iq = side(q);
+    if (ip) out.push(p);
+    if (ip !== iq) {
+      const dx = b[0] - a[0], dy = b[1] - a[1];
+      const den = dx * (q[1] - p[1]) - dy * (q[0] - p[0]);
+      if (Math.abs(den) > 1e-12) { const t = (dy * (p[0] - a[0]) - dx * (p[1] - a[1])) / den; out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+    }
+  }
+  return out;
+}
+
+/**
+ * 外周 ring を、へこみのない範囲 cut で切り分ける。cut がへこみを持つ場合は外側を囲む形（凸包）で切る。
+ * 返り値：{ inside: 範囲の中の部分（なければ null）, outside: 範囲の外の部分の配列 }
+ */
+export function splitByConvex(ring, cut) {
+  const hull = convexHull(cut); // 反時計回り
+  const keep = (xy) => xy.length >= 3 && Math.abs(ringArea(xy)) > 0.01;
+  const outside = [];
+  let cur = ring;
+  for (let i = 0; i < hull.length && cur.length >= 3; i++) {
+    const a = hull[i], b = hull[(i + 1) % hull.length];
+    const out = clipLine(cur, a, b, false);
+    if (keep(out)) outside.push(out);
+    cur = clipLine(cur, a, b, true);
+  }
+  return { inside: keep(cur) ? cur : null, outside };
 }
