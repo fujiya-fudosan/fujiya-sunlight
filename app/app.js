@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js?v=36';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=36';
-import { initFeatures } from './features.js?v=36';
-import { createView3D, RADIUS_3D } from './view3d.js?v=36';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js?v=37';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=37';
+import { initFeatures } from './features.js?v=37';
+import { createView3D, RADIUS_3D } from './view3d.js?v=37';
 
 const DATA = './'; // 建物データ（同じ GitHub Pages から配信）
 const HALF = 700; // 日影を描く範囲（対象地点から東西南北 700m）
@@ -138,7 +138,7 @@ async function setTarget(lat, lng, info = {}) {
   S.target = { lat, lng, name: info.name || '対象物件', address: info.address || '', id: info.id || '' };
   S.proj = makeProjector(lat, lng);
   $('targetName').textContent = S.target.name;
-  $('targetSub').textContent = [S.target.address, `${lat.toFixed(6)}, ${lng.toFixed(6)}`].filter(Boolean).join('　');
+  $('targetSub').textContent = S.viewOnly ? S.target.address : [S.target.address, `${lat.toFixed(6)}, ${lng.toFixed(6)}`].filter(Boolean).join('　');
   targetMarker.setLngLat([lng, lat]).addTo(map);
   if (!info.keepView) map.easeTo({ center: [lng, lat], zoom: Math.max(map.getZoom(), 17.3), duration: 600, padding: mapPadding() });
   await loadBuildings();
@@ -420,9 +420,9 @@ function syncInputs() {
 // 建物の短い説明（影の原因の一覧などで使う）
 function describe(b) {
   if (b.kind === 'extra') return `地図にない既存建物「${b.userItem.name}」（${b.H.toFixed(1)}m）`;
-  if (b.kind === 'plan') return `計画建物「${b.userItem.name}」（${b.H.toFixed(1)}m）`;
+  if (b.kind === 'plan') return S.viewOnly ? `建て替え後の建物（${b.H.toFixed(1)}m）` : `計画建物「${b.userItem.name}」（${b.H.toFixed(1)}m）`;
   const u = USAGE[b.r.u] || '建物';
-  return `${u}${b.r.s ? `・${b.r.s}階` : ''}（${b.H.toFixed(1)}m${b.state === 'scen' ? '・シナリオで変更' : ''}）`;
+  return `${u}${b.r.s ? `・${b.r.s}階` : ''}（${b.H.toFixed(1)}m${b.state === 'scen' ? (S.viewOnly ? '・建て替え後の想定' : '・シナリオで変更') : ''}）`;
 }
 function selectBuilding(id) {
   S.selected = id ? S.byId.get(id) : null;
