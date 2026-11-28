@@ -111,6 +111,43 @@ details summary { cursor: pointer; color: var(--green-dark); min-height: 32px; }
 .clock .sunv { color: var(--sun); }
 .clock .night { color: var(--gray); }
 
+/* 第3段階 */
+.full { width: 100%; }
+select.full { margin-top: 4px; }
+.grid2, .grid3 { display: grid; gap: 8px; margin-top: 8px; }
+.grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.grid3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.grid2 label, .grid3 label { display: flex; flex-direction: column; font-size: 13px; color: var(--gray); gap: 2px; }
+.grid2 input, .grid3 input, .grid2 select, .grid3 select { width: 100%; }
+.mode { margin: 8px 0 0; padding: 6px 10px; border-radius: 6px; background: var(--beige); font-size: 13px; }
+.mode.scen { background: #e3eefa; color: #1d4f86; font-weight: 500; }
+.compare-sum { margin-top: 8px; padding: 8px 12px; border-radius: 8px; background: #fff4ea; border-left: 5px solid #d9480f; font-size: 14px; }
+.cmp-row { font-weight: 700; margin-top: 2px; }
+.cmp-diff { font-weight: 700; color: #2f5d50; }
+.cmp-diff.minus { color: #b33a0a; }
+.shape-tools { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.sub-h { font-size: 13px; color: var(--gray); }
+.pad { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+.pad select { grid-column: 1 / -1; min-height: 40px; }
+.pad button { min-height: 40px; padding: 4px; font-size: 14px; }
+.kv1 { margin: 0; font-size: 14px; }
+.win-card { margin-top: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.win-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; font-size: 13px; margin-bottom: 6px; }
+.win-head b { font-size: 14px; }
+.win-head .mini { margin-left: auto; }
+.win-sum, .win-now { font-size: 13px; margin-top: 4px; }
+.win-now { color: var(--gray); }
+button.mini { min-height: 32px; padding: 2px 10px; font-size: 13px; }
+.win-marker { width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 14px solid var(--sun); filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff); pointer-events: none; }
+.lg-scen { background: #a9c8ea; }
+.lg-plan { background: #f2b8c0; border: 1px dashed var(--red); }
+.cum-legend i { width: 18px; }
+.cum-overlay { position: absolute; left: 0; top: 0; pointer-events: none; }
+.tag.scen { background: #e3eefa; color: #1d4f86; }
+.tag.plan { background: #fde2e6; color: var(--red); }
+.draw-bar { position: absolute; left: 50%; top: 60px; transform: translateX(-50%); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; background: #fff; border: 2px solid var(--red); border-radius: 10px; padding: 8px 10px; box-shadow: 0 2px 8px rgba(0,0,0,.2); font-size: 14px; max-width: calc(100% - 120px); z-index: 3; }
+.draw-bar button { min-height: 38px; padding: 4px 10px; font-size: 14px; }
+
 /* 地図 */
 #mapWrap { position: relative; flex: 1; }
 #map { position: absolute; inset: 0; }

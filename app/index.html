@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=9" rel="stylesheet">
+<link href="style.css?v=10" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -118,7 +118,23 @@
 
       <section id="bldgSection" hidden>
         <h2>選択した建物</h2>
+        <p id="editTarget" class="mode"></p>
         <dl id="bldgInfo" class="kv"></dl>
+        <div id="planTools" hidden>
+          <div class="grid2">
+            <label>名前<input id="planName2" type="text" maxlength="30"></label>
+            <label>高さ（m）<input id="planH2" type="number" min="0.5" max="300" step="0.1"></label>
+          </div>
+          <div id="planRectEdit" class="grid3">
+            <label>間口（m）<input id="planW2" type="number" min="1" max="200" step="0.1"></label>
+            <label>奥行（m）<input id="planD2" type="number" min="1" max="200" step="0.1"></label>
+            <label>回転（°）<input id="planRot2" type="number" min="-360" max="360" step="1"></label>
+          </div>
+          <div class="row wrap">
+            <button id="planApply" type="button" class="primary">計画建物を更新</button>
+            <button id="planRemove" type="button">計画建物を削除</button>
+          </div>
+        </div>
         <label class="row inline">建物の高さ
           <input id="bldgH" type="number" min="0" max="400" step="0.1" aria-label="建物の高さ（m）"> m
           <button id="bldgApply" type="button" class="primary">反映</button>
@@ -128,7 +144,109 @@
           <button id="bldgDelete" type="button">この建物を除外</button>
           <button id="bldgReset" type="button">元のデータに戻す</button>
         </div>
-        <p class="hint">修正した値は、このブラウザだけに保存されます。PLATEAUのデータそのものは変わりません。</p>
+        <div id="shapeTools" class="shape-tools" hidden>
+          <div class="sub-h">位置・形の変更（シナリオ中のみ）</div>
+          <div class="pad">
+            <button type="button" data-move="0,1" aria-label="北へ移動">↑北</button>
+            <button type="button" data-move="-1,0" aria-label="西へ移動">←西</button>
+            <button type="button" data-move="1,0" aria-label="東へ移動">東→</button>
+            <button type="button" data-move="0,-1" aria-label="南へ移動">↓南</button>
+            <select id="moveStep" aria-label="移動量"><option value="0.5">0.5m</option><option value="1" selected>1m</option><option value="5">5m</option></select>
+          </div>
+          <div class="row wrap">
+            <button id="rotL" type="button">左に回転</button>
+            <button id="rotR" type="button">右に回転</button>
+            <select id="rotStep" aria-label="回転角度"><option value="1">1°</option><option value="5" selected>5°</option><option value="15">15°</option><option value="90">90°</option></select>
+            <button id="reshape" type="button">外周を描き直す</button>
+          </div>
+        </div>
+        <p class="hint">現況のデータ修正は、このブラウザだけに保存されます（PLATEAUのデータそのものは変わりません）。シナリオを選んでいるときの変更は、そのシナリオに保存されます。</p>
+      </section>
+
+      <section>
+        <h2>建て替えシナリオ</h2>
+        <select id="scenSelect" aria-label="表示するシナリオ" class="full"></select>
+        <div class="row">
+          <input id="scenName" type="text" maxlength="40" placeholder="シナリオ名（例：南側が3階建てに建て替え）" aria-label="シナリオ名">
+          <button id="scenNew" type="button" class="primary">新規作成</button>
+        </div>
+        <div id="scenTools" class="row wrap" hidden>
+          <button id="scenCopy" type="button">複製</button>
+          <button id="scenRename" type="button">名前を変更</button>
+          <button id="scenDelete" type="button">シナリオを削除</button>
+        </div>
+        <label class="check"><input id="scenCompare" type="checkbox"> 現況と比較する（新たに日影になる範囲を橙色で表示）</label>
+        <div id="compareSum" class="compare-sum" hidden></div>
+        <p id="scenMode" class="mode"></p>
+        <p class="hint">シナリオを選んだ状態で建物をクリックすると、高さ・位置・形を変更できます。建て替えシナリオは設定した仮定に基づくシミュレーションであり、法令上建築可能な建物であることを保証するものではありません。</p>
+      </section>
+
+      <section>
+        <h2>新築建物の配置</h2>
+        <p class="hint">土地をご検討の方向けに、計画建物を置いて周辺建物の影響を確認できます。計画建物はシナリオに保存されます。</p>
+        <div class="grid3">
+          <label>間口（m）<input id="planW" type="number" min="1" max="200" step="0.1" value="7"></label>
+          <label>奥行（m）<input id="planD" type="number" min="1" max="200" step="0.1" value="9"></label>
+          <label>高さ（m）<input id="planH" type="number" min="0.5" max="300" step="0.1" value="9"></label>
+        </div>
+        <label class="inline">回転（°、時計回り）<input id="planRot" type="number" min="-360" max="360" step="1" value="0"></label>
+        <div class="row wrap">
+          <button id="planRect" type="button" class="primary">対象地点に長方形で置く</button>
+          <button id="planDraw" type="button">地図に外周を描く</button>
+        </div>
+        <ul id="planList" class="results"></ul>
+      </section>
+
+      <section>
+        <h2>窓の日照時間</h2>
+        <p class="kv1">窓を付ける建物：<b id="winHost"></b></p>
+        <div class="grid2">
+          <label>窓の名前<input id="winName" type="text" maxlength="20" placeholder="例：リビング南窓"></label>
+          <label>窓の向き
+            <select id="winAz">
+              <option value="0">北</option><option value="45">北東</option><option value="90">東</option><option value="135">南東</option>
+              <option value="180" selected>南</option><option value="225">南西</option><option value="270">西</option><option value="315">北西</option>
+            </select>
+          </label>
+        </div>
+        <label class="inline">壁<select id="winWall" class="full"></select></label>
+        <label class="inline">窓の中心の高さ<input id="winH" type="number" min="0" max="300" step="0.1" value="1.5"> m</label>
+        <div class="chips"><button type="button" data-winh="1.5">1階 1.5m</button><button type="button" data-winh="4.5">2階 4.5m</button><button type="button" data-winh="7.5">3階 7.5m</button></div>
+        <label class="inline">壁の上の位置（外から見て左端0〜右端100）<input id="winPos" type="range" min="0" max="100" value="50"></label>
+        <button id="winAdd" type="button" class="primary full">窓を追加</button>
+        <div id="winList"></div>
+        <p class="hint">窓の判定は、太陽が壁の正面側にあり、窓から太陽の方向が周辺建物にもその建物自身にも遮られないときに「日が当たる」とします。上の「この地点の1日の日照」（地図上の点の判定）とは別の計算です。庇・バルコニー・軒の出による影は含みません。</p>
+      </section>
+
+      <section>
+        <h2>累積日影図</h2>
+        <div class="grid3">
+          <label>開始<input id="cumFrom" type="time" value="08:00"></label>
+          <label>終了<input id="cumTo" type="time" value="16:00"></label>
+          <label>測定面（m）<input id="cumH" type="number" min="0" max="100" step="0.1" value="1.5"></label>
+        </div>
+        <div class="grid3">
+          <label>範囲<select id="cumRange"><option value="100">半径100m</option><option value="150" selected>半径150m</option><option value="200">半径200m</option></select></label>
+          <label>細かさ<select id="cumRes"><option value="1">1m間隔</option><option value="2" selected>2m間隔</option><option value="4">4m間隔</option></select></label>
+          <label>時間刻み<select id="cumStep"><option value="5">5分</option><option value="10" selected>10分</option><option value="15">15分</option></select></label>
+        </div>
+        <div class="row wrap">
+          <button id="cumRun" type="button" class="primary">計算して表示</button>
+          <button id="cumClear" type="button">表示を消す</button>
+        </div>
+        <div id="cumLegend" class="legend cum-legend" hidden></div>
+        <p id="cumInfo" class="hint"></p>
+        <p class="hint">表示中の日付について、指定した時間帯に日影になる時間の合計です。建築基準法上の日影規制に適合することを証明する図面ではなく、住宅購入検討用の参考資料です。</p>
+      </section>
+
+      <section>
+        <h2>画像の保存</h2>
+        <div class="row wrap">
+          <button id="savePng" type="button" class="primary">この画面をPNGで保存</button>
+          <button id="saveCompare" type="button">9時・12時・15時の比較画像</button>
+        </div>
+        <label class="check"><input id="cmpWinter" type="checkbox" checked> 比較画像は冬至の日付で作る</label>
+        <p class="hint">社名・物件名・住所・日時・測定面の高さ・太陽高度・方位角・方位・縮尺・出典・建物データの年度・注意事項が入ります。</p>
       </section>
 
       <section>
@@ -155,6 +273,8 @@
           <span><i class="lg-shadow"></i>日影</span>
           <span><i class="lg-target"></i>対象物件</span>
           <span><i class="lg-edit"></i>手動修正</span>
+          <span><i class="lg-scen"></i>シナリオで変更</span>
+          <span><i class="lg-plan"></i>計画建物</span>
           <span><i class="lg-est"></i>高さ未取得・推定</span>
         </div>
       </section>
@@ -191,11 +311,17 @@
     <div id="map" aria-label="地図"></div>
     <div id="north" class="north" aria-label="真北"><span>N</span><i></i></div>
     <div id="clock" class="clock" aria-live="off" hidden></div>
+    <div id="drawBar" class="draw-bar" hidden>
+      <span id="drawMsg"></span> <b id="drawCount">0点</b>
+      <button id="drawUndo" type="button">1点戻す</button>
+      <button id="drawDone" type="button" class="primary">完了</button>
+      <button id="drawCancel" type="button">取消</button>
+    </div>
     <div id="loading" class="loading" hidden>建物データを読み込み中…</div>
     <div id="toast" class="toast" role="status" hidden></div>
   </main>
 </div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script type="module" src="app.js?v=9"></script>
+<script type="module" src="app.js?v=10"></script>
 </body>
 </html>

@@ -1,0 +1,605 @@
+// 第3段階の機能：建て替えシナリオ、新築建物の配置、窓の日照時間、累積日影図、画像保存
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js';
+import { shadowExtent, shadowPolygons, isSunlit, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff } from './shadow.js';
+
+const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
+const WIN_KEY = 'fujiya-sunlight-windows-v1';
+const DIRS = [['北', 0], ['北東', 45], ['東', 90], ['南東', 135], ['南', 180], ['南西', 225], ['西', 270], ['北西', 315]];
+const dirName = (az) => DIRS.reduce((b, d) => (azDiff(az, d[1]) < azDiff(az, b[1]) ? d : b))[0];
+const CUM_CLASSES = [
+  { max: 0, label: '日影なし', color: null },
+  { max: 60, label: '1時間未満', color: [222, 235, 247] },
+  { max: 120, label: '1〜2時間', color: [174, 206, 232] },
+  { max: 180, label: '2〜3時間', color: [120, 170, 214] },
+  { max: 240, label: '3〜4時間', color: [74, 127, 193] },
+  { max: 300, label: '4〜5時間', color: [45, 84, 156] },
+  { max: Infinity, label: '5時間以上', color: [28, 40, 100] },
+];
+const hm = (m) => `${Math.floor(Math.round(m) / 60)}時間${Math.round(m) % 60}分`;
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 保存できない環境 */ } };
+const uid = (p) => `${p}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+export function initFeatures(C) {
+  const { S, map, $, el, toast } = C;
+  S.scenarios = load(SCEN_KEY, []);
+  S.windows = load(WIN_KEY, {});
+  S.scenario = null; // 選択中のシナリオ（null は現況）
+  S.compare = false;
+  S.drawMode = null; // { kind:'plan'|'reshape', pts:[[lng,lat]], bid }
+  S.cum = null; // 累積日影図
+  const saveScen = () => save(SCEN_KEY, S.scenarios);
+  const saveWin = () => save(WIN_KEY, S.windows);
+
+  // ---------- 地図の追加レイヤー ----------
+  const cumCanvas = document.createElement('canvas');
+  cumCanvas.className = 'cum-overlay';
+  map.getCanvasContainer().insertBefore(cumCanvas, C.overlay.nextSibling);
+  const cctx = cumCanvas.getContext('2d');
+  const winMarkers = [];
+  map.on('load', () => {
+    const empty = { type: 'FeatureCollection', features: [] };
+    map.addSource('draft', { type: 'geojson', data: empty });
+    map.addLayer({ id: 'draft-line', type: 'line', source: 'draft', paint: { 'line-color': '#c8102e', 'line-width': 2.5, 'line-dasharray': [2, 1] } });
+    map.addLayer({ id: 'draft-pt', type: 'circle', source: 'draft', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 5, 'circle-color': '#fff', 'circle-stroke-color': '#c8102e', 'circle-stroke-width': 2 } });
+  });
+
+  // ---------- 建物一覧の組み立て（現況＋シナリオ＋新築） ----------
+  function mkBuilding(id, r, extra = {}) {
+    const xy = r.g[0].map(([lng, lat]) => S.proj.toXY(lng, lat));
+    let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity, cx = 0, cy = 0;
+    for (const [x, y] of xy) { minx = Math.min(minx, x); maxx = Math.max(maxx, x); miny = Math.min(miny, y); maxy = Math.max(maxy, y); cx += x; cy += y; }
+    return { id, r, xy, bbox: [minx, miny, maxx, maxy], cx: cx / xy.length, cy: cy / xy.length, base: r.b, ...extra };
+  }
+  const ringLL = (xy) => xy.map(([x, y]) => S.proj.toLL(x, y));
+
+  /** シナリオを適用した建物一覧を作る（scen が null なら現況） */
+  function composeList(scen) {
+    const out = [];
+    for (const b of S.baseList) {
+      const ch = scen?.changes?.[b.id];
+      if (!ch) { out.push(b); continue; }
+      const r = ch.ring ? { ...b.r, g: [ch.ring] } : b.r;
+      const nb = ch.ring ? mkBuilding(b.id, r) : { ...b };
+      nb.H = Number.isFinite(ch.H) ? ch.H : b.H;
+      nb.top = nb.base + nb.H; nb.lod1H = b.lod1H; nb.estimated = b.estimated;
+      nb.deleted = !!ch.deleted || b.deleted; nb.state = 'scen'; nb.scenChanged = true;
+      out.push(nb);
+    }
+    for (const a of scen?.added || []) {
+      const base = S.groundZ ?? 0;
+      const r = { g: [a.ring], b: base, t: base + a.H, h: a.H, s: a.floors ?? null, u: 'plan', y: null, c: null, ht: null, l2: 0, w: null };
+      const nb = mkBuilding(a.id, r, { planned: true, plan: a });
+      nb.H = a.H; nb.top = base + a.H; nb.lod1H = a.H; nb.estimated = false; nb.deleted = false; nb.state = 'plan';
+      out.push(nb);
+    }
+    return out;
+  }
+
+  function compose() {
+    S.buildings = composeList(S.scenario);
+    S.byId = new Map(S.buildings.map((b) => [b.id, b]));
+    S.baseBuildings = S.compare && S.scenario ? composeList(null) : null;
+    S.targetBldg = S.buildings.find((b) => !b.deleted && b.bbox[0] <= 0 && b.bbox[2] >= 0 && b.bbox[1] <= 0 && b.bbox[3] >= 0 && pointInRing(0, 0, b.xy)) || null;
+    if (S.selected) S.selected = S.byId.get(S.selected.id) || null;
+  }
+
+  // ---------- 建て替えシナリオ ----------
+  const scenSelect = $('scenSelect');
+  function renderScenList() {
+    scenSelect.replaceChildren(el('option', null, '現況（PLATEAUのデータ）'));
+    scenSelect.firstChild.value = '';
+    for (const sc of S.scenarios) {
+      const o = el('option', null, sc.name + (sc.target?.name ? `（${sc.target.name}）` : '')); o.value = sc.id; scenSelect.append(o);
+    }
+    scenSelect.value = S.scenario?.id || '';
+    const on = !!S.scenario;
+    $('scenTools').hidden = !on;
+    $('scenMode').textContent = on ? `編集先：シナリオ「${S.scenario.name}」` : '編集先：現況のデータ修正';
+    $('scenMode').className = on ? 'mode scen' : 'mode';
+    $('scenCompare').checked = S.compare;
+    renderPlanList();
+  }
+  function setScenario(id) {
+    S.scenario = S.scenarios.find((s) => s.id === id) || null;
+    if (!S.scenario) S.compare = false;
+    C.applyHeights(); C.refreshAll(); renderScenList();
+  }
+  scenSelect.addEventListener('change', () => setScenario(scenSelect.value));
+  $('scenNew').addEventListener('click', () => {
+    if (!S.target) { toast('先に対象物件を指定してください'); return; }
+    const name = ($('scenName').value || '').trim().slice(0, 40) || `建て替え想定${S.scenarios.length + 1}`;
+    const sc = { id: uid('sc'), name, created: new Date().toISOString(), target: { lat: S.target.lat, lng: S.target.lng, name: S.target.name }, changes: {}, added: [] };
+    S.scenarios.push(sc); saveScen(); $('scenName').value = '';
+    setScenario(sc.id); toast(`シナリオ「${name}」を作成しました`);
+  });
+  $('scenCopy').addEventListener('click', () => {
+    if (!S.scenario) return;
+    const sc = JSON.parse(JSON.stringify(S.scenario)); sc.id = uid('sc'); sc.name = `${S.scenario.name}のコピー`; sc.created = new Date().toISOString();
+    sc.added.forEach((a) => { const old = a.id; a.id = uid('plan'); if (S.windows[old]) S.windows[a.id] = JSON.parse(JSON.stringify(S.windows[old])); });
+    S.scenarios.push(sc); saveScen(); saveWin(); setScenario(sc.id);
+  });
+  $('scenRename').addEventListener('click', () => {
+    if (!S.scenario) return;
+    const name = ($('scenName').value || '').trim().slice(0, 40);
+    if (!name) { toast('新しい名前を入力してください'); return; }
+    S.scenario.name = name; saveScen(); $('scenName').value = ''; renderScenList();
+  });
+  $('scenDelete').addEventListener('click', () => {
+    if (!S.scenario) return;
+    if ($('scenDelete').dataset.confirm !== '1') { $('scenDelete').dataset.confirm = '1'; $('scenDelete').textContent = 'もう一度押すと削除'; setTimeout(() => { $('scenDelete').dataset.confirm = ''; $('scenDelete').textContent = 'シナリオを削除'; }, 3000); return; }
+    S.scenarios = S.scenarios.filter((s) => s !== S.scenario); saveScen();
+    $('scenDelete').dataset.confirm = ''; $('scenDelete').textContent = 'シナリオを削除';
+    setScenario('');
+  });
+  $('scenCompare').addEventListener('change', (e) => { S.compare = e.target.checked && !!S.scenario; C.applyHeights(); C.refreshAll(); });
+
+  /** 選択中の建物への変更（シナリオ中ならシナリオへ、現況ならデータ修正へ） */
+  function editBuilding(b, patch) {
+    if (!S.scenario) return false; // 現況のデータ修正は app.js 側で処理
+    if (b.planned) { Object.assign(b.plan, patch.plan || {}); if (Number.isFinite(patch.H)) b.plan.H = patch.H; }
+    else {
+      const cur = S.scenario.changes[b.id] || {};
+      const next = { ...cur, ...patch };
+      for (const k of Object.keys(next)) if (next[k] == null || next[k] === false) delete next[k];
+      if (Object.keys(next).length) S.scenario.changes[b.id] = next; else delete S.scenario.changes[b.id];
+    }
+    saveScen(); C.applyHeights(); C.refreshAll();
+    return true;
+  }
+  function resetBuilding(b) {
+    if (!S.scenario) return false;
+    if (b.planned) return true;
+    delete S.scenario.changes[b.id]; saveScen(); C.applyHeights(); C.refreshAll();
+    return true;
+  }
+
+  // 形状の操作（移動・回転）：平面座標の外周を変形してシナリオに保存
+  function transformSelected(fn) {
+    const b = S.selected; if (!b) return;
+    if (!S.scenario) { toast('形や位置の変更は、シナリオを作成してから行ってください'); return; }
+    if (b.planned && b.plan.rect) { fn(null, b.plan.rect); b.plan.ring = ringLL(rectRing(b.plan.rect.cx, b.plan.rect.cy, b.plan.rect.w, b.plan.rect.d, b.plan.rect.rot)); saveScen(); C.applyHeights(); C.refreshAll(); return; }
+    const xy = fn(b.xy.map((p) => p.slice()), null);
+    const ring = ringLL(xy);
+    if (b.planned) { b.plan.ring = ring; delete b.plan.rect; saveScen(); C.applyHeights(); C.refreshAll(); }
+    else editBuilding(b, { ring });
+  }
+  const move = (dx, dy) => transformSelected((xy, rect) => { if (rect) { rect.cx += dx; rect.cy += dy; return; } return xy.map(([x, y]) => [x + dx, y + dy]); });
+  const rotate = (deg) => transformSelected((xy, rect) => {
+    if (rect) { rect.rot = (rect.rot + deg + 360) % 360; return; }
+    const cx = xy.reduce((s, p) => s + p[0], 0) / xy.length, cy = xy.reduce((s, p) => s + p[1], 0) / xy.length;
+    const r = (-deg * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
+    return xy.map(([x, y]) => [cx + (x - cx) * c - (y - cy) * s, cy + (x - cx) * s + (y - cy) * c]);
+  });
+  document.querySelectorAll('[data-move]').forEach((btn) => btn.addEventListener('click', () => {
+    const [dx, dy] = btn.dataset.move.split(',').map(Number); const step = Number($('moveStep').value);
+    move(dx * step, dy * step);
+  }));
+  $('rotL').addEventListener('click', () => rotate(-Number($('rotStep').value)));
+  $('rotR').addEventListener('click', () => rotate(Number($('rotStep').value)));
+  $('reshape').addEventListener('click', () => {
+    if (!S.selected) return;
+    if (!S.scenario) { toast('外周の描き直しは、シナリオを作成してから行ってください'); return; }
+    startDraw('reshape', S.selected.id);
+  });
+
+  // ---------- 新築建物の配置 ----------
+  function ensureScenario(defaultName) {
+    if (S.scenario) return S.scenario;
+    const sc = { id: uid('sc'), name: defaultName, created: new Date().toISOString(), target: { lat: S.target.lat, lng: S.target.lng, name: S.target.name }, changes: {}, added: [] };
+    S.scenarios.push(sc); saveScen(); S.scenario = sc;
+    toast(`シナリオ「${defaultName}」を作成し、そこに追加します`);
+    return sc;
+  }
+  function addPlan(ring, rect, H) {
+    const sc = ensureScenario('新築計画');
+    const a = { id: uid('plan'), name: `計画建物${sc.added.length + 1}`, ring, rect: rect || undefined, H, floors: Math.max(1, Math.round(H / 3)) };
+    sc.added.push(a); saveScen();
+    C.applyHeights(); C.refreshAll(); renderScenList();
+    C.selectBuilding(a.id);
+  }
+  $('planRect').addEventListener('click', () => {
+    if (!S.target) { toast('先に対象物件（計画地）を指定してください'); return; }
+    const w = Number($('planW').value), d = Number($('planD').value), H = Number($('planH').value), rot = Number($('planRot').value) || 0;
+    if (!(w > 0 && w <= 200 && d > 0 && d <= 200)) { toast('間口・奥行は0〜200mで入力してください'); return; }
+    if (!(H > 0 && H <= 300)) { toast('高さは0〜300mで入力してください'); return; }
+    const rect = { cx: 0, cy: 0, w, d, rot };
+    addPlan(ringLL(rectRing(0, 0, w, d, rot)), rect, H);
+  });
+  $('planDraw').addEventListener('click', () => {
+    if (!S.target) { toast('先に対象物件（計画地）を指定してください'); return; }
+    startDraw('plan');
+  });
+  function renderPlanList() {
+    const ul = $('planList'); ul.replaceChildren();
+    for (const a of S.scenario?.added || []) {
+      const li = el('li'); const btn = el('button', null, `${a.name}（高さ${a.H}m）`); btn.type = 'button';
+      btn.addEventListener('click', () => { C.selectBuilding(a.id); });
+      li.append(btn); ul.append(li);
+    }
+    if (!S.scenario?.added?.length) ul.append(el('li', 'hint', '計画建物はまだありません'));
+  }
+
+  // 地図上で外周を描く
+  function startDraw(kind, bid) {
+    S.drawMode = { kind, bid, pts: [] };
+    $('drawBar').hidden = false;
+    $('drawMsg').textContent = kind === 'reshape' ? '建物の角を順にクリックして、新しい外周を描いてください' : '計画建物の角を順にクリックしてください';
+    updateDraft(); C.openSheet(false);
+  }
+  function endDraw() { S.drawMode = null; $('drawBar').hidden = true; updateDraft(); }
+  function updateDraft() {
+    const src = map.getSource('draft'); if (!src) return;
+    const pts = S.drawMode?.pts || [];
+    const feats = pts.map((p) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: p } }));
+    if (pts.length >= 2) feats.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: pts.length >= 3 ? [...pts, pts[0]] : pts } });
+    src.setData({ type: 'FeatureCollection', features: feats });
+    $('drawCount').textContent = `${pts.length}点`;
+  }
+  $('drawUndo').addEventListener('click', () => { S.drawMode?.pts.pop(); updateDraft(); });
+  $('drawCancel').addEventListener('click', endDraw);
+  $('drawDone').addEventListener('click', () => {
+    const dm = S.drawMode; if (!dm) return;
+    if (dm.pts.length < 3) { toast('3点以上クリックしてください'); return; }
+    const ring = dm.pts.map((p) => p.slice());
+    endDraw();
+    if (dm.kind === 'plan') addPlan(ring, null, Number($('planH').value) || 9);
+    else { const b = S.byId.get(dm.bid); if (b?.planned) { b.plan.ring = ring; delete b.plan.rect; saveScen(); C.applyHeights(); C.refreshAll(); } else if (b) editBuilding(b, { ring }); }
+  });
+  function onMapClick(e) {
+    if (!S.drawMode) return false;
+    S.drawMode.pts.push([e.lngLat.lng, e.lngLat.lat]); updateDraft();
+    return true;
+  }
+
+  // 選択中の建物の追加情報・ツール
+  function renderBuildingExtra(b) {
+    $('shapeTools').hidden = false;
+    $('planTools').hidden = !b.planned;
+    $('bldgDelete').hidden = !!b.planned;
+    if (b.planned) {
+      const a = b.plan;
+      $('planName2').value = a.name;
+      $('planH2').value = a.H;
+      $('planW2').value = a.rect?.w ?? ''; $('planD2').value = a.rect?.d ?? ''; $('planRot2').value = a.rect?.rot ?? '';
+      $('planRectEdit').hidden = !a.rect;
+    }
+    $('editTarget').textContent = b.planned ? `計画建物（シナリオ「${S.scenario?.name}」）` : S.scenario ? `シナリオ「${S.scenario.name}」で変更` : '現況のデータ修正';
+    renderWindows();
+  }
+  $('planApply').addEventListener('click', () => {
+    const b = S.selected; if (!b?.planned) return;
+    const a = b.plan;
+    const H = Number($('planH2').value);
+    if (!(H > 0 && H <= 300)) { toast('高さは0〜300mで入力してください'); return; }
+    a.name = ($('planName2').value || '').trim().slice(0, 30) || a.name; a.H = H; a.floors = Math.max(1, Math.round(H / 3));
+    if (a.rect) {
+      const w = Number($('planW2').value), d = Number($('planD2').value), rot = Number($('planRot2').value) || 0;
+      if (w > 0 && d > 0) { a.rect.w = w; a.rect.d = d; a.rect.rot = rot; a.ring = ringLL(rectRing(a.rect.cx, a.rect.cy, w, d, rot)); }
+    }
+    saveScen(); C.applyHeights(); C.refreshAll(); renderPlanList(); toast('計画建物を更新しました');
+  });
+  $('planRemove').addEventListener('click', () => {
+    const b = S.selected; if (!b?.planned || !S.scenario) return;
+    S.scenario.added = S.scenario.added.filter((a) => a.id !== b.id);
+    delete S.windows[b.id]; saveWin(); saveScen();
+    C.selectBuilding(null); C.applyHeights(); C.refreshAll(); renderScenList(); toast('計画建物を削除しました');
+  });
+
+  // ---------- 窓の日照時間 ----------
+  const winHost = () => S.selected || S.targetBldg;
+  function windowGeom(b, w) {
+    const pw = placeWindow(b.xy, w.az, (w.pos ?? 50) / 100, Number.isInteger(w.edge) ? w.edge : null);
+    if (!pw) return null;
+    return { ...pw, z: b.base + w.h };
+  }
+  function fillWallSelect() {
+    const b = winHost(); const sel = $('winWall'); sel.replaceChildren();
+    const o0 = el('option', null, '向きに最も近い壁（自動）'); o0.value = ''; sel.append(o0);
+    if (!b) return;
+    const az = Number($('winAz').value);
+    for (const w of wallList(b.xy).filter((w) => azDiff(w.az, az) <= 45).sort((p, q) => q.len - p.len)) {
+      const o = el('option', null, `${dirName(w.az)}向きの壁（${w.az.toFixed(0)}°・長さ${w.len.toFixed(1)}m）`); o.value = String(w.i); sel.append(o);
+    }
+  }
+  $('winAz').addEventListener('change', fillWallSelect);
+  $('winAdd').addEventListener('click', () => {
+    const b = winHost();
+    if (!b) { toast('窓を付ける建物（対象建物か計画建物）をクリックして選んでください'); return; }
+    const h = Number($('winH').value), az = Number($('winAz').value), pos = Number($('winPos').value);
+    if (!(h >= 0 && h <= 300)) { toast('窓の高さは0〜300mで入力してください'); return; }
+    const list = S.windows[b.id] || (S.windows[b.id] = []);
+    const edge = $('winWall').value === '' ? null : Number($('winWall').value);
+    list.push({ id: uid('w'), name: ($('winName').value || '').trim().slice(0, 20) || `${dirName(az)}の窓${list.length + 1}`, h, az, pos: Math.max(0, Math.min(100, pos || 50)), edge });
+    $('winName').value = ''; saveWin(); renderWindows(); C.scheduleDraw();
+  });
+  document.querySelectorAll('[data-winh]').forEach((b) => b.addEventListener('click', () => { $('winH').value = b.dataset.winh; }));
+
+  function renderWindows() {
+    const b = winHost(); const box = $('winList'); box.replaceChildren();
+    $('winHost').textContent = b ? (b.planned ? `${b.plan.name}` : b === S.targetBldg ? '対象建物' : `建物 ${b.id}`) : '建物が選ばれていません（対象建物か計画建物をクリック）';
+    fillWallSelect();
+    for (const m of winMarkers.splice(0)) m.remove();
+    if (!b || !S.times || S.times.sunrise == null) return;
+    const list = S.windows[b.id] || [];
+    if (!list.length) box.append(el('p', 'hint', 'まだ窓がありません。向きと高さを選んで「窓を追加」を押してください。'));
+    const { lat, lng } = S.target;
+    for (const w of list) {
+      const g = windowGeom(b, w); if (!g) continue;
+      const tl = dayTimeline(S.times.sunrise, S.times.sunset, 5, (m) => sunPosition(jstDate(S.ymd, m), lat, lng), (sun) => windowSunlit(g, sun, S.buildings));
+      const sunMin = tl.filter((x) => x.sun).reduce((s, x) => s + x.to - x.from, 0);
+      const card = el('div', 'win-card');
+      const head = el('div', 'win-head');
+      head.append(el('b', null, w.name), el('span', null, `壁の向き ${dirName(g.normalAz)}（${g.normalAz.toFixed(0)}°）・高さ${w.h}m`));
+      const del = el('button', 'mini', '削除'); del.type = 'button';
+      del.addEventListener('click', () => { S.windows[b.id] = list.filter((x) => x !== w); saveWin(); renderWindows(); });
+      head.append(del);
+      const bar = el('div', 'timeline-bar');
+      const span = S.times.sunset - S.times.sunrise;
+      for (const seg of tl) { const s = el('span', seg.sun ? 'sun' : 'shade'); s.style.width = `${((seg.to - seg.from) / span) * 100}%`; bar.append(s); }
+      const segs = tl.filter((x) => x.sun).map((x) => `${fmtTime(x.from)}〜${fmtTime(x.to)}`).join('、');
+      card.append(head, bar, el('div', 'win-sum', sunMin ? `窓に日が当たる時間 ${hm(sunMin)}（${segs}）` : '終日、窓に直射日光は当たりません'));
+      card.dataset.wid = w.id;
+      box.append(card);
+      // 地図上の窓の印（壁の向きの矢印）
+      const mk = el('div', 'win-marker'); mk.style.transform = `rotate(${g.normalAz}deg)`; mk.title = w.name;
+      winMarkers.push(new maplibregl.Marker({ element: mk, rotationAlignment: 'map' }).setLngLat(S.proj.toLL(g.x, g.y)).addTo(map));
+    }
+  }
+  function windowsNow(sun) {
+    const b = winHost(); if (!b) return;
+    for (const w of S.windows[b.id] || []) {
+      const card = $('winList').querySelector(`[data-wid="${w.id}"]`); if (!card) continue;
+      const g = windowGeom(b, w); if (!g) continue;
+      let t = '';
+      if (sun.altitude <= 0) t = 'いま：太陽が出ていません';
+      else if (azDiff(sun.azimuth, g.normalAz) >= 90) t = 'いま：太陽が壁の裏側です';
+      else t = windowSunlit(g, sun, S.buildings) ? 'いま：日が当たっています' : 'いま：建物の影になっています';
+      let now = card.querySelector('.win-now'); if (!now) { now = el('div', 'win-now'); card.append(now); }
+      now.textContent = t;
+    }
+  }
+
+  // ---------- 現況との比較 ----------
+  function renderCompare() {
+    const box = $('compareSum');
+    if (!S.compare || !S.scenario || !S.baseBuildings || !S.times || S.times.sunrise == null) { box.hidden = true; return; }
+    const { lat, lng } = S.target, zz = C.z0(), ex = C.excludeId();
+    const total = (list) => dayTimeline(S.times.sunrise, S.times.sunset, 5, (m) => sunPosition(jstDate(S.ymd, m), lat, lng), (sun) => isSunlit(0, 0, zz, sun, list, ex)).filter((x) => x.sun).reduce((s, x) => s + x.to - x.from, 0);
+    const a = total(S.baseBuildings), b = total(S.buildings), d = b - a;
+    box.hidden = false;
+    box.replaceChildren(el('div', null, `この地点の日照時間（高さ${S.hm}m）`),
+      el('div', 'cmp-row', `現況 ${hm(a)} → 「${S.scenario.name}」 ${hm(b)}`),
+      el('div', d < 0 ? 'cmp-diff minus' : 'cmp-diff', d === 0 ? '変化なし' : `${d < 0 ? '−' : '＋'}${hm(Math.abs(d))}`));
+  }
+
+  // ---------- 累積日影図 ----------
+  $('cumRun').addEventListener('click', () => runCumulative());
+  $('cumClear').addEventListener('click', () => { S.cum = null; $('cumLegend').hidden = true; $('cumInfo').textContent = ''; C.scheduleDraw(); paintExtra(); });
+  function runCumulative() {
+    if (!S.target) { toast('先に対象物件を指定してください'); return; }
+    const [fh, fm] = $('cumFrom').value.split(':').map(Number), [th, tm] = $('cumTo').value.split(':').map(Number);
+    const from = fh * 60 + (fm || 0), to = th * 60 + (tm || 0);
+    const res = Number($('cumRes').value), step = Number($('cumStep').value), R = Number($('cumRange').value);
+    const h = Number($('cumH').value);
+    if (!(to > from)) { toast('終了時刻は開始時刻より後にしてください'); return; }
+    if (!(h >= 0 && h <= 100)) { toast('測定面の高さは0〜100mで入力してください'); return; }
+    const N = Math.round((2 * R) / res);
+    const t0 = performance.now();
+    const cv = document.createElement('canvas'); cv.width = cv.height = N;
+    const x = cv.getContext('2d', { willReadFrequently: true });
+    const counts = new Uint16Array(N * N);
+    const zz = (S.groundZ ?? 0) + h, ex = C.excludeId();
+    let steps = 0;
+    for (let m = from; m < to; m += step) {
+      const sun = sunPosition(jstDate(S.ymd, m + step / 2), S.target.lat, S.target.lng);
+      steps++;
+      x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, N, N);
+      if (sun.altitude <= 0) { for (let i = 0; i < counts.length; i++) counts[i]++; continue; }
+      x.setTransform(N / (2 * R), 0, 0, -N / (2 * R), N / 2, N / 2);
+      x.beginPath();
+      for (const b of S.buildings) {
+        if (b.deleted || b.id === ex) continue;
+        const e = shadowExtent(b.base, b.top, zz, sun); if (!e) continue;
+        const ox = e.dx * e.s1, oy = e.dy * e.s1;
+        if (Math.max(b.bbox[2], b.bbox[2] + ox) < -R || Math.min(b.bbox[0], b.bbox[0] + ox) > R || Math.max(b.bbox[3], b.bbox[3] + oy) < -R || Math.min(b.bbox[1], b.bbox[1] + oy) > R) continue;
+        for (const p of shadowPolygons(b.xy, e)) {
+          let a = 0; for (let i = 0, j = p.length - 1; i < p.length; j = i++) a += p[j][0] * p[i][1] - p[i][0] * p[j][1];
+          const q = a > 0 ? p : p.slice().reverse();
+          x.moveTo(q[0][0], q[0][1]); for (let i = 1; i < q.length; i++) x.lineTo(q[i][0], q[i][1]); x.closePath();
+        }
+      }
+      x.fillStyle = '#000'; x.fill('nonzero');
+      const d = x.getImageData(0, 0, N, N).data;
+      for (let i = 0; i < counts.length; i++) if (d[i * 4 + 3] > 127) counts[i]++;
+    }
+    // 建物の部分（屋上など）は色を付けない
+    x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, N, N);
+    x.setTransform(N / (2 * R), 0, 0, -N / (2 * R), N / 2, N / 2);
+    x.beginPath();
+    for (const b of S.buildings) { if (b.deleted) continue; x.moveTo(b.xy[0][0], b.xy[0][1]); for (let i = 1; i < b.xy.length; i++) x.lineTo(b.xy[i][0], b.xy[i][1]); x.closePath(); }
+    x.fillStyle = '#000'; x.fill('nonzero');
+    const fp = x.getImageData(0, 0, N, N).data;
+    const img = x.createImageData(N, N);
+    for (let i = 0; i < counts.length; i++) {
+      if (fp[i * 4 + 3] > 127) continue;
+      const minutes = counts[i] * step;
+      const cls = CUM_CLASSES.find((c) => minutes <= c.max) || CUM_CLASSES.at(-1);
+      if (!cls.color) continue;
+      img.data[i * 4] = cls.color[0]; img.data[i * 4 + 1] = cls.color[1]; img.data[i * 4 + 2] = cls.color[2]; img.data[i * 4 + 3] = 255;
+    }
+    x.setTransform(1, 0, 0, 1, 0, 0); x.putImageData(img, 0, 0);
+    const center = counts[Math.floor(N / 2) * N + Math.floor(N / 2)] * step;
+    S.cum = { canvas: cv, R, res, from, to, h, step, center };
+    $('cumLegend').hidden = false;
+    $('cumInfo').textContent = `${fmtTime(from)}〜${fmtTime(to)}、測定面 ${h}m、${res}m間隔・${step}分刻みで計算（${Math.round(performance.now() - t0)}ミリ秒）。対象地点の日影時間 約${hm(center)}`;
+    C.scheduleDraw(); paintExtra();
+  }
+  const legend = $('cumLegend');
+  legend.replaceChildren(...CUM_CLASSES.map((c) => { const s = el('span'); const i = el('i'); i.style.background = c.color ? `rgb(${c.color.join(',')})` : '#fff'; if (!c.color) i.style.border = '1px solid #ccc'; s.append(i, document.createTextNode(c.label)); return s; }));
+
+  // 地図に重ねる追加描画（累積日影図・比較で新たに日影になる範囲）
+  function paintExtra(T) {
+    const cw = map.getCanvas().clientWidth, ch = map.getCanvas().clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (cumCanvas.width !== Math.round(cw * dpr) || cumCanvas.height !== Math.round(ch * dpr)) { cumCanvas.width = Math.round(cw * dpr); cumCanvas.height = Math.round(ch * dpr); cumCanvas.style.width = `${cw}px`; cumCanvas.style.height = `${ch}px`; }
+    cctx.setTransform(1, 0, 0, 1, 0, 0); cctx.clearRect(0, 0, cumCanvas.width, cumCanvas.height);
+    if (!S.target || S.view3d) return;
+    const tr = T || C.screenTransform();
+    if (!tr) return;
+    cctx.setTransform(tr.a * dpr, tr.b * dpr, tr.c * dpr, tr.d * dpr, tr.e * dpr, tr.f * dpr);
+    if (S.cum) {
+      cumCanvas.style.opacity = '0.72';
+      cctx.imageSmoothingEnabled = false;
+      // 画像は上が北（y が大きい側）なので、上下を反転した変換で描く
+      cctx.setTransform(tr.a * dpr, tr.b * dpr, -tr.c * dpr, -tr.d * dpr, tr.e * dpr, tr.f * dpr);
+      cctx.drawImage(S.cum.canvas, -S.cum.R, -S.cum.R, 2 * S.cum.R, 2 * S.cum.R);
+      return;
+    }
+    if (S.compare && S.baseBuildings && C.lastSun && C.lastSun.altitude > 0) {
+      // 新たに日影になる範囲＝シナリオの影 − 現況の影
+      cumCanvas.style.opacity = '0.55';
+      const sun = C.lastSun, zz = C.z0(), ex = C.excludeId();
+      const pathOf = (list) => {
+        cctx.beginPath();
+        for (const b of list) {
+          if (b.deleted || b.id === ex || Math.hypot(b.cx, b.cy) > 350) continue;
+          const e = shadowExtent(b.base, b.top, zz, sun); if (!e) continue;
+          for (const p of shadowPolygons(b.xy, e)) {
+            let a = 0; for (let i = 0, j = p.length - 1; i < p.length; j = i++) a += p[j][0] * p[i][1] - p[i][0] * p[j][1];
+            const q = a > 0 ? p : p.slice().reverse();
+            cctx.moveTo(q[0][0], q[0][1]); for (let i = 1; i < q.length; i++) cctx.lineTo(q[i][0], q[i][1]); cctx.closePath();
+          }
+        }
+      };
+      cctx.fillStyle = '#d9480f'; pathOf(S.buildings); cctx.fill('nonzero');
+      cctx.globalCompositeOperation = 'destination-out'; pathOf(S.baseBuildings); cctx.fill('nonzero');
+      cctx.beginPath(); for (const b of S.buildings) { if (b.deleted) continue; cctx.moveTo(b.xy[0][0], b.xy[0][1]); for (let i = 1; i < b.xy.length; i++) cctx.lineTo(b.xy[i][0], b.xy[i][1]); cctx.closePath(); } cctx.fill('nonzero');
+      cctx.globalCompositeOperation = 'source-over';
+    }
+  }
+
+  // ---------- 画像保存 ----------
+  async function waitRender() {
+    await new Promise((r) => { map.once('render', r); map.triggerRepaint(); });
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  }
+  function wrapText(ctx, text, maxW) {
+    const lines = []; let cur = '';
+    for (const ch of text) { if (ctx.measureText(cur + ch).width > maxW && cur) { lines.push(cur); cur = ch; } else cur += ch; }
+    if (cur) lines.push(cur);
+    return lines;
+  }
+  function dataYears() {
+    const ys = {}; for (const b of S.buildings) if (b.r?.y && b.r.y !== '0001') ys[b.r.y] = (ys[b.r.y] || 0) + 1;
+    const top = Object.entries(ys).sort((a, b) => b[1] - a[1])[0];
+    return top ? `${top[0]}年調査（${S.index?.sources?.map((s) => `${s.name}${s.year}年度版`).join('・') || ''}）` : '不明';
+  }
+  /** いまの地図と影を1枚の画像（キャンバス）にする */
+  function snapshotPanel(scale) {
+    const mc = map.getCanvas(); const cw = mc.clientWidth, ch = mc.clientHeight;
+    const cv = document.createElement('canvas'); cv.width = Math.round(cw * scale); cv.height = Math.round(ch * scale);
+    const x = cv.getContext('2d');
+    x.drawImage(mc, 0, 0, cv.width, cv.height);
+    x.globalAlpha = 0.42; x.drawImage(C.overlay, 0, 0, cv.width, cv.height);
+    x.globalAlpha = Number(cumCanvas.style.opacity || 0.72); x.drawImage(cumCanvas, 0, 0, cv.width, cv.height);
+    x.globalAlpha = 1;
+    x.scale(scale, scale);
+    // 対象物件
+    const p = map.project([S.target.lng, S.target.lat]);
+    x.fillStyle = '#c8102e'; x.strokeStyle = '#fff'; x.lineWidth = 3;
+    x.beginPath(); x.arc(p.x, p.y, 8, 0, Math.PI * 2); x.fill(); x.stroke();
+    // 方位
+    x.save(); x.translate(34, 40); x.fillStyle = 'rgba(255,255,255,.95)'; x.fillRect(-22, -26, 44, 56);
+    x.rotate((-map.getBearing() * Math.PI) / 180);
+    x.fillStyle = '#1f2523'; x.beginPath(); x.moveTo(0, -14); x.lineTo(7, 12); x.lineTo(0, 7); x.lineTo(-7, 12); x.closePath(); x.fill();
+    x.restore(); x.fillStyle = '#c8102e'; x.font = 'bold 12px sans-serif'; x.textAlign = 'center'; x.fillText('N', 34, 26);
+    // 縮尺
+    const c0 = map.unproject([cw / 2, ch / 2]), c1 = map.unproject([cw / 2 + 100, ch / 2]);
+    const mPer100 = S.proj.toXY(c1.lng, c1.lat)[0] - S.proj.toXY(c0.lng, c0.lat)[0];
+    const nice = [5, 10, 20, 25, 50, 100, 200, 250, 500].find((v) => (v / mPer100) * 100 >= 70) || 500;
+    const px = (nice / mPer100) * 100;
+    x.fillStyle = 'rgba(255,255,255,.9)'; x.fillRect(10, ch - 34, px + 20, 26);
+    x.strokeStyle = '#1f2523'; x.lineWidth = 2; x.beginPath(); x.moveTo(20, ch - 14); x.lineTo(20 + px, ch - 14); x.moveTo(20, ch - 19); x.lineTo(20, ch - 14); x.moveTo(20 + px, ch - 19); x.lineTo(20 + px, ch - 14); x.stroke();
+    x.fillStyle = '#1f2523'; x.font = '12px sans-serif'; x.textAlign = 'left'; x.fillText(`${nice} m`, 24, ch - 20);
+    return cv;
+  }
+  function composeImage(panels, labels, opt) {
+    const scale = opt.scale, pw = panels[0].width, ph = panels[0].height, gap = Math.round(8 * scale);
+    const W = pw * panels.length + gap * (panels.length - 1), headH = Math.round(86 * scale), labH = labels ? Math.round(34 * scale) : 0;
+    const out = document.createElement('canvas');
+    const font = (w, px) => `${w} ${Math.round(px * scale)}px 'Noto Sans JP','Hiragino Sans','Yu Gothic',sans-serif`;
+    const tmp = out.getContext('2d'); tmp.font = font(400, 12);
+    const notes = [
+      '本資料は住宅購入検討用の参考資料であり、実際の日照や建築基準法上の日影規制への適合を保証するものではありません。天候・雲の影響は含みません。',
+      '建物はPLATEAUのLOD1（箱型）で計算しています。勾配屋根・庇・バルコニー・屋上設備・樹木の影、データ整備後の新築・解体は反映されていません。',
+    ];
+    if (S.scenario) notes.push(`「${S.scenario.name}」は設定した仮定に基づくシミュレーションで、法令上建築可能な建物であることを保証するものではありません。`);
+    if (S.cum) notes.push('累積日影図は住宅購入検討用の参考で、建築基準法の日影図ではありません。');
+    const srcLine = `出典：国土交通省 Project PLATEAU 3D都市モデル（加工して作成）・国土地理院 地理院タイル　建物データ：${dataYears()}`;
+    const lines = [srcLine, ...notes].flatMap((t) => wrapText(tmp, t, W - 32 * scale));
+    const footH = Math.round((16 + lines.length * 18) * scale);
+    out.width = W; out.height = headH + labH + ph + footH;
+    const x = out.getContext('2d');
+    x.fillStyle = '#fff'; x.fillRect(0, 0, out.width, out.height);
+    x.fillStyle = '#2f5d50'; x.fillRect(0, 0, W, Math.round(6 * scale));
+    x.fillStyle = '#2f5d50'; x.font = font(700, 13); x.fillText('株式会社富士屋不動産', 16 * scale, 26 * scale);
+    x.fillStyle = '#1f2523'; x.font = font(700, 18); x.fillText(`日当たり・日影シミュレーション　${S.target.name || ''}`, 16 * scale, 50 * scale);
+    x.font = font(400, 13); x.fillStyle = '#3d413f';
+    x.fillText(opt.info, 16 * scale, 74 * scale);
+    panels.forEach((p, i) => {
+      const ox = i * (pw + gap);
+      if (labels) { x.fillStyle = '#f3efe6'; x.fillRect(ox, headH, pw, labH); x.fillStyle = '#1f2523'; x.font = font(700, 14); x.fillText(labels[i], ox + 12 * scale, headH + 23 * scale); }
+      x.drawImage(p, ox, headH + labH);
+    });
+    x.font = font(400, 12); x.fillStyle = '#3d413f';
+    lines.forEach((l, i) => x.fillText(l, 16 * scale, headH + labH + ph + (20 + i * 18) * scale));
+    return out;
+  }
+  function download(canvas, name) {
+    canvas.toBlob((blob) => {
+      if (!blob) { toast('画像を作成できませんでした'); return; }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      toast('画像を保存しました');
+    }, 'image/png');
+  }
+  const fileName = (suffix) => `日影_${(S.target.name || '物件').replace(/[\\/:*?"<>|\s]/g, '')}_${S.ymd}_${suffix}.png`;
+  const sunText = (sun) => (sun.altitude > 0 ? `太陽高度${sun.altitude.toFixed(1)}°・方位角${sun.azimuth.toFixed(1)}°` : '日の出前・日没後');
+  $('savePng').addEventListener('click', async () => {
+    if (!S.target) { toast('先に対象物件を指定してください'); return; }
+    try {
+      C.draw(); await waitRender();
+      const scale = Math.min(2, window.devicePixelRatio || 1);
+      const sun = sunPosition(jstDate(S.ymd, S.minutes), S.target.lat, S.target.lng);
+      const [, mo, d] = S.ymd.split('-').map(Number);
+      const info = `${S.target.address || ''}　${S.ymd.slice(0, 4)}年${mo}月${d}日 ${fmtTime(S.minutes)}（日本標準時）　測定面 ${S.hm}m　${sunText(sun)}${S.scenario ? `　シナリオ：${S.scenario.name}` : ''}${S.cum ? `　累積日影 ${fmtTime(S.cum.from)}〜${fmtTime(S.cum.to)}・測定面${S.cum.h}m` : ''}`;
+      download(composeImage([snapshotPanel(scale)], null, { scale, info }), fileName(fmtTime(S.minutes).replace(':', '')));
+    } catch (e) { toast('画像を保存できませんでした（地図の画像が使えない状態です）'); console.error(e); }
+  });
+  $('saveCompare').addEventListener('click', async () => {
+    if (!S.target) { toast('先に対象物件を指定してください'); return; }
+    const keep = { ymd: S.ymd, minutes: S.minutes, cum: S.cum };
+    try {
+      S.cum = null;
+      if ($('cmpWinter').checked) { S.ymd = seasonalPoints(Number(S.ymd.slice(0, 4))).winter.ymd; C.refreshAll(); }
+      const scale = Math.min(1.5, window.devicePixelRatio || 1);
+      const panels = [], labels = [];
+      for (const m of [540, 720, 900]) {
+        S.minutes = m; C.draw(); paintExtra(); await waitRender();
+        const sun = sunPosition(jstDate(S.ymd, m), S.target.lat, S.target.lng);
+        panels.push(snapshotPanel(scale)); labels.push(`${fmtTime(m)}　${sunText(sun)}`);
+      }
+      const [, mo, d] = S.ymd.split('-').map(Number);
+      const info = `${S.target.address || ''}　${S.ymd.slice(0, 4)}年${mo}月${d}日（日本標準時）　測定面 ${S.hm}m　9時・12時・15時の比較${S.scenario ? `　シナリオ：${S.scenario.name}` : ''}`;
+      download(composeImage(panels, labels, { scale, info }), fileName('9時12時15時'));
+    } catch (e) { toast('画像を保存できませんでした'); console.error(e); }
+    S.ymd = keep.ymd; S.minutes = keep.minutes; S.cum = keep.cum; C.refreshAll();
+  });
+
+  return {
+    compose, onMapClick, renderBuildingExtra, editBuilding, resetBuilding, paintExtra,
+    onRefresh() { renderWindows(); renderCompare(); renderScenList(); },
+    onDraw(sun) { windowsNow(sun); },
+  };
+}

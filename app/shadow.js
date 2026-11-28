@@ -129,3 +129,62 @@ export function dayTimeline(fromMin, toMin, step, sunAt, test) {
   }
   return out;
 }
+
+// ---------- 窓 ----------
+/** 外周の各辺（壁）の向きと長さの一覧。窓を付ける壁を選ぶときに使う */
+export function wallList(ringXY) {
+  const n = ringXY.length;
+  let area = 0;
+  for (let i = 0; i < n; i++) { const p = ringXY[i], q = ringXY[(i + 1) % n]; area += p[0] * q[1] - q[0] * p[1]; }
+  const sign = area > 0 ? 1 : -1;
+  return ringXY.map((p, i) => {
+    const q = ringXY[(i + 1) % n], ex = q[0] - p[0], ey = q[1] - p[1], len = Math.hypot(ex, ey);
+    return { i, len, az: ((Math.atan2(sign * ey, -sign * ex) * 180) / Math.PI + 360) % 360 };
+  }).filter((w) => w.len >= 0.5);
+}
+
+/** 方位角（真北から時計回り°）どうしの差（0〜180°） */
+export const azDiff = (a, b) => { const d = Math.abs((((a - b) % 360) + 540) % 360 - 180); return d; };
+
+/**
+ * 窓の位置を建物の外周上に決める。指定した向き（az）に最も近い向きの壁を選び、
+ * 壁の pos（0〜1、壁を外から見て左端→右端）の位置から 0.3m 外側に測定点を置く。
+ * 返り値：{ x, y, normalAz（壁の実際の向き）, edge（辺の番号）, length（壁の長さ） }
+ */
+export function placeWindow(ringXY, az, pos = 0.5, edgeIndex = null) {
+  const n = ringXY.length;
+  let area = 0;
+  for (let i = 0; i < n; i++) { const p = ringXY[i], q = ringXY[(i + 1) % n]; area += p[0] * q[1] - q[0] * p[1]; }
+  const sign = area > 0 ? 1 : -1;
+  let best = null;
+  for (let i = 0; i < n; i++) {
+    const p = ringXY[i], q = ringXY[(i + 1) % n];
+    const ex = q[0] - p[0], ey = q[1] - p[1], len = Math.hypot(ex, ey);
+    if (len < 0.5) continue;
+    const nx = (sign * ey) / len, ny = (-sign * ex) / len; // 外向きの単位法線
+    const nAz = ((Math.atan2(nx, ny) * 180) / Math.PI + 360) % 360;
+    const score = edgeIndex != null ? (i === edgeIndex ? -1 : 1e9) : azDiff(nAz, az) - Math.min(len, 20) * 0.05; // 向きが近く、長い壁を優先
+    if (!best || score < best.score) best = { score, i, p, ex, ey, len, nx, ny, nAz };
+  }
+  if (!best) return null;
+  // 外から壁を見たとき左端→右端：反時計回りの外周では辺の向きと逆になる
+  const t = sign > 0 ? 1 - pos : pos;
+  return { x: best.p[0] + best.ex * t + best.nx * 0.3, y: best.p[1] + best.ey * t + best.ny * 0.3, normalAz: best.nAz, edge: best.i, length: best.len };
+}
+
+/**
+ * 窓面への直射日光の判定。太陽が壁の正面側（壁の向きとの差が90°未満）にあり、
+ * 窓から太陽の方向が周辺建物にも窓のある建物自身にも遮られていないとき true。
+ * win: { x, y, z（窓中心の標高）, normalAz }
+ */
+export function windowSunlit(win, sun, buildings) {
+  if (!sun || sun.altitude <= 0) return false;
+  if (azDiff(sun.azimuth, win.normalAz) >= 90) return false; // 太陽が壁の裏側
+  return isSunlit(win.x, win.y, win.z, sun, buildings, null);
+}
+
+/** 長方形の外周（中心 cx,cy、間口 w（回転0°で東西方向）、奥行 d、回転 rot°（時計回り））→ 平面座標の外周 */
+export function rectRing(cx, cy, w, d, rot) {
+  const r = (-rot * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
+  return [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([x, y]) => [cx + x * c - y * s, cy + x * s + y * c]);
+}

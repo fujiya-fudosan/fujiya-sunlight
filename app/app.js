@@ -1,6 +1,7 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
 import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js';
-import { makeProjector, shadowExtent, shadowPolygons, isSunlit, dayTimeline, pointInRing } from './shadow.js';
+import { makeProjector, shadowExtent, shadowPolygons, isSunlit, dayTimeline } from './shadow.js';
+import { initFeatures } from './features.js';
 
 const DATA = './'; // 建物データ（同じ GitHub Pages から配信）
 const HALF = 700; // 日影を描く範囲（対象地点から東西南北 700m）
@@ -55,8 +56,17 @@ map.getCanvasContainer().appendChild(overlay);
 const octx = overlay.getContext('2d');
 const targetMarker = new maplibregl.Marker({ element: Object.assign(document.createElement('div'), { className: 'target-marker' }) });
 
+// 第3段階の機能（シナリオ・新築・窓・累積日影図・画像保存）
+const F = initFeatures({
+  S, map, $, el, toast: (m) => toast(m), overlay,
+  applyHeights: () => applyHeights(), refreshAll: () => refreshAll(), draw: () => draw(), scheduleDraw: () => scheduleDraw(),
+  selectBuilding: (id) => selectBuilding(id), openSheet: (o) => openSheet(o),
+  z0: () => z0(), excludeId: () => excludeId(), screenTransform: () => screenTransform(),
+  get lastSun() { return S.lastSun; },
+});
+
 // 動作確認用（ブラウザの開発者ツールから状態を確認できるようにする）
-window.__sim = { get state() { return S; }, map, overlay };
+window.__sim = { get state() { return S; }, map, overlay, F };
 
 map.on('load', async () => {
   const empty = { type: 'FeatureCollection', features: [] };
@@ -65,14 +75,15 @@ map.on('load', async () => {
   map.addLayer({ id: 'shadow3d', type: 'fill', source: 'shadow3d', layout: { visibility: 'none' }, paint: { 'fill-color': '#2b2b2b', 'fill-opacity': 0.3, 'fill-antialias': false } });
   map.addSource('bldg', { type: 'geojson', data: empty, promoteId: 'id' });
   map.addLayer({ id: 'bldg-fill', type: 'fill', source: 'bldg', paint: {
-    'fill-color': ['match', ['get', 'st'], 'edit', '#f6c27a', 'est', '#e6e6e3', ['interpolate', ['linear'], ['get', 'H'], 3, '#f3eee2', 10, '#ddd2ba', 20, '#b9c2ae', 45, '#7f9a8c', 90, '#2f5d50']],
+    'fill-color': ['match', ['get', 'st'], 'edit', '#f6c27a', 'est', '#e6e6e3', 'scen', '#a9c8ea', 'plan', '#f2b8c0', ['interpolate', ['linear'], ['get', 'H'], 3, '#f3eee2', 10, '#ddd2ba', 20, '#b9c2ae', 45, '#7f9a8c', 90, '#2f5d50']],
     'fill-opacity': 0.88 } });
   map.addLayer({ id: 'bldg-line', type: 'line', source: 'bldg', filter: ['!=', ['get', 'st'], 'est'], paint: { 'line-color': '#8a8a84', 'line-width': 0.6 } });
   map.addLayer({ id: 'bldg-line-est', type: 'line', source: 'bldg', filter: ['==', ['get', 'st'], 'est'], paint: { 'line-color': '#777', 'line-width': 0.8, 'line-dasharray': [2, 2] } });
   map.addLayer({ id: 'bldg-3d', type: 'fill-extrusion', source: 'bldg', layout: { visibility: 'none' }, paint: {
-    'fill-extrusion-color': ['match', ['get', 'st'], 'edit', '#f6c27a', 'est', '#dcdcd8', ['interpolate', ['linear'], ['get', 'H'], 3, '#efe9dc', 20, '#b9c2ae', 90, '#2f5d50']],
+    'fill-extrusion-color': ['match', ['get', 'st'], 'edit', '#f6c27a', 'est', '#dcdcd8', 'scen', '#a9c8ea', 'plan', '#f2b8c0', ['interpolate', ['linear'], ['get', 'H'], 3, '#efe9dc', 20, '#b9c2ae', 90, '#2f5d50']],
     'fill-extrusion-base': ['get', 'B'], 'fill-extrusion-height': ['+', ['get', 'B'], ['get', 'H']], 'fill-extrusion-opacity': 0.92 } });
   map.addLayer({ id: 'bldg-sel', type: 'line', source: 'bldg', filter: ['==', ['get', 'id'], ''], paint: { 'line-color': '#2f5d50', 'line-width': 3 } });
+  map.addLayer({ id: 'bldg-plan', type: 'line', source: 'bldg', filter: ['==', ['get', 'st'], 'plan'], paint: { 'line-color': '#c8102e', 'line-width': 2, 'line-dasharray': [3, 2] } });
   map.addLayer({ id: 'bldg-target', type: 'line', source: 'bldg', filter: ['==', ['get', 'id'], ''], paint: { 'line-color': '#c8102e', 'line-width': 3.5 } });
 
   try { S.index = await (await fetch(DATA + 'index.json')).json(); } catch { toast('建物データの一覧を読み込めませんでした'); }
@@ -81,6 +92,7 @@ map.on('load', async () => {
 });
 
 map.on('click', (e) => {
+  if (F.onMapClick(e)) return; // 外周の描画中
   const f = map.queryRenderedFeatures(e.point, { layers: [S.view3d ? 'bldg-3d' : 'bldg-fill'] })[0];
   if (f) { selectBuilding(f.properties.id); return; }
   selectBuilding(null);
@@ -109,7 +121,7 @@ async function setTarget(lat, lng, info = {}) {
 
 async function fetchGround(lat, lng) {
   // 対象地点が既存建物の中なら、その建物の地盤の標高（PLATEAU）を使う。建物外は国土地理院の標高を使う
-  if (S.targetBldg) { S.groundZ = S.targetBldg.base; S.groundSrc = '対象建物の地盤（PLATEAU）'; refreshAll(); return; }
+  if (S.targetBldg && !S.targetBldg.planned) { S.groundZ = S.targetBldg.base; S.groundSrc = '対象建物の地盤（PLATEAU）'; applyHeights(); refreshAll(); return; }
   try {
     const r = await (await fetch(`https://cyberjapandata2.gsi.go.jp/general/dem/scripts/getelevation.php?lon=${lng}&lat=${lat}&outtype=JSON`)).json();
     const z = Number(r.elevation);
@@ -119,6 +131,7 @@ async function fetchGround(lat, lng) {
     const near = S.buildings.map((b) => ({ b, d: Math.hypot(b.cx, b.cy) })).sort((a, b) => a.d - b.d).slice(0, 7).map((x) => x.b.base).sort((a, b) => a - b);
     S.groundZ = near.length ? near[near.length >> 1] : 0; S.groundSrc = '周辺建物の地盤（推定）';
   }
+  applyHeights(); // 計画建物の地盤を対象地点の地盤にそろえる
   refreshAll();
 }
 
@@ -141,23 +154,23 @@ async function loadBuildings() {
     }));
     $('loading').hidden = true;
   }
-  S.buildings = []; S.byId = new Map();
+  S.baseList = []; const seen = new Set();
   for (const m of need) for (const r of S.meshCache.get(m.m) || []) {
-    if (S.byId.has(r.i)) continue;
+    if (seen.has(r.i)) continue;
+    seen.add(r.i);
     const xy = r.g[0].map(([lng, lat]) => S.proj.toXY(lng, lat));
     let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity, cx = 0, cy = 0;
     for (const [x, y] of xy) { minx = Math.min(minx, x); maxx = Math.max(maxx, x); miny = Math.min(miny, y); maxy = Math.max(maxy, y); cx += x; cy += y; }
     const b = { id: r.i, r, xy, bbox: [minx, miny, maxx, maxy], cx: cx / xy.length, cy: cy / xy.length, base: r.b };
-    S.buildings.push(b); S.byId.set(b.id, b);
+    S.baseList.push(b);
   }
-  S.targetBldg = S.buildings.find((b) => b.bbox[0] <= 0 && b.bbox[2] >= 0 && b.bbox[1] <= 0 && b.bbox[3] >= 0 && pointInRing(0, 0, b.xy)) || null;
   applyHeights();
   S.meshesUsed = need.length;
 }
 
 // 高さの基準・手動修正を反映して、各建物の上端標高（top）を決める
 function applyHeights() {
-  for (const b of S.buildings) {
+  for (const b of S.baseList || []) {
     const r = b.r, ed = S.edits[b.id];
     const lod1H = Math.round((r.t - r.b) * 100) / 100;
     const estimated = r.h == null; // 実測高さがない建物は一律値（推定）
@@ -167,6 +180,7 @@ function applyHeights() {
     b.deleted = !!(ed && ed.deleted);
     b.H = H; b.top = r.b + H; b.lod1H = lod1H; b.estimated = estimated;
   }
+  F.compose(); // シナリオ・新築建物を反映した一覧（S.buildings）を作る
   updateBuildingLayer();
 }
 
@@ -195,6 +209,7 @@ function draw() {
   $('sunAlt').textContent = sun.altitude > -1 ? `${sun.altitude.toFixed(1)}°` : '日没後';
   $('sunAz').textContent = `${sun.azimuth.toFixed(1)}°`;
   renderClock(sun);
+  S.lastSun = sun;
   if (!S.target) return;
   buildShadow(sun);
   paintOverlay();
@@ -207,6 +222,7 @@ function draw() {
   else { st.className = 'status-now shade'; st.textContent = `いま日影です（高さ${S.hm}m）`; }
   if (sun.altitude > 0 && sun.altitude < MIN_ALT_FOR_RANGE) st.textContent += '　※太陽が低く、遠くの建物の影が含まれない場合があります';
   drawTimelineNow();
+  F.onDraw(sun);
 }
 
 // 影の形を計算する（時刻・高さ・建物が変わったときだけ）。建物ごとに外接矩形と多角形の配列を持つ
@@ -253,11 +269,9 @@ function paintOverlay() {
   }
   octx.setTransform(1, 0, 0, 1, 0, 0);
   octx.clearRect(0, 0, overlay.width, overlay.height);
-  if (!S.target || !S.shadowGroups || S.view3d) return;
-  // メートル座標 → 画面座標（真上から見た表示では、狭い範囲は一次変換で正確に表せる）
-  const p0 = map.project([S.target.lng, S.target.lat]);
-  const pe = map.project(S.proj.toLL(100, 0)), pn = map.project(S.proj.toLL(0, 100));
-  const a = (pe.x - p0.x) / 100, b = (pe.y - p0.y) / 100, c = (pn.x - p0.x) / 100, d = (pn.y - p0.y) / 100;
+  if (!S.target || !S.shadowGroups || S.view3d) { F.paintExtra(); return; }
+  const T = screenTransform();
+  const p0 = { x: T.e, y: T.f }, { a, b, c, d } = T;
   // 画面の四隅をメートル座標に戻して、描く範囲を決める
   const det = a * d - b * c;
   const inv = (sx, sy) => { const X = sx - p0.x, Y = sy - p0.y; return [(d * X - c * Y) / det, (-b * X + a * Y) / det]; };
@@ -285,8 +299,18 @@ function paintOverlay() {
   octx.lineWidth = 1.5 / Math.hypot(a, b);
   octx.stroke();
   octx.globalCompositeOperation = 'source-over';
+  if (S.cum) { octx.setTransform(1, 0, 0, 1, 0, 0); octx.clearRect(0, 0, overlay.width, overlay.height); } // 累積日影図の表示中は、その時刻の影を隠す
+  F.paintExtra(T);
 }
 map.on('render', paintOverlay);
+
+// メートル座標 → 画面座標（CSS px）の変換。真上から見た表示では、狭い範囲は一次変換で正確に表せる
+function screenTransform() {
+  if (!S.target) return null;
+  const p0 = map.project([S.target.lng, S.target.lat]);
+  const pe = map.project(S.proj.toLL(100, 0)), pn = map.project(S.proj.toLL(0, 100));
+  return { a: (pe.x - p0.x) / 100, b: (pe.y - p0.y) / 100, c: (pn.x - p0.x) / 100, d: (pn.y - p0.y) / 100, e: p0.x, f: p0.y };
+}
 
 function computeTimeline() {
   if (!S.target || !S.times || S.times.sunrise == null) { S.timeline = null; return; }
@@ -338,6 +362,7 @@ function refreshAll() {
   scheduleDraw();
   if (S.selected) renderBuilding();
   renderDataInfo();
+  F.onRefresh();
 }
 
 function syncInputs() {
@@ -362,6 +387,7 @@ function selectBuilding(id) {
   map.setFilter('bldg-sel', ['==', ['get', 'id'], id || '']);
   $('bldgSection').hidden = !S.selected;
   if (S.selected) { renderBuilding(); openSheet(true); $('bldgSection').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+  else F.onRefresh();
 }
 
 function renderBuilding() {
@@ -369,7 +395,16 @@ function renderBuilding() {
   const r = b.r, dl = $('bldgInfo');
   dl.replaceChildren();
   const row = (k, v, tag) => { dl.append(el('dt', null, k)); const dd = el('dd', null, v); if (tag) dd.append(el('span', `tag ${tag[0]}`, tag[1])); dl.append(dd); };
-  const src = b.state === 'edit' ? ['edit', '手動入力'] : ['src', 'PLATEAU'];
+  if (b.planned) {
+    row('建物', b.plan.name, ['plan', '計画建物']);
+    row('高さ', `${b.H.toFixed(1)} m（約${b.plan.floors}階相当）`);
+    if (b.plan.rect) row('間口・奥行', `${b.plan.rect.w} m × ${b.plan.rect.d} m（回転 ${b.plan.rect.rot}°）`);
+    row('地盤の標高', `${b.base.toFixed(2)} m（対象地点の地盤）`);
+    $('bldgH').value = b.H.toFixed(1);
+    F.renderBuildingExtra(b);
+    return;
+  }
+  const src = b.state === 'scen' ? ['scen', 'シナリオで変更'] : b.state === 'edit' ? ['edit', '手動入力'] : ['src', 'PLATEAU'];
   row('計算に使う高さ', `${b.H.toFixed(1)} m`, b.state === 'est' ? ['est', '推定（一律3m）'] : src);
   row('LOD1の高さ', `${b.lod1H.toFixed(1)} m（屋根の中央値）`);
   row('実測高さ', r.h != null ? `${r.h.toFixed(1)} m（最も高い部分）` : '未取得');
@@ -384,10 +419,13 @@ function renderBuilding() {
   if (b.deleted) row('状態', '計算から除外中', ['edit', '手動']);
   $('bldgH').value = b.H.toFixed(1);
   $('bldgDelete').textContent = b.deleted ? '除外を取り消す' : 'この建物を除外';
+  F.renderBuildingExtra(b);
 }
 
 function editSelected(patch) {
   const b = S.selected; if (!b) return;
+  if (F.editBuilding(b, patch)) return; // シナリオ中はシナリオに保存
+  if (b.planned) return;
   const cur = S.edits[b.id] || {};
   const next = { ...cur, ...patch };
   if (next.H == null && !next.deleted) delete S.edits[b.id]; else S.edits[b.id] = next;
@@ -401,7 +439,7 @@ $('bldgApply').addEventListener('click', () => {
   toast('建物の高さを変更しました');
 });
 $('bldgDelete').addEventListener('click', () => editSelected({ deleted: !S.selected?.deleted }));
-$('bldgReset').addEventListener('click', () => { if (!S.selected) return; delete S.edits[S.selected.id]; saveEdits(); applyHeights(); refreshAll(); toast('元のデータに戻しました'); });
+$('bldgReset').addEventListener('click', () => { if (!S.selected) return; if (F.resetBuilding(S.selected)) { toast('シナリオでの変更を元に戻しました'); return; } delete S.edits[S.selected.id]; saveEdits(); applyHeights(); refreshAll(); toast('元のデータに戻しました'); });
 $('bldgTarget').addEventListener('click', () => {
   const b = S.selected; if (!b) return;
   const [lng, lat] = S.proj.toLL(b.cx, b.cy);
@@ -549,6 +587,7 @@ function renderDataInfo() {
     if (top) row('主な調査年', `${top[0]}年`);
     row('高さ未取得', `${S.buildings.filter((b) => b.estimated).length}棟`);
     row('手動修正', `${Object.keys(S.edits).filter((id) => S.byId.has(id)).length}棟`);
+    if (S.scenario) row('シナリオ', `「${S.scenario.name}」：変更${Object.keys(S.scenario.changes).length}棟・計画建物${S.scenario.added.length}棟`);
   }
   if (S.groundZ != null) row('対象地点の地盤', `${S.groundZ.toFixed(2)} m（${S.groundSrc}）`);
 }

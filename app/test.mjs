@@ -1,7 +1,7 @@
 // 計算の自動検証（依頼書「17．動作確認」と国立天文台の暦要項との照合）
 // 実行: node app/test.mjs
 import { sunPosition, sunTimes, seasonalPoints, jstDate, fmtTime } from './sun.js';
-import { makeProjector, shadowExtent, isSunlit, shadowPolygons, pointInRing, pointInShadow } from './shadow.js';
+import { makeProjector, shadowExtent, isSunlit, shadowPolygons, pointInRing, pointInShadow, placeWindow, windowSunlit, rectRing, azDiff } from './shadow.js';
 
 let ok = 0, ng = 0;
 const check = (name, cond, detail) => { if (cond) { ok++; console.log(`OK  ${name}  ${detail ?? ''}`); } else { ng++; console.log(`NG  ${name}  ${detail ?? ''}`); } };
@@ -78,6 +78,24 @@ check('東京 2026-06-20 日の出 4:25・日の入り 19:00', fmtTime(tokyo2.su
     }
   }
   check('描画用の影の形と点判定の一致（凸形・L字・コの字）', miss <= total * 0.002, `${total}点中 不一致 ${miss}点`);
+}
+
+// 10) 窓：壁の向き・建物自身による遮蔽
+{
+  const house = { id: 'H', xy: rectRing(0, 0, 10, 8, 0), base: 0, top: 6, bbox: [-5, -4, 5, 4] }; // 間口10m×奥行8m・高さ6m
+  const wS = placeWindow(house.xy, 180, 0.5), wN = placeWindow(house.xy, 0, 0.5), wE = placeWindow(house.xy, 90, 0.5);
+  check('南向きの窓は南の壁に付く', azDiff(wS.normalAz, 180) < 1 && Math.abs(wS.y + 4.3) < 0.01, `壁の向き ${wS.normalAz.toFixed(0)}°`);
+  const noon = sunPosition(jstDate('2026-12-22', 11 * 60 + 40), T.lat, T.lng), am8 = sunPosition(jstDate('2026-12-22', 8 * 60), T.lat, T.lng), pm15 = sunPosition(jstDate('2026-12-22', 15 * 60), T.lat, T.lng);
+  check('冬至の正午：南の窓は日照、北の窓は太陽が裏側', windowSunlit({ ...wS, z: 1.5 }, noon, [house]) && !windowSunlit({ ...wN, z: 1.5 }, noon, [house]));
+  check('冬至の朝8時：東の窓は日照', windowSunlit({ ...wE, z: 1.5 }, am8, [house]), `方位 ${am8.azimuth.toFixed(0)}°`);
+  check('冬至の15時：東の窓は太陽が裏側', !windowSunlit({ ...wE, z: 1.5 }, pm15, [house]));
+  // L字の建物：入隅の東向きの窓は、建物自身の南に張り出した部分に遮られる時間がある
+  // 南東側に張り出した部分（x 6〜14, y 0〜6）がある。入隅の東向きの壁は x=6, y 6〜12（辺の番号3）
+  const L = { id: 'L', xy: [[0, 0], [14, 0], [14, 6], [6, 6], [6, 12], [0, 12]], base: 0, top: 7, bbox: [0, 0, 14, 12] };
+  const wIn = placeWindow(L.xy, 90, 0.2, 3);
+  check('入隅の壁を指定できる', azDiff(wIn.normalAz, 90) < 1 && Math.abs(wIn.x - 6.3) < 0.01, `壁の向き ${wIn.normalAz.toFixed(0)}°`);
+  const lit = (m) => windowSunlit({ ...wIn, z: 1.5 }, sunPosition(jstDate('2026-12-22', m), T.lat, T.lng), [L]);
+  check('L字の入隅の窓は建物自身の影になる時間がある', [480, 540, 600, 660].some((m) => !lit(m)), [480, 540, 600, 660].map((m) => `${m / 60}時:${lit(m) ? '日照' : '日影'}`).join(' '));
 }
 
 console.log(`\n結果: OK ${ok} / NG ${ng}`);
