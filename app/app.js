@@ -202,7 +202,11 @@ function draw() {
     sctx.beginPath();
     for (const b of S.buildings) {
       if (b.deleted || b.id === ex) continue;
-      const ext = shadowExtent(b.base, b.top, zz, sun);
+      // 影を受ける面の高さ：対象地点の近く（100m以内）は対象地点の地盤＋測定高さ、
+      // 遠く（200m以上）は各建物の足元の地盤＋測定高さ。間はなめらかに切り替える（台地・低地の高低差で影が不自然に伸びないように）
+      const d = Math.hypot(b.cx, b.cy), w = Math.max(0, Math.min(1, (d - 100) / 100));
+      const zPlane = (1 - w) * zz + w * (b.base + S.hm);
+      const ext = shadowExtent(b.base, b.top, zPlane, sun);
       if (!ext) continue;
       if (b.bbox[2] + ext.s1 < -HALF || b.bbox[0] - ext.s1 > HALF || b.bbox[3] + ext.s1 < -HALF || b.bbox[1] - ext.s1 > HALF) continue;
       for (const poly of shadowPolygons(b.xy, ext)) {

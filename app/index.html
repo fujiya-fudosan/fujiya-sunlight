@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css" rel="stylesheet">
+<link href="style.css?v=3" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -165,7 +165,7 @@
             <li>建物はPLATEAUのLOD1（外周形状を垂直に立ち上げた箱型）で計算しています。勾配屋根、庇、バルコニー、屋上設備、樹木、塀による影は含みません。</li>
             <li>建物データは整備時点（主に2021年度調査）のものです。その後の新築・建て替え・解体は反映されていません。必ず現地でご確認ください。</li>
             <li>建物の高さには計測誤差があります。高さが取得できなかった建物は一律3mとして扱い、「推定」と表示します。</li>
-            <li>影は対象地点の地盤面を基準とする水平な面で計算し、周辺建物の地盤の高低差を反映しています。斜面上に落ちる影の形は簡略化しています。</li>
+            <li>対象地点の日照判定と1日の日照時間は、対象地点と周辺建物の地盤の高低差を反映して計算しています。地図に描く影は、対象地点の近く（約100m）では対象地点の地盤を基準に、離れた場所では各建物の足元の地盤を基準にしています。斜面に落ちる影の形は簡略化しています。</li>
             <li>時刻は日本標準時です。正午と太陽が真南に来る時刻（南中時刻）は一致しません。</li>
             <li>取得範囲外の建物や、太陽高度が6°未満のときの非常に長い影は、計算に含まれない場合があります。</li>
           </ul>
@@ -183,6 +183,6 @@
   </main>
 </div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v=3"></script>
 </body>
 </html>
