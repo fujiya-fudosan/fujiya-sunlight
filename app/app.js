@@ -93,12 +93,14 @@ map.on('load', async () => {
 
 map.on('click', (e) => {
   if (F.onMapClick(e)) return; // 外周の描画中
+  if (!map.getLayer('bldg-fill')) return;
   const f = map.queryRenderedFeatures(e.point, { layers: [S.view3d ? 'bldg-3d' : 'bldg-fill'] })[0];
   if (f) { selectBuilding(f.properties.id); return; }
   selectBuilding(null);
   setTarget(e.lngLat.lat, e.lngLat.lng, { name: '地図で指定した地点' });
 });
 map.on('mousemove', (e) => {
+  if (!map.getLayer('bldg-fill')) return; // 地図の準備ができる前は何もしない
   const f = map.queryRenderedFeatures(e.point, { layers: [S.view3d ? 'bldg-3d' : 'bldg-fill'] })[0];
   map.getCanvas().style.cursor = f ? 'pointer' : 'crosshair';
 });

@@ -429,10 +429,15 @@ export function initFeatures(C) {
       img.data[i * 4] = cls.color[0]; img.data[i * 4 + 1] = cls.color[1]; img.data[i * 4 + 2] = cls.color[2]; img.data[i * 4 + 3] = 255;
     }
     x.setTransform(1, 0, 0, 1, 0, 0); x.putImageData(img, 0, 0);
-    const center = counts[Math.floor(N / 2) * N + Math.floor(N / 2)] * step;
+    // 対象地点の値はマス目ではなく点として正確に計算する（マス目は細い日なたの帯を取りこぼすことがあるため）
+    let center = 0;
+    for (let m = from; m < to; m += step) {
+      const sun = sunPosition(jstDate(S.ymd, m + step / 2), S.target.lat, S.target.lng);
+      if (!isSunlit(0, 0, zz, sun, S.buildings, ex)) center += Math.min(step, to - m);
+    }
     S.cum = { canvas: cv, R, res, from, to, h, step, center };
     $('cumLegend').hidden = false;
-    $('cumInfo').textContent = `${fmtTime(from)}〜${fmtTime(to)}、測定面 ${h}m、${res}m間隔・${step}分刻みで計算（${Math.round(performance.now() - t0)}ミリ秒）。対象地点の日影時間 約${hm(center)}`;
+    $('cumInfo').textContent = `${fmtTime(from)}〜${fmtTime(to)}、測定面 ${h}m、${res}m間隔・${step}分刻みで計算（${Math.round(performance.now() - t0)}ミリ秒）。対象地点の日影時間 ${hm(center)}（地点としての計算）。色はマス目ごとの値で、${res}m より細い日なたや日影は表れないことがあります`;
     C.scheduleDraw(); paintExtra();
   }
   const legend = $('cumLegend');
