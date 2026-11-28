@@ -1,6 +1,6 @@
 // 第3段階の機能：建て替えシナリオ、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js';
-import { buildingShadow, slopeParts, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect } from './shadow.js';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=20';
+import { buildingShadow, slopeParts, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect } from './shadow.js?v=20';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -80,7 +80,7 @@ export function initFeatures(C) {
     nb.top = Math.max(...parts.map((p) => p.top));
     return nb;
   }
-  /** 既存建物の外周のうち、計画建物の外周に入る面積の割合（1m前後の格子で数える） */
+  /** 外周 xy の面積のうち、外周 planXY の中に入る割合（1m前後の格子で数える） */
   function overlapRatio(xy, bb, planXY, pb) {
     if (bb[2] < pb[0] || bb[0] > pb[2] || bb[3] < pb[1] || bb[1] > pb[3]) return 0;
     const st = Math.max(0.3, Math.min(1, Math.sqrt((bb[2] - bb[0]) * (bb[3] - bb[1])) / 15));
@@ -108,13 +108,14 @@ export function initFeatures(C) {
       const r = { g: [a.ring], b: base, t: base + a.H, h: a.H, s: a.floors ?? null, u: 'plan', y: null, c: null, ht: null, l2: 0, w: null };
       const nb = mkBuilding(a.id, r, { planned: true, plan: a, userItem: a, kind: 'plan' });
       nb.H = a.H; nb.top = base + a.H; nb.lod1H = a.H; nb.estimated = false; nb.deleted = false; nb.state = 'plan';
-      // 計画地に建っている既存建物（面積の半分以上が重なるもの）は、このシナリオでは取り壊したものとする
+      // 計画地に建っている既存建物は、このシナリオでは取り壊したものとする
       nb.demolished = [];
       if (a.demolish !== false) {
         for (let i = 0; i < out.length; i++) {
           const o = out[i];
           if (o.deleted || o.kind === 'plan') continue;
-          if (overlapRatio(o.xy, o.bbox, nb.xy, nb.bbox) < 0.5) continue;
+          // 既存建物の半分以上が計画建物に入る、または計画建物の4分の1以上が既存建物の中にある（後退して小さく建てる場合）
+          if (overlapRatio(o.xy, o.bbox, nb.xy, nb.bbox) < 0.5 && overlapRatio(nb.xy, nb.bbox, o.xy, o.bbox) < 0.25) continue;
           out[i] = { ...o, deleted: true, state: 'scen', demolishedBy: a.name };
           nb.demolished.push(o.id);
         }
