@@ -65,6 +65,7 @@ const F = initFeatures({
   z0: () => z0(), excludeId: () => excludeId(), screenTransform: () => screenTransform(),
   get lastSun() { return S.lastSun; },
   describe: (b) => describe(b),
+  get V() { return V; },
 });
 
 // 3D表示（three.js による建物どうしの影）

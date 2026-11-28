@@ -7,7 +7,10 @@ export const RADIUS_3D = 300; // 立体にする範囲（対象地点からの�
 
 export function createView3D(C) {
   const { S, map } = C;
-  let renderer, scene, camera, sun, amb, ground, mesh, enabled = false, quality = 2048;
+  let renderer, scene, camera, sun, amb, ground, mesh, winGroup, enabled = false, quality = 2048;
+  const winLit = new THREE.MeshBasicMaterial({ color: 0xffd23f, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
+  const winDark = new THREE.MeshBasicMaterial({ color: 0x6f767c, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
+  const winGeo = new THREE.PlaneGeometry(1.6, 1.2);
 
   const layer = {
     id: 'three3d', type: 'custom', renderingMode: '3d',
@@ -25,6 +28,8 @@ export function createView3D(C) {
       ground.position.z = 0.05;
       ground.receiveShadow = true;
       scene.add(ground);
+      winGroup = new THREE.Group();
+      scene.add(winGroup);
       renderer = new THREE.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true });
       renderer.autoClear = false;
       renderer.shadowMap.enabled = true;
@@ -121,7 +126,25 @@ export function createView3D(C) {
     if (enabled) map.triggerRepaint();
   }
 
+  /** 窓を壁に描く（日が当たっている窓は黄色、当たらない窓は灰色） */
+  function setWindows(list) {
+    if (!winGroup) return;
+    winGroup.clear();
+    const g0 = S.groundZ ?? 0;
+    for (const w of list) {
+      const a = (w.normalAz * Math.PI) / 180, nx = Math.sin(a), ny = Math.cos(a);
+      const m = new THREE.Mesh(winGeo, w.lit ? winLit : winDark);
+      const px = w.x - nx * 0.22, py = w.y - ny * 0.22, pz = w.z - g0; // 壁面のすぐ外側
+      m.position.set(px, py, pz);
+      m.up.set(0, 0, 1);
+      m.lookAt(px + nx, py + ny, pz);
+      winGroup.add(m);
+    }
+    if (enabled) map.triggerRepaint();
+  }
+
   return {
+    setWindows,
     setEnabled(on) { enabled = on; if (on) update(); map.triggerRepaint(); },
     get enabled() { return enabled; },
     update() { if (enabled) update(); },

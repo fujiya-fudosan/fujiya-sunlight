@@ -398,11 +398,25 @@ export function initFeatures(C) {
       card.dataset.wid = w.id;
       box.append(card);
       // 地図上の窓の印（壁の向きの矢印）
-      const mk = el('div', 'win-marker'); mk.style.transform = `rotate(${g.normalAz}deg)`; mk.title = w.name;
-      winMarkers.push(new maplibregl.Marker({ element: mk, rotationAlignment: 'map' }).setLngLat(S.proj.toLL(g.x, g.y)).addTo(map));
+      const mk = el('div', 'win-marker'); mk.title = w.name; mk.dataset.wid = w.id;
+      winMarkers.push(new maplibregl.Marker({ element: mk, rotation: g.normalAz, rotationAlignment: 'map' }).setLngLat(S.proj.toLL(g.x, g.y)).addTo(map));
     }
   }
+  // すべての窓の「いま日が当たっているか」を3D表示と地図の印に反映する
+  function allWindowsNow(sun) {
+    const list = [];
+    for (const [bid, ws] of Object.entries(S.windows)) {
+      const b = S.byId.get(bid); if (!b || b.deleted) continue;
+      for (const w of ws) {
+        const g = windowGeom(b, w); if (!g) continue;
+        list.push({ id: w.id, x: g.x, y: g.y, z: g.z, normalAz: g.normalAz, lit: windowSunlit(g, sun, S.buildings) });
+      }
+    }
+    for (const it of list) document.querySelector(`.win-marker[data-wid="${it.id}"]`)?.classList.toggle('lit', it.lit);
+    C.V?.setWindows(list);
+  }
   function windowsNow(sun) {
+    allWindowsNow(sun);
     const b = winHost(); if (!b) return;
     for (const w of S.windows[b.id] || []) {
       const card = $('winList').querySelector(`[data-wid="${w.id}"]`); if (!card) continue;
@@ -414,6 +428,68 @@ export function initFeatures(C) {
       let now = card.querySelector('.win-now'); if (!now) { now = el('div', 'win-now'); card.append(now); }
       now.textContent = t;
     }
+  }
+
+  // ---------- 面ごと・階ごとの日照時間（立面の色分け図） ----------
+  const ELEV_CLASSES = [
+    { max: 0, color: '#9aa0a6', ink: '#fff' }, { max: 60, color: '#fde9b8', ink: '#5a4300' }, { max: 120, color: '#fbd27a', ink: '#5a4300' },
+    { max: 180, color: '#f6b443', ink: '#4a2f00' }, { max: 240, color: '#ee9420', ink: '#fff' }, { max: Infinity, color: '#d9730d', ink: '#fff' },
+  ];
+  S.elevOn = false;
+  $('elevRun').addEventListener('click', () => { S.elevOn = true; renderElevation(); });
+  $('elevClose').addEventListener('click', () => { S.elevOn = false; $('elevBox').replaceChildren(); $('elevClose').hidden = true; });
+  function renderElevation() {
+    const box = $('elevBox'); box.replaceChildren();
+    $('elevClose').hidden = !S.elevOn;
+    if (!S.elevOn) return;
+    const b = winHost();
+    if (!b) { box.append(el('p', 'hint', '対象建物か計画建物をクリックして選んでください。')); return; }
+    if (!S.times || S.times.sunrise == null) return;
+    const t0 = performance.now();
+    const near = S.buildings.filter((x) => !x.deleted && Math.hypot(x.cx - b.cx, x.cy - b.cy) < 400);
+    const floors = Math.max(1, Math.min(20, Math.round(b.H / 3)));
+    const walls = wallList(b.xy).filter((w) => w.len >= 2);
+    // 同じ向きの壁はまとめず、長い順に最大8面
+    const cols = walls.sort((p, q) => q.len - p.len).slice(0, 8).sort((p, q) => p.az - q.az);
+    const { lat, lng } = S.target;
+    const step = 10;
+    const suns = [];
+    for (let m = S.times.sunrise; m < S.times.sunset; m += step) suns.push([Math.min(step, S.times.sunset - m), sunPosition(jstDate(S.ymd, m + step / 2), lat, lng)]);
+    const grid = cols.map((w) => {
+      const poss = w.len >= 6 ? [0.2, 0.5, 0.8] : [0.5];
+      return Array.from({ length: floors }, (_, f) => {
+        const h = f * 3 + 1.5;
+        if (h >= b.H) return null;
+        let tot = 0;
+        for (const pos of poss) {
+          const g = placeWindow(b.xy, w.az, pos, w.i); if (!g) continue;
+          const gz = { ...g, z: b.base + h };
+          for (const [dt, sun] of suns) if (windowSunlit(gz, sun, near)) tot += dt;
+        }
+        return tot / poss.length;
+      });
+    });
+    const tbl = el('table', 'elev');
+    const head = el('tr'); head.append(el('th', null, ''));
+    for (const w of cols) head.append(el('th', null, `${dirName(w.az)}面\n${w.az.toFixed(0)}°・${w.len.toFixed(1)}m`));
+    tbl.append(head);
+    for (let f = floors - 1; f >= 0; f--) {
+      const tr = el('tr'); tr.append(el('th', null, `${f + 1}階`));
+      cols.forEach((w, ci) => {
+        const v = grid[ci][f];
+        const td = el('td', null, v == null ? '' : v < 1 ? '0分' : hm(v).replace('時間', ':').replace('分', '').replace(/:(\d)$/, ':0$1'));
+        if (v != null) { const c = ELEV_CLASSES.find((k) => v <= k.max); td.style.background = c.color; td.style.color = c.ink; td.title = `${dirName(w.az)}面 ${f + 1}階：${hm(v)}`; }
+        tr.append(td);
+      });
+      tbl.append(tr);
+    }
+    const name = b.userItem ? b.userItem.name : b === S.targetBldg ? '対象建物' : C.describe(b);
+    box.append(el('div', 'elev-title', `${name}：面ごと・階ごとの直射日光の時間（${S.ymd.slice(5).replace('-', '月')}日、各階の窓の高さ＝床から1.5m）`));
+    const wrap = el('div', 'scroll'); wrap.append(tbl); box.append(wrap);
+    const lg = el('div', 'legend elev-legend');
+    [['0分', 0], ['1時間未満', 1], ['1〜2時間', 2], ['2〜3時間', 3], ['3〜4時間', 4], ['4時間以上', 5]].forEach(([t, i]) => { const sp = el('span'); const ic = el('i'); ic.style.background = ELEV_CLASSES[i].color; sp.append(ic, document.createTextNode(t)); lg.append(sp); });
+    box.append(lg);
+    box.append(el('p', 'hint', `階の高さは1階あたり3mとして、各面の壁際（長い面は3か所の平均）で、太陽が面の正面側にあり周辺建物にも建物自身にも遮られない時間を10分刻みで計算しています（計算${Math.round(performance.now() - t0)}ミリ秒）。庇・バルコニーは含みません。`));
   }
 
   // ---------- 影の原因の内訳 ----------
@@ -714,7 +790,7 @@ export function initFeatures(C) {
 
   return {
     compose, onMapClick, renderBuildingExtra, editBuilding, resetBuilding, paintExtra,
-    onRefresh() { renderWindows(); renderCompare(); renderScenList(); renderCauses(); },
+    onRefresh() { renderWindows(); renderCompare(); renderScenList(); renderCauses(); renderElevation(); },
     onDraw(sun) { windowsNow(sun); },
   };
 }
