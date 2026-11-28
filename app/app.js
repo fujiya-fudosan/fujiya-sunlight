@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js?v=40';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=40';
-import { initFeatures } from './features.js?v=40';
-import { createView3D, RADIUS_3D } from './view3d.js?v=40';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js?v=41';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=41';
+import { initFeatures } from './features.js?v=41';
+import { createView3D, RADIUS_3D } from './view3d.js?v=41';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -70,6 +70,8 @@ const F = initFeatures({
   setTarget: (lat, lng, info) => setTarget(lat, lng, info),
   // 作業データの読み込み：建物の修正（高さ・除外・一部の高さ・斜線）を今のデータに追加する
   importEdits: (edits) => { Object.assign(S.edits, edits); saveEdits(); },
+  // 現況のデータ修正を1棟だけ元に戻す（変更の一覧から）
+  revertEdit: (id) => { delete S.edits[id]; saveEdits(); applyHeights(); refreshAll(); },
   // 既存建物の一部の高さの変更は、現況のデータ修正として保存する（すべてのシナリオに反映）
   setCuts: (id, cuts) => {
     const cur = { ...(S.edits[id] || {}) };

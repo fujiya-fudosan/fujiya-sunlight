@@ -1,10 +1,11 @@
 // 第3段階の機能：建て替えシナリオ、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=40';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect } from './shadow.js?v=40';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=41';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect } from './shadow.js?v=41';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
 const EXTRA_KEY = 'fujiya-sunlight-added-v1'; // 地図にない既存建物（現況に追加）
+const TRASH_KEY = 'fujiya-sunlight-trash-v1'; // 削除した建物（あとで戻せるように残す）
 const DIRS = [['北', 0], ['北東', 45], ['東', 90], ['南東', 135], ['南', 180], ['南西', 225], ['西', 270], ['北西', 315]];
 const dirName = (az) => DIRS.reduce((b, d) => (azDiff(az, d[1]) < azDiff(az, b[1]) ? d : b))[0];
 const hm = (m) => `${Math.floor(Math.round(m) / 60)}時間${Math.round(m) % 60}分`;
@@ -17,17 +18,19 @@ export function initFeatures(C) {
   S.scenarios = load(SCEN_KEY, []);
   S.windows = load(WIN_KEY, {});
   S.extra = load(EXTRA_KEY, []);
+  S.trash = load(TRASH_KEY, []);
   S.scenario = null; // 選択中のシナリオ（null は現況）
   S.compare = false;
   S.drawMode = null; // { kind:'plan'|'reshape', pts:[[lng,lat]], bid }
   const saveScen = () => save(SCEN_KEY, S.scenarios);
   const saveWin = () => save(WIN_KEY, S.windows);
   const saveExtra = () => save(EXTRA_KEY, S.extra);
+  const saveTrash = () => save(TRASH_KEY, S.trash);
   const persist = (b) => (b.kind === 'extra' ? saveExtra() : saveScen());
 
   // ---------- 作業データの書き出し・読み込み（別の端末で使う・バックアップ） ----------
   $('exportData').addEventListener('click', () => {
-    const data = { app: 'fujiya-sunlight', format: 1, exported: new Date().toISOString(), edits: S.edits, scenarios: S.scenarios, extra: S.extra, windows: S.windows };
+    const data = { app: 'fujiya-sunlight', format: 1, exported: new Date().toISOString(), edits: S.edits, scenarios: S.scenarios, extra: S.extra, windows: S.windows, trash: S.trash };
     const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const d = new Date(); const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -61,6 +64,8 @@ export function initFeatures(C) {
     for (const sc of scen) { const i = S.scenarios.findIndex((x) => x.id === sc.id); if (i >= 0) S.scenarios[i] = sc; else S.scenarios.push(sc); }
     for (const a of extra) { const i = S.extra.findIndex((x) => x.id === a.id); if (i >= 0) S.extra[i] = a; else S.extra.push(a); }
     Object.assign(S.windows, wins);
+    for (const t of (Array.isArray(d.trash) ? d.trash : []).filter((t) => isObj(t) && typeof t.id === 'string' && isObj(t.item) && ring(t.item.ring))) if (!S.trash.some((x) => x.id === t.id)) S.trash.push(t);
+    saveTrash();
     if (S.scenario) S.scenario = S.scenarios.find((x) => x.id === S.scenario.id) || null;
     saveScen(); saveExtra(); saveWin(); C.importEdits(edits);
     renderScenList();
@@ -510,11 +515,111 @@ export function initFeatures(C) {
   });
   $('planRemove').addEventListener('click', () => {
     const b = S.selected; if (!b?.userItem) return;
-    if (b.kind === 'extra') { S.extra = S.extra.filter((a) => a.id !== b.id); saveExtra(); }
-    else if (S.scenario) { S.scenario.added = S.scenario.added.filter((a) => a.id !== b.id); saveScen(); }
-    delete S.windows[b.id]; saveWin();
-    C.selectBuilding(null); C.applyHeights(); C.refreshAll(); renderScenList(); toast('建物を削除しました');
+    removeUserItem(b);
   });
+  /** 地図にない建物・計画建物を削除する。すぐには消さず、ごみ箱に入れて「変更の一覧」から戻せるようにする */
+  function removeUserItem(b) {
+    const it = b.userItem;
+    const tr = { id: uid('tr'), kind: b.kind, item: JSON.parse(JSON.stringify(it)), windows: S.windows[b.id] || null, removed: new Date().toISOString() };
+    if (b.kind === 'extra') { S.extra = S.extra.filter((a) => a.id !== b.id); saveExtra(); }
+    else if (S.scenario) { tr.scenId = S.scenario.id; tr.scenName = S.scenario.name; S.scenario.added = S.scenario.added.filter((a) => a.id !== b.id); saveScen(); }
+    S.trash.unshift(tr); S.trash = S.trash.slice(0, 100); saveTrash();
+    delete S.windows[b.id]; saveWin();
+    if (S.selected?.id === b.id) C.selectBuilding(null);
+    C.applyHeights(); C.refreshAll(); renderScenList(); toast('建物を削除しました（「変更の一覧」の削除した建物から戻せます）');
+  }
+
+  // ---------- 変更の一覧（追加・削除・修正した建物を確かめて、1件ずつ戻す） ----------
+  const fmtDT = (iso) => { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  function focusOn(b) {
+    if (!b) return;
+    map.flyTo({ center: S.proj.toLL(b.cx, b.cy), zoom: Math.max(map.getZoom(), 19), duration: 700 });
+    if (!b.deleted) C.selectBuilding(b.id);
+  }
+  function chgRow(ul, title, sub, btns) {
+    const li = el('li'); const t = el('div', 't', title);
+    if (sub) t.append(el('small', null, sub));
+    li.append(t);
+    for (const [label, fn, primary] of btns) { const bt = el('button', primary ? 'mini primary' : 'mini', label); bt.type = 'button'; bt.addEventListener('click', fn); li.append(bt); }
+    ul.append(li);
+  }
+  function editText(ed, b) {
+    const parts = [];
+    if (ed.deleted) parts.push('除外中');
+    if (Number.isFinite(ed.H)) { const org = S.basis === 'measured' && b.r.h != null ? b.r.h : b.lod1H; parts.push(`高さ ${ed.H.toFixed(1)}m（元 ${Number.isFinite(org) ? org.toFixed(1) : '—'}m）`); }
+    if (ed.ring) parts.push('建て替え（形を変更）');
+    if (ed.cuts?.length) parts.push(`一部の高さ ${ed.cuts.length}か所`);
+    if (ed.slope) parts.push('斜線あり');
+    return parts.join('・') || '変更あり';
+  }
+  const baseName = (b) => (b ? C.describe(b).replace(/（[^）]*）$/, '') : '建物');
+  function renderChanges() {
+    const box = $('chgBox'); if (!box || !box.closest('details').open) { updateChgCount(); return; }
+    box.replaceChildren();
+    const near = (id) => S.byId?.has(id);
+    let total = 0;
+    // 1. 現況のデータ修正
+    const ids = Object.keys(S.edits || {});
+    const nearIds = ids.filter(near), farN = ids.length - nearIds.length;
+    box.append(el('p', 'chg-h', '現況のデータ修正（すべてのシナリオに反映）'));
+    let ul = el('ul', 'chg-list'); box.append(ul);
+    for (const id of nearIds) {
+      const b = S.byId.get(id); total++;
+      chgRow(ul, baseName(b), editText(S.edits[id], b), [['地図で見る', () => focusOn(b)], ['元に戻す', () => { C.revertEdit(id); toast('元のデータに戻しました'); }]]);
+    }
+    if (!nearIds.length) box.append(el('p', 'chg-empty', 'この物件の周りにはありません'));
+    if (farN) box.append(el('p', 'chg-other', `ほかの物件の周りの修正：${farN}棟`));
+    // 2. 地図にない建物
+    box.append(el('p', 'chg-h', '地図にない建物（追加したもの）'));
+    ul = el('ul', 'chg-list'); box.append(ul);
+    const ex = (S.extra || []).filter((a) => near(a.id));
+    for (const a of ex) { const b = S.byId.get(a.id); total++; chgRow(ul, a.name, `高さ ${Number(a.H).toFixed(1)}m`, [['地図で見る', () => focusOn(b)], ['削除', () => removeUserItem(b)]]); }
+    if (!ex.length) box.append(el('p', 'chg-empty', 'この物件の周りにはありません'));
+    if ((S.extra || []).length > ex.length) box.append(el('p', 'chg-other', `ほかの物件の周り：${S.extra.length - ex.length}棟`));
+    // 3. 選んでいるシナリオの変更
+    box.append(el('p', 'chg-h', S.scenario ? `シナリオ「${S.scenario.name}」の変更` : 'シナリオの変更（シナリオを選ぶと表示します）'));
+    if (S.scenario) {
+      ul = el('ul', 'chg-list'); box.append(ul);
+      for (const [id, ch] of Object.entries(S.scenario.changes)) {
+        const b = S.byId.get(id); total++;
+        chgRow(ul, baseName(b), editText(ch, b), [['地図で見る', () => focusOn(b)], ['元に戻す', () => { delete S.scenario.changes[id]; saveScen(); C.applyHeights(); C.refreshAll(); toast('シナリオでの変更を元に戻しました'); }]]);
+      }
+      for (const a of S.scenario.added) {
+        const b = S.byId.get(a.id); total++;
+        chgRow(ul, `計画建物「${a.name}」`, `高さ ${Number(a.H).toFixed(1)}m${b?.demolished?.length ? `・取り壊す既存建物 ${b.demolished.length}棟` : ''}`, [['地図で見る', () => focusOn(b)], ['削除', () => b && removeUserItem(b)]]);
+      }
+      if (!ul.children.length) box.append(el('p', 'chg-empty', 'まだ変更はありません'));
+    }
+    // 4. 削除した建物（ごみ箱）
+    box.append(el('p', 'chg-h', '削除した建物'));
+    ul = el('ul', 'chg-list'); box.append(ul);
+    for (const t of S.trash) {
+      const where = t.kind === 'extra' ? '地図にない建物' : `計画建物（シナリオ「${t.scenName || '—'}」）`;
+      chgRow(ul, t.item.name || '建物', `${where}・${fmtDT(t.removed)}に削除`, [['戻す', () => restoreTrash(t), true], ['完全に消す', () => { S.trash = S.trash.filter((x) => x !== t); saveTrash(); renderChanges(); }]]);
+    }
+    if (!S.trash.length) box.append(el('p', 'chg-empty', 'ありません'));
+    updateChgCount(total);
+  }
+  function updateChgCount(n) {
+    if (n == null) n = Object.keys(S.edits || {}).filter((id) => S.byId?.has(id)).length + (S.extra || []).filter((a) => S.byId?.has(a.id)).length + (S.scenario ? Object.keys(S.scenario.changes).length + S.scenario.added.length : 0);
+    $('chgCount').textContent = `${n}件${S.trash.length ? `・削除 ${S.trash.length}件` : ''}`;
+  }
+  function restoreTrash(t) {
+    if (t.kind === 'extra') {
+      if (!S.extra.some((a) => a.id === t.item.id)) S.extra.push(t.item);
+      saveExtra();
+    } else {
+      const sc = S.scenarios.find((x) => x.id === t.scenId);
+      if (!sc) { toast(`シナリオ「${t.scenName || ''}」がないため戻せません`); return; }
+      if (!sc.added.some((a) => a.id === t.item.id)) sc.added.push(t.item);
+      saveScen();
+      if (S.scenario?.id !== sc.id) toast(`シナリオ「${sc.name}」に戻しました（そのシナリオを選ぶと表示されます）`);
+    }
+    if (t.windows) { S.windows[t.item.id] = t.windows; saveWin(); }
+    S.trash = S.trash.filter((x) => x !== t); saveTrash();
+    C.applyHeights(); C.refreshAll(); renderScenList(); toast('建物を戻しました');
+  }
+  $('chgBox').closest('details').addEventListener('toggle', () => renderChanges());
 
   // ---------- 窓の日照時間 ----------
   const winHost = () => S.selected || S.targetBldg;
@@ -896,7 +1001,7 @@ export function initFeatures(C) {
 
   return {
     compose, onMapClick, renderBuildingExtra, editBuilding, resetBuilding, paintExtra,
-    onRefresh() { renderWindows(); renderCompare(); renderScenList(); renderCauses(); renderElevation(); },
+    onRefresh() { renderWindows(); renderCompare(); renderScenList(); renderCauses(); renderElevation(); renderChanges(); },
     onDraw(sun) { windowsNow(sun); },
   };
 }
