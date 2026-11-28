@@ -40,5 +40,5 @@ jobs:
           git commit -q -m "建物データ更新 $(date -u +%Y-%m-%dT%H:%MZ)（${GITHUB_SHA::7}）"
           git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" data
           echo "### 変換完了" >> "$GITHUB_STEP_SUMMARY"
-          node -e "const m=require('./index.json');console.log('区画数: '+m.meshes.length+' / 建物数: '+m.meshes.reduce((s,x)=>s+x.n,0));for(const s of m.sources)console.log(s.name+': '+s.buildings+'棟')" >> "$GITHUB_STEP_SUMMARY"
+          node -e "const m=require('./index.json');console.log('区画数: '+m.meshes.length+' / 建物数: '+m.meshes.reduce((s,x)=>s+x.n,0));console.log('自治体別: '+JSON.stringify(m.buildingsByCity))" >> "$GITHUB_STEP_SUMMARY"
           du -sh bldg >> "$GITHUB_STEP_SUMMARY"

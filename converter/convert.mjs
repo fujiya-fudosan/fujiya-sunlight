@@ -86,14 +86,15 @@ for (const w of wards) {
     for (const b of recs) {
       const [x, y] = centroid(b.g[0]);
       const code = halfMeshCode(x, y);
-      b.w = w.code;
+      // 区のデータには区境の区画で隣接区の建物も含まれるため、所属は建物IDの自治体コードで判定する
+      b.w = (b.i.match(/^(\d{5})-bldg-/) || [])[1] || null;
       if (!meshes.has(code)) meshes.set(code, []);
       meshes.get(code).push(b);
     }
     count += recs.length;
     console.log(`  ${f.name}: ${recs.length} 棟`);
   }
-  sources.push({ code: w.code, name: w.name, year: w.year, dataset: w.dataset, title: pkg.title, url: res.url, modified: pkg.metadata_modified, buildings: count });
+  sources.push({ code: w.code, name: w.name, year: w.year, dataset: w.dataset, title: pkg.title, url: res.url, modified: pkg.metadata_modified, buildingsInZip: count });
 }
 
 await mkdir(`${OUT}/bldg`, { recursive: true });
@@ -111,6 +112,9 @@ for (const [code, list] of [...meshes].sort()) {
   index.push({ m: code, n: uniq.length, bbox: [minx, miny, maxx, maxy].map((v) => Math.round(v * 1e6) / 1e6), maxH: Math.round(maxTop * 10) / 10 });
 }
 
+const byCity = {};
+for (const list of meshes.values()) for (const b of new Map(list.map((x) => [x.i, x])).values()) byCity[b.w] = (byCity[b.w] || 0) + 1;
+
 const meta = {
   format: 'fujiya-sunlight-bldg/1',
   generated: new Date().toISOString(),
@@ -122,6 +126,7 @@ const meta = {
   },
   attribution: '出典：国土交通省 Project PLATEAU 3D都市モデル（G空間情報センター）を加工して作成',
   sources,
+  buildingsByCity: byCity,
   meshes: index,
 };
 await writeFile(`${OUT}/index.json`, JSON.stringify(meta, null, 1));
