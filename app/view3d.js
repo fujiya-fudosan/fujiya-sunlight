@@ -38,6 +38,12 @@ export function createView3D(C) {
       const l = new THREE.Matrix4().makeTranslation(mc.x, mc.y, mc.z).scale(new THREE.Vector3(s, -s, s));
       camera.projectionMatrix = m.multiply(l);
       renderer.resetState();
+      // 地図の描画バッファ（高解像度画面の倍率込み）と同じ範囲に描く
+      const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+      if (renderer.getPixelRatio() !== 1) renderer.setPixelRatio(1);
+      const sz = renderer.getSize(new THREE.Vector2());
+      if (sz.x !== w || sz.y !== h) renderer.setSize(w, h, false);
+      renderer.setViewport(0, 0, w, h);
       renderer.render(scene, camera);
     },
   };
