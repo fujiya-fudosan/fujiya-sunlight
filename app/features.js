@@ -1,6 +1,6 @@
 // 第3段階の機能：建て替えシナリオ、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=33';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect } from './shadow.js?v=33';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=34';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect } from './shadow.js?v=34';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -24,6 +24,48 @@ export function initFeatures(C) {
   const saveWin = () => save(WIN_KEY, S.windows);
   const saveExtra = () => save(EXTRA_KEY, S.extra);
   const persist = (b) => (b.kind === 'extra' ? saveExtra() : saveScen());
+
+  // ---------- 作業データの書き出し・読み込み（別の端末で使う・バックアップ） ----------
+  $('exportData').addEventListener('click', () => {
+    const data = { app: 'fujiya-sunlight', format: 1, exported: new Date().toISOString(), edits: S.edits, scenarios: S.scenarios, extra: S.extra, windows: S.windows };
+    const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const d = new Date(); const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const a = document.createElement('a'); a.href = url; a.download = `日当たり作業データ_${ymd}.json`; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    toast(`作業データを書き出しました（シナリオ${S.scenarios.length}件・建物の修正${Object.keys(S.edits).length}棟・地図にない建物${S.extra.length}棟）`);
+  });
+  $('importData').addEventListener('click', () => $('importFile').click());
+  $('importFile').addEventListener('change', async (e) => {
+    const f = e.target.files?.[0]; e.target.value = '';
+    if (!f) return;
+    let d;
+    try { d = JSON.parse(await f.text()); } catch { toast('ファイルを読み取れませんでした（作業データのファイルを選んでください）'); return; }
+    const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+    const str = (v, n = 200) => (typeof v === 'string' ? v.slice(0, n) : '');
+    const ring = (r) => Array.isArray(r) && r.length >= 3 && r.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite));
+    if (!isObj(d) || d.app !== 'fujiya-sunlight') { toast('このアプリの作業データではないため、読み込みませんでした'); return; }
+    // 建物の修正
+    const edits = {};
+    if (isObj(d.edits)) for (const [id, v] of Object.entries(d.edits)) if (isObj(v) && /^[\w.#-]{1,80}$/.test(id)) edits[id] = v;
+    // シナリオ
+    const scen = (Array.isArray(d.scenarios) ? d.scenarios : []).filter((sc) => isObj(sc) && typeof sc.id === 'string' && isObj(sc.changes) && Array.isArray(sc.added))
+      .map((sc) => ({ ...sc, name: str(sc.name, 40) || 'シナリオ', added: sc.added.filter((a) => isObj(a) && typeof a.id === 'string' && ring(a.ring)).map((a) => ({ ...a, name: str(a.name, 40) })) }));
+    // 地図にない建物
+    const extra = (Array.isArray(d.extra) ? d.extra : []).filter((a) => isObj(a) && typeof a.id === 'string' && ring(a.ring) && Number.isFinite(a.H)).map((a) => ({ ...a, name: str(a.name, 40) }));
+    // 窓
+    const wins = {};
+    if (isObj(d.windows)) for (const [id, v] of Object.entries(d.windows)) if (Array.isArray(v)) wins[id] = v.filter(isObj).map((w) => ({ ...w, name: str(w.name, 20) }));
+    const nE = Object.keys(edits).length, nW = Object.values(wins).reduce((t, v) => t + v.length, 0);
+    if (!nE && !scen.length && !extra.length && !nW) { toast('読み込める内容がありませんでした'); return; }
+    for (const sc of scen) { const i = S.scenarios.findIndex((x) => x.id === sc.id); if (i >= 0) S.scenarios[i] = sc; else S.scenarios.push(sc); }
+    for (const a of extra) { const i = S.extra.findIndex((x) => x.id === a.id); if (i >= 0) S.extra[i] = a; else S.extra.push(a); }
+    Object.assign(S.windows, wins);
+    if (S.scenario) S.scenario = S.scenarios.find((x) => x.id === S.scenario.id) || null;
+    saveScen(); saveExtra(); saveWin(); C.importEdits(edits);
+    C.applyHeights(); C.refreshAll(); renderScenList();
+    toast(`読み込みました（シナリオ${scen.length}件・建物の修正${nE}棟・地図にない建物${extra.length}棟・窓${nW}か所）`);
+  });
 
   // ---------- 地図の追加レイヤー ----------
   const cumCanvas = document.createElement('canvas');

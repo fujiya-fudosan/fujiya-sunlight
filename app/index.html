@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=33" rel="stylesheet">
+<link href="style.css?v=34" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -334,6 +334,12 @@
           <button id="share" type="button">この条件のURLをコピー</button>
           <button id="resetAll" type="button">手動修正をすべて戻す</button>
         </div>
+        <div class="row wrap">
+          <button id="exportData" type="button" class="primary">作業データを書き出す</button>
+          <button id="importData" type="button">作業データを読み込む</button>
+          <input id="importFile" type="file" accept=".json,application/json" hidden>
+        </div>
+        <p class="hint">建物の修正・シナリオ・計画建物・地図にない建物・窓は、このブラウザの中だけに保存されています。別のパソコンやiPadで使うときやバックアップには、書き出したファイルを読み込んでください。読み込んだ内容は今のデータに追加され、同じシナリオ・同じ建物はファイルの内容で上書きされます。</p>
         <p id="shareMsg" class="hint" role="status"></p>
       </section>
 
@@ -370,6 +376,6 @@
   </main>
 </div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script type="module" src="app.js?v=33"></script>
+<script type="module" src="app.js?v=34"></script>
 </body>
 </html>
