@@ -169,7 +169,6 @@ function applyHeights() {
 }
 
 function updateBuildingLayer() {
-  buildFootprints();
   const g0 = S.targetBldg ? S.targetBldg.base : 0;
   const fc = { type: 'FeatureCollection', features: S.buildings.filter((b) => !b.deleted).map((b) => ({
     type: 'Feature', properties: { id: b.id, H: b.H, B: Math.max(0, Math.round((b.base - (S.groundZ ?? g0)) * 10) / 10), st: b.state },
@@ -207,9 +206,9 @@ function draw() {
   drawTimelineNow();
 }
 
-// 影の形を計算し、メートル単位の座標で Path2D にまとめる（時刻・高さ・建物が変わったときだけ）
+// 影の形を計算する（時刻・高さ・建物が変わったときだけ）。建物ごとに外接矩形と多角形の配列を持つ
 function buildShadow(sun) {
-  const path = new Path2D();
+  const groups = [];
   const feats = [];
   S.night = !(sun.altitude > 0);
   if (!S.night) {
@@ -221,38 +220,27 @@ function buildShadow(sun) {
       const d = Math.hypot(b.cx, b.cy), w = Math.max(0, Math.min(1, (d - 100) / 100));
       const ext = shadowExtent(b.base, b.top, (1 - w) * zz + w * (b.base + S.hm), sun);
       if (!ext) continue;
-      if (b.bbox[2] + ext.s1 < -HALF || b.bbox[0] - ext.s1 > HALF || b.bbox[3] + ext.s1 < -HALF || b.bbox[1] - ext.s1 > HALF) continue;
+      const ox = ext.dx * ext.s1, oy = ext.dy * ext.s1;
+      const bbox = [b.bbox[0] + Math.min(0, ox), b.bbox[1] + Math.min(0, oy), b.bbox[2] + Math.max(0, ox), b.bbox[3] + Math.max(0, oy)];
+      if (bbox[2] < -HALF || bbox[0] > HALF || bbox[3] < -HALF || bbox[1] > HALF) continue;
       const polys = [];
       for (const poly of shadowPolygons(b.xy, ext)) {
         // すべて同じ向きにそろえて1つのパスで塗る（重なりが打ち消されないように）
         let a = 0; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) a += poly[j][0] * poly[i][1] - poly[i][0] * poly[j][1];
         if (Math.abs(a) < 1e-4) continue;
-        const p = a > 0 ? poly : poly.slice().reverse();
-        path.moveTo(p[0][0], p[0][1]);
-        for (let i = 1; i < p.length; i++) path.lineTo(p[i][0], p[i][1]);
-        path.closePath();
-        if (S.view3d && d < 450) polys.push([p.map(([x, y]) => S.proj.toLL(x, y)).concat([S.proj.toLL(p[0][0], p[0][1])])]);
+        polys.push(a > 0 ? poly : poly.slice().reverse());
       }
-      if (polys.length) feats.push({ type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: polys } });
+      groups.push({ bbox, polys });
+      if (S.view3d && d < 450) feats.push({ type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: polys.map((p) => [p.map(([x, y]) => S.proj.toLL(x, y)).concat([S.proj.toLL(p[0][0], p[0][1])])]) } });
     }
   }
-  S.shadowPath = path;
+  S.shadowGroups = groups;
   if (S.view3d) map.getSource('shadow3d')?.setData({ type: 'FeatureCollection', features: feats });
 }
 
-// 建物の外周（くり抜き用）
-function buildFootprints() {
-  const fp = new Path2D();
-  for (const b of S.buildings) {
-    if (b.deleted) continue;
-    fp.moveTo(b.xy[0][0], b.xy[0][1]);
-    for (let i = 1; i < b.xy.length; i++) fp.lineTo(b.xy[i][0], b.xy[i][1]);
-    fp.closePath();
-  }
-  S.footPath = fp;
-}
+const hit = (bb, v) => !(bb[2] < v[0] || bb[0] > v[2] || bb[3] < v[1] || bb[1] > v[3]);
 
-// 地図の表示に合わせて描画面に影を描く（地図を動かすたびに実行。計算済みの形を描くだけなので軽い）
+// 地図の表示に合わせて描画面に影を描く（地図を動かすたびに実行。画面に見えている範囲の建物だけを描く）
 function paintOverlay() {
   const cw = map.getCanvas().clientWidth, ch = map.getCanvas().clientHeight, dpr = window.devicePixelRatio || 1;
   if (overlay.width !== Math.round(cw * dpr) || overlay.height !== Math.round(ch * dpr)) {
@@ -261,23 +249,38 @@ function paintOverlay() {
   }
   octx.setTransform(1, 0, 0, 1, 0, 0);
   octx.clearRect(0, 0, overlay.width, overlay.height);
-  if (!S.target || !S.shadowPath || S.view3d) return;
+  if (!S.target || !S.shadowGroups || S.view3d) return;
   // メートル座標 → 画面座標（真上から見た表示では、狭い範囲は一次変換で正確に表せる）
   const p0 = map.project([S.target.lng, S.target.lat]);
   const pe = map.project(S.proj.toLL(100, 0)), pn = map.project(S.proj.toLL(0, 100));
   const a = (pe.x - p0.x) / 100, b = (pe.y - p0.y) / 100, c = (pn.x - p0.x) / 100, d = (pn.y - p0.y) / 100;
+  // 画面の四隅をメートル座標に戻して、描く範囲を決める
+  const det = a * d - b * c;
+  const inv = (sx, sy) => { const X = sx - p0.x, Y = sy - p0.y; return [(d * X - c * Y) / det, (-b * X + a * Y) / det]; };
+  const cs = [inv(0, 0), inv(cw, 0), inv(0, ch), inv(cw, ch)];
+  const view = [Math.min(...cs.map((q) => q[0])), Math.min(...cs.map((q) => q[1])), Math.max(...cs.map((q) => q[0])), Math.max(...cs.map((q) => q[1]))];
   octx.setTransform(a * dpr, b * dpr, c * dpr, d * dpr, p0.x * dpr, p0.y * dpr);
-  octx.globalCompositeOperation = 'source-over';
   octx.fillStyle = '#2b2b2b';
   if (S.night) octx.fillRect(-HALF, -HALF, 2 * HALF, 2 * HALF);
-  else octx.fill(S.shadowPath, 'nonzero');
-  if (S.footPath) {
-    octx.globalCompositeOperation = 'destination-out';
-    octx.fill(S.footPath);
-    octx.lineWidth = 1.5 / Math.hypot(a, b);
-    octx.stroke(S.footPath);
-    octx.globalCompositeOperation = 'source-over';
+  else {
+    octx.beginPath();
+    for (const g of S.shadowGroups) {
+      if (!hit(g.bbox, view)) continue;
+      for (const p of g.polys) { octx.moveTo(p[0][0], p[0][1]); for (let i = 1; i < p.length; i++) octx.lineTo(p[i][0], p[i][1]); octx.closePath(); }
+    }
+    octx.fill('nonzero');
   }
+  // 建物の部分をくり抜く（建物と枠線が見えるように）
+  octx.globalCompositeOperation = 'destination-out';
+  octx.beginPath();
+  for (const bd of S.buildings) {
+    if (bd.deleted || !hit(bd.bbox, view)) continue;
+    octx.moveTo(bd.xy[0][0], bd.xy[0][1]); for (let i = 1; i < bd.xy.length; i++) octx.lineTo(bd.xy[i][0], bd.xy[i][1]); octx.closePath();
+  }
+  octx.fill('nonzero');
+  octx.lineWidth = 1.5 / Math.hypot(a, b);
+  octx.stroke();
+  octx.globalCompositeOperation = 'source-over';
 }
 map.on('render', paintOverlay);
 
