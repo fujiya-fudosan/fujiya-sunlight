@@ -2,6 +2,7 @@
 import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js';
 import { makeProjector, shadowExtent, shadowPolygons, isSunlit, dayTimeline } from './shadow.js';
 import { initFeatures } from './features.js';
+import { createView3D, RADIUS_3D } from './view3d.js';
 
 const DATA = './'; // 建物データ（同じ GitHub Pages から配信）
 const HALF = 700; // 日影を描く範囲（対象地点から東西南北 700m）
@@ -66,8 +67,11 @@ const F = initFeatures({
   describe: (b) => describe(b),
 });
 
+// 3D表示（three.js による建物どうしの影）
+const V = createView3D({ S, map });
+
 // 動作確認用（ブラウザの開発者ツールから状態を確認できるようにする）
-window.__sim = { get state() { return S; }, map, overlay, F };
+window.__sim = { get state() { return S; }, map, overlay, F, V };
 
 map.on('load', async () => {
   const empty = { type: 'FeatureCollection', features: [] };
@@ -96,14 +100,14 @@ map.on('load', async () => {
 map.on('click', (e) => {
   if (F.onMapClick(e)) return; // 外周の描画中
   if (!map.getLayer('bldg-fill')) return;
-  const f = map.queryRenderedFeatures(e.point, { layers: [S.view3d ? 'bldg-3d' : 'bldg-fill'] })[0];
+  const f = map.queryRenderedFeatures(e.point, { layers: ['bldg-fill'] })[0];
   if (f) { selectBuilding(f.properties.id); return; }
   selectBuilding(null);
   setTarget(e.lngLat.lat, e.lngLat.lng, { name: '地図で指定した地点' });
 });
 map.on('mousemove', (e) => {
   if (!map.getLayer('bldg-fill')) return; // 地図の準備ができる前は何もしない
-  const f = map.queryRenderedFeatures(e.point, { layers: [S.view3d ? 'bldg-3d' : 'bldg-fill'] })[0];
+  const f = map.queryRenderedFeatures(e.point, { layers: ['bldg-fill'] })[0];
   map.getCanvas().style.cursor = f ? 'pointer' : 'crosshair';
 });
 
@@ -191,11 +195,12 @@ function applyHeights() {
 function updateBuildingLayer() {
   const g0 = S.targetBldg ? S.targetBldg.base : 0;
   const fc = { type: 'FeatureCollection', features: S.buildings.filter((b) => !b.deleted).map((b) => ({
-    type: 'Feature', properties: { id: b.id, H: b.H, B: Math.max(0, Math.round((b.base - (S.groundZ ?? g0)) * 10) / 10), st: b.state },
+    type: 'Feature', properties: { id: b.id, H: b.H, B: Math.max(0, Math.round((b.base - (S.groundZ ?? g0)) * 10) / 10), st: b.state, d: Math.round(Math.hypot(b.cx, b.cy)) },
     geometry: { type: 'Polygon', coordinates: b.r.g.map((ring) => ring.concat([ring[0]])) },
   })) };
   if (!map.getLayer('bldg-target')) return;
   map.getSource('bldg').setData(fc);
+  V.update(); // 3D表示中なら立体を作り直す
   map.setFilter('bldg-target', ['==', ['get', 'id'], S.targetBldg ? S.targetBldg.id : '']);
 }
 
@@ -214,7 +219,7 @@ function draw() {
   $('sunAz').textContent = `${sun.azimuth.toFixed(1)}°`;
   renderClock(sun);
   S.lastSun = sun;
-  if (S.view3d) applySunLight(sun);
+  if (S.view3d) { applySunLight(sun); V.setSun(sun); }
   if (!S.target) return;
   buildShadow(sun);
   paintOverlay();
@@ -266,7 +271,7 @@ function buildShadow(sun) {
         polys.push(a > 0 ? poly : poly.slice().reverse());
       }
       groups.push({ bbox, polys });
-      if (S.view3d && d < 450) feats.push({ type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: polys.map((p) => [p.map(([x, y]) => S.proj.toLL(x, y)).concat([S.proj.toLL(p[0][0], p[0][1])])]) } });
+      if (false && S.view3d && d < 450) feats.push({ type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: polys.map((p) => [p.map(([x, y]) => S.proj.toLL(x, y)).concat([S.proj.toLL(p[0][0], p[0][1])])]) } });
     }
   }
   S.shadowGroups = groups;
@@ -576,13 +581,17 @@ $('basemap').addEventListener('change', (e) => {
 $('view3d').addEventListener('click', () => {
   S.view3d = !S.view3d;
   $('view3d').setAttribute('aria-pressed', String(S.view3d));
+  // 対象地点から半径300m以内は three.js の立体（建物どうしの影あり）、その外側は MapLibre の立体で表示する
   map.setLayoutProperty('bldg-3d', 'visibility', S.view3d ? 'visible' : 'none');
-  map.setLayoutProperty('bldg-fill', 'visibility', S.view3d ? 'none' : 'visible');
-  map.setLayoutProperty('shadow3d', 'visibility', S.view3d ? 'visible' : 'none');
+  map.setFilter('bldg-3d', S.view3d ? ['>', ['get', 'd'], RADIUS_3D] : null);
+  map.setPaintProperty('bldg-fill', 'fill-opacity', S.view3d ? 0 : 0.88); // 3D表示中もクリックで建物を選べるように残す
+  map.setLayoutProperty('shadow3d', 'visibility', 'none');
+  V.setEnabled(S.view3d);
   draw();
   map.easeTo({ pitch: S.view3d ? 55 : 0, duration: 700 });
 });
 $('basis').addEventListener('change', (e) => { S.basis = e.target.value; applyHeights(); refreshAll(); });
+$('shadowQ').addEventListener('change', (e) => V.setQuality(Number(e.target.value)));
 $('includeTarget').addEventListener('change', (e) => { S.includeTarget = e.target.checked; refreshAll(); });
 
 // ---------- スマートフォンの下部シート ----------

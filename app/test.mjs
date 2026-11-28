@@ -1,7 +1,7 @@
 // 計算の自動検証（依頼書「17．動作確認」と国立天文台の暦要項との照合）
 // 実行: node app/test.mjs
 import { sunPosition, sunTimes, seasonalPoints, jstDate, fmtTime } from './sun.js';
-import { makeProjector, shadowExtent, isSunlit, shadowPolygons, pointInRing, pointInShadow, placeWindow, windowSunlit, rectRing, azDiff, sunBlocker } from './shadow.js';
+import { makeProjector, shadowExtent, isSunlit, shadowPolygons, pointInRing, pointInShadow, placeWindow, windowSunlit, rectRing, azDiff, sunBlocker, minRect } from './shadow.js';
 
 let ok = 0, ng = 0;
 const check = (name, cond, detail) => { if (cond) { ok++; console.log(`OK  ${name}  ${detail ?? ''}`); } else { ng++; console.log(`NG  ${name}  ${detail ?? ''}`); } };
@@ -107,6 +107,16 @@ check('東京 2026-06-20 日の出 4:25・日の入り 19:00', fmtTime(tokyo2.su
   const blk = sunBlocker(w.x, w.y, 1.5, noon, [plan, added], null);
   check('南側に追加した建物が窓の影の原因として特定される', blk && blk.id === 'A');
   check('追加した建物がなければ日が当たる', sunBlocker(w.x, w.y, 1.5, noon, [plan], null) === null);
+}
+
+// 12) 建物の外周から最小の長方形を読み取れる（長方形で建て替える機能の初期値）
+{
+  const r = rectRing(12, -5, 10, 6, 30);
+  const m = minRect(r);
+  check('外周から間口・奥行・回転を読み取れる', near(m.w, 10, 0.05) && near(m.d, 6, 0.05) && near(m.rot, 30, 0.2) && near(m.cx, 12, 0.01) && near(m.cy, -5, 0.01), `間口${m.w} 奥行${m.d} 回転${m.rot}°`);
+  const back = rectRing(m.cx, m.cy, m.w, m.d, m.rot);
+  const same = r.every(([x, y]) => back.some(([X, Y]) => Math.hypot(X - x, Y - y) < 0.06));
+  check('読み取った長方形で元の外周を再現できる', same);
 }
 
 console.log(`\n結果: OK ${ok} / NG ${ng}`);

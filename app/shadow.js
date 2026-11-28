@@ -194,3 +194,26 @@ export function rectRing(cx, cy, w, d, rot) {
   const r = (-rot * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
   return [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([x, y]) => [cx + x * c - y * s, cy + x * s + y * c]);
 }
+
+/** 外周を囲む最小の長方形（建て替えの初期値に使う）。返り値 { cx, cy, w, d, rot }（rectRing と同じ表し方） */
+export function minRect(ringXY) {
+  const h = convexHull(ringXY);
+  let best = null;
+  for (let i = 0; i < h.length; i++) {
+    const p = h[i], q = h[(i + 1) % h.length];
+    const th = Math.atan2(q[1] - p[1], q[0] - p[0]), c = Math.cos(th), s = Math.sin(th);
+    let minu = Infinity, maxu = -Infinity, minv = Infinity, maxv = -Infinity;
+    for (const [x, y] of h) { const u = x * c + y * s, v = -x * s + y * c; minu = Math.min(minu, u); maxu = Math.max(maxu, u); minv = Math.min(minv, v); maxv = Math.max(maxv, v); }
+    const area = (maxu - minu) * (maxv - minv);
+    if (!best || area < best.area) {
+      const um = (minu + maxu) / 2, vm = (minv + maxv) / 2;
+      best = { area, cx: um * c - vm * s, cy: um * s + vm * c, w: maxu - minu, d: maxv - minv, th };
+    }
+  }
+  // 間口（w）を長い辺にそろえ、回転は -90〜90° に収める
+  let { w, d, th } = best;
+  if (d > w) { [w, d] = [d, w]; th += Math.PI / 2; }
+  let rot = (-th * 180) / Math.PI;
+  rot = ((rot + 90) % 180 + 180) % 180 - 90;
+  return { cx: best.cx, cy: best.cy, w: Math.round(w * 10) / 10, d: Math.round(d * 10) / 10, rot: Math.round(rot * 10) / 10 };
+}

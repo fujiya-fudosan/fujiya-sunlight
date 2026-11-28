@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=14" rel="stylesheet">
+<link href="style.css?v=15" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -160,6 +160,16 @@
             <select id="rotStep" aria-label="回転角度"><option value="1">1°</option><option value="5" selected>5°</option><option value="15">15°</option><option value="90">90°</option></select>
             <button id="reshape" type="button">外周を描き直す</button>
           </div>
+          <div id="rebuildBox" class="rebuild">
+            <div class="sub-h">長方形で建て替える（今の外形を囲む長方形を初期値にしています）</div>
+            <div class="grid2">
+              <label>間口（m）<input id="rbW" type="number" min="1" max="200" step="0.1"></label>
+              <label>奥行（m）<input id="rbD" type="number" min="1" max="200" step="0.1"></label>
+              <label>回転（°）<input id="rbRot" type="number" min="-360" max="360" step="0.5"></label>
+              <label>高さ（m）<input id="rbH" type="number" min="0.5" max="300" step="0.1"></label>
+            </div>
+            <button id="rbApply" type="button" class="primary full">この寸法で建て替える</button>
+          </div>
         </div>
         <p class="hint">現況のデータ修正は、このブラウザだけに保存されます（PLATEAUのデータそのものは変わりません）。シナリオを選んでいるときの変更は、そのシナリオに保存されます。</p>
       </section>
@@ -190,13 +200,19 @@
             <option value="extra">地図にない既存建物（現況に追加、地図の中心に置く）</option>
           </select>
         </label>
-        <p class="hint">計画建物は、土地をご検討の方向けに建てる予定の建物です。地図にない既存建物は、PLATEAUのデータ整備後に建った建物などで、追加するとすべてのシナリオで影を落とします。地図を動かして置きたい場所を画面の中央にしてから「長方形で置く」を押すか、「地図に外周を描く」で角をクリックしてください。</p>
+        <p class="hint">計画建物は、土地をご検討の方向けに建てる予定の建物や、建て替え後を想定した建物です。地図にない既存建物は、PLATEAUのデータ整備後に建った建物などで、追加するとすべてのシナリオで影を落とします。「地図の中心」に置く場合は、地図を動かして置きたい場所を画面の中央にしてから「長方形で置く」を押してください。</p>
         <div class="grid3">
           <label>間口（m）<input id="planW" type="number" min="1" max="200" step="0.1" value="7"></label>
           <label>奥行（m）<input id="planD" type="number" min="1" max="200" step="0.1" value="9"></label>
           <label>高さ（m）<input id="planH" type="number" min="0.5" max="300" step="0.1" value="9"></label>
         </div>
         <label class="inline">回転（°、時計回り）<input id="planRot" type="number" min="-360" max="360" step="1" value="0"></label>
+        <label class="inline">置く場所
+          <select id="placeAt">
+            <option value="target">対象地点（赤丸）</option>
+            <option value="center">地図の中心</option>
+          </select>
+        </label>
         <div class="row wrap">
           <button id="planRect" type="button" class="primary">長方形で置く</button>
           <button id="planDraw" type="button">地図に外周を描く</button>
@@ -269,6 +285,14 @@
           </label>
           <button id="view3d" type="button" aria-pressed="false">3D表示</button>
         </div>
+        <label class="inline">3Dの影の細かさ
+          <select id="shadowQ">
+            <option value="1024">あらい（スマートフォン向け・軽い）</option>
+            <option value="2048" selected>標準</option>
+            <option value="4096">細かい（パソコン向け）</option>
+          </select>
+        </label>
+        <p class="hint">3D表示では、対象地点から半径300m以内の建物について、壁・屋根・地面にかかる建物どうしの影を描きます。それより遠い建物は影なしの立体です。</p>
         <label class="inline">建物の高さの基準
           <select id="basis">
             <option value="lod1">LOD1の高さ（屋根の中央値）</option>
@@ -331,6 +355,6 @@
   </main>
 </div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script type="module" src="app.js?v=14"></script>
+<script type="module" src="app.js?v=15"></script>
 </body>
 </html>

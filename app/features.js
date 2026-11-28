@@ -1,6 +1,6 @@
 // 第3段階の機能：建て替えシナリオ、新築建物の配置、窓の日照時間、累積日影図、画像保存
 import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js';
-import { shadowExtent, shadowPolygons, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff } from './shadow.js';
+import { shadowExtent, shadowPolygons, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect } from './shadow.js';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -194,6 +194,17 @@ export function initFeatures(C) {
   }));
   $('rotL').addEventListener('click', () => rotate(-Number($('rotStep').value)));
   $('rotR').addEventListener('click', () => rotate(Number($('rotStep').value)));
+  // 長方形で建て替える：今の外周を囲む最小の長方形を初期値にし、寸法・高さを変えて置き換える
+  $('rbApply').addEventListener('click', () => {
+    const b = S.selected; if (!b || b.userItem) return;
+    if (!S.scenario) { toast('建て替えは、シナリオを作成してから行ってください'); return; }
+    const w = Number($('rbW').value), d = Number($('rbD').value), rot = Number($('rbRot').value) || 0, H = Number($('rbH').value);
+    if (!(w > 0 && w <= 200 && d > 0 && d <= 200)) { toast('間口・奥行は0〜200mで入力してください'); return; }
+    if (!(H > 0 && H <= 300)) { toast('高さは0〜300mで入力してください'); return; }
+    const base = S.selected.rb || minRect(b.xy);
+    editBuilding(b, { ring: ringLL(rectRing(base.cx, base.cy, w, d, rot)), H });
+    toast('長方形で建て替えました（シナリオに保存）');
+  });
   $('reshape').addEventListener('click', () => {
     if (!S.selected) return;
     if (!S.scenario && !S.selected.userItem) { toast('既存建物の外周の描き直しは、シナリオを作成してから行ってください'); return; }
@@ -222,6 +233,7 @@ export function initFeatures(C) {
     } catch { /* 取得できなければ対象地点の地盤を使う */ }
   }
   const addKind = () => $('addKind').value;
+  $('addKind').addEventListener('change', () => { $('placeAt').value = addKind() === 'extra' ? 'center' : 'target'; });
   function addPlan(ring, rect, H) {
     if (addKind() === 'extra') { addExtra(ring, rect, H); return; }
     const sc = ensureScenario('新築計画');
@@ -235,9 +247,9 @@ export function initFeatures(C) {
     const w = Number($('planW').value), d = Number($('planD').value), H = Number($('planH').value), rot = Number($('planRot').value) || 0;
     if (!(w > 0 && w <= 200 && d > 0 && d <= 200)) { toast('間口・奥行は0〜200mで入力してください'); return; }
     if (!(H > 0 && H <= 300)) { toast('高さは0〜300mで入力してください'); return; }
-    // 計画建物は対象地点に、地図にない既存建物は地図の中心に置く
+    // 置く場所：対象地点（赤丸）または地図の中心
     let cx = 0, cy = 0;
-    if (addKind() === 'extra') { const c = map.getCenter(); [cx, cy] = S.proj.toXY(c.lng, c.lat); }
+    if ($('placeAt').value === 'center') { const c = map.getCenter(); [cx, cy] = S.proj.toXY(c.lng, c.lat); }
     const rect = { cx, cy, w, d, rot };
     addPlan(ringLL(rectRing(cx, cy, w, d, rot)), rect, H);
   });
@@ -301,6 +313,11 @@ export function initFeatures(C) {
       $('planW2').value = a.rect?.w ?? ''; $('planD2').value = a.rect?.d ?? ''; $('planRot2').value = a.rect?.rot ?? '';
       $('planRectEdit').hidden = !a.rect;
     }
+    if (!b.userItem) {
+      const r = minRect(b.xy); b.rb = r;
+      $('rbW').value = r.w; $('rbD').value = r.d; $('rbRot').value = r.rot; $('rbH').value = b.H.toFixed(1);
+    }
+    $('rebuildBox').hidden = !!b.userItem;
     $('editTarget').textContent = b.kind === 'plan' ? `計画建物（シナリオ「${S.scenario?.name}」）` : b.kind === 'extra' ? '地図にない既存建物（現況のデータに追加、全シナリオ共通）' : S.scenario ? `シナリオ「${S.scenario.name}」で変更` : '現況のデータ修正';
     renderWindows(); renderCauses();
   }
