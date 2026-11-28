@@ -1,6 +1,6 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
 import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js';
-import { makeProjector, shadowExtent, shadowPolygons, isSunlit, dayTimeline } from './shadow.js';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js';
 import { initFeatures } from './features.js';
 import { createView3D, RADIUS_3D } from './view3d.js';
 
@@ -259,18 +259,10 @@ function buildShadow(sun) {
       // 影を受ける面の高さ：対象地点の近く（100m以内）は対象地点の地盤＋測定高さ、
       // 遠く（200m以上）は各建物の足元の地盤＋測定高さ。間はなめらかに切り替える（台地・低地の高低差で影が不自然に伸びないように）
       const d = Math.hypot(b.cx, b.cy), w = Math.max(0, Math.min(1, (d - 100) / 100));
-      const ext = shadowExtent(b.base, b.top, (1 - w) * zz + w * (b.base + S.hm), sun);
-      if (!ext) continue;
-      const ox = ext.dx * ext.s1, oy = ext.dy * ext.s1;
-      const bbox = [b.bbox[0] + Math.min(0, ox), b.bbox[1] + Math.min(0, oy), b.bbox[2] + Math.max(0, ox), b.bbox[3] + Math.max(0, oy)];
+      const sh = buildingShadow(b, (1 - w) * zz + w * (b.base + S.hm), sun);
+      if (!sh) continue;
+      const { bbox, polys } = sh;
       if (bbox[2] < -HALF || bbox[0] > HALF || bbox[3] < -HALF || bbox[1] > HALF) continue;
-      const polys = [];
-      for (const poly of shadowPolygons(b.xy, ext)) {
-        // すべて同じ向きにそろえて1つのパスで塗る（重なりが打ち消されないように）
-        let a = 0; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) a += poly[j][0] * poly[i][1] - poly[i][0] * poly[j][1];
-        if (Math.abs(a) < 1e-4) continue;
-        polys.push(a > 0 ? poly : poly.slice().reverse());
-      }
       groups.push({ bbox, polys });
       if (false && S.view3d && d < 450) feats.push({ type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: polys.map((p) => [p.map(([x, y]) => S.proj.toLL(x, y)).concat([S.proj.toLL(p[0][0], p[0][1])])]) } });
     }
@@ -428,6 +420,15 @@ function placeBuildingSection() {
   if (anchor.nextElementSibling !== sec) anchor.after(sec);
 }
 
+// 高度地区（PLATEAU 都市計画決定情報 key 105 のコード）
+const KODO = { 1: '第1種高度地区', 2: '第2種高度地区', 3: '第3種高度地区', 4: '最高限度・最低限度の指定のみ', 9: '不明' };
+const ABS_TXT = (v) => (v ? `、絶対高さ ${v}m` : '');
+function slopeRows(b, row) {
+  const sl = b.slope; if (!sl) return;
+  const top = Math.max(...b.parts.map((p) => p.top)) - b.base;
+  row('斜線の反映', `${KODO[sl.kind]}・北側境界線まで ${sl.north}m${ABS_TXT(sl.abs)}（最も高い部分 ${top.toFixed(1)}m）`, ['scen', '斜線カット']);
+}
+
 function renderBuilding() {
   const b = S.selected; if (!b) return;
   const r = b.r, dl = $('bldgInfo');
@@ -440,6 +441,7 @@ function renderBuilding() {
     if (it.rect) row('間口・奥行', `${it.rect.w} m × ${it.rect.d} m（回転 ${it.rect.rot}°）`);
     row('地盤の標高', `${b.base.toFixed(2)} m（${b.kind === 'extra' && Number.isFinite(it.base) ? '国土地理院の標高' : '対象地点の地盤'}）`);
     if (S.groundZ != null && b.kind === 'extra') row('対象地点との地盤差', `${(b.base - S.groundZ >= 0 ? '+' : '') + (b.base - S.groundZ).toFixed(2)} m`);
+    slopeRows(b, row);
     $('bldgH').value = b.H.toFixed(1);
     F.renderBuildingExtra(b);
     return;
@@ -455,6 +457,8 @@ function renderBuilding() {
   row('調査年', r.y && r.y !== '0001' ? `${r.y}年` : '不明');
   row('データ作成日', r.c || '不明');
   row('所在区', CITY[r.w] || r.w || '不明');
+  row('高度地区', KODO[r.k] || (r.k != null ? `コード ${r.k}` : '未取得'));
+  slopeRows(b, row);
   row('建物ID', b.id);
   if (b.deleted) row('状態', '計算から除外中', ['edit', '手動']);
   $('bldgH').value = b.H.toFixed(1);

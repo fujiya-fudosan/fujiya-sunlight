@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=19" rel="stylesheet">
+<link href="style.css?v=20" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -132,6 +132,8 @@
             <label>奥行（m）<input id="planD2" type="number" min="1" max="200" step="0.1"></label>
             <label>回転（°）<input id="planRot2" type="number" min="-360" max="360" step="1"></label>
           </div>
+          <label id="planDemoRow" class="check"><input id="planDemolish" type="checkbox" checked> 計画地の既存建物を取り壊す</label>
+          <p id="planDemoInfo" class="hint"></p>
           <div class="row wrap">
             <button id="planApply" type="button" class="primary">計画建物を更新</button>
             <button id="planRemove" type="button">計画建物を削除</button>
@@ -170,6 +172,27 @@
               <label>高さ（m）<input id="rbH" type="number" min="0.5" max="300" step="0.1"></label>
             </div>
             <button id="rbApply" type="button" class="primary full">この寸法で建て替える</button>
+          </div>
+          <div id="slopeBox" class="rebuild">
+            <div class="sub-h">高度地区の北側斜線で屋根を削る</div>
+            <div class="grid2">
+              <label>種別<select id="slopeKind">
+                <option value="1">第1種高度地区</option>
+                <option value="2">第2種高度地区</option>
+                <option value="3">第3種高度地区</option>
+              </select></label>
+              <label>北側の境界線まで（m）<input id="slopeNorth" type="number" min="0" max="50" step="0.1" value="0.5"></label>
+              <label>絶対高さの上限<select id="slopeAbs">
+                <option value="">なし</option>
+                <option value="10">10m</option><option value="17">17m</option><option value="22">22m</option><option value="30">30m</option><option value="35">35m</option>
+              </select></label>
+            </div>
+            <p id="slopeNote" class="hint"></p>
+            <div class="row wrap">
+              <button id="slopeApply" type="button" class="primary">斜線を反映</button>
+              <button id="slopeClear" type="button">斜線を外す</button>
+            </div>
+            <p class="hint">北側の境界線は、建物のいちばん北の位置から入力した距離だけ真北にある東西方向の線とみなします。上限は第1種 0.6d＋5m、第2種 8mまで 1.25d＋5m・8m超 0.6(d−8)＋15m、第3種 8mまで 1.25d＋10m・8m超 0.6(d−8)＋20m（d：北側の境界線までの距離）。0.5m刻みの段で近似し、どの段も上限を超えないようにしています。敷地の形が斜めの場合や、道路・水面に面する場合の緩和は含みません。</p>
           </div>
         </div>
         <p class="hint">現況のデータ修正は、このブラウザだけに保存されます（PLATEAUのデータそのものは変わりません）。シナリオを選んでいるときの変更は、そのシナリオに保存されます。</p>
@@ -214,6 +237,7 @@
             <option value="center">地図の中心</option>
           </select>
         </label>
+        <label id="demolishNewRow" class="check"><input id="demolishNew" type="checkbox" checked> 計画地の既存建物を取り壊す（面積の半分以上が重なる建物）</label>
         <div class="row wrap">
           <button id="planRect" type="button" class="primary">長方形で置く</button>
           <button id="planDraw" type="button">地図に外周を描く</button>
@@ -365,6 +389,6 @@
   </main>
 </div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script type="module" src="app.js?v=19"></script>
+<script type="module" src="app.js?v=20"></script>
 </body>
 </html>

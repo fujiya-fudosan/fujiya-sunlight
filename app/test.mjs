@@ -1,7 +1,8 @@
 // 計算の自動検証（依頼書「17．動作確認」と国立天文台の暦要項との照合）
 // 実行: node app/test.mjs
 import { sunPosition, sunTimes, seasonalPoints, jstDate, fmtTime } from './sun.js';
-import { makeProjector, shadowExtent, isSunlit, shadowPolygons, pointInRing, pointInShadow, placeWindow, windowSunlit, rectRing, azDiff, sunBlocker, minRect } from './shadow.js';
+import { makeProjector, shadowExtent, isSunlit, shadowPolygons, pointInRing, pointInShadow, placeWindow, windowSunlit, rectRing, azDiff, sunBlocker, minRect, heightLimit, slopeParts, buildingShadow } from './shadow.js';
+import { parseCityGml } from '../converter/parse.mjs';
 
 let ok = 0, ng = 0;
 const check = (name, cond, detail) => { if (cond) { ok++; console.log(`OK  ${name}  ${detail ?? ''}`); } else { ng++; console.log(`NG  ${name}  ${detail ?? ''}`); } };
@@ -117,6 +118,51 @@ check('東京 2026-06-20 日の出 4:25・日の入り 19:00', fmtTime(tokyo2.su
   const back = rectRing(m.cx, m.cy, m.w, m.d, m.rot);
   const same = r.every(([x, y]) => back.some(([X, Y]) => Math.hypot(X - x, Y - y) < 0.06));
   check('読み取った長方形で元の外周を再現できる', same);
+}
+
+// 13) 高度地区の北側斜線（板橋区の規定）
+{
+  check('第1種：距離4mで 5+0.6×4=7.4m', near(heightLimit(1, 4), 7.4, 1e-9));
+  check('第2種：距離4mで 5+1.25×4=10m、距離8mで15m', near(heightLimit(2, 4), 10, 1e-9) && near(heightLimit(2, 8), 15, 1e-9));
+  check('第2種：距離12mで 15+0.6×(12−8)=17.4m', near(heightLimit(2, 12), 17.4, 1e-9));
+  check('第3種：距離4mで 10+1.25×4=15m、距離12mで 20+0.6×4=22.4m', near(heightLimit(3, 4), 15, 1e-9) && near(heightLimit(3, 12), 22.4, 1e-9));
+  // 間口8m×奥行10m・高さ10mの建物、第2種、北側境界線まで1m
+  const ring = rectRing(0, 0, 8, 10, 0);
+  const parts = slopeParts(ring, 10, 2, 1);
+  const areaOf = (xy) => { let a = 0; for (let i = 0; i < xy.length; i++) { const p = xy[i], q = xy[(i + 1) % xy.length]; a += p[0] * q[1] - q[0] * p[1]; } return Math.abs(a / 2); };
+  const total = parts.reduce((s2, p) => s2 + areaOf(p.xy), 0);
+  const north = parts.reduce((b2, p) => (Math.max(...p.xy.map((q) => q[1])) > Math.max(...b2.xy.map((q) => q[1])) ? p : b2));
+  const allOk = parts.every((p) => { const yTop = Math.max(...p.xy.map((q) => q[1])); return p.h <= heightLimit(2, 5 + 1 - yTop) + 1e-6; });
+  check('斜線で切った各部分は上限以下、面積は元と同じ', allOk && near(total, 80, 0.01), `部分${parts.length}個、北端の高さ ${north.h}m（上限 5+1.25×1=6.25m）`);
+  check('北端の部分は 6.25m、南側は元の10m', near(north.h, 6.25, 1e-9) && Math.max(...parts.map((p) => p.h)) === 10);
+  check('絶対高さ17mの上限も反映', Math.max(...slopeParts(rectRing(0, 0, 8, 20, 0), 30, 3, 5, 17).map((p) => p.h)) === 17);
+}
+
+// 14) 斜線で削った建物の影：削らない建物の影より短く、北側（影の根元）は同じ
+{
+  const ring = rectRing(0, 0, 10, 10, 0);
+  const bbox = [-5, -5, 5, 5];
+  const full = { xy: ring, bbox, base: 0, top: 12 };
+  const parts = slopeParts(ring, 12, 2, 0.5).map((p) => ({ xy: p.xy, top: p.h, bbox: [Math.min(...p.xy.map((q) => q[0])), Math.min(...p.xy.map((q) => q[1])), Math.max(...p.xy.map((q) => q[0])), Math.max(...p.xy.map((q) => q[1]))] }));
+  const cut = { ...full, parts, top: Math.max(...parts.map((p) => p.top)) };
+  const sun = { altitude: 30, azimuth: 180 };
+  const a = buildingShadow(full, 0, sun), b = buildingShadow(cut, 0, sun);
+  const reach = (sh) => Math.max(...sh.polys.flat().map((q) => q[1]));
+  check('斜線で削ると北に落ちる影が短くなる', reach(b) < reach(a) - 1, `削らない ${reach(a).toFixed(1)}m／削った ${reach(b).toFixed(1)}m（建物の北端は5m）`);
+  const inA = (x, y) => a.polys.some((p) => pointInRing(x, y, p)), inB = (x, y) => b.polys.some((p) => pointInRing(x, y, p));
+  let sub = true; for (let y = 5.2; y < 30; y += 0.7) for (let x = -6; x <= 6; x += 0.7) if (inB(x, y) && !inA(x, y)) sub = false;
+  check('削った建物の影は、削らない建物の影の内側に収まる', sub);
+}
+
+// 15) CityGML から高度地区の種別を読み取る
+{
+  const gml = `<core:cityObjectMember><bldg:Building gml:id="b1"><uro:buildingID>13119-bldg-1</uro:buildingID>
+  <uro:KeyValuePairAttribute><uro:key codeSpace="x">105</uro:key><uro:codeValue codeSpace="y">3</uro:codeValue></uro:KeyValuePairAttribute>
+  <bldg:lod1Solid><gml:Solid><gml:exterior><gml:CompositeSurface><gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>35.7 139.7 20 35.7 139.7001 20 35.7001 139.7001 20 35.7 139.7 20</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember>
+  <gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>35.7 139.7 30 35.7 139.7001 30 35.7001 139.7001 30 35.7 139.7 30</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:CompositeSurface></gml:exterior></gml:Solid></bldg:lod1Solid>
+  </bldg:Building></core:cityObjectMember>`;
+  const r = parseCityGml(gml);
+  check('高度地区（key 105）のコードを読み取れる', r.length === 1 && r[0].k === 3, JSON.stringify(r[0]?.k));
 }
 
 console.log(`\n結果: OK ${ok} / NG ${ng}`);

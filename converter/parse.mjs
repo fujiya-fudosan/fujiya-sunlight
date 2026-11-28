@@ -43,6 +43,7 @@ const num = (v) => (v == null || v === '' ? null : Number(v));
  * i: 建物ID / g: 外周（[外周, 穴...]、[経度,緯度]） / b: 地盤の標高 / t: 上端の標高（LOD1）
  * h: 実測高さ（未取得は null） / s: 地上階数（未取得は null） / u: 用途コード
  * y: 調査年 / c: 作成日 / ht: LOD1高さの取得方法コード / l2: LOD2 の有無（1/0）
+ * k: 高度地区（都市計画決定情報 key 105 のコード。1:第一種 2:第二種 3:第三種 4:最高限度・最低限度のみ 9:不明、なしは null）
  */
 export function parseCityGml(text) {
   const out = [];
@@ -64,6 +65,7 @@ export function parseCityGml(text) {
       c: one(s, /<core:creationDate>([^<]+)</),
       ht: one(s, /<uro:lod1HeightType[^>]*>([^<]+)</),
       l2: s.includes('<bldg:lod2Solid>') ? 1 : 0,
+      k: num(one(s, /<uro:key[^>]*>105<\/uro:key>\s*<uro:codeValue[^>]*>([^<]+)</)),
     };
     solids.forEach((sd, k) => {
       out.push({ i: solids.length > 1 ? `${id}#${k + 1}` : id, g: sd.rings, b: sd.base, t: sd.top, ...common });

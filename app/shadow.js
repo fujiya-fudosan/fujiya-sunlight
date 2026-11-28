@@ -114,12 +114,15 @@ export function sunBlocker(x, y, z0, sun, buildings, excludeId) {
   const dx = -Math.sin(sun.azimuth * RAD), dy = -Math.cos(sun.azimuth * RAD);
   for (const b of buildings) {
     if (b.id === excludeId || b.deleted || b.top <= z0) continue;
-    const s1 = Math.min((b.top - z0) / t, 5000);
-    // 太陽方向への線分の外接矩形で粗く除外
-    const ex = x - dx * s1, ey = y - dy * s1;
-    if (Math.max(x, ex) < b.bbox[0] || Math.min(x, ex) > b.bbox[2] || Math.max(y, ey) < b.bbox[1] || Math.min(y, ey) > b.bbox[3]) continue;
-    const ext = { s0: Math.max(0, b.base - z0) / t, s1, dx, dy };
-    if (pointInShadow(x, y, b.xy, ext)) return b;
+    for (const p of b.parts || [b]) { // 斜線で切った建物は高さの違う部分ごとに判定
+      if (p.top <= z0) continue;
+      const s1 = Math.min((p.top - z0) / t, 5000);
+      // 太陽方向への線分の外接矩形で粗く除外
+      const ex = x - dx * s1, ey = y - dy * s1;
+      if (Math.max(x, ex) < p.bbox[0] || Math.min(x, ex) > p.bbox[2] || Math.max(y, ey) < p.bbox[1] || Math.min(y, ey) > p.bbox[3]) continue;
+      const ext = { s0: Math.max(0, b.base - z0) / t, s1, dx, dy };
+      if (pointInShadow(x, y, p.xy, ext)) return b;
+    }
   }
   return null;
 }
@@ -216,4 +219,81 @@ export function minRect(ringXY) {
   let rot = (-th * 180) / Math.PI;
   rot = ((rot + 90) % 180 + 180) % 180 - 90;
   return { cx: best.cx, cy: best.cy, w: Math.round(w * 10) / 10, d: Math.round(d * 10) / 10, rot: Math.round(rot * 10) / 10 };
+}
+
+// ---------- 高度地区の北側斜線 ----------
+/**
+ * 高度地区（斜線型）の高さの上限（地盤面からの高さ m）。d：建物の部分から北側の境界線までの真北方向の水平距離（m）
+ * 第1種：0.6d＋5m／第2種：8m以内 1.25d＋5m、8m超 0.6(d−8)＋15m／第3種：8m以内 1.25d＋10m、8m超 0.6(d−8)＋20m
+ * （板橋区「東京都市計画高度地区」の規定による）
+ */
+export function heightLimit(kind, d) {
+  if (kind === 1) return 5 + 0.6 * d;
+  if (kind === 2) return d <= 8 ? 5 + 1.25 * d : 15 + 0.6 * (d - 8);
+  if (kind === 3) return d <= 8 ? 10 + 1.25 * d : 20 + 0.6 * (d - 8);
+  return Infinity;
+}
+
+/** 外周を東西方向の帯 y0≦y≦y1 で切り取る（Sutherland–Hodgman 法） */
+export function clipBand(ring, y0, y1) {
+  const clip = (pts, keep, yb) => {
+    const out = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      const ia = keep(a[1]), ib = keep(b[1]);
+      if (ia) out.push(a);
+      if (ia !== ib) { const t = (yb - a[1]) / (b[1] - a[1]); out.push([a[0] + (b[0] - a[0]) * t, yb]); }
+    }
+    return out;
+  };
+  return clip(clip(ring, (y) => y >= y0, y0), (y) => y <= y1, y1);
+}
+
+/**
+ * 高度地区の北側斜線で建物を切り下げ、高さの違う帯状の部分に分ける。
+ * 北側の境界線は、建物の最も北の位置から northDist（m）北にある東西方向の線とみなす。
+ * 帯の北端（いちばん厳しい位置）で上限を決めるので、各部分は必ず上限以下になる。
+ * 返り値：[{ xy, h（地盤面からの高さ） }]
+ */
+export function slopeParts(ringXY, H, kind, northDist, absMax = Infinity, step = 0.5) {
+  let minY = Infinity, maxY = -Infinity;
+  for (const [, y] of ringXY) { minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
+  const yN = maxY + Math.max(0, northDist);
+  const cap = Math.min(H, absMax || Infinity);
+  const bands = [];
+  for (let y = minY; y < maxY - 1e-6; y += step) {
+    const y1 = Math.min(y + step, maxY);
+    const h = Math.floor(Math.min(cap, heightLimit(kind, yN - y1)) * 100 + 1e-9) / 100; // 上限を超えないよう切り捨て
+    const last = bands[bands.length - 1];
+    if (last && last.h === h) last.y1 = y1; else bands.push({ y0: y, y1, h });
+  }
+  const parts = [];
+  for (const bd of bands) {
+    if (bd.h <= 0) continue;
+    const xy = clipBand(ringXY, bd.y0, bd.y1);
+    if (xy.length < 3) continue;
+    let a = 0; for (let i = 0; i < xy.length; i++) { const p = xy[i], q = xy[(i + 1) % xy.length]; a += p[0] * q[1] - q[0] * p[1]; }
+    if (Math.abs(a) < 0.01) continue;
+    parts.push({ xy, h: bd.h });
+  }
+  return parts;
+}
+
+/** 建物（斜線で切った部分を含む）が測定面 z0 に落とす影の多角形（すべて反時計回り）と外接矩形 */
+export function buildingShadow(b, z0, sun) {
+  const polys = [];
+  let bb = null;
+  for (const p of b.parts || [b]) {
+    const e = shadowExtent(b.base, p.top, z0, sun);
+    if (!e) continue;
+    const ox = e.dx * e.s1, oy = e.dy * e.s1;
+    const pb = [p.bbox[0] + Math.min(0, ox), p.bbox[1] + Math.min(0, oy), p.bbox[2] + Math.max(0, ox), p.bbox[3] + Math.max(0, oy)];
+    bb = bb ? [Math.min(bb[0], pb[0]), Math.min(bb[1], pb[1]), Math.max(bb[2], pb[2]), Math.max(bb[3], pb[3])] : pb;
+    for (const poly of shadowPolygons(p.xy, e)) {
+      let a = 0; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) a += poly[j][0] * poly[i][1] - poly[i][0] * poly[j][1];
+      if (Math.abs(a) < 1e-4) continue;
+      polys.push(a > 0 ? poly : poly.slice().reverse());
+    }
+  }
+  return polys.length ? { polys, bbox: bb } : null;
 }

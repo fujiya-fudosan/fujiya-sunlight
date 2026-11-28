@@ -76,29 +76,35 @@ export function createView3D(C) {
     const c = new THREE.Color();
     for (const b of S.buildings) {
       if (b.deleted || Math.hypot(b.cx, b.cy) > RADIUS_3D) continue;
-      let ring = b.xy;
-      let area = 0; for (let i = 0; i < ring.length; i++) { const p = ring[i], q = ring[(i + 1) % ring.length]; area += p[0] * q[1] - q[0] * p[1]; }
-      if (Math.abs(area) < 0.5) continue;
-      if (area < 0) ring = ring.slice().reverse(); // 反時計回りにそろえる
-      const z0 = b.base - g0, z1 = b.top - g0;
-      if (z1 - z0 < 0.2) continue;
       c.set(b === S.targetBldg ? COLORS.target : COLORS[b.state] || COLORS.plateau);
       const push = (x, y, z, nx, ny, nz) => { pos.push(x, y, z); nor.push(nx, ny, nz); col.push(c.r, c.g, c.b); };
-      // 壁（外向きの法線）
-      for (let i = 0; i < ring.length; i++) {
-        const p = ring[i], q = ring[(i + 1) % ring.length];
-        const ex = q[0] - p[0], ey = q[1] - p[1], len = Math.hypot(ex, ey);
-        if (len < 1e-3) continue;
-        const nx = ey / len, ny = -ex / len;
-        push(p[0], p[1], z0, nx, ny, 0); push(q[0], q[1], z0, nx, ny, 0); push(q[0], q[1], z1, nx, ny, 0);
-        push(p[0], p[1], z0, nx, ny, 0); push(q[0], q[1], z1, nx, ny, 0); push(p[0], p[1], z1, nx, ny, 0);
-      }
-      // 屋根（中庭の穴も反映）
-      const contour = ring.map(([x, y]) => new THREE.Vector2(x, y));
-      const holes = (b.r.g || []).slice(1).map((h) => h.map(([lng, lat]) => { const [x, y] = S.proj.toXY(lng, lat); return new THREE.Vector2(x, y); }));
-      const pts = contour.concat(...holes);
-      for (const [a, bb, cc] of THREE.ShapeUtils.triangulateShape(contour, holes)) {
-        for (const k of [a, bb, cc]) push(pts[k].x, pts[k].y, z1, 0, 0, 1);
+      // 斜線で削った建物は、高さの違う部分ごとに立体にする（段々の屋根）
+      const pieces = b.parts
+        ? b.parts.map((p) => ({ ring: p.xy, top: p.top, holes: [] }))
+        : [{ ring: b.xy, top: b.top, holes: (b.r.g || []).slice(1).map((h) => h.map(([lng, lat]) => S.proj.toXY(lng, lat))) }];
+      for (const pc of pieces) {
+        let ring = pc.ring;
+        let area = 0; for (let i = 0; i < ring.length; i++) { const p = ring[i], q = ring[(i + 1) % ring.length]; area += p[0] * q[1] - q[0] * p[1]; }
+        if (Math.abs(area) < 0.5) continue;
+        if (area < 0) ring = ring.slice().reverse(); // 反時計回りにそろえる
+        const z0 = b.base - g0, z1 = pc.top - g0;
+        if (z1 - z0 < 0.2) continue;
+        // 壁（外向きの法線）
+        for (let i = 0; i < ring.length; i++) {
+          const p = ring[i], q = ring[(i + 1) % ring.length];
+          const ex = q[0] - p[0], ey = q[1] - p[1], len = Math.hypot(ex, ey);
+          if (len < 1e-3) continue;
+          const nx = ey / len, ny = -ex / len;
+          push(p[0], p[1], z0, nx, ny, 0); push(q[0], q[1], z0, nx, ny, 0); push(q[0], q[1], z1, nx, ny, 0);
+          push(p[0], p[1], z0, nx, ny, 0); push(q[0], q[1], z1, nx, ny, 0); push(p[0], p[1], z1, nx, ny, 0);
+        }
+        // 屋根（中庭の穴も反映）
+        const contour = ring.map(([x, y]) => new THREE.Vector2(x, y));
+        const holes = pc.holes.map((h) => h.map(([x, y]) => new THREE.Vector2(x, y)));
+        const pts = contour.concat(...holes);
+        for (const [a, bb, cc] of THREE.ShapeUtils.triangulateShape(contour, holes)) {
+          for (const k of [a, bb, cc]) push(pts[k].x, pts[k].y, z1, 0, 0, 1);
+        }
       }
     }
     if (!pos.length) return;
