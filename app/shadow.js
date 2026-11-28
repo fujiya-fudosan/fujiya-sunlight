@@ -356,7 +356,8 @@ export function northWalls(ring) {
     const dx = q[0] - p[0], dy = q[1] - p[1], len = Math.hypot(dx, dy);
     if (len < 0.3) continue;
     const nx = dy / len, ny = -dx / len;
-    if (ny <= 0.05) continue; // 北の成分がほとんどない壁は斜線に効かない
+    // 真北から70°以上ずれた壁（ほぼ東・西向き）は除く：その壁と平行な境界線より先に、北側の境界線に当たるのがふつうのため
+    if (ny <= Math.cos((70 * Math.PI) / 180)) continue;
     out.push({ p0: p, p1: q, nx, ny, cos: ny, az: ((Math.atan2(nx, ny) * 180) / Math.PI + 360) % 360, len });
   }
   return out;
