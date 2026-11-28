@@ -291,9 +291,10 @@ export function initFeatures(C) {
     S.drawMode = { kind, bid, pts: [] };
     $('drawBar').hidden = false;
     $('drawMsg').textContent = kind === 'reshape' ? '建物の角を順にクリックして、新しい外周を描いてください' : addKind() === 'extra' ? '地図にない建物の角を順にクリックしてください' : '計画建物の角を順にクリックしてください';
+    C.setDrawView(true);
     updateDraft(); C.openSheet(false);
   }
-  function endDraw() { S.drawMode = null; $('drawBar').hidden = true; updateDraft(); }
+  function endDraw() { S.drawMode = null; $('drawBar').hidden = true; C.setDrawView(false); updateDraft(); }
   function updateDraft() {
     const src = map.getSource('draft'); if (!src) return;
     const pts = S.drawMode?.pts || [];
@@ -615,7 +616,7 @@ export function initFeatures(C) {
     const cw = map.getCanvas().clientWidth, ch = map.getCanvas().clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
     if (cumCanvas.width !== Math.round(cw * dpr) || cumCanvas.height !== Math.round(ch * dpr)) { cumCanvas.width = Math.round(cw * dpr); cumCanvas.height = Math.round(ch * dpr); cumCanvas.style.width = `${cw}px`; cumCanvas.style.height = `${ch}px`; }
     cctx.setTransform(1, 0, 0, 1, 0, 0); cctx.clearRect(0, 0, cumCanvas.width, cumCanvas.height);
-    if (!S.target || S.view3d) return;
+    if (!S.target || S.view3d || S.drawView) return;
     const tr = T || C.screenTransform();
     if (!tr) return;
     cctx.setTransform(tr.a * dpr, tr.b * dpr, tr.c * dpr, tr.d * dpr, tr.e * dpr, tr.f * dpr);

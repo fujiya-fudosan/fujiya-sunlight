@@ -64,7 +64,7 @@ const F = initFeatures({
   selectBuilding: (id) => selectBuilding(id), openSheet: (o) => openSheet(o),
   z0: () => z0(), excludeId: () => excludeId(), screenTransform: () => screenTransform(),
   get lastSun() { return S.lastSun; },
-  describe: (b) => describe(b),
+  describe: (b) => describe(b), setDrawView: (on) => setDrawView(on),
   get V() { return V; },
 });
 
@@ -283,7 +283,7 @@ function paintOverlay() {
   }
   octx.setTransform(1, 0, 0, 1, 0, 0);
   octx.clearRect(0, 0, overlay.width, overlay.height);
-  if (!S.target || !S.shadowGroups || S.view3d) { F.paintExtra(); return; }
+  if (!S.target || !S.shadowGroups || S.view3d || S.drawView) { F.paintExtra(); return; }
   const T = screenTransform();
   const p0 = { x: T.e, y: T.f }, { a, b, c, d } = T;
   // 画面の四隅をメートル座標に戻して、描く範囲を決める
@@ -586,6 +586,28 @@ function renderClock(sun) {
 }
 
 // ---------- 表示の切り替え ----------
+// 建物の外周を描いている間は、航空写真にして影と建物の塗りつぶしを消す（塀や道路の端を見ながら描けるように）
+let drawKeep = null;
+function setDrawView(on) {
+  if (on && !drawKeep) {
+    drawKeep = { view3d: S.view3d };
+    if (S.view3d) $('view3d').click(); // 立体は描きにくいので、いったん2Dに戻す
+    S.drawView = true;
+    for (const id of ['pale', 'std', 'photo']) map.setLayoutProperty(id, 'visibility', id === 'photo' ? 'visible' : 'none');
+    map.setPaintProperty('bldg-fill', 'fill-opacity', 0);
+    map.setPaintProperty('bldg-line', 'line-color', '#ffe066'); map.setPaintProperty('bldg-line', 'line-width', 1.4);
+    map.setPaintProperty('bldg-line-est', 'line-color', '#ffe066');
+  } else if (!on && drawKeep) {
+    S.drawView = false;
+    for (const id of ['pale', 'std', 'photo']) map.setLayoutProperty(id, 'visibility', id === S.base ? 'visible' : 'none');
+    map.setPaintProperty('bldg-fill', 'fill-opacity', S.view3d ? 0 : 0.88);
+    map.setPaintProperty('bldg-line', 'line-color', '#8a8a84'); map.setPaintProperty('bldg-line', 'line-width', 0.6);
+    map.setPaintProperty('bldg-line-est', 'line-color', '#777');
+    const back3d = drawKeep.view3d; drawKeep = null;
+    if (back3d && !S.view3d) $('view3d').click();
+  }
+  paintOverlay(); map.triggerRepaint();
+}
 $('basemap').addEventListener('change', (e) => {
   S.base = e.target.value;
   for (const id of ['pale', 'std', 'photo']) map.setLayoutProperty(id, 'visibility', id === S.base ? 'visible' : 'none');
