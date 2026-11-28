@@ -1,6 +1,6 @@
 // 第3段階の機能：建て替えシナリオ、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=27';
-import { buildingShadow, slopeParts, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect } from './shadow.js?v=27';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=28';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect } from './shadow.js?v=28';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -75,7 +75,17 @@ export function initFeatures(C) {
       }
       pieces = next;
     }
-    if (useSlope) pieces = pieces.flatMap((p) => slopeParts(p.xy, p.h, sl.kind, sl.north, sl.abs || Infinity, 0.5, nb.bbox[3]));
+    if (sl?.abs) pieces = pieces.map((p) => ({ ...p, h: Math.min(p.h, sl.abs) }));
+    if (useSlope) {
+      // 北を向いた壁（建物全体の外形）ごとに、壁と平行な境界線からの上限の面を作り、屋根をその下に収める
+      const planes = slopePlanes(nb.xy, sl.kind, sl.north);
+      nb.roofPieces = pieces.filter((p) => p.h > 0).map((p) => ({ xy: p.xy, h: p.h, planes }));
+      nb.slopeWalls = northWalls(nb.xy).map((w) => {
+        const mx = (w.p0[0] + w.p1[0]) / 2, my = (w.p0[1] + w.p1[1]) / 2;
+        return { az: w.az, deg: Math.acos(Math.min(1, w.cos)) * 180 / Math.PI, eave: roofZ(planes, mx, my, nb.H), len: w.len };
+      }).filter((w) => w.eave < nb.H - 0.005);
+      pieces = pieces.flatMap((p) => slopeLayers(p.xy, p.h, planes));
+    }
     const parts = pieces.filter((p) => p.h > 0).map((p) => {
       let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
       for (const [x, y] of p.xy) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); }
@@ -104,13 +114,15 @@ export function initFeatures(C) {
     for (const b of (S.baseList || []).concat(extraBuildings())) {
       const ch = scen?.changes?.[b.id];
       const cuts0 = b.userItem ? b.userItem.cuts : b.cuts;
-      if (!ch) { out.push(cuts0?.length || b.userItem?.slope ? applyShape({ ...b }, cuts0, b.userItem?.slope) : b); continue; }
+      const slope0 = b.userItem ? b.userItem.slope : b.slopeEdit;
+      if (!ch) { out.push(cuts0?.length || slope0 ? applyShape({ ...b }, cuts0, slope0) : b); continue; }
       const r = ch.ring ? { ...b.r, g: [ch.ring] } : b.r;
       const nb = ch.ring ? mkBuilding(b.id, r, b.userItem ? { userItem: b.userItem, kind: b.kind } : {}) : { ...b };
       nb.H = Number.isFinite(ch.H) ? ch.H : b.H;
       nb.top = nb.base + nb.H; nb.lod1H = b.lod1H; nb.estimated = b.estimated;
       nb.deleted = !!ch.deleted || b.deleted; nb.state = 'scen'; nb.scenChanged = true;
-      out.push(applyShape(nb, ch.ring ? null : cuts0, ch.slope)); // 建て替え（外周の変更）では元の部分の高さは使わない
+      // 建て替え（外周の変更）では元の部分の高さ・屋根の斜線は使わない
+      out.push(applyShape(nb, ch.ring ? null : cuts0, ch.slope ?? (ch.ring ? null : slope0)));
     }
     for (const a of scen?.added || []) {
       const base = S.groundZ ?? 0;
@@ -384,7 +396,9 @@ export function initFeatures(C) {
     $('slopeNorth').value = sl ? sl.north : 0.5;
     $('slopeAbs').value = sl?.abs ? String(sl.abs) : '';
     $('slopeClear').hidden = !sl;
-    $('slopeNote').textContent = sl ? `反映中：最も高い部分 ${(b.top - b.base).toFixed(1)}m（入力した高さ ${b.H.toFixed(1)}m）` : ([1, 2, 3].includes(dk) ? `この場所は建物データでは第${dk}種高度地区です。` : dk === 4 ? 'この場所は建物データでは斜線のない高度地区（最高限度・最低限度の指定のみ）です。' : '');
+    const DIR8 = ['北', '北東', '東', '南東', '南', '南西', '西', '北西'];
+    const wallTxt = (b.slopeWalls || []).map((w) => `${DIR8[Math.round(w.az / 45) % 8]}向きの壁（真北から${w.deg.toFixed(0)}°）軒の高さ ${w.eave.toFixed(2)}m`).join('、');
+    $('slopeNote').textContent = sl ? `反映中：${wallTxt || '斜線は効いていません'}。最も高い部分 ${(b.top - b.base).toFixed(1)}m（入力した高さ ${b.H.toFixed(1)}m）` : ([1, 2, 3].includes(dk) ? `この場所は建物データでは第${dk}種高度地区です。` : dk === 4 ? 'この場所は建物データでは斜線のない高度地区（最高限度・最低限度の指定のみ）です。' : '');
     $('editTarget').textContent = b.kind === 'plan' ? `計画建物（シナリオ「${S.scenario?.name}」）` : b.kind === 'extra' ? '地図にない既存建物（現況のデータに追加、全シナリオ共通）' : S.scenario ? `シナリオ「${S.scenario.name}」で変更` : '現況のデータ修正';
     renderWindows(); renderCauses();
   }
@@ -411,18 +425,23 @@ export function initFeatures(C) {
   });
   $('slopeApply').addEventListener('click', () => {
     const b = S.selected; if (!b) return;
-    if (!S.scenario && !b.userItem) { toast('既存建物に斜線を反映するのは、シナリオを作成してから行ってください'); return; }
     const north = Number($('slopeNorth').value);
-    if (!(north >= 0 && north <= 50)) { toast('北側の境界線までの距離は0〜50mで入力してください'); return; }
+    if (!(north >= 0 && north <= 50)) { toast('北側の壁から境界線までの距離は0〜50mで入力してください'); return; }
     const abs = Number($('slopeAbs').value) || null;
-    editBuilding(b, { slope: { kind: Number($('slopeKind').value), north, abs } });
+    setSlopeOf(b, { kind: Number($('slopeKind').value), north, abs });
     const nb = S.byId.get(b.id);
     if (nb) toast(`斜線を反映しました（最も高い部分 ${(nb.top - nb.base).toFixed(1)}m）`);
   });
   $('slopeClear').addEventListener('click', () => {
     const b = S.selected; if (!b) return;
-    editBuilding(b, { slope: null });
+    setSlopeOf(b, null);
   });
+  /** 屋根の斜線の保存先：計画建物・地図にない建物はその建物、シナリオで建て替えた既存建物はシナリオ、それ以外の既存建物は現況のデータ修正 */
+  function setSlopeOf(b, slope) {
+    if (b.userItem) { editBuilding(b, { slope }); return; }
+    if (S.scenario?.changes?.[b.id]) { editBuilding(b, { slope }); if (slope) return; }
+    C.setSlope(b.id, slope);
+  }
   $('planApply').addEventListener('click', () => {
     const b = S.selected; if (!b?.userItem) return;
     const a = b.userItem;
@@ -548,7 +567,7 @@ export function initFeatures(C) {
     for (const p of b.parts) {
       let d = pointInRing(x, y, p.xy) ? 0 : Infinity;
       if (d) for (let i = 0; i < p.xy.length; i++) d = Math.min(d, segD(x, y, p.xy[i], p.xy[(i + 1) % p.xy.length]));
-      if (d < bd - 1e-6 || (Math.abs(d - bd) < 1e-6 && p.top < best.top)) { bd = d; best = p; }
+      if (d < bd - 1e-3 || (Math.abs(d - bd) <= 1e-3 && p.top > best.top)) { bd = Math.min(bd, d); best = p; }
     }
     return best.top;
   }

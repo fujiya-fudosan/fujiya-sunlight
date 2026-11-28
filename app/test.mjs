@@ -1,7 +1,7 @@
 // 計算の自動検証（依頼書「17．動作確認」と国立天文台の暦要項との照合）
 // 実行: node app/test.mjs
 import { sunPosition, sunTimes, seasonalPoints, jstDate, fmtTime } from './sun.js';
-import { makeProjector, shadowExtent, isSunlit, shadowPolygons, pointInRing, pointInShadow, placeWindow, windowSunlit, rectRing, azDiff, sunBlocker, minRect, heightLimit, slopeParts, buildingShadow, splitByConvex, ringArea } from './shadow.js';
+import { makeProjector, shadowExtent, isSunlit, shadowPolygons, pointInRing, pointInShadow, placeWindow, windowSunlit, rectRing, azDiff, sunBlocker, minRect, heightLimit, slopeParts, buildingShadow, splitByConvex, ringArea, northWalls, slopePlanes, slopeLayers, roofFacets, roofZ, planeZ } from './shadow.js';
 import { parseCityGml } from '../converter/parse.mjs';
 
 let ok = 0, ng = 0;
@@ -190,6 +190,45 @@ check('東京 2026-06-20 日の出 4:25・日の入り 19:00', fmtTime(tokyo2.su
   const south = rectRing(0, -2, 8, 4, 0); // 建物の南半分（北端 y=0）。建物全体の北端は y=2
   const own = slopeParts(south, 20, 2, 1), ref = slopeParts(south, 20, 2, 1, Infinity, 0.5, 2);
   check('建物全体の北端を基準にすると、南側の部分の上限は高くなる', Math.min(...ref.map((p) => p.h)) > Math.min(...own.map((p) => p.h)), `部分の北端基準 ${Math.min(...own.map((p) => p.h))}m／建物の北端基準 ${Math.min(...ref.map((p) => p.h))}m`);
+}
+
+// 18) 北を向いた壁に沿って軒の高さをそろえる斜線屋根（壁が真北から30°ずれた建物、第2種、境界線まで1m）
+{
+  const r = rectRing(0, 0, 10, 8, 30);
+  const walls = northWalls(r);
+  const pl = slopePlanes(r, 2, 1);
+  const ne = walls.find((w) => Math.abs(w.az - 30) < 1);
+  const mid = (w, t) => [w.p0[0] + (w.p1[0] - w.p0[0]) * t, w.p0[1] + (w.p1[1] - w.p0[1]) * t];
+  const e1 = roofZ(pl, ...mid(ne, 0.2)), e2 = roofZ(pl, ...mid(ne, 0.8));
+  check('北東向きの壁の軒の高さは、壁のどこでも 5＋1.25×1÷cos30°（約6.44m）', near(e1, 5 + 1.25 / Math.cos(Math.PI / 6), 1e-6) && near(e2, e1, 1e-6), `${e1.toFixed(3)}m・${e2.toFixed(3)}m`);
+  const p1 = pl.find((p) => Math.abs(p.wall.az - ne.az) < 1e-6);
+  check('屋根の勾配は 1.25÷cos30°（約1.44）', near(Math.hypot(p1.bx, p1.by), 1.25 / Math.cos(Math.PI / 6), 1e-9));
+  // 法令どおりの上限（各地点から真北へ進み、最初に当たる境界線までの距離）と比べる
+  const legal = (x, y) => {
+    let d = Infinity;
+    for (const w of walls) { const n0 = w.nx * w.p0[0] + w.ny * w.p0[1]; const dd = (n0 + 1 - (w.nx * x + w.ny * y)) / w.ny; if (dd >= 0) d = Math.min(d, dd); }
+    return heightLimit(2, d);
+  };
+  let over = 0, tight = 0;
+  for (let x = -7; x <= 7; x += 0.25) for (let y = -7; y <= 7; y += 0.25) {
+    if (!pointInRing(x, y, r)) continue;
+    const z = roofZ(pl, x, y, 12), L = Math.min(12, legal(x, y));
+    if (z > L + 1e-6) over++; if (Math.abs(z - L) < 1e-6) tight++;
+  }
+  check('屋根はどの地点でも真北方向の上限を超えず、上限いっぱいになっている', over === 0 && tight > 0, `超えた点 ${over}・上限どおりの点 ${tight}`);
+  const layers = slopeLayers(r, 12, pl);
+  check('計算用の層は、どれも斜めの屋根の下に収まる', layers.every((p) => p.xy.every(([x, y]) => p.h <= roofZ(pl, x, y, 12) + 1e-6)), `${layers.length}層`);
+}
+
+// 19) 北の角が真北を向く建物は、北東・北西の2方向に下がる屋根になる
+{
+  const r = rectRing(0, 0, 10, 8, 45);
+  const walls = northWalls(r), pl = slopePlanes(r, 3, 0.5);
+  const facets = roofFacets(r, 15, pl).filter((f) => f.pl);
+  const dirs = new Set(facets.map((f) => Math.round(f.pl.wall.az)));
+  check('北を向いた壁が2面あり、屋根の斜面も2方向になる', walls.length === 2 && dirs.has(45) && dirs.has(315), [...dirs].join('°・') + '°');
+  const eaves = walls.map((w) => roofZ(pl, (w.p0[0] + w.p1[0]) / 2, (w.p0[1] + w.p1[1]) / 2));
+  check('2つの壁の軒の高さは同じ（10＋1.25×0.5÷cos45°）', eaves.every((e) => near(e, 10 + 0.625 / Math.SQRT1_2, 1e-6)), eaves.map((e) => e.toFixed(3) + 'm').join('・'));
 }
 
 console.log(`\n結果: OK ${ok} / NG ${ng}`);

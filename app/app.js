@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js?v=27';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=27';
-import { initFeatures } from './features.js?v=27';
-import { createView3D, RADIUS_3D } from './view3d.js?v=27';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js?v=28';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=28';
+import { initFeatures } from './features.js?v=28';
+import { createView3D, RADIUS_3D } from './view3d.js?v=28';
 
 const DATA = './'; // 建物データ（同じ GitHub Pages から配信）
 const HALF = 700; // 日影を描く範囲（対象地点から東西南北 700m）
@@ -69,7 +69,14 @@ const F = initFeatures({
   setCuts: (id, cuts) => {
     const cur = { ...(S.edits[id] || {}) };
     if (cuts.length) cur.cuts = cuts; else delete cur.cuts;
-    if (cur.H == null && !cur.deleted && !cur.cuts) delete S.edits[id]; else S.edits[id] = cur;
+    if (cur.H == null && !cur.deleted && !cur.cuts && !cur.slope) delete S.edits[id]; else S.edits[id] = cur;
+    saveEdits(); applyHeights(); refreshAll();
+  },
+  // 既存建物の屋根の斜線（箱型の建物を実際の屋根の形に近づける）も、現況のデータ修正として保存する
+  setSlope: (id, slope) => {
+    const cur = { ...(S.edits[id] || {}) };
+    if (slope) cur.slope = slope; else delete cur.slope;
+    if (cur.H == null && !cur.deleted && !cur.cuts && !cur.slope) delete S.edits[id]; else S.edits[id] = cur;
     saveEdits(); applyHeights(); refreshAll();
   },
   get V() { return V; },
@@ -196,7 +203,8 @@ function applyHeights() {
     b.deleted = !!(ed && ed.deleted);
     b.H = H; b.top = r.b + H; b.lod1H = lod1H; b.estimated = estimated;
     b.cuts = ed?.cuts?.length ? ed.cuts : null; // 一部の高さの変更（ポーチ・下屋など）
-    if (b.cuts && b.state !== 'edit') b.state = 'edit';
+    b.slopeEdit = ed?.slope || null; // 屋根の斜線（現況のデータ修正）
+    if ((b.cuts || b.slopeEdit) && b.state !== 'edit') b.state = 'edit';
   }
   F.compose(); // シナリオ・新築建物を反映した一覧（S.buildings）を作る
   updateBuildingLayer();
@@ -481,7 +489,7 @@ function editSelected(patch) {
   if (b.userItem) return;
   const cur = S.edits[b.id] || {};
   const next = { ...cur, ...patch };
-  if (next.H == null && !next.deleted && !next.cuts?.length) delete S.edits[b.id]; else S.edits[b.id] = next;
+  if (next.H == null && !next.deleted && !next.cuts?.length && !next.slope) delete S.edits[b.id]; else S.edits[b.id] = next;
   saveEdits(); applyHeights(); refreshAll();
 }
 

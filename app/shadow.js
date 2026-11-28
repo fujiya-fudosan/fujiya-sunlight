@@ -337,3 +337,93 @@ export function splitByConvex(ring, cut) {
   }
   return { inside: keep(cur) ? cur : null, outside };
 }
+
+// ---------- 高度地区の北側斜線：北を向いた壁ごとに、壁と平行な境界線から上限の面を作る ----------
+// 上限は「真北方向の水平距離 d」で決まる。北側の境界線が壁と平行（壁の外向きの向きが真北から θ）なら、
+// 壁から直角に t 入った地点の d は (境界線まで g ＋ t) ÷ cosθ。よって壁の線上で軒の高さが一定、勾配は k÷cosθ になる。
+const LIMIT_PIECES = {
+  1: [[5, 0.6]],
+  2: [[5, 1.25], [15 - 0.6 * 8, 0.6]],
+  3: [[10, 1.25], [20 - 0.6 * 8, 0.6]],
+};
+
+/** 外周の外形（凸包）の辺のうち、外向きの向きが真北から90°未満のもの：{ p0, nx, ny, cos, az（外向きの方位角°）, len } */
+export function northWalls(ring) {
+  const hull = convexHull(ring); // 反時計回り：辺 (dx,dy) の外向き法線は (dy,−dx)
+  const out = [];
+  for (let i = 0; i < hull.length; i++) {
+    const p = hull[i], q = hull[(i + 1) % hull.length];
+    const dx = q[0] - p[0], dy = q[1] - p[1], len = Math.hypot(dx, dy);
+    if (len < 0.3) continue;
+    const nx = dy / len, ny = -dx / len;
+    if (ny <= 0.05) continue; // 北の成分がほとんどない壁は斜線に効かない
+    out.push({ p0: p, p1: q, nx, ny, cos: ny, az: ((Math.atan2(nx, ny) * 180) / Math.PI + 360) % 360, len });
+  }
+  return out;
+}
+
+/** 北を向いた壁ごとの上限の面 z = a + bx·x + by·y（地盤面からの高さ）。gap：壁から壁と平行な境界線までの距離 */
+export function slopePlanes(ring, kind, gap) {
+  const pieces = LIMIT_PIECES[kind]; if (!pieces) return [];
+  const planes = [];
+  for (const w of northWalls(ring)) {
+    const n0 = w.nx * w.p0[0] + w.ny * w.p0[1]; // 壁の線：n·p = n0、内側に t = n0 − n·p
+    for (const [c, k] of pieces) {
+      const s = k / w.cos;
+      planes.push({ a: c + s * (Math.max(0, gap) + n0), bx: -s * w.nx, by: -s * w.ny, wall: w });
+    }
+  }
+  return planes;
+}
+export const planeZ = (pl, x, y) => pl.a + pl.bx * x + pl.by * y;
+export const roofZ = (planes, x, y, cap = Infinity) => planes.reduce((m, pl) => Math.min(m, planeZ(pl, x, y)), cap);
+
+/** 外周を一次式 f(x,y) ≥ 0 の側で切る */
+export function clipLinear(poly, f) {
+  const out = [];
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i], q = poly[(i + 1) % poly.length];
+    const fp = f(p[0], p[1]), fq = f(q[0], q[1]);
+    if (fp >= 0) out.push(p);
+    if ((fp >= 0) !== (fq >= 0)) { const t = fp / (fp - fq); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+  }
+  return out.length >= 3 && Math.abs(ringArea(out)) > 0.01 ? out : null;
+}
+
+/**
+ * 斜めの屋根を、計算用に高さ step ごとの層（入れ子の柱）に分ける。どの層も屋根の下に収まる。
+ * 返り値：[{ xy, h }]（h：地盤面からの高さ）
+ */
+export function slopeLayers(xy, H, planes, step = 0.25) {
+  if (!planes.length) return [{ xy, h: H }];
+  const zmin = Math.min(...xy.map(([x, y]) => roofZ(planes, x, y, H)));
+  if (zmin >= H - 1e-9) return [{ xy, h: H }];
+  const parts = [];
+  let L = Math.floor(zmin / step + 1e-9) * step;
+  if (L > 0) parts.push({ xy, h: L });
+  for (L += step; ; L += step) {
+    const lev = Math.min(L, H);
+    let reg = xy;
+    for (const pl of planes) { reg = clipLinear(reg, (x, y) => planeZ(pl, x, y) - lev); if (!reg) break; }
+    if (!reg) break;
+    parts.push({ xy: reg, h: lev });
+    if (lev >= H) break;
+  }
+  return parts;
+}
+
+/** 3D 用：屋根を面ごとの領域に分ける。返り値：[{ xy, pl }]（pl が null なら高さ H の平らな屋根） */
+export function roofFacets(xy, H, planes) {
+  const all = planes.map((pl) => ({ pl, f: (x, y) => planeZ(pl, x, y) })).concat([{ pl: null, f: () => H }]);
+  const out = [];
+  for (let j = 0; j < all.length; j++) {
+    let reg = xy;
+    for (let k = 0; k < all.length && reg; k++) {
+      if (k === j) continue;
+      // この面がいちばん低い範囲（同じ高さのときは番号の小さいほうに入れる）
+      reg = clipLinear(reg, (x, y) => all[k].f(x, y) - all[j].f(x, y) - (k < j ? 1e-9 : 0));
+    }
+    if (reg) out.push({ xy: reg, pl: all[j].pl });
+  }
+  return out;
+}

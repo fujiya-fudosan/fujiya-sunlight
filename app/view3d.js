@@ -1,6 +1,7 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
+import { roofFacets, planeZ } from './shadow.js?v=28';
 
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0' };
 export const RADIUS_3D = 300; // 立体にする範囲（対象地点からの半径 m）
@@ -78,32 +79,43 @@ export function createView3D(C) {
       if (b.deleted || Math.hypot(b.cx, b.cy) > RADIUS_3D) continue;
       c.set(b === S.targetBldg ? COLORS.target : COLORS[b.state] || COLORS.plateau);
       const push = (x, y, z, nx, ny, nz) => { pos.push(x, y, z); nor.push(nx, ny, nz); col.push(c.r, c.g, c.b); };
-      // 斜線で削った建物は、高さの違う部分ごとに立体にする（段々の屋根）
-      const pieces = b.parts
-        ? b.parts.map((p) => ({ ring: p.xy, top: p.top, holes: [] }))
-        : [{ ring: b.xy, top: b.top, holes: (b.r.g || []).slice(1).map((h) => h.map(([lng, lat]) => S.proj.toXY(lng, lat))) }];
+      // 高さの違う部分ごとに立体にする。斜線をかけた建物は、上限の面どおりの斜めの屋根で描く
+      let pieces;
+      if (b.roofPieces) {
+        pieces = b.roofPieces.flatMap((rp) => roofFacets(rp.xy, rp.h, rp.planes).map((f) => ({
+          ring: f.xy, holes: [],
+          z: f.pl ? (x, y) => b.base + Math.min(rp.h, planeZ(f.pl, x, y)) : () => b.base + rp.h,
+          n: f.pl ? new THREE.Vector3(-f.pl.bx, -f.pl.by, 1).normalize() : new THREE.Vector3(0, 0, 1),
+        })));
+      } else {
+        pieces = (b.parts ? b.parts.map((p) => ({ ring: p.xy, top: p.top, holes: [] }))
+          : [{ ring: b.xy, top: b.top, holes: (b.r.g || []).slice(1).map((h) => h.map(([lng, lat]) => S.proj.toXY(lng, lat))) }])
+          .map((pc) => ({ ...pc, z: () => pc.top, n: new THREE.Vector3(0, 0, 1) }));
+      }
       for (const pc of pieces) {
         let ring = pc.ring;
         let area = 0; for (let i = 0; i < ring.length; i++) { const p = ring[i], q = ring[(i + 1) % ring.length]; area += p[0] * q[1] - q[0] * p[1]; }
-        if (Math.abs(area) < 0.5) continue;
+        if (Math.abs(area) < 0.05) continue;
         if (area < 0) ring = ring.slice().reverse(); // 反時計回りにそろえる
-        const z0 = b.base - g0, z1 = pc.top - g0;
-        if (z1 - z0 < 0.2) continue;
-        // 壁（外向きの法線）
+        const z0 = b.base - g0;
+        const zt = (x, y) => pc.z(x, y) - g0;
+        if (Math.max(...ring.map(([x, y]) => zt(x, y))) - z0 < 0.2) continue;
+        // 壁（外向きの法線）。上端は屋根の高さに合わせる
         for (let i = 0; i < ring.length; i++) {
           const p = ring[i], q = ring[(i + 1) % ring.length];
           const ex = q[0] - p[0], ey = q[1] - p[1], len = Math.hypot(ex, ey);
           if (len < 1e-3) continue;
           const nx = ey / len, ny = -ex / len;
-          push(p[0], p[1], z0, nx, ny, 0); push(q[0], q[1], z0, nx, ny, 0); push(q[0], q[1], z1, nx, ny, 0);
-          push(p[0], p[1], z0, nx, ny, 0); push(q[0], q[1], z1, nx, ny, 0); push(p[0], p[1], z1, nx, ny, 0);
+          const zp = zt(p[0], p[1]), zq = zt(q[0], q[1]);
+          push(p[0], p[1], z0, nx, ny, 0); push(q[0], q[1], z0, nx, ny, 0); push(q[0], q[1], zq, nx, ny, 0);
+          push(p[0], p[1], z0, nx, ny, 0); push(q[0], q[1], zq, nx, ny, 0); push(p[0], p[1], zp, nx, ny, 0);
         }
         // 屋根（中庭の穴も反映）
         const contour = ring.map(([x, y]) => new THREE.Vector2(x, y));
         const holes = pc.holes.map((h) => h.map(([x, y]) => new THREE.Vector2(x, y)));
         const pts = contour.concat(...holes);
         for (const [a, bb, cc] of THREE.ShapeUtils.triangulateShape(contour, holes)) {
-          for (const k of [a, bb, cc]) push(pts[k].x, pts[k].y, z1, 0, 0, 1);
+          for (const k of [a, bb, cc]) push(pts[k].x, pts[k].y, zt(pts[k].x, pts[k].y), pc.n.x, pc.n.y, pc.n.z);
         }
       }
     }
