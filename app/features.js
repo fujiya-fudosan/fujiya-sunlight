@@ -1,6 +1,6 @@
 // 第3段階の機能：建て替えシナリオ、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=20';
-import { buildingShadow, slopeParts, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect } from './shadow.js?v=20';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=21';
+import { buildingShadow, slopeParts, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect } from './shadow.js?v=21';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -339,6 +339,14 @@ export function initFeatures(C) {
     return true;
   }
 
+  /** 建物の場所の高度地区（計画建物・手動追加の建物は、取り壊す建物か近くの建物のデータから） */
+  function kodoOf(b) {
+    if (b.r.k != null) return b.r.k;
+    for (const id of b.demolished || []) { const o = (S.baseList || []).find((x) => x.id === id); if (o?.r.k != null) return o.r.k; }
+    let best = null, bd = 40;
+    for (const o of S.baseList || []) { if (o.r.k == null) continue; const d = Math.hypot(o.cx - b.cx, o.cy - b.cy); if (d < bd) { bd = d; best = o; } }
+    return best ? best.r.k : null;
+  }
   // 選択中の建物の追加情報・ツール
   function renderBuildingExtra(b) {
     $('shapeTools').hidden = false;
@@ -367,12 +375,12 @@ export function initFeatures(C) {
     }
     // 高度地区の斜線（建物データの種別を初期値にする）
     const sl = b.slope;
-    const k = sl?.kind ?? ([1, 2, 3].includes(b.r.k) ? b.r.k : (S.targetBldg && [1, 2, 3].includes(S.targetBldg.r.k) ? S.targetBldg.r.k : 2));
-    $('slopeKind').value = String(k);
+    const dk = kodoOf(b);
+    $('slopeKind').value = String(sl?.kind ?? ([1, 2, 3].includes(dk) ? dk : 2));
     $('slopeNorth').value = sl ? sl.north : 0.5;
     $('slopeAbs').value = sl?.abs ? String(sl.abs) : '';
     $('slopeClear').hidden = !sl;
-    $('slopeNote').textContent = sl ? `反映中：最も高い部分 ${(b.top - b.base).toFixed(1)}m（入力した高さ ${b.H.toFixed(1)}m）` : ([1, 2, 3].includes(b.r.k) ? `建物データでは第${b.r.k}種高度地区です。` : '');
+    $('slopeNote').textContent = sl ? `反映中：最も高い部分 ${(b.top - b.base).toFixed(1)}m（入力した高さ ${b.H.toFixed(1)}m）` : ([1, 2, 3].includes(dk) ? `この場所は建物データでは第${dk}種高度地区です。` : dk === 4 ? 'この場所は建物データでは斜線のない高度地区（最高限度・最低限度の指定のみ）です。' : '');
     $('editTarget').textContent = b.kind === 'plan' ? `計画建物（シナリオ「${S.scenario?.name}」）` : b.kind === 'extra' ? '地図にない既存建物（現況のデータに追加、全シナリオ共通）' : S.scenario ? `シナリオ「${S.scenario.name}」で変更` : '現況のデータ修正';
     renderWindows(); renderCauses();
   }
