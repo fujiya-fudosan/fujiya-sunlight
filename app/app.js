@@ -39,6 +39,7 @@ const map = new maplibregl.Map({
   },
   center: [139.7089, 35.7565], zoom: 16.5, maxZoom: 20, minZoom: 11, maxPitch: 70,
   customAttribution: '国土交通省 PLATEAU（加工）',
+  preserveDrawingBuffer: true, // 画像保存・表示確認のため描画内容を保持する
 });
 map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
 map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
@@ -224,8 +225,9 @@ function draw() {
     // 夜間は全面を日影として示す
     sctx.fillRect(-HALF, -HALF, 2 * HALF, 2 * HALF);
   }
+  // 影の画像を地図に反映（1フレーム描画してから更新を止める）
   const src = map.getSource('shadow');
-  if (src) { src.play(); src.pause(); }
+  if (src) { src.play(); map.once('render', () => requestAnimationFrame(() => src.pause())); }
 
   // 対象地点の現在の状態
   const st = $('statusNow');
