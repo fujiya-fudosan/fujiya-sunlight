@@ -14,9 +14,9 @@ export function createView3D(C) {
     onAdd(m, gl) {
       camera = new THREE.Camera();
       scene = new THREE.Scene();
-      amb = new THREE.HemisphereLight(0xffffff, 0xd8d2c4, 1.25);
+      amb = new THREE.HemisphereLight(0xeef2f7, 0xcfc8b8, 1.0); // 影の部分の明るさ（空からの光）
       scene.add(amb);
-      sun = new THREE.DirectionalLight(0xfff3df, 2.4);
+      sun = new THREE.DirectionalLight(0xfff1d6, 3.0); // 直射日光
       sun.castShadow = true;
       sun.shadow.camera.up.set(0, 0, 1);
       setQuality(quality);
@@ -114,9 +114,9 @@ export function createView3D(C) {
     const a = (s.azimuth * Math.PI) / 180, h = (Math.max(0.5, s.altitude) * Math.PI) / 180;
     sun.position.set(Math.sin(a) * Math.cos(h) * 1500, Math.cos(a) * Math.cos(h) * 1500, Math.sin(h) * 1500);
     sun.target.position.set(0, 0, 0);
-    sun.intensity = up ? 2.4 : 0;
+    sun.intensity = up ? 3.0 : 0;
     sun.castShadow = up;
-    amb.intensity = up ? 1.25 : 0.7;
+    amb.intensity = up ? 1.0 : 0.6;
     ground.visible = up;
     if (enabled) map.triggerRepaint();
   }
