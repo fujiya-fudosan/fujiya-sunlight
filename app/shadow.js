@@ -30,17 +30,43 @@ export function shadowExtent(base, top, z0, sun) {
   return { s0, s1, dx, dy };
 }
 
-/** 影の多角形群（外周をs0とs1だけずらした2つ ＋ 各辺が掃く四角形）。描画用 */
+/** 影の多角形群。描画用（和集合が影の範囲になる）
+ * 凸形（長方形など大半の建物）：ずらした2つの外周の凸包1つだけ。
+ * 凹形（L字など）：s0でずらした外周 ＋ 影の進む側を向いた辺が掃く四角形。
+ * （ある点が影に入るなら、そこから太陽側へ戻ると外周に入る途中で必ず「影の進む側を向いた辺」を横切るため、これで和集合は過不足なく一致する）
+ */
 export function shadowPolygons(ringXY, ext) {
   const { s0, s1, dx, dy } = ext;
   const a = ringXY.map(([x, y]) => [x + dx * s0, y + dy * s0]);
   const b = ringXY.map(([x, y]) => [x + dx * s1, y + dy * s1]);
-  const polys = [a, b];
-  for (let i = 0; i < ringXY.length; i++) {
-    const j = (i + 1) % ringXY.length;
-    polys.push([a[i], a[j], b[j], b[i]]);
+  const n = ringXY.length;
+  let area = 0, pos = 0, neg = 0;
+  for (let i = 0; i < n; i++) {
+    const p = ringXY[i], q = ringXY[(i + 1) % n], r = ringXY[(i + 2) % n];
+    area += p[0] * q[1] - q[0] * p[1];
+    const c = (q[0] - p[0]) * (r[1] - q[1]) - (q[1] - p[1]) * (r[0] - q[0]);
+    if (c > 1e-9) pos++; else if (c < -1e-9) neg++;
+  }
+  if (pos === 0 || neg === 0) return [convexHull(a.concat(b))];
+  const sign = area > 0 ? 1 : -1; // 反時計回りなら外向き法線は (ey, -ex)
+  const polys = [a];
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const ex = ringXY[j][0] - ringXY[i][0], ey = ringXY[j][1] - ringXY[i][1];
+    if (sign * (ey * dx - ex * dy) > 0) polys.push([a[i], a[j], b[j], b[i]]);
   }
   return polys;
+}
+
+/** 凸包（反時計回り） */
+export function convexHull(pts) {
+  const P = pts.slice().sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], up = [];
+  for (const p of P) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+  for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+  up.pop(); lo.pop();
+  return lo.concat(up);
 }
 
 const pointInRing = (x, y, r) => {

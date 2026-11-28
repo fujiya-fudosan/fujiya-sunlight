@@ -1,7 +1,7 @@
 // 計算の自動検証（依頼書「17．動作確認」と国立天文台の暦要項との照合）
 // 実行: node app/test.mjs
 import { sunPosition, sunTimes, seasonalPoints, jstDate, fmtTime } from './sun.js';
-import { makeProjector, shadowExtent, isSunlit } from './shadow.js';
+import { makeProjector, shadowExtent, isSunlit, shadowPolygons, pointInRing, pointInShadow } from './shadow.js';
 
 let ok = 0, ng = 0;
 const check = (name, cond, detail) => { if (cond) { ok++; console.log(`OK  ${name}  ${detail ?? ''}`); } else { ng++; console.log(`NG  ${name}  ${detail ?? ''}`); } };
@@ -59,6 +59,26 @@ const tokyo = sunTimes('2026-01-01', 35.6581, 139.7414); // 暦要項の「東�
 check('東京 2026-01-01 日の出 6:51・日の入り 16:38', fmtTime(tokyo.sunrise) === '6:51' && fmtTime(tokyo.sunset) === '16:38', `${fmtTime(tokyo.sunrise)} / ${fmtTime(tokyo.sunset)}`);
 const tokyo2 = sunTimes('2026-06-20', 35.6581, 139.7414);
 check('東京 2026-06-20 日の出 4:25・日の入り 19:00', fmtTime(tokyo2.sunrise) === '4:25' && fmtTime(tokyo2.sunset) === '19:00', `${fmtTime(tokyo2.sunrise)} / ${fmtTime(tokyo2.sunset)}`);
+
+// 9) 描画用の影の多角形が、点判定（太陽方向の線分と外周の交差）と一致する（凸形・L字・コの字）
+{
+  const shapes = {
+    長方形: [[0, 0], [10, 0], [10, 6], [0, 6]],
+    L字: [[0, 0], [12, 0], [12, 4], [4, 4], [4, 10], [0, 10]],
+    コの字: [[0, 0], [12, 0], [12, 10], [8, 10], [8, 3], [4, 3], [4, 10], [0, 10]],
+  };
+  const inPolys = (x, y, polys) => polys.some((p) => pointInRing(x, y, p));
+  let miss = 0, total = 0;
+  for (const [name, ring] of Object.entries(shapes)) for (const az of [100, 150, 180, 220, 260]) for (const s0 of [0, 3]) {
+    const ext = { s0, s1: s0 + 14, dx: -Math.sin(az * Math.PI / 180), dy: -Math.cos(az * Math.PI / 180) };
+    const polys = shadowPolygons(ring, ext);
+    for (let i = 0; i < 400; i++) {
+      const x = -25 + Math.random() * 60, y = -25 + Math.random() * 60;
+      total++; if (inPolys(x, y, polys) !== pointInShadow(x, y, ring, ext)) miss++;
+    }
+  }
+  check('描画用の影の形と点判定の一致（凸形・L字・コの字）', miss <= total * 0.002, `${total}点中 不一致 ${miss}点`);
+}
 
 console.log(`\n結果: OK ${ok} / NG ${ng}`);
 process.exit(ng ? 1 : 0);
