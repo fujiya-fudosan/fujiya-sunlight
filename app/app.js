@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js?v=30';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=30';
-import { initFeatures } from './features.js?v=30';
-import { createView3D, RADIUS_3D } from './view3d.js?v=30';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js?v=31';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=31';
+import { initFeatures } from './features.js?v=31';
+import { createView3D, RADIUS_3D } from './view3d.js?v=31';
 
 const DATA = './'; // 建物データ（同じ GitHub Pages から配信）
 const HALF = 700; // 日影を描く範囲（対象地点から東西南北 700m）
@@ -65,6 +65,7 @@ const F = initFeatures({
   z0: () => z0(), excludeId: () => excludeId(), screenTransform: () => screenTransform(),
   get lastSun() { return S.lastSun; },
   describe: (b) => describe(b), setDrawView: (on) => setDrawView(on),
+  setTarget: (lat, lng, info) => setTarget(lat, lng, info),
   // 既存建物の一部の高さの変更は、現況のデータ修正として保存する（すべてのシナリオに反映）
   setCuts: (id, cuts) => {
     const cur = { ...(S.edits[id] || {}) };

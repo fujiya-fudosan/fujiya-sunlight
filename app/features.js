@@ -1,6 +1,6 @@
 // 第3段階の機能：建て替えシナリオ、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=30';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect } from './shadow.js?v=30';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=31';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect } from './shadow.js?v=31';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -175,11 +175,22 @@ export function initFeatures(C) {
     if (!S.scenario) S.compare = false;
     C.applyHeights(); C.refreshAll(); renderScenList();
   }
-  scenSelect.addEventListener('change', () => setScenario(scenSelect.value));
+  // シナリオを選んだら、そのシナリオを作ったときの対象物件の場所へ移動する（同じ物件なら移動しない）
+  scenSelect.addEventListener('change', async () => {
+    const sc = S.scenarios.find((x) => x.id === scenSelect.value);
+    const t = sc?.target;
+    const far = t && Number.isFinite(t.lat) && Number.isFinite(t.lng) && (!S.target
+      || Math.hypot((t.lat - S.target.lat) * 111000, (t.lng - S.target.lng) * 111000 * Math.cos((t.lat * Math.PI) / 180)) > 1);
+    if (!far) { setScenario(scenSelect.value); return; }
+    S.scenario = sc; renderScenList();
+    toast(`シナリオ「${sc.name}」の物件（${t.name || '対象物件'}）へ移動します`);
+    await C.setTarget(t.lat, t.lng, { name: t.name, address: t.address });
+    renderScenList();
+  });
   $('scenNew').addEventListener('click', () => {
     if (!S.target) { toast('先に対象物件を指定してください'); return; }
     const name = ($('scenName').value || '').trim().slice(0, 40) || `建て替え想定${S.scenarios.length + 1}`;
-    const sc = { id: uid('sc'), name, created: new Date().toISOString(), target: { lat: S.target.lat, lng: S.target.lng, name: S.target.name }, changes: {}, added: [] };
+    const sc = { id: uid('sc'), name, created: new Date().toISOString(), target: { lat: S.target.lat, lng: S.target.lng, name: S.target.name, address: S.target.address || '' }, changes: {}, added: [] };
     S.scenarios.push(sc); saveScen(); $('scenName').value = '';
     setScenario(sc.id); toast(`シナリオ「${name}」を作成しました`);
   });
@@ -273,7 +284,7 @@ export function initFeatures(C) {
   // ---------- 新築建物の配置 ----------
   function ensureScenario(defaultName) {
     if (S.scenario) return S.scenario;
-    const sc = { id: uid('sc'), name: defaultName, created: new Date().toISOString(), target: { lat: S.target.lat, lng: S.target.lng, name: S.target.name }, changes: {}, added: [] };
+    const sc = { id: uid('sc'), name: defaultName, created: new Date().toISOString(), target: { lat: S.target.lat, lng: S.target.lng, name: S.target.name, address: S.target.address || '' }, changes: {}, added: [] };
     S.scenarios.push(sc); saveScen(); S.scenario = sc;
     toast(`シナリオ「${defaultName}」を作成し、そこに追加します`);
     return sc;
