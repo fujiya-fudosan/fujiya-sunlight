@@ -168,6 +168,20 @@ table.elev tr th:first-child { text-align: right; white-space: nowrap; }
 table.elev td { min-width: 56px; height: 34px; text-align: center; border-radius: 4px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .elev-legend i { width: 18px; }
 .win-details { margin-top: 12px; }
+.win-details > summary {
+  list-style: none; display: flex; align-items: center; gap: 8px;
+  min-height: 44px; padding: 8px 12px; border: 2px solid var(--green); border-radius: 8px;
+  background: var(--green-pale); color: var(--green-dark); font-weight: 700; font-size: 14px;
+}
+.win-details > summary::-webkit-details-marker { display: none; }
+.win-details > summary::before {
+  content: ""; flex: none; width: 18px; height: 18px; border: 2px solid var(--green); border-radius: 2px;
+  background: linear-gradient(var(--green), var(--green)) center / 2px 100% no-repeat, linear-gradient(var(--green), var(--green)) center / 100% 2px no-repeat, #fff;
+}
+.win-details > summary::after { content: "▼"; margin-left: auto; font-size: 11px; transition: transform .15s; }
+.win-details[open] > summary::after { transform: rotate(180deg); }
+.win-details > summary:hover { background: #dbe8e2; }
+.win-details[open] > summary { margin-bottom: 10px; }
 
 /* 地図 */
 #mapWrap { position: relative; flex: 1; }
