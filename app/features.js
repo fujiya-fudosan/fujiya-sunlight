@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=44';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect } from './shadow.js?v=44';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=45';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect } from './shadow.js?v=45';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -231,6 +231,7 @@ export function initFeatures(C) {
     renderPlanList();
   }
   function setScenario(id) {
+    $('renameBox').hidden = true;
     S.scenario = S.scenarios.find((s) => s.id === id) || null;
     if (!S.scenario) S.compare = false;
     C.applyHeights(); C.refreshAll(); renderScenList();
@@ -260,12 +261,23 @@ export function initFeatures(C) {
     sc.added.forEach((a) => { const old = a.id; a.id = uid('plan'); if (S.windows[old]) S.windows[a.id] = JSON.parse(JSON.stringify(S.windows[old])); });
     S.scenarios.push(sc); saveScen(); saveWin(); setScenario(sc.id);
   });
+  // 名前の変更：今の名前が入った入力欄を開いて書き換える
   $('scenRename').addEventListener('click', () => {
     if (!S.scenario) return;
-    const name = ($('scenName').value || '').trim().slice(0, 40);
-    if (!name) { toast('新しい名前を入力してください'); return; }
-    S.scenario.name = name; saveScen(); $('scenName').value = ''; renderScenList();
+    $('renameBox').hidden = false;
+    const inp = $('renameInput'); inp.value = S.scenario.name; inp.focus(); inp.select();
   });
+  const closeRename = () => { $('renameBox').hidden = true; };
+  const saveRename = () => {
+    if (!S.scenario) { closeRename(); return; }
+    const name = ($('renameInput').value || '').trim().slice(0, 40);
+    if (!name) { toast('新しい名前を入力してください'); return; }
+    S.scenario.name = name; saveScen(); closeRename(); renderScenList(); C.refreshAll();
+    toast(`名前を「${name}」に変更しました`);
+  };
+  $('renameSave').addEventListener('click', saveRename);
+  $('renameCancel').addEventListener('click', closeRename);
+  $('renameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveRename(); } else if (e.key === 'Escape') closeRename(); });
   $('scenDelete').addEventListener('click', () => {
     if (!S.scenario) return;
     if ($('scenDelete').dataset.confirm !== '1') { $('scenDelete').dataset.confirm = '1'; $('scenDelete').textContent = 'もう一度押すと削除'; setTimeout(() => { $('scenDelete').dataset.confirm = ''; $('scenDelete').textContent = '検討プランを削除'; }, 3000); return; }

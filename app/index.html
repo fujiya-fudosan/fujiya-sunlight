@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=44" rel="stylesheet">
+<link href="style.css?v=45" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -79,6 +79,11 @@
           <button id="scenCopy" type="button">複製</button>
           <button id="scenRename" type="button">名前を変更</button>
           <button id="scenDelete" type="button">検討プランを削除</button>
+        </div>
+        <div id="renameBox" class="row" hidden>
+          <input id="renameInput" type="text" maxlength="40" aria-label="検討プランの新しい名前">
+          <button id="renameSave" type="button" class="primary">保存</button>
+          <button id="renameCancel" type="button">やめる</button>
         </div>
         <div class="share-box">
           <button id="makeViewUrl" type="button" class="primary full">お客様用のURLを作る（見るだけの画面）</button>
@@ -416,6 +421,6 @@
   </main>
 </div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script type="module" src="app.js?v=44"></script>
+<script type="module" src="app.js?v=45"></script>
 </body>
 </html>
