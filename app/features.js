@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=46';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect } from './shadow.js?v=46';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=47';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect } from './shadow.js?v=47';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -666,6 +666,10 @@ export function initFeatures(C) {
 
   // ---------- 窓の日照時間 ----------
   const winHost = () => S.selected || S.targetBldg;
+  // 窓の種類と大きさ（サッシの規格寸法。掃き出し窓16520、腰窓16511）。1階の中心の高さは地面から
+  const WIN_TYPES = { haki: { name: '掃き出し窓', w: 1.69, h: 2.03, z1: 1.5 }, koshi: { name: '腰窓', w: 1.69, h: 1.17, z1: 2.0 } };
+  // 種類を選ぶ前に登録した窓は、高さが 1.5m＋3m の倍数なら掃き出し窓、それ以外は腰窓とみなす
+  const winType = (w) => WIN_TYPES[w.t] ? w.t : (Math.abs(((w.h - 1.5) % 3 + 3) % 3) < 0.05 ? 'haki' : 'koshi');
   function windowGeom(b, w) {
     const pw = placeWindow(b.xy, w.az, (w.pos ?? 50) / 100, Number.isInteger(w.edge) ? w.edge : null);
     if (!pw) return null;
@@ -688,10 +692,15 @@ export function initFeatures(C) {
     if (!(h >= 0 && h <= 300)) { toast('窓の高さは0〜300mで入力してください'); return; }
     const list = S.windows[b.id] || (S.windows[b.id] = []);
     const edge = $('winWall').value === '' ? null : Number($('winWall').value);
-    list.push({ id: uid('w'), name: ($('winName').value || '').trim().slice(0, 20) || `${dirName(az)}の窓${list.length + 1}`, h, az, pos: Math.max(0, Math.min(100, pos || 50)), edge });
+    const t = $('winType').value in WIN_TYPES ? $('winType').value : 'haki';
+    list.push({ id: uid('w'), name: ($('winName').value || '').trim().slice(0, 20) || `${dirName(az)}の${WIN_TYPES[t].name}${list.length + 1}`, t, h, az, pos: Math.max(0, Math.min(100, pos || 50)), edge });
     $('winName').value = ''; saveWin(); renderWindows(); C.scheduleDraw();
   });
-  document.querySelectorAll('[data-winh]').forEach((b) => b.addEventListener('click', () => { $('winH').value = b.dataset.winh; }));
+  // 階のボタン：窓の種類に合った中心の高さを入れる。種類を変えたときも、今の階のまま高さを合わせる
+  let winFloor = 0;
+  const setWinH = () => { $('winH').value = String(WIN_TYPES[$('winType').value].z1 + winFloor * 3); };
+  document.querySelectorAll('[data-winf]').forEach((b) => b.addEventListener('click', () => { winFloor = Number(b.dataset.winf); setWinH(); }));
+  $('winType').addEventListener('change', setWinH);
 
   function renderWindows() {
     const b = winHost(); const box = $('winList'); box.replaceChildren();
@@ -708,7 +717,7 @@ export function initFeatures(C) {
       const sunMin = tl.filter((x) => x.sun).reduce((s, x) => s + x.to - x.from, 0);
       const card = el('div', 'win-card');
       const head = el('div', 'win-head');
-      head.append(el('b', null, w.name), el('span', null, `壁の向き ${dirName(g.normalAz)}（${g.normalAz.toFixed(0)}°）・高さ${w.h}m`));
+      head.append(el('b', null, w.name), el('span', null, `${WIN_TYPES[winType(w)].name}・壁の向き ${dirName(g.normalAz)}（${g.normalAz.toFixed(0)}°）・中心の高さ${w.h}m`));
       const del = el('button', 'mini', '削除'); del.type = 'button';
       del.addEventListener('click', () => { S.windows[b.id] = list.filter((x) => x !== w); saveWin(); renderWindows(); });
       head.append(del);
@@ -732,7 +741,8 @@ export function initFeatures(C) {
       const b = S.byId.get(bid); if (!b || b.deleted) continue;
       for (const w of ws) {
         const g = windowGeom(b, w); if (!g) continue;
-        list.push({ id: w.id, x: g.x, y: g.y, z: g.z, normalAz: g.normalAz, lit: windowSunlit(g, sun, S.buildings) });
+        const ty = WIN_TYPES[winType(w)];
+        list.push({ id: w.id, x: g.x, y: g.y, z: g.z, normalAz: g.normalAz, ww: ty.w, wh: ty.h, lit: windowSunlit(g, sun, S.buildings) });
       }
     }
     for (const it of list) document.querySelector(`.win-marker[data-wid="${it.id}"]`)?.classList.toggle('lit', it.lit);

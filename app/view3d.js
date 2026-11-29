@@ -1,7 +1,7 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ } from './shadow.js?v=46';
+import { roofFacets, planeZ } from './shadow.js?v=47';
 
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0' };
 export const RADIUS_3D = 300; // 立体にする範囲（対象地点からの半径 m）
@@ -11,7 +11,9 @@ export function createView3D(C) {
   let renderer, scene, camera, sun, amb, ground, mesh, winGroup, enabled = false, quality = 2048;
   const winLit = new THREE.MeshBasicMaterial({ color: 0xffd23f, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
   const winDark = new THREE.MeshBasicMaterial({ color: 0x6f767c, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
-  const winGeo = new THREE.PlaneGeometry(1.6, 1.2);
+  const winGeo = new THREE.PlaneGeometry(1, 1); // 窓ごとに幅・高さへ拡大する
+  const winEdge = new THREE.EdgesGeometry(winGeo);
+  const winFrame = new THREE.LineBasicMaterial({ color: 0x2b3135 });
 
   const layer = {
     id: 'three3d', type: 'custom', renderingMode: '3d',
@@ -156,6 +158,8 @@ export function createView3D(C) {
       m.position.set(px, py, pz);
       m.up.set(0, 0, 1);
       m.lookAt(px + nx, py + ny, pz);
+      m.scale.set(w.ww || 1.69, w.wh || 2.03, 1);
+      m.add(new THREE.LineSegments(winEdge, winFrame)); // 窓の枠
       winGroup.add(m);
     }
     if (enabled) map.triggerRepaint();
