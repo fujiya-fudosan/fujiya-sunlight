@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=48';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect } from './shadow.js?v=48';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=49';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect } from './shadow.js?v=49';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -236,17 +236,40 @@ export function initFeatures(C) {
     if (!S.scenario) S.compare = false;
     C.applyHeights(); C.refreshAll(); renderScenList();
   }
-  // 検討プランを選んだら、その検討プランを作ったときの対象物件の場所へ移動する（同じ物件なら移動しない）
+  /** 検討プランで変えた建物・追加した建物が全部入るように地図を寄せる。該当する建物がなければ false */
+  function focusScenario(sc) {
+    if (!sc) return false;
+    const pts = [];
+    for (const id of Object.keys(sc.changes || {})) {
+      const b = S.byId.get(id); if (!b) continue;
+      for (const [x, y] of b.xy) pts.push(S.proj.toLL(x, y));
+    }
+    for (const a of sc.added || []) for (const p of a.ring || []) pts.push(p);
+    if (!pts.length) return false;
+    let w = Infinity, so = Infinity, e = -Infinity, n = -Infinity;
+    for (const [lng, lat] of pts) { w = Math.min(w, lng); e = Math.max(e, lng); so = Math.min(so, lat); n = Math.max(n, lat); }
+    const pad = C.mapPadding();
+    const m = 60; // 建物の周りの余白（画面のピクセル）
+    map.fitBounds([[w, so], [e, n]], { padding: { top: pad.top + m, left: pad.left + m, right: pad.right + m, bottom: pad.bottom + m }, maxZoom: 19.5, duration: 700 });
+    return true;
+  }
+  // 検討プランを選んだら、そのプランで変えた建物・追加した建物を地図の中心に寄せる。
+  // ほかの物件のプランなら、先にその物件の場所へ移動する。変更がまだないプランは対象物件を中心にする
   scenSelect.addEventListener('change', async () => {
     const sc = S.scenarios.find((x) => x.id === scenSelect.value);
     const t = sc?.target;
     const far = t && Number.isFinite(t.lat) && Number.isFinite(t.lng) && (!S.target
       || Math.hypot((t.lat - S.target.lat) * 111000, (t.lng - S.target.lng) * 111000 * Math.cos((t.lat * Math.PI) / 180)) > 1);
-    if (!far) { setScenario(scenSelect.value); return; }
+    if (!far) {
+      setScenario(scenSelect.value);
+      if (sc && !focusScenario(sc) && S.target) map.easeTo({ center: [S.target.lng, S.target.lat], duration: 600, padding: C.mapPadding() });
+      return;
+    }
     S.scenario = sc; renderScenList();
     toast(`検討プラン「${sc.name}」の物件（${t.name || '対象物件'}）へ移動します`);
     await C.setTarget(t.lat, t.lng, { name: t.name, address: t.address });
     renderScenList();
+    if (S.scenario === sc) focusScenario(sc);
   });
   $('scenNew').addEventListener('click', () => {
     if (!S.target) { toast('先に対象物件を指定してください'); return; }
