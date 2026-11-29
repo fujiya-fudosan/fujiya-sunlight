@@ -176,8 +176,8 @@ export function placeWindow(ringXY, az, pos = 0.5, edgeIndex = null) {
     if (!best || score < best.score) best = { score, i, p, ex, ey, len, nx, ny, nAz };
   }
   if (!best) return null;
-  // 外から壁を見たとき左端→右端：反時計回りの外周では辺の向きと逆になる
-  const t = sign > 0 ? 1 - pos : pos;
+  // 外から壁を見たとき左端→右端：反時計回りの外周では辺の向きと同じ、時計回りでは逆になる
+  const t = sign > 0 ? pos : 1 - pos;
   return { x: best.p[0] + best.ex * t + best.nx * 0.3, y: best.p[1] + best.ey * t + best.ny * 0.3, normalAz: best.nAz, edge: best.i, length: best.len };
 }
 

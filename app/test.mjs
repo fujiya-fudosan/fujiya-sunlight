@@ -93,6 +93,14 @@ check('東京 2026-06-20 日の出 4:25・日の入り 19:00', fmtTime(tokyo2.su
   // L字の建物：入隅の東向きの窓は、建物自身の南に張り出した部分に遮られる時間がある
   // 南東側に張り出した部分（x 6〜14, y 0〜6）がある。入隅の東向きの壁は x=6, y 6〜12（辺の番号3）
   const L = { id: 'L', xy: [[0, 0], [14, 0], [14, 6], [6, 6], [6, 12], [0, 12]], base: 0, top: 7, bbox: [0, 0, 14, 12] };
+  { // 外から見て左端0〜右端100：南の壁を南から見ると左が西（xが小さい）、北の壁を北から見ると左が東
+    const ccw = [[-5, -3], [5, -3], [5, 3], [-5, 3]], cw = ccw.slice().reverse();
+    for (const [nm, r] of [['反時計回り', ccw], ['時計回り', cw]]) {
+      check(`窓の左右（${nm}・南の壁）`, placeWindow(r, 180, 0.1).x < 0 && placeWindow(r, 180, 0.9).x > 0);
+      check(`窓の左右（${nm}・北の壁）`, placeWindow(r, 0, 0.1).x > 0);
+      check(`窓の左右（${nm}・西の壁）`, placeWindow(r, 270, 0.1).y > 0);
+    }
+  }
   const wIn = placeWindow(L.xy, 90, 0.2, 3);
   check('入隅の壁を指定できる', azDiff(wIn.normalAz, 90) < 1 && Math.abs(wIn.x - 6.3) < 0.01, `壁の向き ${wIn.normalAz.toFixed(0)}°`);
   const lit = (m) => windowSunlit({ ...wIn, z: 1.5 }, sunPosition(jstDate('2026-12-22', m), T.lat, T.lng), [L]);

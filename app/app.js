@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js?v=47';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=47';
-import { initFeatures } from './features.js?v=47';
-import { createView3D, RADIUS_3D } from './view3d.js?v=47';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js?v=48';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=48';
+import { initFeatures } from './features.js?v=48';
+import { createView3D, RADIUS_3D } from './view3d.js?v=48';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
