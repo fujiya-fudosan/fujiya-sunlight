@@ -49,6 +49,25 @@
           <h2>窓ごとの日当たり</h2>
         </div>
       </section>
+
+      <section>
+        <h2>対象物件</h2>
+        <form id="searchForm" class="row">
+          <input id="address" type="search" placeholder="住所（例：板橋区仲宿48-10）" autocomplete="off" aria-label="住所">
+          <button type="submit" class="primary">検索</button>
+        </form>
+        <ul id="searchResults" class="results"></ul>
+        <details class="sub">
+          <summary>緯度・経度で指定</summary>
+          <form id="llForm" class="row">
+            <input id="lat" type="number" step="0.000001" placeholder="緯度 35.75" aria-label="緯度">
+            <input id="lng" type="number" step="0.000001" placeholder="経度 139.71" aria-label="経度">
+            <button type="submit">移動</button>
+          </form>
+        </details>
+        <p class="hint">地図上の建物以外の場所をクリックすると、その地点を対象にします。建物をクリックすると建物情報が開きます。</p>
+      </section>
+
       <section id="scenSection">
         <h2>検討プラン</h2>
         <select id="scenSelect" aria-label="表示する検討プラン" class="full"></select>
@@ -75,6 +94,7 @@
         <p id="scenMode" class="mode"></p>
         <p class="hint">検討プランを選んだ状態で建物をクリックすると、高さ・位置・形を変更できます。検討プランは設定した仮定に基づくシミュレーションであり、法令上建築可能な建物であることを保証するものではありません。</p>
       </section>
+
       <section>
         <h2>表示</h2>
         <div class="row wrap">
@@ -113,23 +133,6 @@
           <span><i class="lg-sel"></i>選んだ建物の影</span>
           <span><i class="lg-est"></i>高さ未取得・推定</span>
         </div>
-      </section>
-      <section>
-        <h2>対象物件</h2>
-        <form id="searchForm" class="row">
-          <input id="address" type="search" placeholder="住所（例：板橋区仲宿48-10）" autocomplete="off" aria-label="住所">
-          <button type="submit" class="primary">検索</button>
-        </form>
-        <ul id="searchResults" class="results"></ul>
-        <details class="sub">
-          <summary>緯度・経度で指定</summary>
-          <form id="llForm" class="row">
-            <input id="lat" type="number" step="0.000001" placeholder="緯度 35.75" aria-label="緯度">
-            <input id="lng" type="number" step="0.000001" placeholder="経度 139.71" aria-label="経度">
-            <button type="submit">移動</button>
-          </form>
-        </details>
-        <p class="hint">地図上の建物以外の場所をクリックすると、その地点を対象にします。建物をクリックすると建物情報が開きます。</p>
       </section>
 
       <section>
@@ -246,13 +249,6 @@
         <p class="hint">現況のデータ修正は、このブラウザだけに保存されます（PLATEAUのデータそのものは変わりません）。検討プランを選んでいるときの変更は、その検討プランに保存されます。</p>
       </section>
 
-      <section id="chgSection">
-        <details class="sub win-details chg-details">
-          <summary>変更の一覧（追加・削除・修正した建物）<span id="chgCount" class="chg-count"></span></summary>
-          <div id="chgBox"></div>
-        </details>
-      </section>
-
       <section id="addSection">
         <h2>建物の追加（新築計画・地図にない建物）</h2>
         <label class="inline">追加する建物
@@ -268,6 +264,13 @@
           <button id="planDraw" type="button" class="primary">地図に外周を描く</button>
         </div>
         <ul id="planList" class="results"></ul>
+      </section>
+
+      <section id="chgSection">
+        <details class="sub win-details chg-details">
+          <summary>変更の一覧（追加・削除・修正した建物）<span id="chgCount" class="chg-count"></span></summary>
+          <div id="chgBox"></div>
+        </details>
       </section>
 
       <section>
@@ -359,7 +362,6 @@
         <label class="check"><input id="cmpWinter" type="checkbox" checked> 比較画像は冬至の日付で作る</label>
         <p class="hint">社名・物件名・住所・日時・測定面の高さ・太陽高度・方位角・方位・縮尺・出典・建物データの年度・注意事項が入ります。</p>
       </section>
-
 
       <section>
         <h2>データ</h2>
