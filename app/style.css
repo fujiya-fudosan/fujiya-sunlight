@@ -138,6 +138,9 @@ select.full { margin-top: 4px; }
 .win-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; font-size: 13px; margin-bottom: 6px; }
 .win-head b { font-size: 14px; }
 .win-head .mini { margin-left: auto; }
+.win-edit { margin: 6px 0 8px; padding: 8px; background: #f6f8f7; border-radius: 6px; display: grid; gap: 6px; }
+.win-edit input[type=text], .win-edit select { width: 100%; }
+.win-edit .win-posv { display: inline-block; min-width: 2.5em; text-align: right; font-variant-numeric: tabular-nums; }
 .win-sum, .win-now { font-size: 13px; margin-top: 4px; }
 .win-now { color: var(--gray); }
 button.mini { min-height: 32px; padding: 2px 10px; font-size: 13px; }
