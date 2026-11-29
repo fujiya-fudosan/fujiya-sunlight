@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=42" rel="stylesheet">
+<link href="style.css?v=43" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -291,8 +291,12 @@
           </label>
         </div>
         <label class="inline">壁<select id="winWall" class="full"></select></label>
-        <label class="inline">窓の中心の高さ<input id="winH" type="number" min="0" max="300" step="0.1" value="1.5"> m</label>
+        <label class="inline">窓の中心の高さ（地面から）<input id="winH" type="number" min="0" max="300" step="0.1" value="1.5"> m</label>
+        <p class="kv1">掃き出し窓</p>
         <div class="chips"><button type="button" data-winh="1.5">1階 1.5m</button><button type="button" data-winh="4.5">2階 4.5m</button><button type="button" data-winh="7.5">3階 7.5m</button></div>
+        <p class="kv1">腰窓</p>
+        <div class="chips"><button type="button" data-winh="2">1階 2.0m</button><button type="button" data-winh="5">2階 5.0m</button><button type="button" data-winh="8">3階 8.0m</button></div>
+        <p class="hint">1階の床を地面から約0.5m、1階分の高さを3mとした目安です。掃き出し窓（高さ約2m）の中心は床から約1m、腰窓（床から約0.9m〜2m）の中心は床から約1.5mです。</p>
         <label class="inline">壁の上の位置（外から見て左端0〜右端100）<input id="winPos" type="range" min="0" max="100" value="50"></label>
         <button id="winAdd" type="button" class="primary full">窓を追加</button>
         <div id="winList"></div>
@@ -410,6 +414,6 @@
   </main>
 </div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script type="module" src="app.js?v=42"></script>
+<script type="module" src="app.js?v=43"></script>
 </body>
 </html>
