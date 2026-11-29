@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js?v=50';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=50';
-import { initFeatures } from './features.js?v=50';
-import { createView3D, RADIUS_3D } from './view3d.js?v=50';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js?v=51';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=51';
+import { initFeatures } from './features.js?v=51';
+import { createView3D, RADIUS_3D } from './view3d.js?v=51';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -572,13 +572,20 @@ function animFrame(ts) {
   anim.last = ts;
   const end = S.times?.sunset ?? 1439;
   const next = S.minutes + dt * Number($('animSpeed').value);
-  if (next >= end) { setMinutes(end); pauseAnim(); return; }
+  if (next >= end) {
+    setMinutes(end); pauseAnim();
+    // 日の入りで真っ暗になるので、2秒後に正午の明るい状態へ戻す（その間に操作されたら戻さない）
+    clearTimeout(anim.backTimer);
+    anim.backTimer = setTimeout(() => { anim.backTimer = 0; if (!anim.on) setMinutes(720); }, 2000);
+    return;
+  }
   S.minutes = next;
   syncInputs();
   draw();
   anim.id = requestAnimationFrame(animFrame);
 }
 function playAnim() {
+  clearTimeout(anim.backTimer); anim.backTimer = 0;
   if (!S.target) { toast('先に対象物件を指定してください'); return; }
   const rise = S.times?.sunrise ?? 0, set = S.times?.sunset ?? 1439;
   if (S.minutes < rise || S.minutes >= set - 1) S.minutes = Math.ceil(rise);
@@ -605,7 +612,9 @@ $('animWinter').addEventListener('click', () => {
   playAnim();
 });
 // スライダーや時刻を手で動かしたら再生を止める
-['slider', 'time', 'date'].forEach((id) => $(id).addEventListener('pointerdown', () => anim.on && pauseAnim()));
+['slider', 'time', 'date'].forEach((id) => $(id).addEventListener('pointerdown', () => { clearTimeout(anim.backTimer); anim.backTimer = 0; if (anim.on) pauseAnim(); }));
+['slider', 'time', 'date'].forEach((id) => $(id).addEventListener('input', () => { clearTimeout(anim.backTimer); anim.backTimer = 0; }));
+document.querySelectorAll('[data-vday], #animBack, #animFwd, #animStop').forEach((b) => b.addEventListener('click', () => { clearTimeout(anim.backTimer); anim.backTimer = 0; }));
 
 // 地図上の日時表示（お客様に画面を見せるとき用）
 function renderClock(sun) {
