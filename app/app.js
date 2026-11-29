@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js?v=43';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=43';
-import { initFeatures } from './features.js?v=43';
-import { createView3D, RADIUS_3D } from './view3d.js?v=43';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js?v=44';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=44';
+import { initFeatures } from './features.js?v=44';
+import { createView3D, RADIUS_3D } from './view3d.js?v=44';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -501,6 +501,7 @@ function editSelected(patch) {
   const next = { ...cur, ...patch };
   if (next.H == null && !next.deleted && !next.cuts?.length && !next.slope) delete S.edits[b.id]; else S.edits[b.id] = next;
   saveEdits(); applyHeights(); refreshAll();
+  if (patch.deleted) toast('現況のデータ修正として除外しました（すべての検討プランに反映されます）');
 }
 
 $('bldgApply').addEventListener('click', () => {

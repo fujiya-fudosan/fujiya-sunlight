@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=43" rel="stylesheet">
+<link href="style.css?v=44" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -197,7 +197,7 @@
             <button id="partUndo" type="button" hidden>1つ戻す</button>
           </label>
           <p id="partInfo" class="hint"></p>
-          <p class="hint">PLATEAUの建物は1棟を1つの高さの箱で表すため、ポーチや下屋も建物の高い部分と同じ高さになっています。低い部分を囲むように描くと、建物の中の囲んだ部分だけがその高さになります。へこみのない形（長方形など）で描いてください。既存建物の場合は、現況のデータ修正としてすべての検討プランに反映します。</p>
+          <p class="hint">PLATEAUの建物は1棟を1つの高さの箱で表すため、ポーチや下屋も建物の高い部分と同じ高さになっています。低い部分を囲むように描くと、建物の中の囲んだ部分だけがその高さになります。へこみのない形（長方形など）で描いてください。既存建物の場合、検討プランを選んでいるときはその検討プランだけ、「現況」のときは現況のデータ修正としてすべての検討プランに反映します。</p>
         </div>
         <div id="shapeTools" class="shape-tools" hidden>
           <div class="sub-h">位置・形の変更（検討プラン中のみ）</div>
@@ -246,7 +246,7 @@
             <p class="hint">北を向いた壁（外側の向きが真北から70°未満の壁）ごとに、その壁と平行な隣地境界線があるとみなし、壁から直角に測った距離を入れます。各壁の線上で軒の高さをそろえ、壁と直角の方向に上がる斜めの屋根にします（北を向いた壁が2面あれば2方向の屋根）。上限は真北方向の距離 d で第1種 0.6d＋5m、第2種 8mまで 1.25d＋5m・8m超 0.6(d−8)＋15m、第3種 8mまで 1.25d＋10m・8m超 0.6(d−8)＋20m です。壁が真北から θ ずれていると d は壁からの距離÷cosθ になるため、勾配は 1.25÷cosθ（8m超は 0.6÷cosθ）になります。道路・水面に面する場合の緩和や、境界線が壁と平行でない敷地は含みません。</p>
           </div>
         </div>
-        <p class="hint">現況のデータ修正は、このブラウザだけに保存されます（PLATEAUのデータそのものは変わりません）。検討プランを選んでいるときの変更は、その検討プランに保存されます。</p>
+        <p class="hint">現況のデータ修正は、このブラウザだけに保存されます（PLATEAUのデータそのものは変わりません）。検討プランを選んでいるときの変更（高さ・除外・一部の高さ・斜線・建て替え）は、その検討プランだけに保存され、ほかの検討プランには反映しません。</p>
       </section>
 
       <section id="addSection">
@@ -254,10 +254,10 @@
         <label class="inline">追加する建物
           <select id="addKind" class="full">
             <option value="plan">新築の計画建物（検討プランに保存）</option>
-            <option value="extra">地図にない既存建物（現況に追加）</option>
+            <option value="extra">地図にない既存建物（この検討プランに追加）</option>
           </select>
         </label>
-        <p class="hint">計画建物は、土地をご検討の方向けに建てる予定の建物や、建て替え後を想定した建物です。地図にない既存建物は、PLATEAUのデータ整備後に建った建物などで、追加するとすべての検討プランで影を落とします。「地図に外周を描く」を押し、建物の角を順にクリックして描いてください。描いている間は航空写真に切り替わり、影と建物の塗りつぶしが消えるので、塀や道路の端を目安にできます。</p>
+        <p class="hint">計画建物は、土地をご検討の方向けに建てる予定の建物や、建て替え後を想定した建物です。地図にない既存建物は、PLATEAUのデータ整備後に建った建物などで、選んでいる検討プランだけに追加されます（検討プランがなければ新しく作ります）。「地図に外周を描く」を押し、建物の角を順にクリックして描いてください。描いている間は航空写真に切り替わり、影と建物の塗りつぶしが消えるので、塀や道路の端を目安にできます。</p>
         <label class="inline">高さ（m）<input id="planH" type="number" min="0.5" max="300" step="0.1" value="9"></label>
         <label id="demolishNewRow" class="check"><input id="demolishNew" type="checkbox" checked> 計画地の既存建物を取り壊す（計画建物と重なる建物）</label>
         <div class="row wrap">
@@ -416,6 +416,6 @@
   </main>
 </div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script type="module" src="app.js?v=43"></script>
+<script type="module" src="app.js?v=44"></script>
 </body>
 </html>

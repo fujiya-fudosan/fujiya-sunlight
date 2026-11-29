@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=43';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect } from './shadow.js?v=43';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=44';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect } from './shadow.js?v=44';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -26,7 +26,8 @@ export function initFeatures(C) {
   const saveWin = () => save(WIN_KEY, S.windows);
   const saveExtra = () => save(EXTRA_KEY, S.extra);
   const saveTrash = () => save(TRASH_KEY, S.trash);
-  const persist = (b) => (b.kind === 'extra' ? saveExtra() : saveScen());
+  const isGlobalExtra = (b) => b.kind === 'extra' && !b.userItem?.ex; // 以前の仕組みで現況に追加した地図にない建物（全検討プラン共通）
+  const persist = (b) => (isGlobalExtra(b) ? saveExtra() : saveScen());
 
   // ---------- 作業データの書き出し・読み込み（別の端末で使う・バックアップ） ----------
   $('exportData').addEventListener('click', () => {
@@ -170,9 +171,20 @@ export function initFeatures(C) {
       nb.top = nb.base + nb.H; nb.lod1H = b.lod1H; nb.estimated = b.estimated;
       nb.deleted = !!ch.deleted || b.deleted; nb.state = 'scen'; nb.scenChanged = true;
       // 建て替え（外周の変更）では元の部分の高さ・屋根の斜線は使わない
-      out.push(applyShape(nb, ch.ring ? null : cuts0, ch.slope ?? (ch.ring ? null : slope0)));
+      // 検討プランで変えた一部の高さ・斜線はそのプランの値を使う（0 は「斜線なし」）。建て替え（外周の変更）では元の部分の高さ・屋根の斜線は使わない
+      const cutsE = 'cuts' in ch ? ch.cuts : (ch.ring ? null : cuts0);
+      const slopeE = 'slope' in ch ? (ch.slope || null) : (ch.ring ? null : slope0);
+      out.push(applyShape(nb, cutsE, slopeE));
     }
     for (const a of scen?.added || []) {
+      if (a.ex) { // この検討プランだけに入れた地図にない既存建物
+        const base = Number.isFinite(a.base) ? a.base : (S.groundZ ?? 0);
+        const r = { g: [a.ring], b: base, t: base + a.H, h: a.H, s: a.floors ?? null, u: 'added', y: null, c: a.created?.slice(0, 10) ?? null, ht: null, l2: 0, w: null };
+        const nb = mkBuilding(a.id, r, { userItem: a, kind: 'extra' });
+        nb.H = a.H; nb.top = base + a.H; nb.lod1H = a.H; nb.estimated = false; nb.deleted = false; nb.state = 'added';
+        out.push(applyShape(nb, a.cuts, a.slope));
+        continue;
+      }
       const base = S.groundZ ?? 0;
       const r = { g: [a.ring], b: base, t: base + a.H, h: a.H, s: a.floors ?? null, u: 'plan', y: null, c: null, ht: null, l2: 0, w: null };
       const nb = mkBuilding(a.id, r, { planned: true, plan: a, userItem: a, kind: 'plan' });
@@ -278,6 +290,7 @@ export function initFeatures(C) {
       const cur = S.scenario.changes[b.id] || {};
       const next = { ...cur, ...patch };
       for (const k of Object.keys(next)) if (next[k] == null || next[k] === false) delete next[k];
+      if (next.slope === 0 && !S.edits[b.id]?.slope) delete next.slope; // 現況にも斜線がなければ「斜線なし」の記録は不要
       if (Object.keys(next).length) S.scenario.changes[b.id] = next; else delete S.scenario.changes[b.id];
     }
     saveScen(); C.applyHeights(); C.refreshAll();
@@ -337,17 +350,19 @@ export function initFeatures(C) {
     toast(`検討プラン「${defaultName}」を作成し、そこに追加します`);
     return sc;
   }
-  // 地図にない既存建物を現況に追加する（どの検討プランにも入る）
+  // 地図にない既存建物を、選んでいる検討プランだけに追加する（ほかの検討プランには入らない）
   async function addExtra(ring, rect, H) {
-    const it = { id: uid('ex'), name: `地図にない建物${S.extra.length + 1}`, ring, rect: rect || undefined, H, floors: Math.max(1, Math.round(H / 3)), created: new Date().toISOString() };
-    S.extra.push(it); saveExtra();
-    C.applyHeights(); C.refreshAll(); C.selectBuilding(it.id);
-    toast('地図にない既存建物を追加しました（現況のデータに加わります）');
+    const sc = ensureScenario(`検討プラン${S.scenarios.length + 1}`);
+    const n = sc.added.filter((a) => a.ex).length + 1;
+    const it = { id: uid('ex'), ex: true, name: `地図にない建物${n}`, ring, rect: rect || undefined, H, floors: Math.max(1, Math.round(H / 3)), created: new Date().toISOString() };
+    sc.added.push(it); saveScen();
+    C.applyHeights(); C.refreshAll(); renderScenList(); C.selectBuilding(it.id);
+    toast(`地図にない既存建物を検討プラン「${sc.name}」に追加しました`);
     // その場所の地盤の高さ（国土地理院の標高）を取得して反映する
     const c = ring.reduce((a, p) => [a[0] + p[0] / ring.length, a[1] + p[1] / ring.length], [0, 0]);
     try {
       const r = await (await fetch(`https://cyberjapandata2.gsi.go.jp/general/dem/scripts/getelevation.php?lon=${c[0]}&lat=${c[1]}&outtype=JSON`)).json();
-      if (Number.isFinite(Number(r.elevation))) { it.base = Number(r.elevation); saveExtra(); C.applyHeights(); C.refreshAll(); }
+      if (Number.isFinite(Number(r.elevation))) { it.base = Number(r.elevation); saveScen(); C.applyHeights(); C.refreshAll(); }
     } catch { /* 取得できなければ対象地点の地盤を使う */ }
   }
   const addKind = () => $('addKind').value;
@@ -373,7 +388,7 @@ export function initFeatures(C) {
       btn.addEventListener('click', () => { C.selectBuilding(a.id); });
       li.append(btn); ul.append(li);
     }
-    if (!S.scenario?.added?.length) ul.append(el('li', 'hint', '計画建物はまだありません'));
+    if (!S.scenario?.added?.length) ul.append(el('li', 'hint', '追加した建物はまだありません'));
   }
 
   // 地図上で外周を描く
@@ -445,7 +460,7 @@ export function initFeatures(C) {
       $('planDemoInfo').textContent = b.userItem.demolish === false ? '既存建物は残したまま計算しています。' : names.length ? `取り壊す既存建物：${names.length}棟（${names.slice(0, 4).join('、')}${names.length > 4 ? ' ほか' : ''}）` : '計画地に重なる既存建物はありません。';
     }
     // 一部の高さの変更
-    const nCut = (b.userItem ? b.userItem.cuts : S.edits[b.id]?.cuts)?.length || 0;
+    const nCut = cutsOf(b).length;
     $('partUndo').hidden = !nCut;
     $('partInfo').textContent = nCut ? `高さを変えた部分：${nCut}か所（最も高い部分 ${(b.top - b.base).toFixed(1)}m）` : '';
     // 高度地区の斜線（建物データの種別を初期値にする）
@@ -458,13 +473,26 @@ export function initFeatures(C) {
     const DIR8 = ['北', '北東', '東', '南東', '南', '南西', '西', '北西'];
     const wallTxt = (b.slopeWalls || []).map((w) => `${DIR8[Math.round(w.az / 45) % 8]}向きの壁（真北から${w.deg.toFixed(0)}°）軒の高さ ${w.eave.toFixed(2)}m`).join('、');
     $('slopeNote').textContent = sl ? `反映中：${wallTxt || '斜線は効いていません'}。最も高い部分 ${(b.top - b.base).toFixed(1)}m（入力した高さ ${b.H.toFixed(1)}m）` : ([1, 2, 3].includes(dk) ? `この場所は建物データでは第${dk}種高度地区です。` : dk === 4 ? 'この場所は建物データでは斜線のない高度地区（最高限度・最低限度の指定のみ）です。' : '');
-    $('editTarget').textContent = b.kind === 'plan' ? `計画建物（検討プラン「${S.scenario?.name}」）` : b.kind === 'extra' ? '地図にない既存建物（現況のデータに追加、全検討プラン共通）' : S.scenario ? `検討プラン「${S.scenario.name}」で変更` : '現況のデータ修正';
+    $('editTarget').textContent = b.kind === 'plan' ? `計画建物（検討プラン「${S.scenario?.name}」）` : b.kind === 'extra' ? (b.userItem.ex ? `地図にない既存建物（検討プラン「${S.scenario?.name}」だけ）` : '地図にない既存建物（現況に追加、すべての検討プランに反映）') : S.scenario ? `検討プラン「${S.scenario.name}」だけに保存（ほかの検討プランには反映しません）` : '現況のデータ修正（すべての検討プランに反映されます）';
     renderWindows(); renderCauses();
   }
   // ---------- 一部の高さを変える（ポーチ・下屋など） ----------
+  /** 既存建物の今の「一部の高さ」（検討プラン中はそのプランの値） */
+  function cutsOf(b) {
+    if (b.userItem) return b.userItem.cuts || [];
+    const ch = S.scenario?.changes?.[b.id];
+    if (ch && 'cuts' in ch) return ch.cuts || [];
+    if (ch?.ring) return [];
+    return S.edits[b.id]?.cuts || [];
+  }
+  /** 一部の高さの保存先：検討プラン中はそのプランだけ、現況なら現況のデータ修正（全検討プランに反映） */
+  function setCutsOf(b, cuts) {
+    if (S.scenario) { editBuilding(b, { cuts }); return; }
+    C.setCuts(b.id, cuts);
+  }
   function addCut(b, cut) {
     if (b.userItem) { (b.userItem.cuts ||= []).push(cut); persist(b); C.applyHeights(); C.refreshAll(); }
-    else C.setCuts(b.id, [...(S.edits[b.id]?.cuts || []), cut]);
+    else setCutsOf(b, [...cutsOf(b), cut]);
     toast(`囲んだ部分の高さを ${cut.h}m にしました`);
   }
   $('partDraw').addEventListener('click', () => {
@@ -476,7 +504,7 @@ export function initFeatures(C) {
   $('partUndo').addEventListener('click', () => {
     const b = S.selected; if (!b) return;
     if (b.userItem) { b.userItem.cuts?.pop(); if (!b.userItem.cuts?.length) delete b.userItem.cuts; persist(b); C.applyHeights(); C.refreshAll(); }
-    else C.setCuts(b.id, (S.edits[b.id]?.cuts || []).slice(0, -1));
+    else setCutsOf(b, cutsOf(b).slice(0, -1));
   });
   $('planDemolish').addEventListener('change', (e) => {
     const b = S.selected; if (b?.kind !== 'plan') return;
@@ -495,10 +523,10 @@ export function initFeatures(C) {
     const b = S.selected; if (!b) return;
     setSlopeOf(b, null);
   });
-  /** 屋根の斜線の保存先：計画建物・地図にない建物はその建物、検討プランで建て替えた既存建物は検討プラン、それ以外の既存建物は現況のデータ修正 */
+  /** 屋根の斜線の保存先：追加した建物はその建物、検討プラン中の既存建物はそのプランだけ、現況なら現況のデータ修正（全検討プランに反映） */
   function setSlopeOf(b, slope) {
     if (b.userItem) { editBuilding(b, { slope }); return; }
-    if (S.scenario?.changes?.[b.id]) { editBuilding(b, { slope }); if (slope) return; }
+    if (S.scenario) { editBuilding(b, { slope: slope || 0 }); return; }
     C.setSlope(b.id, slope);
   }
   $('planApply').addEventListener('click', () => {
@@ -520,8 +548,8 @@ export function initFeatures(C) {
   /** 地図にない建物・計画建物を削除する。すぐには消さず、ごみ箱に入れて「変更の一覧」から戻せるようにする */
   function removeUserItem(b) {
     const it = b.userItem;
-    const tr = { id: uid('tr'), kind: b.kind, item: JSON.parse(JSON.stringify(it)), windows: S.windows[b.id] || null, removed: new Date().toISOString() };
-    if (b.kind === 'extra') { S.extra = S.extra.filter((a) => a.id !== b.id); saveExtra(); }
+    const tr = { id: uid('tr'), kind: isGlobalExtra(b) ? 'extra' : b.kind === 'extra' ? 'plan-extra' : b.kind, item: JSON.parse(JSON.stringify(it)), windows: S.windows[b.id] || null, removed: new Date().toISOString() };
+    if (isGlobalExtra(b)) { S.extra = S.extra.filter((a) => a.id !== b.id); saveExtra(); }
     else if (S.scenario) { tr.scenId = S.scenario.id; tr.scenName = S.scenario.name; S.scenario.added = S.scenario.added.filter((a) => a.id !== b.id); saveScen(); }
     S.trash.unshift(tr); S.trash = S.trash.slice(0, 100); saveTrash();
     delete S.windows[b.id]; saveWin();
@@ -549,7 +577,8 @@ export function initFeatures(C) {
     if (Number.isFinite(ed.H)) { const org = S.basis === 'measured' && b.r.h != null ? b.r.h : b.lod1H; parts.push(`高さ ${ed.H.toFixed(1)}m（元 ${Number.isFinite(org) ? org.toFixed(1) : '—'}m）`); }
     if (ed.ring) parts.push('建て替え（形を変更）');
     if (ed.cuts?.length) parts.push(`一部の高さ ${ed.cuts.length}か所`);
-    if (ed.slope) parts.push('斜線あり');
+    if (ed.slope) parts.push('斜線あり'); else if (ed.slope === 0) parts.push('斜線なし');
+    if (Array.isArray(ed.cuts) && !ed.cuts.length) parts.push('一部の高さなし');
     return parts.join('・') || '変更あり';
   }
   const baseName = (b) => (b ? C.describe(b).replace(/（[^）]*）$/, '') : '建物');
@@ -569,15 +598,17 @@ export function initFeatures(C) {
     }
     if (!nearIds.length) box.append(el('p', 'chg-empty', 'この物件の周りにはありません'));
     if (farN) box.append(el('p', 'chg-other', `ほかの物件の周りの修正：${farN}棟`));
-    // 2. 地図にない建物
-    box.append(el('p', 'chg-h', '地図にない建物（追加したもの）'));
+    // 2. 地図にない建物（以前の仕組みで現況に追加したもの。今は検討プランごとに追加する）
+    if ((S.extra || []).length) {
+    box.append(el('p', 'chg-h', '地図にない建物（以前に現況へ追加したもの・すべての検討プランに反映）'));
     ul = el('ul', 'chg-list'); box.append(ul);
     const ex = (S.extra || []).filter((a) => near(a.id));
     for (const a of ex) { const b = S.byId.get(a.id); total++; chgRow(ul, a.name, `高さ ${Number(a.H).toFixed(1)}m`, [['地図で見る', () => focusOn(b)], ['削除', () => removeUserItem(b)]]); }
-    if (!ex.length) box.append(el('p', 'chg-empty', 'この物件の周りにはありません'));
+    if (!ex.length) box.append(el('p', 'chg-empty', 'ありません'));
     if ((S.extra || []).length > ex.length) box.append(el('p', 'chg-other', `ほかの物件の周り：${S.extra.length - ex.length}棟`));
+    }
     // 3. 選んでいる検討プランの変更
-    box.append(el('p', 'chg-h', S.scenario ? `検討プラン「${S.scenario.name}」の変更` : '検討プランの変更（検討プランを選ぶと表示します）'));
+    box.append(el('p', 'chg-h', S.scenario ? `検討プラン「${S.scenario.name}」だけの変更` : '検討プランの変更（検討プランを選ぶと表示します）'));
     if (S.scenario) {
       ul = el('ul', 'chg-list'); box.append(ul);
       for (const [id, ch] of Object.entries(S.scenario.changes)) {
@@ -586,7 +617,7 @@ export function initFeatures(C) {
       }
       for (const a of S.scenario.added) {
         const b = S.byId.get(a.id); total++;
-        chgRow(ul, `計画建物「${a.name}」`, `高さ ${Number(a.H).toFixed(1)}m${b?.demolished?.length ? `・取り壊す既存建物 ${b.demolished.length}棟` : ''}`, [['地図で見る', () => focusOn(b)], ['削除', () => b && removeUserItem(b)]]);
+        chgRow(ul, a.ex ? `地図にない建物「${a.name}」` : `計画建物「${a.name}」`, `高さ ${Number(a.H).toFixed(1)}m${b?.demolished?.length ? `・取り壊す既存建物 ${b.demolished.length}棟` : ''}`, [['地図で見る', () => focusOn(b)], ['削除', () => b && removeUserItem(b)]]);
       }
       if (!ul.children.length) box.append(el('p', 'chg-empty', 'まだ変更はありません'));
     }
@@ -594,7 +625,7 @@ export function initFeatures(C) {
     box.append(el('p', 'chg-h', '削除した建物'));
     ul = el('ul', 'chg-list'); box.append(ul);
     for (const t of S.trash) {
-      const where = t.kind === 'extra' ? '地図にない建物' : `計画建物（検討プラン「${t.scenName || '—'}」）`;
+      const where = t.kind === 'extra' ? '地図にない建物（全検討プラン共通）' : `${t.kind === 'plan-extra' ? '地図にない建物' : '計画建物'}（検討プラン「${t.scenName || '—'}」）`;
       chgRow(ul, t.item.name || '建物', `${where}・${fmtDT(t.removed)}に削除`, [['戻す', () => restoreTrash(t), true], ['完全に消す', () => { S.trash = S.trash.filter((x) => x !== t); saveTrash(); renderChanges(); }]]);
     }
     if (!S.trash.length) box.append(el('p', 'chg-empty', 'ありません'));
