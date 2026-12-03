@@ -1,0 +1,175 @@
+// 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
+// 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
+import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
+import { roofFacets, planeZ } from './shadow.js?v=53';
+
+const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0' };
+export const RADIUS_3D = 300; // 立体にする範囲（対象地点からの半径 m）
+
+export function createView3D(C) {
+  const { S, map } = C;
+  let renderer, scene, camera, sun, amb, ground, mesh, winGroup, enabled = false, quality = 2048;
+  const winLit = new THREE.MeshBasicMaterial({ color: 0xffd23f, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
+  const winDark = new THREE.MeshBasicMaterial({ color: 0x6f767c, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
+  const winGeo = new THREE.PlaneGeometry(1, 1); // 窓ごとに幅・高さへ拡大する
+  const winEdge = new THREE.EdgesGeometry(winGeo);
+  const winFrame = new THREE.LineBasicMaterial({ color: 0x2b3135 });
+
+  const layer = {
+    id: 'three3d', type: 'custom', renderingMode: '3d',
+    onAdd(m, gl) {
+      camera = new THREE.Camera();
+      scene = new THREE.Scene();
+      amb = new THREE.HemisphereLight(0xeef2f7, 0xcfc8b8, 1.0); // 影の部分の明るさ（空からの光）
+      scene.add(amb);
+      sun = new THREE.DirectionalLight(0xfff1d6, 3.0); // 直射日光
+      sun.castShadow = true;
+      sun.shadow.camera.up.set(0, 0, 1);
+      setQuality(quality);
+      scene.add(sun, sun.target);
+      ground = new THREE.Mesh(new THREE.PlaneGeometry(RADIUS_3D * 2.6, RADIUS_3D * 2.6), new THREE.ShadowMaterial({ opacity: 0.36 }));
+      ground.position.z = 0.05;
+      ground.receiveShadow = true;
+      scene.add(ground);
+      winGroup = new THREE.Group();
+      scene.add(winGroup);
+      renderer = new THREE.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true });
+      renderer.autoClear = false;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    },
+    render(gl, matrix) {
+      if (!enabled || !S.target || !mesh) return;
+      const mc = maplibregl.MercatorCoordinate.fromLngLat([S.target.lng, S.target.lat], 0);
+      const s = mc.meterInMercatorCoordinateUnits();
+      const m = new THREE.Matrix4().fromArray(matrix);
+      const l = new THREE.Matrix4().makeTranslation(mc.x, mc.y, mc.z).scale(new THREE.Vector3(s, -s, s));
+      camera.projectionMatrix = m.multiply(l);
+      renderer.resetState();
+      // 地図の描画バッファ（高解像度画面の倍率込み）と同じ範囲に描く
+      const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+      if (renderer.getPixelRatio() !== 1) renderer.setPixelRatio(1);
+      const sz = renderer.getSize(new THREE.Vector2());
+      if (sz.x !== w || sz.y !== h) renderer.setSize(w, h, false);
+      renderer.setViewport(0, 0, w, h);
+      renderer.render(scene, camera);
+    },
+  };
+  map.on('load', () => map.addLayer(layer));
+
+  function setQuality(q) {
+    quality = q;
+    if (!sun) return;
+    sun.shadow.mapSize.set(q, q);
+    sun.shadow.map?.dispose(); sun.shadow.map = null;
+    const c = sun.shadow.camera;
+    c.left = -RADIUS_3D * 1.3; c.right = RADIUS_3D * 1.3; c.top = RADIUS_3D * 1.3; c.bottom = -RADIUS_3D * 1.3;
+    c.near = 10; c.far = 4000; c.updateProjectionMatrix();
+    sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.25;
+    map.triggerRepaint();
+  }
+
+  /** 建物（対象地点から半径300m）を1つの立体にまとめる。座標は対象地点を原点に 東=x・北=y・上=z（m） */
+  function update() {
+    if (!scene) return;
+    if (mesh) { scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); mesh = null; }
+    if (!S.target) return;
+    const g0 = S.groundZ ?? 0;
+    const pos = [], nor = [], col = [];
+    const c = new THREE.Color();
+    for (const b of S.buildings) {
+      if (b.deleted || Math.hypot(b.cx, b.cy) > RADIUS_3D) continue;
+      c.set(b === S.targetBldg ? COLORS.target : COLORS[b.state] || COLORS.plateau);
+      const push = (x, y, z, nx, ny, nz) => { pos.push(x, y, z); nor.push(nx, ny, nz); col.push(c.r, c.g, c.b); };
+      // 高さの違う部分ごとに立体にする。斜線をかけた建物は、上限の面どおりの斜めの屋根で描く
+      let pieces;
+      if (b.roofPieces) {
+        pieces = b.roofPieces.flatMap((rp) => roofFacets(rp.xy, rp.h, rp.planes).map((f) => ({
+          ring: f.xy, holes: [],
+          z: f.pl ? (x, y) => b.base + Math.min(rp.h, planeZ(f.pl, x, y)) : () => b.base + rp.h,
+          n: f.pl ? new THREE.Vector3(-f.pl.bx, -f.pl.by, 1).normalize() : new THREE.Vector3(0, 0, 1),
+        })));
+      } else {
+        pieces = (b.parts ? b.parts.map((p) => ({ ring: p.xy, top: p.top, holes: [] }))
+          : [{ ring: b.xy, top: b.top, holes: (b.r.g || []).slice(1).map((h) => h.map(([lng, lat]) => S.proj.toXY(lng, lat))) }])
+          .map((pc) => ({ ...pc, z: () => pc.top, n: new THREE.Vector3(0, 0, 1) }));
+      }
+      for (const pc of pieces) {
+        let ring = pc.ring;
+        let area = 0; for (let i = 0; i < ring.length; i++) { const p = ring[i], q = ring[(i + 1) % ring.length]; area += p[0] * q[1] - q[0] * p[1]; }
+        if (Math.abs(area) < 0.05) continue;
+        if (area < 0) ring = ring.slice().reverse(); // 反時計回りにそろえる
+        const z0 = b.base - g0;
+        const zt = (x, y) => pc.z(x, y) - g0;
+        if (Math.max(...ring.map(([x, y]) => zt(x, y))) - z0 < 0.2) continue;
+        // 壁（外向きの法線）。上端は屋根の高さに合わせる
+        for (let i = 0; i < ring.length; i++) {
+          const p = ring[i], q = ring[(i + 1) % ring.length];
+          const ex = q[0] - p[0], ey = q[1] - p[1], len = Math.hypot(ex, ey);
+          if (len < 1e-3) continue;
+          const nx = ey / len, ny = -ex / len;
+          const zp = zt(p[0], p[1]), zq = zt(q[0], q[1]);
+          push(p[0], p[1], z0, nx, ny, 0); push(q[0], q[1], z0, nx, ny, 0); push(q[0], q[1], zq, nx, ny, 0);
+          push(p[0], p[1], z0, nx, ny, 0); push(q[0], q[1], zq, nx, ny, 0); push(p[0], p[1], zp, nx, ny, 0);
+        }
+        // 屋根（中庭の穴も反映）
+        const contour = ring.map(([x, y]) => new THREE.Vector2(x, y));
+        const holes = pc.holes.map((h) => h.map(([x, y]) => new THREE.Vector2(x, y)));
+        const pts = contour.concat(...holes);
+        for (const [a, bb, cc] of THREE.ShapeUtils.triangulateShape(contour, holes)) {
+          for (const k of [a, bb, cc]) push(pts[k].x, pts[k].y, zt(pts[k].x, pts[k].y), pc.n.x, pc.n.y, pc.n.z);
+        }
+      }
+    }
+    if (!pos.length) return;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    scene.add(mesh);
+    map.triggerRepaint();
+  }
+
+  /** 太陽の位置に光源を合わせる */
+  function setSun(s) {
+    if (!sun) return;
+    const up = s.altitude > 0;
+    const a = (s.azimuth * Math.PI) / 180, h = (Math.max(0.5, s.altitude) * Math.PI) / 180;
+    sun.position.set(Math.sin(a) * Math.cos(h) * 1500, Math.cos(a) * Math.cos(h) * 1500, Math.sin(h) * 1500);
+    sun.target.position.set(0, 0, 0);
+    sun.intensity = up ? 3.0 : 0;
+    sun.castShadow = up;
+    amb.intensity = up ? 1.0 : 0.6;
+    ground.visible = up;
+    if (enabled) map.triggerRepaint();
+  }
+
+  /** 窓を壁に描く（日が当たっている窓は黄色、当たらない窓は灰色） */
+  function setWindows(list) {
+    if (!winGroup) return;
+    winGroup.clear();
+    const g0 = S.groundZ ?? 0;
+    for (const w of list) {
+      const a = (w.normalAz * Math.PI) / 180, nx = Math.sin(a), ny = Math.cos(a);
+      const m = new THREE.Mesh(winGeo, w.lit ? winLit : winDark);
+      const px = w.x - nx * 0.22, py = w.y - ny * 0.22, pz = w.z - g0; // 壁面のすぐ外側
+      m.position.set(px, py, pz);
+      m.up.set(0, 0, 1);
+      m.lookAt(px + nx, py + ny, pz);
+      m.scale.set(w.ww || 1.69, w.wh || 2.03, 1);
+      m.add(new THREE.LineSegments(winEdge, winFrame)); // 窓の枠
+      winGroup.add(m);
+    }
+    if (enabled) map.triggerRepaint();
+  }
+
+  return {
+    setWindows,
+    setEnabled(on) { enabled = on; if (on) update(); map.triggerRepaint(); },
+    get enabled() { return enabled; },
+    update() { if (enabled) update(); },
+    setSun, setQuality,
+  };
+}

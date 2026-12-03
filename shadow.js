@@ -1,0 +1,430 @@
+// 日影の幾何計算（LOD1：外周形状を垂直に立ち上げた柱状モデル）
+// 緯度・経度はメートルに換算してから計算する（GRS80楕円体の子午線・卯酉線曲率半径を使用）。
+const RAD = Math.PI / 180;
+
+/** 基準点まわりの平面直交座標（東=x, 北=y, m）への変換器 */
+export function makeProjector(lat0, lng0) {
+  const a = 6378137, f = 1 / 298.257222101, e2 = f * (2 - f);
+  const s = Math.sin(lat0 * RAD), W = Math.sqrt(1 - e2 * s * s);
+  const mPerLat = (a * (1 - e2)) / W ** 3 * RAD;
+  const mPerLng = (a / W) * Math.cos(lat0 * RAD) * RAD;
+  return {
+    lat0, lng0, mPerLat, mPerLng,
+    toXY: (lng, lat) => [(lng - lng0) * mPerLng, (lat - lat0) * mPerLat],
+    toLL: (x, y) => [lng0 + x / mPerLng, lat0 + y / mPerLat],
+  };
+}
+
+/**
+ * 1棟の影の範囲。測定面（標高 z0）に落ちる影は、外周を影の方向へ s0〜s1 m だけずらした範囲の和集合になる。
+ * 影の長さの基本式：L = H ÷ tan(太陽高度)。ここで H は測定面からの高さ。
+ * 建物の地盤が測定面より高い場合（高台の建物など）は s0 > 0 となり、影は建物から離れた位置から始まる。
+ */
+export function shadowExtent(base, top, z0, sun) {
+  if (!sun || sun.altitude <= 0) return null;
+  if (top <= z0) return null; // 測定面より低い建物は影を落とさない
+  const t = Math.tan(sun.altitude * RAD);
+  const dx = -Math.sin(sun.azimuth * RAD), dy = -Math.cos(sun.azimuth * RAD); // 太陽と反対方向
+  const s0 = Math.max(0, base - z0) / t;
+  const s1 = Math.min((top - z0) / t, 5000);
+  return { s0, s1, dx, dy };
+}
+
+/** 影の多角形群。描画用（和集合が影の範囲になる）
+ * 凸形（長方形など大半の建物）：ずらした2つの外周の凸包1つだけ。
+ * 凹形（L字など）：s0でずらした外周 ＋ 影の進む側を向いた辺が掃く四角形。
+ * （ある点が影に入るなら、そこから太陽側へ戻ると外周に入る途中で必ず「影の進む側を向いた辺」を横切るため、これで和集合は過不足なく一致する）
+ */
+export function shadowPolygons(ringXY, ext) {
+  const { s0, s1, dx, dy } = ext;
+  const a = ringXY.map(([x, y]) => [x + dx * s0, y + dy * s0]);
+  const b = ringXY.map(([x, y]) => [x + dx * s1, y + dy * s1]);
+  const n = ringXY.length;
+  let area = 0, pos = 0, neg = 0;
+  for (let i = 0; i < n; i++) {
+    const p = ringXY[i], q = ringXY[(i + 1) % n], r = ringXY[(i + 2) % n];
+    area += p[0] * q[1] - q[0] * p[1];
+    const c = (q[0] - p[0]) * (r[1] - q[1]) - (q[1] - p[1]) * (r[0] - q[0]);
+    if (c > 1e-9) pos++; else if (c < -1e-9) neg++;
+  }
+  if (pos === 0 || neg === 0) return [convexHull(a.concat(b))];
+  const sign = area > 0 ? 1 : -1; // 反時計回りなら外向き法線は (ey, -ex)
+  const polys = [a];
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const ex = ringXY[j][0] - ringXY[i][0], ey = ringXY[j][1] - ringXY[i][1];
+    if (sign * (ey * dx - ex * dy) > 0) polys.push([a[i], a[j], b[j], b[i]]);
+  }
+  return polys;
+}
+
+/** 凸包（反時計回り） */
+export function convexHull(pts) {
+  const P = pts.slice().sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], up = [];
+  for (const p of P) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+  for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+  up.pop(); lo.pop();
+  return lo.concat(up);
+}
+
+const pointInRing = (x, y, r) => {
+  let c = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const [xi, yi] = r[i], [xj, yj] = r[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+};
+const segCross = (ax, ay, bx, by, cx, cy, dx, dy) => {
+  const d = (bx - ax) * (dy - cy) - (by - ay) * (dx - cx);
+  if (Math.abs(d) < 1e-12) return false;
+  const u = ((cx - ax) * (dy - cy) - (cy - ay) * (dx - cx)) / d;
+  const v = ((cx - ax) * (by - ay) - (cy - ay) * (bx - ax)) / d;
+  return u >= 0 && u <= 1 && v >= 0 && v <= 1;
+};
+
+/** 点(x,y)がこの建物の影に入るか：点から太陽の方向へ s0〜s1 の線分が建物の外周と交わるか */
+export function pointInShadow(x, y, ringXY, ext) {
+  const ax = x - ext.dx * ext.s0, ay = y - ext.dy * ext.s0;
+  const bx = x - ext.dx * ext.s1, by = y - ext.dy * ext.s1;
+  if (pointInRing(ax, ay, ringXY) || pointInRing(bx, by, ringXY)) return true;
+  for (let i = 0, j = ringXY.length - 1; i < ringXY.length; j = i++) {
+    if (segCross(ax, ay, bx, by, ringXY[j][0], ringXY[j][1], ringXY[i][0], ringXY[i][1])) return true;
+  }
+  return false;
+}
+
+export { pointInRing };
+
+/**
+ * 点の日照判定。buildings: [{ id, xy:外周(m), base, top, bbox:[minx,miny,maxx,maxy] }]
+ * 太陽が出ていなければ false（直射日光なし）。
+ */
+export function isSunlit(x, y, z0, sun, buildings, excludeId) {
+  if (!sun || sun.altitude <= 0) return false;
+  return sunBlocker(x, y, z0, sun, buildings, excludeId) === null;
+}
+
+/** 点(x,y,z0)から太陽の方向を遮っている建物を返す（遮るものがなければ null）。太陽が出ていなければ undefined */
+export function sunBlocker(x, y, z0, sun, buildings, excludeId) {
+  if (!sun || sun.altitude <= 0) return undefined;
+  const t = Math.tan(sun.altitude * RAD);
+  const dx = -Math.sin(sun.azimuth * RAD), dy = -Math.cos(sun.azimuth * RAD);
+  for (const b of buildings) {
+    if (b.id === excludeId || b.deleted || b.top <= z0) continue;
+    for (const p of b.parts || [b]) { // 斜線で切った建物は高さの違う部分ごとに判定
+      if (p.top <= z0) continue;
+      const s1 = Math.min((p.top - z0) / t, 5000);
+      // 太陽方向への線分の外接矩形で粗く除外
+      const ex = x - dx * s1, ey = y - dy * s1;
+      if (Math.max(x, ex) < p.bbox[0] || Math.min(x, ex) > p.bbox[2] || Math.max(y, ey) < p.bbox[1] || Math.min(y, ey) > p.bbox[3]) continue;
+      const ext = { s0: Math.max(0, b.base - z0) / t, s1, dx, dy };
+      if (pointInShadow(x, y, p.xy, ext)) return b;
+    }
+  }
+  return null;
+}
+
+/** 1日の日照タイムライン（step分刻み）。sunAt(分)→太陽位置 を受け取る。返り値は [{from,to,sun:bool}] */
+export function dayTimeline(fromMin, toMin, step, sunAt, test) {
+  const out = [];
+  for (let m = fromMin; m < toMin; m += step) {
+    const end = Math.min(m + step, toMin);
+    const lit = test(sunAt(m + (end - m) / 2));
+    const last = out[out.length - 1];
+    if (last && last.sun === lit) last.to = end; else out.push({ from: m, to: end, sun: lit });
+  }
+  return out;
+}
+
+// ---------- 窓 ----------
+/** 外周の各辺（壁）の向きと長さの一覧。窓を付ける壁を選ぶときに使う */
+export function wallList(ringXY) {
+  const n = ringXY.length;
+  let area = 0;
+  for (let i = 0; i < n; i++) { const p = ringXY[i], q = ringXY[(i + 1) % n]; area += p[0] * q[1] - q[0] * p[1]; }
+  const sign = area > 0 ? 1 : -1;
+  return ringXY.map((p, i) => {
+    const q = ringXY[(i + 1) % n], ex = q[0] - p[0], ey = q[1] - p[1], len = Math.hypot(ex, ey);
+    return { i, len, az: ((Math.atan2(sign * ey, -sign * ex) * 180) / Math.PI + 360) % 360 };
+  }).filter((w) => w.len >= 0.5);
+}
+
+/** 方位角（真北から時計回り°）どうしの差（0〜180°） */
+export const azDiff = (a, b) => { const d = Math.abs((((a - b) % 360) + 540) % 360 - 180); return d; };
+
+/**
+ * 窓の位置を建物の外周上に決める。指定した向き（az）に最も近い向きの壁を選び、
+ * 壁の pos（0〜1、壁を外から見て左端→右端）の位置から 0.3m 外側に測定点を置く。
+ * 返り値：{ x, y, normalAz（壁の実際の向き）, edge（辺の番号）, length（壁の長さ） }
+ */
+export function placeWindow(ringXY, az, pos = 0.5, edgeIndex = null) {
+  const n = ringXY.length;
+  let area = 0;
+  for (let i = 0; i < n; i++) { const p = ringXY[i], q = ringXY[(i + 1) % n]; area += p[0] * q[1] - q[0] * p[1]; }
+  const sign = area > 0 ? 1 : -1;
+  let best = null;
+  for (let i = 0; i < n; i++) {
+    const p = ringXY[i], q = ringXY[(i + 1) % n];
+    const ex = q[0] - p[0], ey = q[1] - p[1], len = Math.hypot(ex, ey);
+    if (len < 0.5) continue;
+    const nx = (sign * ey) / len, ny = (-sign * ex) / len; // 外向きの単位法線
+    const nAz = ((Math.atan2(nx, ny) * 180) / Math.PI + 360) % 360;
+    const score = edgeIndex != null ? (i === edgeIndex ? -1 : 1e9) : azDiff(nAz, az) - Math.min(len, 20) * 0.05; // 向きが近く、長い壁を優先
+    if (!best || score < best.score) best = { score, i, p, ex, ey, len, nx, ny, nAz };
+  }
+  if (!best) return null;
+  // 外から壁を見たとき左端→右端：反時計回りの外周では辺の向きと同じ、時計回りでは逆になる
+  const t = sign > 0 ? pos : 1 - pos;
+  return { x: best.p[0] + best.ex * t + best.nx * 0.3, y: best.p[1] + best.ey * t + best.ny * 0.3, normalAz: best.nAz, edge: best.i, length: best.len };
+}
+
+/**
+ * 窓面への直射日光の判定。太陽が壁の正面側（壁の向きとの差が90°未満）にあり、
+ * 窓から太陽の方向が周辺建物にも窓のある建物自身にも遮られていないとき true。
+ * win: { x, y, z（窓中心の標高）, normalAz }
+ */
+export function windowSunlit(win, sun, buildings) {
+  if (!sun || sun.altitude <= 0) return false;
+  if (azDiff(sun.azimuth, win.normalAz) >= 90) return false; // 太陽が壁の裏側
+  return isSunlit(win.x, win.y, win.z, sun, buildings, null);
+}
+
+/** 長方形の外周（中心 cx,cy、間口 w（回転0°で東西方向）、奥行 d、回転 rot°（時計回り））→ 平面座標の外周 */
+export function rectRing(cx, cy, w, d, rot) {
+  const r = (-rot * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
+  return [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([x, y]) => [cx + x * c - y * s, cy + x * s + y * c]);
+}
+
+/** 外周を囲む最小の長方形（建て替えの初期値に使う）。返り値 { cx, cy, w, d, rot }（rectRing と同じ表し方） */
+export function minRect(ringXY) {
+  const h = convexHull(ringXY);
+  let best = null;
+  for (let i = 0; i < h.length; i++) {
+    const p = h[i], q = h[(i + 1) % h.length];
+    const th = Math.atan2(q[1] - p[1], q[0] - p[0]), c = Math.cos(th), s = Math.sin(th);
+    let minu = Infinity, maxu = -Infinity, minv = Infinity, maxv = -Infinity;
+    for (const [x, y] of h) { const u = x * c + y * s, v = -x * s + y * c; minu = Math.min(minu, u); maxu = Math.max(maxu, u); minv = Math.min(minv, v); maxv = Math.max(maxv, v); }
+    const area = (maxu - minu) * (maxv - minv);
+    if (!best || area < best.area) {
+      const um = (minu + maxu) / 2, vm = (minv + maxv) / 2;
+      best = { area, cx: um * c - vm * s, cy: um * s + vm * c, w: maxu - minu, d: maxv - minv, th };
+    }
+  }
+  // 間口（w）を長い辺にそろえ、回転は -90〜90° に収める
+  let { w, d, th } = best;
+  if (d > w) { [w, d] = [d, w]; th += Math.PI / 2; }
+  let rot = (-th * 180) / Math.PI;
+  rot = ((rot + 90) % 180 + 180) % 180 - 90;
+  return { cx: best.cx, cy: best.cy, w: Math.round(w * 10) / 10, d: Math.round(d * 10) / 10, rot: Math.round(rot * 10) / 10 };
+}
+
+// ---------- 高度地区の北側斜線 ----------
+/**
+ * 高度地区（斜線型）の高さの上限（地盤面からの高さ m）。d：建物の部分から北側の境界線までの真北方向の水平距離（m）
+ * 第1種：0.6d＋5m／第2種：8m以内 1.25d＋5m、8m超 0.6(d−8)＋15m／第3種：8m以内 1.25d＋10m、8m超 0.6(d−8)＋20m
+ * （板橋区「東京都市計画高度地区」の規定による）
+ */
+export function heightLimit(kind, d) {
+  if (kind === 1) return 5 + 0.6 * d;
+  if (kind === 2) return d <= 8 ? 5 + 1.25 * d : 15 + 0.6 * (d - 8);
+  if (kind === 3) return d <= 8 ? 10 + 1.25 * d : 20 + 0.6 * (d - 8);
+  return Infinity;
+}
+
+/** 外周を東西方向の帯 y0≦y≦y1 で切り取る（Sutherland–Hodgman 法） */
+export function clipBand(ring, y0, y1) {
+  const clip = (pts, keep, yb) => {
+    const out = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      const ia = keep(a[1]), ib = keep(b[1]);
+      if (ia) out.push(a);
+      if (ia !== ib) { const t = (yb - a[1]) / (b[1] - a[1]); out.push([a[0] + (b[0] - a[0]) * t, yb]); }
+    }
+    return out;
+  };
+  return clip(clip(ring, (y) => y >= y0, y0), (y) => y <= y1, y1);
+}
+
+/**
+ * 高度地区の北側斜線で建物を切り下げ、高さの違う帯状の部分に分ける。
+ * 北側の境界線は、建物の最も北の位置から northDist（m）北にある東西方向の線とみなす。
+ * 帯の北端（いちばん厳しい位置）で上限を決めるので、各部分は必ず上限以下になる。
+ * yMaxRef：建物全体のいちばん北の y（省略時はこの外周の北端）
+ * 返り値：[{ xy, h（地盤面からの高さ） }]
+ */
+export function slopeParts(ringXY, H, kind, northDist, absMax = Infinity, step = 0.5, yMaxRef = null) {
+  let minY = Infinity, maxY = -Infinity;
+  for (const [, y] of ringXY) { minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
+  // 北側の境界線の位置は、建物全体のいちばん北（yMaxRef）を基準にする（部分ごとに切るときも同じ線になるように）
+  const yN = (yMaxRef ?? maxY) + Math.max(0, northDist);
+  const cap = Math.min(H, absMax || Infinity);
+  const bands = [];
+  for (let y = minY; y < maxY - 1e-6; y += step) {
+    const y1 = Math.min(y + step, maxY);
+    const h = Math.floor(Math.min(cap, heightLimit(kind, yN - y1)) * 100 + 1e-9) / 100; // 上限を超えないよう切り捨て
+    const last = bands[bands.length - 1];
+    if (last && last.h === h) last.y1 = y1; else bands.push({ y0: y, y1, h });
+  }
+  const parts = [];
+  for (const bd of bands) {
+    if (bd.h <= 0) continue;
+    const xy = clipBand(ringXY, bd.y0, bd.y1);
+    if (xy.length < 3) continue;
+    let a = 0; for (let i = 0; i < xy.length; i++) { const p = xy[i], q = xy[(i + 1) % xy.length]; a += p[0] * q[1] - q[0] * p[1]; }
+    if (Math.abs(a) < 0.01) continue;
+    parts.push({ xy, h: bd.h });
+  }
+  return parts;
+}
+
+/** 建物（斜線で切った部分を含む）が測定面 z0 に落とす影の多角形（すべて反時計回り）と外接矩形 */
+export function buildingShadow(b, z0, sun) {
+  const polys = [];
+  let bb = null;
+  for (const p of b.parts || [b]) {
+    const e = shadowExtent(b.base, p.top, z0, sun);
+    if (!e) continue;
+    const ox = e.dx * e.s1, oy = e.dy * e.s1;
+    const pb = [p.bbox[0] + Math.min(0, ox), p.bbox[1] + Math.min(0, oy), p.bbox[2] + Math.max(0, ox), p.bbox[3] + Math.max(0, oy)];
+    bb = bb ? [Math.min(bb[0], pb[0]), Math.min(bb[1], pb[1]), Math.max(bb[2], pb[2]), Math.max(bb[3], pb[3])] : pb;
+    for (const poly of shadowPolygons(p.xy, e)) {
+      let a = 0; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) a += poly[j][0] * poly[i][1] - poly[i][0] * poly[j][1];
+      if (Math.abs(a) < 1e-4) continue;
+      polys.push(a > 0 ? poly : poly.slice().reverse());
+    }
+  }
+  return polys.length ? { polys, bbox: bb } : null;
+}
+
+// ---------- 建物の一部の高さを変える（ポーチ・下屋など） ----------
+export const ringArea = (xy) => { let a = 0; for (let i = 0; i < xy.length; i++) { const p = xy[i], q = xy[(i + 1) % xy.length]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; };
+
+/** 外周を直線 a→b で切り、左側（left=true）または右側を残す（Sutherland–Hodgman 法の1辺分） */
+function clipLine(poly, a, b, left) {
+  const side = (p) => { const v = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]); return left ? v >= 0 : v <= 0; };
+  const out = [];
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i], q = poly[(i + 1) % poly.length];
+    const ip = side(p), iq = side(q);
+    if (ip) out.push(p);
+    if (ip !== iq) {
+      const dx = b[0] - a[0], dy = b[1] - a[1];
+      const den = dx * (q[1] - p[1]) - dy * (q[0] - p[0]);
+      if (Math.abs(den) > 1e-12) { const t = (dy * (p[0] - a[0]) - dx * (p[1] - a[1])) / den; out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+    }
+  }
+  return out;
+}
+
+/**
+ * 外周 ring を、へこみのない範囲 cut で切り分ける。cut がへこみを持つ場合は外側を囲む形（凸包）で切る。
+ * 返り値：{ inside: 範囲の中の部分（なければ null）, outside: 範囲の外の部分の配列 }
+ */
+export function splitByConvex(ring, cut) {
+  const hull = convexHull(cut); // 反時計回り
+  const keep = (xy) => xy.length >= 3 && Math.abs(ringArea(xy)) > 0.01;
+  const outside = [];
+  let cur = ring;
+  for (let i = 0; i < hull.length && cur.length >= 3; i++) {
+    const a = hull[i], b = hull[(i + 1) % hull.length];
+    const out = clipLine(cur, a, b, false);
+    if (keep(out)) outside.push(out);
+    cur = clipLine(cur, a, b, true);
+  }
+  return { inside: keep(cur) ? cur : null, outside };
+}
+
+// ---------- 高度地区の北側斜線：北を向いた壁ごとに、壁と平行な境界線から上限の面を作る ----------
+// 上限は「真北方向の水平距離 d」で決まる。北側の境界線が壁と平行（壁の外向きの向きが真北から θ）なら、
+// 壁から直角に t 入った地点の d は (境界線まで g ＋ t) ÷ cosθ。よって壁の線上で軒の高さが一定、勾配は k÷cosθ になる。
+const LIMIT_PIECES = {
+  1: [[5, 0.6]],
+  2: [[5, 1.25], [15 - 0.6 * 8, 0.6]],
+  3: [[10, 1.25], [20 - 0.6 * 8, 0.6]],
+};
+
+/** 外周の外形（凸包）の辺のうち、外向きの向きが真北から90°未満のもの：{ p0, nx, ny, cos, az（外向きの方位角°）, len } */
+export function northWalls(ring) {
+  const hull = convexHull(ring); // 反時計回り：辺 (dx,dy) の外向き法線は (dy,−dx)
+  const out = [];
+  for (let i = 0; i < hull.length; i++) {
+    const p = hull[i], q = hull[(i + 1) % hull.length];
+    const dx = q[0] - p[0], dy = q[1] - p[1], len = Math.hypot(dx, dy);
+    if (len < 0.3) continue;
+    const nx = dy / len, ny = -dx / len;
+    // 真北から70°以上ずれた壁（ほぼ東・西向き）は除く：その壁と平行な境界線より先に、北側の境界線に当たるのがふつうのため
+    if (ny <= Math.cos((70 * Math.PI) / 180)) continue;
+    out.push({ p0: p, p1: q, nx, ny, cos: ny, az: ((Math.atan2(nx, ny) * 180) / Math.PI + 360) % 360, len });
+  }
+  return out;
+}
+
+/** 北を向いた壁ごとの上限の面 z = a + bx·x + by·y（地盤面からの高さ）。gap：壁から壁と平行な境界線までの距離 */
+export function slopePlanes(ring, kind, gap) {
+  const pieces = LIMIT_PIECES[kind]; if (!pieces) return [];
+  const planes = [];
+  for (const w of northWalls(ring)) {
+    const n0 = w.nx * w.p0[0] + w.ny * w.p0[1]; // 壁の線：n·p = n0、内側に t = n0 − n·p
+    for (const [c, k] of pieces) {
+      const s = k / w.cos;
+      planes.push({ a: c + s * (Math.max(0, gap) + n0), bx: -s * w.nx, by: -s * w.ny, wall: w });
+    }
+  }
+  return planes;
+}
+export const planeZ = (pl, x, y) => pl.a + pl.bx * x + pl.by * y;
+export const roofZ = (planes, x, y, cap = Infinity) => planes.reduce((m, pl) => Math.min(m, planeZ(pl, x, y)), cap);
+
+/** 外周を一次式 f(x,y) ≥ 0 の側で切る */
+export function clipLinear(poly, f) {
+  const out = [];
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i], q = poly[(i + 1) % poly.length];
+    const fp = f(p[0], p[1]), fq = f(q[0], q[1]);
+    if (fp >= 0) out.push(p);
+    if ((fp >= 0) !== (fq >= 0)) { const t = fp / (fp - fq); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+  }
+  return out.length >= 3 && Math.abs(ringArea(out)) > 0.01 ? out : null;
+}
+
+/**
+ * 斜めの屋根を、計算用に高さ step ごとの層（入れ子の柱）に分ける。どの層も屋根の下に収まる。
+ * 返り値：[{ xy, h }]（h：地盤面からの高さ）
+ */
+export function slopeLayers(xy, H, planes, step = 0.25) {
+  if (!planes.length) return [{ xy, h: H }];
+  const zmin = Math.min(...xy.map(([x, y]) => roofZ(planes, x, y, H)));
+  if (zmin >= H - 1e-9) return [{ xy, h: H }];
+  const parts = [];
+  let L = Math.floor(zmin / step + 1e-9) * step;
+  if (L > 0) parts.push({ xy, h: L });
+  for (L += step; ; L += step) {
+    const lev = Math.min(L, H);
+    let reg = xy;
+    for (const pl of planes) { reg = clipLinear(reg, (x, y) => planeZ(pl, x, y) - lev); if (!reg) break; }
+    if (!reg) break;
+    parts.push({ xy: reg, h: lev });
+    if (lev >= H) break;
+  }
+  return parts;
+}
+
+/** 3D 用：屋根を面ごとの領域に分ける。返り値：[{ xy, pl }]（pl が null なら高さ H の平らな屋根） */
+export function roofFacets(xy, H, planes) {
+  const all = planes.map((pl) => ({ pl, f: (x, y) => planeZ(pl, x, y) })).concat([{ pl: null, f: () => H }]);
+  const out = [];
+  for (let j = 0; j < all.length; j++) {
+    let reg = xy;
+    for (let k = 0; k < all.length && reg; k++) {
+      if (k === j) continue;
+      // この面がいちばん低い範囲（同じ高さのときは番号の小さいほうに入れる）
+      reg = clipLinear(reg, (x, y) => all[k].f(x, y) - all[j].f(x, y) - (k < j ? 1e-9 : 0));
+    }
+    if (reg) out.push({ xy: reg, pl: all[j].pl });
+  }
+  return out;
+}
