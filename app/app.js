@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js?v=52';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=52';
-import { initFeatures } from './features.js?v=52';
-import { createView3D, RADIUS_3D } from './view3d.js?v=52';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js?v=53';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=53';
+import { initFeatures } from './features.js?v=53';
+import { createView3D, RADIUS_3D } from './view3d.js?v=53';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -195,6 +195,8 @@ async function loadBuildings() {
     let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity, cx = 0, cy = 0;
     for (const [x, y] of xy) { minx = Math.min(minx, x); maxx = Math.max(maxx, x); miny = Math.min(miny, y); maxy = Math.max(maxy, y); cx += x; cy += y; }
     const b = { id: r.i, r, xy, bbox: [minx, miny, maxx, maxy], cx: cx / xy.length, cy: cy / xy.length, base: r.b };
+    // LOD2の屋根面から取り出した高さの違う部分（実測高さとLOD1が大きく違う建物だけ）
+    if (Array.isArray(r.p) && r.p.length) b.lod2 = r.p.map((p) => ({ xy: p.g.map(([lng, lat]) => S.proj.toXY(lng, lat)), h: Math.round((p.t - r.b) * 100) / 100 }));
     S.baseList.push(b);
   }
   applyHeights();
@@ -209,6 +211,9 @@ function applyHeights() {
     const estimated = r.h == null; // 実測高さがない建物は一律値（推定）
     let H = S.basis === 'measured' && r.h != null ? r.h : lod1H;
     b.state = estimated ? 'est' : 'plateau';
+    // LOD2の部分がある建物は、部分ごとの高さで計算する（高さを手で入力したときは、その高さの1つの箱にする）
+    b.useLod2 = !!b.lod2 && !(ed && Number.isFinite(ed.H));
+    if (b.useLod2) H = Math.max(...b.lod2.map((p) => p.h));
     if (ed && Number.isFinite(ed.H)) { H = ed.H; b.state = 'edit'; }
     b.deleted = !!(ed && ed.deleted);
     b.H = H; b.top = r.b + H; b.lod1H = lod1H; b.estimated = estimated;
@@ -478,6 +483,8 @@ function renderBuilding() {
   row('計算に使う高さ', `${b.H.toFixed(1)} m`, b.state === 'est' ? ['est', '推定（一律3m）'] : src);
   row('LOD1の高さ', `${b.lod1H.toFixed(1)} m（屋根の中央値）`);
   row('実測高さ', r.h != null ? `${r.h.toFixed(1)} m（最も高い部分）` : '未取得');
+  if (b.useLod2) row('形', `LOD2から取り出した形（${b.lod2.length}部分、最も高い部分 ${Math.max(...b.lod2.map((p) => p.h)).toFixed(1)} m）`, ['src', 'PLATEAU LOD2']);
+  else if (r.h != null && b.state !== 'edit' && r.h - b.H >= 20) row('要確認', `実測高さが計算に使う高さより${(r.h - b.H).toFixed(1)}m高いため、高い部分がある可能性があります。必要なら「一部の高さを変える」で直してください`, ['warn', '要確認']);
   row('地上階数', r.s != null ? `${r.s}階` : '未取得');
   row('用途', USAGE[r.u] || (r.u ? `コード ${r.u}` : '未取得'));
   row('地盤の標高', `${r.b.toFixed(2)} m`);

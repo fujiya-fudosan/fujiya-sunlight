@@ -239,5 +239,22 @@ check('東京 2026-06-20 日の出 4:25・日の入り 19:00', fmtTime(tokyo2.su
   check('2つの壁の軒の高さは同じ（10＋1.25×0.5÷cos45°）', eaves.every((e) => near(e, 10 + 0.625 / Math.SQRT1_2, 1e-6)), eaves.map((e) => e.toFixed(3) + 'm').join('・'));
 }
 
+
+// 17) LOD2の屋根面から高さの違う部分を取り出す（サンシャインシティのように低層部とタワーが1つの箱になっている建物）
+{
+  const poly = (pts) => `<gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>${pts.map((p) => p.join(' ')).join(' ')}</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember>`;
+  const sq = (la0, la1, lo0, lo1, z) => [[la0, lo0, z], [la1, lo0, z], [la1, lo1, z], [la0, lo1, z], [la0, lo0, z]];
+  const roof = (pts) => `<bldg:boundedBy><bldg:RoofSurface gml:id="r"><bldg:lod2MultiSurface><gml:MultiSurface>${poly(pts)}</gml:MultiSurface></bldg:lod2MultiSurface></bldg:RoofSurface></bldg:boundedBy>`;
+  const bldg = (mh) => `<core:cityObjectMember><bldg:Building gml:id="x"><bldg:measuredHeight uom="m">${mh}</bldg:measuredHeight>`
+    + `<bldg:lod1Solid><gml:Solid><gml:exterior><gml:CompositeSurface>${poly(sq(35.729, 35.7300, 139.719, 139.720, 30))}${poly(sq(35.729, 35.7300, 139.719, 139.720, 70.8))}</gml:CompositeSurface></gml:exterior></gml:Solid></bldg:lod1Solid>`
+    + `<bldg:lod2Solid><gml:Solid/></bldg:lod2Solid>${roof(sq(35.729, 35.7297, 139.719, 139.720, 70))}${roof(sq(35.7297, 35.7300, 139.719, 139.720, 264.1))}`
+    + `<uro:buildingID>13116-bldg-test</uro:buildingID></bldg:Building></core:cityObjectMember>`;
+  const [t1] = parseCityGml(bldg(234.1));
+  const hs = (t1.p || []).map((x) => +(x.t - t1.b).toFixed(1)).sort((a, b) => a - b);
+  check('LOD2 部分の取り出し（低層部40m＋タワー234m）', hs.length === 2 && hs[0] === 40 && hs[1] === 234.1, JSON.stringify(hs));
+  const [t2] = parseCityGml(bldg(45));
+  check('LOD2 実測高さがLOD1と近い建物は取り出さない', !t2.p, t2.p ? '取り出した' : 'なし');
+}
+
 console.log(`\n結果: OK ${ok} / NG ${ng}`);
 process.exit(ng ? 1 : 0);

@@ -88,6 +88,7 @@ details summary { cursor: pointer; color: var(--green-dark); min-height: 32px; }
 .tag { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 12px; margin-left: 4px; }
 .tag.est { background: #ecedec; }
 .tag.edit { background: #fde6c8; color: #7a4300; }
+.tag.warn { background: #fbe0dc; color: #8a1f11; }
 .tag.src { background: var(--green-pale); color: var(--green-dark); }
 
 .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 12px; font-size: 13px; }

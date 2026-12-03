@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=52';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect } from './shadow.js?v=52';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=53';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect } from './shadow.js?v=53';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -113,8 +113,9 @@ export function initFeatures(C) {
    */
   function applyShape(nb, cuts, sl) {
     const useSlope = sl && [1, 2, 3].includes(sl.kind);
-    if (!cuts?.length && !useSlope) return nb;
-    let pieces = [{ xy: nb.xy, h: nb.H }];
+    const lod2 = nb.useLod2 && nb.lod2?.length ? nb.lod2 : null; // LOD2の屋根面から取り出した部分
+    if (!cuts?.length && !useSlope && !lod2) return nb;
+    let pieces = lod2 ? lod2.map((p) => ({ xy: p.xy, h: p.h })) : [{ xy: nb.xy, h: nb.H }];
     for (const c of cuts || []) {
       const cxy = c.ring.map(([lng, lat]) => S.proj.toXY(lng, lat));
       const next = [];
@@ -165,10 +166,11 @@ export function initFeatures(C) {
       const ch = scen?.changes?.[b.id];
       const cuts0 = b.userItem ? b.userItem.cuts : b.cuts;
       const slope0 = b.userItem ? b.userItem.slope : b.slopeEdit;
-      if (!ch) { out.push(cuts0?.length || slope0 ? applyShape({ ...b }, cuts0, slope0) : b); continue; }
+      if (!ch) { out.push(cuts0?.length || slope0 || b.useLod2 ? applyShape({ ...b }, cuts0, slope0) : b); continue; }
       const r = ch.ring ? { ...b.r, g: [ch.ring] } : b.r;
       const nb = ch.ring ? mkBuilding(b.id, r, b.userItem ? { userItem: b.userItem, kind: b.kind } : {}) : { ...b };
       nb.H = Number.isFinite(ch.H) ? ch.H : b.H;
+      nb.useLod2 = !!b.useLod2 && !Number.isFinite(ch.H) && !ch.ring; // 高さや外周を変えたら、LOD2の形は使わない
       nb.top = nb.base + nb.H; nb.lod1H = b.lod1H; nb.estimated = b.estimated;
       nb.deleted = !!ch.deleted || b.deleted; nb.state = 'scen'; nb.scenChanged = true;
       // 建て替え（外周の変更）では元の部分の高さ・屋根の斜線は使わない
