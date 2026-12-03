@@ -106,7 +106,7 @@ for (const [code, list] of [...meshes].sort()) {
   let minx = 180, miny = 90, maxx = -180, maxy = -90, maxTop = -Infinity;
   for (const b of uniq) {
     for (const p of b.g[0]) { minx = Math.min(minx, p[0]); maxx = Math.max(maxx, p[0]); miny = Math.min(miny, p[1]); maxy = Math.max(maxy, p[1]); }
-    maxTop = Math.max(maxTop, b.t - b.b);
+    maxTop = Math.max(maxTop, b.t - b.b, ...(b.p || []).map((x) => x.t - b.b));
   }
   await writeFile(`${OUT}/bldg/${code}.json`, JSON.stringify(uniq));
   index.push({ m: code, n: uniq.length, bbox: [minx, miny, maxx, maxy].map((v) => Math.round(v * 1e6) / 1e6), maxH: Math.round(maxTop * 10) / 10 });
@@ -123,6 +123,7 @@ const meta = {
     i: '建物ID（uro:buildingID）', g: '外周 [外周リング, 穴リング...] の [経度,緯度]', b: '地盤の標高(m)', t: 'LOD1上端の標高(m)',
     h: '実測高さ(m)・未取得はnull', s: '地上階数・未取得はnull', u: '用途コード(bldg:usage)', y: '調査年', c: '作成日',
     ht: 'LOD1高さの取得方法コード', l2: 'LOD2の有無', w: '自治体コード',
+    p: 'LOD2の屋根面から取り出した高さの違う部分 [{ g: 外周の[経度,緯度], t: 上端の標高(m) }]（実測高さがLOD1より大きく高い建物だけ）',
   },
   attribution: '出典：国土交通省 Project PLATEAU 3D都市モデル（G空間情報センター）を加工して作成',
   sources,

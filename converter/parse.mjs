@@ -38,11 +38,49 @@ const parseSolid = (solid) => {
 
 const num = (v) => (v == null || v === '' ? null : Number(v));
 
+// 平面の面積（m²）。[経度,緯度] の点列を、その場所の緯度で平面に直して計算する
+const planArea = (ring) => {
+  if (ring.length < 3) return 0;
+  const lat0 = ring[0][1] * Math.PI / 180;
+  const kx = 111320 * Math.cos(lat0), ky = 110574;
+  let a = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const [x1, y1] = ring[i], [x2, y2] = ring[(i + 1) % ring.length];
+    a += (x1 * kx) * (y2 * ky) - (x2 * kx) * (y1 * ky);
+  }
+  return Math.abs(a) / 2;
+};
+
+// LOD2を使う条件：実測高さ（最も高い部分）がLOD1の高さより10m以上、かつ1.3倍以上高い建物
+export const LOD2_MIN_DIFF = 10, LOD2_MIN_RATIO = 1.3;
+export const needsLod2 = (h, lod1H) => h != null && h - lod1H >= LOD2_MIN_DIFF && h >= LOD2_MIN_RATIO * lod1H;
+
+/**
+ * LOD2の屋根面（bldg:RoofSurface）→ 高さの違う部分 [{ g: [経度,緯度]の外周, t: 上端の標高 }]
+ * 屋根面1枚ごとに平面の形を取り、高さはその面の最も高い点にする（斜めの屋根は高めに＝影は大きめに出る）。
+ * 平面で0.5m²未満の面（ほぼ垂直な面や細かい飾り）は除く。取り出せなければ null
+ */
+export function parseRoofParts(s) {
+  const parts = [];
+  for (const rs of s.matchAll(/<bldg:RoofSurface[\s>][\s\S]*?<\/bldg:RoofSurface>/g)) {
+    for (const m of rs[0].matchAll(/<gml:Polygon[^>]*>([\s\S]*?)<\/gml:Polygon>/g)) {
+      const ex = one(m[1], /<gml:exterior>[\s\S]*?<gml:posList[^>]*>([^<]+)</);
+      if (!ex) continue;
+      const pts = parsePosList(ex);
+      const ring = pts.map((q) => [q[0], q[1]]);
+      if (planArea(ring) < 0.5) continue;
+      parts.push({ g: ring, t: Math.round(Math.max(...pts.map((q) => q[2])) * 100) / 100 });
+    }
+  }
+  return parts.length ? parts : null;
+}
+
 /**
  * CityGML テキスト → 建物レコード配列
  * i: 建物ID / g: 外周（[外周, 穴...]、[経度,緯度]） / b: 地盤の標高 / t: 上端の標高（LOD1）
  * h: 実測高さ（未取得は null） / s: 地上階数（未取得は null） / u: 用途コード
  * y: 調査年 / c: 作成日 / ht: LOD1高さの取得方法コード / l2: LOD2 の有無（1/0）
+ * p: LOD2の屋根面から取り出した高さの違う部分 [{ g, t }]（実測高さとLOD1が大きく違う建物だけ。ない建物は項目なし）
  * k: 高度地区（都市計画決定情報 key 105 のコード。1:第一種 2:第二種 3:第三種 4:最高限度・最低限度のみ 9:不明、なしは null）
  */
 export function parseCityGml(text) {
@@ -67,8 +105,16 @@ export function parseCityGml(text) {
       l2: s.includes('<bldg:lod2Solid>') ? 1 : 0,
       k: num(one(s, /<uro:key[^>]*>105<\/uro:key>\s*<uro:codeValue[^>]*>([^<]+)</)),
     };
+    // 1つの箱（LOD1）で、実測高さと大きく違う建物は、LOD2の屋根面から部分ごとの高さを取り出す
+    let p = null;
+    if (solids.length === 1 && common.l2 && needsLod2(h, solids[0].top - solids[0].base)) {
+      p = parseRoofParts(s);
+      if (p && Math.max(...p.map((x) => x.t)) <= solids[0].top + 0.5) p = null; // LOD1より高い部分がなければ使わない
+    }
     solids.forEach((sd, k) => {
-      out.push({ i: solids.length > 1 ? `${id}#${k + 1}` : id, g: sd.rings, b: sd.base, t: sd.top, ...common });
+      const rec = { i: solids.length > 1 ? `${id}#${k + 1}` : id, g: sd.rings, b: sd.base, t: sd.top, ...common };
+      if (p) rec.p = p;
+      out.push(rec);
     });
   }
   return out;
