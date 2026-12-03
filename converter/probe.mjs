@@ -69,34 +69,37 @@ async function readEntry(url, f) {
   return (f.method === 8 ? inflateRawSync(comp) : comp).toString('utf8');
 }
 
-// 一時的な調査用：豊島区・板橋区のLOD2部分の取り出し結果を確かめる
-const want = ['13116-bldg-2315', '13116-bldg-2072', '13119-bldg-992', '13119-bldg-2484', '13116-bldg-3646'];
-let nP = 0, parts = [];
-for (const w of wards.filter((x) => x.code !== '13117')) {
+// 一時的な調査用：3区のLOD3（窓・扉を含む建物）の数を数える
+const TAGS = ['bldg:lod3Solid', 'bldg:lod3MultiSurface', 'bldg:Window', 'bldg:Door', 'bldg:lod2Solid'];
+for (const w of wards) {
   const pkg = (await (await get(CKAN + w.dataset)).json()).result;
   const res = pkg.resources.find((r) => /CityGML/.test(r.name) && /\.zip$/i.test(r.url));
-  const files = (await listZip(res.url)).filter((f) => /^udx\/bldg\/[^/]+_bldg_\d+_op\.gml$/.test(f.name));
-  for (const f of files) {
+  const all = await listZip(res.url);
+  const bldgFiles = all.filter((f) => /^udx\/bldg\//.test(f.name) && /\.gml$/i.test(f.name));
+  const odd = bldgFiles.filter((f) => !/^udx\/bldg\/[^/]+_bldg_\d+_op\.gml$/.test(f.name));
+  console.log(`## ${w.name}: bldgのGML ${bldgFiles.length}個（通常と違う名前 ${odd.length}個 ${odd.slice(0, 5).map((f) => f.name).join(', ')}）`);
+  const lod3Dirs = [...new Set(all.filter((f) => /lod3/i.test(f.name)).map((f) => f.name.split('/').slice(0, 3).join('/')))];
+  console.log('  名前にlod3を含むもの', lod3Dirs.slice(0, 10));
+  let nB = 0, nL2 = 0, nL3 = 0, nWin = 0, nDoor = 0; const ex = [];
+  for (const f of bldgFiles) {
     const txt = await readEntry(res.url, f);
-    if (!want.some((id) => txt.includes(id)) && !/5339457[67]|5339467/.test(f.name)) continue;
-    for (const id of want) {
-      const k = txt.indexOf(`<uro:buildingID>${id}<`);
-      if (k < 0) continue;
-      const st = txt.lastIndexOf('<core:cityObjectMember>', k), en = txt.indexOf('</core:cityObjectMember>', k);
-      const s = txt.slice(st, en);
-      const tags = {}; for (const m of s.matchAll(/<(bldg:[A-Za-z0-9]+)[\s>]/g)) tags[m[1]] = (tags[m[1]] || 0) + 1;
-      console.log('==', id, f.name, '文字数', s.length, JSON.stringify(tags));
+    const members = txt.split('<core:cityObjectMember>').slice(1);
+    for (const s of members) {
+      if (!s.includes('<bldg:Building ')) continue;
+      nB++;
+      if (s.includes('<bldg:lod2Solid')) nL2++;
+      const l3 = s.includes('<bldg:lod3Solid') || s.includes('<bldg:lod3MultiSurface');
+      if (!l3) continue;
+      nL3++;
+      const wn = (s.match(/<bldg:Window[\s>]/g) || []).length, dr = (s.match(/<bldg:Door[\s>]/g) || []).length;
+      nWin += wn; nDoor += dr;
+      const id = (s.match(/<uro:buildingID>([^<]+)</) || [])[1];
+      const u = (s.match(/<bldg:usage[^>]*>([^<]+)</) || [])[1];
+      const st = (s.match(/<bldg:storeysAboveGround>([^<]+)</) || [])[1];
+      const pos = (s.match(/<gml:posList[^>]*>\s*([\d.]+)\s+([\d.]+)/) || []);
+      if (ex.length < 60) ex.push(`${id} 用途${u} ${st}階 窓${wn} 扉${dr} ${pos[1]},${pos[2]} ${f.name.split('/').pop()}`);
     }
-    const recs = parseCityGml(txt);
-    for (const r of recs) if (r.p) {
-      nP++; parts.push(r.p.length);
-      if (want.includes(r.i)) {
-        const hs = r.p.map((x) => +(x.t - r.b).toFixed(1)).sort((a, b) => b - a);
-        console.log('部分', r.i, 'LOD1', (r.t - r.b).toFixed(1), '実測', r.h, '部分数', r.p.length, '高さ上位', hs.slice(0, 8).join(','), '下位', hs.slice(-5).join(','), 'JSON', JSON.stringify(r.p).length);
-      }
-    }
-    console.log(f.name, '建物', recs.length, 'p付き累計', nP);
   }
+  console.log(`  建物 ${nB} / LOD2あり ${nL2} / LOD3あり ${nL3} / 窓 ${nWin} / 扉 ${nDoor}`);
+  for (const e of ex) console.log('   ', e);
 }
-parts.sort((a, b) => a - b);
-console.log('p付き', nP, '部分数 中央値', parts[parts.length >> 1], '最大', parts.at(-1), '合計', parts.reduce((s, x) => s + x, 0));
