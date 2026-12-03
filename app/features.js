@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=51';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect } from './shadow.js?v=51';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=52';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect } from './shadow.js?v=52';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -24,6 +24,7 @@ export function initFeatures(C) {
   S.drawMode = null; // { kind:'plan'|'reshape', pts:[[lng,lat]], bid }
   const saveScen = () => save(SCEN_KEY, S.scenarios);
   const saveWin = () => save(WIN_KEY, S.windows);
+  let wallHostId = null; // 窓の「壁」を選んだ建物。描き直しても同じ建物なら、その壁を選んだままにする
   const saveExtra = () => save(EXTRA_KEY, S.extra);
   const saveTrash = () => save(TRASH_KEY, S.trash);
   const isGlobalExtra = (b) => b.kind === 'extra' && !b.userItem?.ex; // 以前の仕組みで現況に追加した地図にない建物（全検討プラン共通）
@@ -699,15 +700,26 @@ export function initFeatures(C) {
     return { ...pw, z: b.base + w.h };
   }
   function fillWallSelect() {
-    const b = winHost(); const sel = $('winWall'); sel.replaceChildren();
+    const b = winHost(); const sel = $('winWall'); const prev = sel.value; sel.replaceChildren();
     const o0 = el('option', null, '向きに最も近い壁（自動）'); o0.value = ''; sel.append(o0);
-    if (!b) return;
+    if (!b) { wallHostId = null; return; }
     const az = Number($('winAz').value);
     for (const w of wallList(b.xy).filter((w) => azDiff(w.az, az) <= 45).sort((p, q) => q.len - p.len)) {
       const o = el('option', null, `${dirName(w.az)}向きの壁（${w.az.toFixed(0)}°・長さ${w.len.toFixed(1)}m）`); o.value = String(w.i); sel.append(o);
     }
+    if (b.id === wallHostId && prev !== '' && [...sel.options].some((o) => o.value === prev)) sel.value = prev;
+    wallHostId = b.id;
   }
   $('winAz').addEventListener('change', fillWallSelect);
+  // 最後に使った窓の設定（向き・種類・階・高さ・位置）。次に開いたときの初期値にする
+  const WIN_LAST_KEY = 'fujiya-sunlight-win-last-v1';
+  const winLast = load(WIN_LAST_KEY, null);
+  if (winLast && typeof winLast === 'object') {
+    if ([...$('winAz').options].some((o) => o.value === String(winLast.az))) $('winAz').value = String(winLast.az);
+    if (winLast.t in WIN_TYPES) $('winType').value = winLast.t;
+    if (Number.isFinite(winLast.h) && winLast.h >= 0 && winLast.h <= 300) $('winH').value = String(winLast.h);
+    if (Number.isFinite(winLast.pos)) $('winPos').value = String(Math.max(0, Math.min(100, winLast.pos)));
+  }
   $('winAdd').addEventListener('click', () => {
     const b = winHost();
     if (!b) { toast('窓を付ける建物（対象建物か計画建物）をクリックして選んでください'); return; }
@@ -717,10 +729,12 @@ export function initFeatures(C) {
     const edge = $('winWall').value === '' ? null : Number($('winWall').value);
     const t = $('winType').value in WIN_TYPES ? $('winType').value : 'haki';
     list.push({ id: uid('w'), name: ($('winName').value || '').trim().slice(0, 20) || `${dirName(az)}の${WIN_TYPES[t].name}${list.length + 1}`, t, h, az, pos: Math.max(0, Math.min(100, pos || 50)), edge });
-    $('winName').value = ''; saveWin(); renderWindows(); C.scheduleDraw();
+    $('winName').value = ''; saveWin();
+    save(WIN_LAST_KEY, { az, t, h, pos: Math.max(0, Math.min(100, pos || 50)), f: winFloor });
+    renderWindows(); C.scheduleDraw();
   });
   // 階のボタン：窓の種類に合った中心の高さを入れる。種類を変えたときも、今の階のまま高さを合わせる
-  let winFloor = 0;
+  let winFloor = winLast && Number.isInteger(winLast.f) && winLast.f >= 0 ? winLast.f : 0;
   const setWinH = () => { $('winH').value = String(WIN_TYPES[$('winType').value].z1 + winFloor * 3); };
   document.querySelectorAll('[data-winf]').forEach((b) => b.addEventListener('click', () => { winFloor = Number(b.dataset.winf); setWinH(); }));
   $('winType').addEventListener('change', setWinH);
