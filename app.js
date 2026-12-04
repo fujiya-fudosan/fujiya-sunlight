@@ -59,7 +59,8 @@ map.getCanvasContainer().appendChild(overlay);
 const octx = overlay.getContext('2d');
 // 3D表示で、立体にする範囲（半径300m）より外の建物の影を地面に描く描画面（対象地点から東西南北700mを1枚の画像にする）。
 // 影は不透明で塗り、地図に重ねるときに半透明にするため、2D表示と同じく重なっても濃くならない
-const OUTER_PX = 2048;
+// 大きさは2のべき乗（1024・2048など）にしない。2のべき乗だと地図側が縮小用の画像を求め、それがないため全体が黒く写る
+const OUTER_PX = 2000;
 const outerCanvas = Object.assign(document.createElement('canvas'), { width: OUTER_PX, height: OUTER_PX });
 const gctx = outerCanvas.getContext('2d');
 let outerKey = '';
@@ -111,7 +112,7 @@ map.on('load', async () => {
   const c0 = map.getCenter(), dd = 0.001;
   map.addSource('shadowOuter', { type: 'canvas', canvas: outerCanvas, animate: false,
     coordinates: [[c0.lng - dd, c0.lat + dd], [c0.lng + dd, c0.lat + dd], [c0.lng + dd, c0.lat - dd], [c0.lng - dd, c0.lat - dd]] });
-  map.addLayer({ id: 'shadowOuter', type: 'raster', source: 'shadowOuter', layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.36, 'raster-fade-duration': 0 } });
+  map.addLayer({ id: 'shadowOuter', type: 'raster', source: 'shadowOuter', layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.36, 'raster-fade-duration': 0 } }, map.getLayer('three3d') ? 'three3d' : undefined); // 立体（three.js）の下に敷く
   map.addSource('bldg', { type: 'geojson', data: empty, promoteId: 'id' });
   map.addLayer({ id: 'bldg-fill', type: 'fill', source: 'bldg', paint: {
     'fill-color': ['match', ['get', 'st'], 'edit', '#f6c27a', 'est', '#e6e6e3', 'scen', '#a9c8ea', 'plan', '#f2b8c0', 'added', '#f0c08a', ['interpolate', ['linear'], ['get', 'H'], 3, '#f3eee2', 10, '#ddd2ba', 20, '#b9c2ae', 45, '#7f9a8c', 90, '#2f5d50']],
