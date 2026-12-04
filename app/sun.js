@@ -90,3 +90,17 @@ export function seasonalPoints(year) {
   }
   return out;
 }
+
+/**
+ * 3D表示の直射日光の強さ（天頂の太陽を1とした割合）と光の色。
+ * 太陽が低いほど光が大気を長く通るため弱く、赤っぽくなる。
+ * 大気の厚さ（エアマス）は Kasten・Young の式、透過の割合は Meinel の近似式（0.7^(AM^0.678)）による。
+ * 見た目の明るさだけに使い、日影・日照時間の計算には使わない。
+ */
+export function sunLight(altitude) {
+  if (!(altitude > 0)) return { strength: 0, warm: 1 };
+  const am = 1 / (Math.sin(altitude * Math.PI / 180) + 0.50572 * (altitude + 6.07995) ** -1.6364);
+  const strength = Math.min(1, 0.7 ** (am ** 0.678) / 0.7);
+  const warm = Math.max(0, Math.min(1, (15 - altitude) / 15)); // 高度15°より低いと夕日の色に寄せる（0〜1）
+  return { strength, warm };
+}

@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js?v=55';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=55';
-import { initFeatures } from './features.js?v=55';
-import { createView3D, RADIUS_3D } from './view3d.js?v=55';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=56';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=56';
+import { initFeatures } from './features.js?v=56';
+import { createView3D, RADIUS_3D } from './view3d.js?v=56';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -285,10 +285,14 @@ let lastLight = '';
 function applySunLight(sun) {
   const up = sun.altitude > 0;
   const pos = [1.5, Math.round(sun.azimuth), Math.round(up ? Math.max(5, 90 - sun.altitude) : 90)];
-  const key = pos.join() + up;
+  const L = sunLight(sun.altitude); // 太陽が低いほど弱く・夕日の色に（300mより外の立体）
+  const st = Math.round(L.strength * 20) / 20, wm = Math.round(L.warm * 10) / 10;
+  const key = pos.join() + up + st + wm;
   if (key === lastLight) return;
   lastLight = key;
-  map.setLight({ anchor: 'map', position: pos, color: up ? '#fff6e5' : '#c9d2dc', intensity: up ? 0.75 : 0.25 });
+  const mix = (a, b, t) => Math.round(a + (b - a) * t);
+  const color = up ? `rgb(${mix(255, 255, wm)},${mix(246, 196, wm)},${mix(229, 140, wm)})` : '#c9d2dc';
+  map.setLight({ anchor: 'map', position: pos, color, intensity: up ? 0.25 + 0.5 * st : 0.25 });
 }
 
 // 影の形を計算する（時刻・高さ・建物が変わったときだけ）。建物ごとに外接矩形と多角形の配列を持つ

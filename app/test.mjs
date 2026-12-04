@@ -1,6 +1,6 @@
 // 計算の自動検証（依頼書「17．動作確認」と国立天文台の暦要項との照合）
 // 実行: node app/test.mjs
-import { sunPosition, sunTimes, seasonalPoints, jstDate, fmtTime } from './sun.js';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, fmtTime, sunLight } from './sun.js';
 import { makeProjector, shadowExtent, isSunlit, shadowPolygons, pointInRing, pointInShadow, placeWindow, windowSunlit, rectRing, azDiff, sunBlocker, minRect, heightLimit, slopeParts, buildingShadow, splitByConvex, ringArea, northWalls, slopePlanes, slopeLayers, roofFacets, roofZ, planeZ } from './shadow.js';
 import { parseCityGml } from '../converter/parse.mjs';
 
@@ -256,5 +256,14 @@ check('東京 2026-06-20 日の出 4:25・日の入り 19:00', fmtTime(tokyo2.su
   check('LOD2 実測高さがLOD1と近い建物は取り出さない', !t2.p, t2.p ? '取り出した' : 'なし');
 }
 
+// 3D表示の日光の強さ：太陽が低いほど弱く、夕日の色に寄る（夕方の壁が昼より明るくならない）
+{
+  const z = sunLight(90), noon = sunLight(30.6), eve = sunLight(7.3), low = sunLight(1), night = sunLight(-2);
+  check('日光の強さ 天頂は1', near(z.strength, 1, 1e-9), z.strength.toFixed(2));
+  check('日光の強さ 冬至の正午は約8割', noon.strength > 0.75 && noon.strength < 0.85, noon.strength.toFixed(2));
+  check('日光の強さ 高度7°は正午より弱い', eve.strength < noon.strength * 0.5, eve.strength.toFixed(2));
+  check('日光の強さ 日の入り直前はほぼ0・夜は0', low.strength < 0.1 && night.strength === 0, `${low.strength.toFixed(3)} / ${night.strength}`);
+  check('日光の色 高度7°は夕日に寄る・正午は昼の色', eve.warm > 0.4 && noon.warm === 0, `${eve.warm.toFixed(2)} / ${noon.warm}`);
+}
 console.log(`\n結果: OK ${ok} / NG ${ng}`);
 process.exit(ng ? 1 : 0);
