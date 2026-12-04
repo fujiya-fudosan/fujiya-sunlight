@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=53" rel="stylesheet">
+<link href="style.css?v=54" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -120,7 +120,7 @@
             <option value="4096">細かい（パソコン向け）</option>
           </select>
         </label>
-        <p class="hint">3D表示では、対象地点から半径300m以内の建物について、壁・屋根・地面にかかる建物どうしの影を描きます。それより遠い建物は影なしの立体です。</p>
+        <p class="hint">3D表示では、対象地点から半径300m以内の建物について、壁・屋根・地面にかかる建物どうしの影を描きます。それより遠い建物は、影を地面にだけ描きます（壁・屋根にはかかりません）。</p>
         <label class="inline">建物の高さの基準
           <select id="basis">
             <option value="lod1">LOD1の高さ（屋根の中央値）</option>
@@ -425,6 +425,6 @@
   </main>
 </div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script type="module" src="app.js?v=53"></script>
+<script type="module" src="app.js?v=54"></script>
 </body>
 </html>

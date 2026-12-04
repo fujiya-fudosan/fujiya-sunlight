@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js?v=53';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=53';
-import { initFeatures } from './features.js?v=53';
-import { createView3D, RADIUS_3D } from './view3d.js?v=53';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime } from './sun.js?v=54';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=54';
+import { initFeatures } from './features.js?v=54';
+import { createView3D, RADIUS_3D } from './view3d.js?v=54';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -57,6 +57,12 @@ const overlay = document.createElement('canvas');
 overlay.className = 'shadow-overlay';
 map.getCanvasContainer().appendChild(overlay);
 const octx = overlay.getContext('2d');
+// 3D表示で、立体にする範囲（半径300m）より外の建物の影を地面に描く描画面（対象地点から東西南北700mを1枚の画像にする）。
+// 影は不透明で塗り、地図に重ねるときに半透明にするため、2D表示と同じく重なっても濃くならない
+const OUTER_PX = 2048;
+const outerCanvas = Object.assign(document.createElement('canvas'), { width: OUTER_PX, height: OUTER_PX });
+const gctx = outerCanvas.getContext('2d');
+let outerKey = '';
 const targetMarker = new maplibregl.Marker({ element: Object.assign(document.createElement('div'), { className: 'target-marker' }) });
 
 // 第3段階の機能（検討プラン・新築・窓・累積日影図・画像保存）
@@ -101,6 +107,11 @@ map.on('load', async () => {
   // 3D表示用の日影（地面に描き、その上に立体の建物を表示）
   map.addSource('shadow3d', { type: 'geojson', data: empty });
   map.addLayer({ id: 'shadow3d', type: 'fill', source: 'shadow3d', layout: { visibility: 'none' }, paint: { 'fill-color': '#2b2b2b', 'fill-opacity': 0.3, 'fill-antialias': false } });
+  // 3D表示：半径300mより外の建物の影（地面）。位置は対象物件を指定したときに合わせる
+  const c0 = map.getCenter(), dd = 0.001;
+  map.addSource('shadowOuter', { type: 'canvas', canvas: outerCanvas, animate: false,
+    coordinates: [[c0.lng - dd, c0.lat + dd], [c0.lng + dd, c0.lat + dd], [c0.lng + dd, c0.lat - dd], [c0.lng - dd, c0.lat - dd]] });
+  map.addLayer({ id: 'shadowOuter', type: 'raster', source: 'shadowOuter', layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.36, 'raster-fade-duration': 0 } });
   map.addSource('bldg', { type: 'geojson', data: empty, promoteId: 'id' });
   map.addLayer({ id: 'bldg-fill', type: 'fill', source: 'bldg', paint: {
     'fill-color': ['match', ['get', 'st'], 'edit', '#f6c27a', 'est', '#e6e6e3', 'scen', '#a9c8ea', 'plan', '#f2b8c0', 'added', '#f0c08a', ['interpolate', ['linear'], ['get', 'H'], 3, '#f3eee2', 10, '#ddd2ba', 20, '#b9c2ae', 45, '#7f9a8c', 90, '#2f5d50']],
@@ -281,8 +292,7 @@ function applySunLight(sun) {
 
 // 影の形を計算する（時刻・高さ・建物が変わったときだけ）。建物ごとに外接矩形と多角形の配列を持つ
 function buildShadow(sun) {
-  const groups = [];
-  const feats = [];
+  const groups = [], outer = [];
   S.night = !(sun.altitude > 0);
   if (!S.night) {
     const zz = z0(), ex = excludeId();
@@ -296,11 +306,36 @@ function buildShadow(sun) {
       const { bbox, polys } = sh;
       if (bbox[2] < -HALF || bbox[0] > HALF || bbox[3] < -HALF || bbox[1] > HALF) continue;
       groups.push({ bbox, polys });
-      if (false && S.view3d && d < 450) feats.push({ type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: polys.map((p) => [p.map(([x, y]) => S.proj.toLL(x, y)).concat([S.proj.toLL(p[0][0], p[0][1])])]) } });
+      // 3D表示で立体にしない建物（対象地点から300mより外）は、影を地面に描く
+      if (d > RADIUS_3D) outer.push(polys);
     }
   }
   S.shadowGroups = groups;
-  if (S.view3d) map.getSource('shadow3d')?.setData({ type: 'FeatureCollection', features: feats });
+  if (S.view3d) paintOuter(outer);
+}
+
+// 3D表示：半径300mより外の建物の影を地面の画像に描く（300m以内は three.js の立体の影）
+function paintOuter(outer) {
+  const src = map.getSource('shadowOuter');
+  if (!src || !S.target) return;
+  const key = `${S.target.lat},${S.target.lng}`;
+  if (key !== outerKey) { // 対象地点が変わったら、画像を置く位置を合わせ直す
+    outerKey = key;
+    src.setCoordinates([S.proj.toLL(-HALF, HALF), S.proj.toLL(HALF, HALF), S.proj.toLL(HALF, -HALF), S.proj.toLL(-HALF, -HALF)]);
+  }
+  const px = anim.on ? OUTER_PX / 2 : OUTER_PX; // 再生中は解像度を抑えて軽くする
+  if (outerCanvas.width !== px) { outerCanvas.width = px; outerCanvas.height = px; }
+  const k = px / (2 * HALF);
+  gctx.setTransform(1, 0, 0, 1, 0, 0);
+  gctx.clearRect(0, 0, px, px);
+  gctx.setTransform(k, 0, 0, -k, HALF * k, HALF * k); // メートル（東=x・北=y）→ 画像の画素
+  gctx.fillStyle = '#2b2b2b';
+  gctx.beginPath();
+  for (const polys of outer) for (const p of polys) { gctx.moveTo(p[0][0], p[0][1]); for (let i = 1; i < p.length; i++) gctx.lineTo(p[i][0], p[i][1]); gctx.closePath(); }
+  gctx.fill('nonzero');
+  // 描き直した画像を地図に送る（animate:false のため、play→pause で1回だけ更新する）
+  src.play?.(); src.pause?.();
+  map.triggerRepaint();
 }
 
 const hit = (bb, v) => !(bb[2] < v[0] || bb[0] > v[2] || bb[3] < v[1] || bb[1] > v[3]);
@@ -668,6 +703,7 @@ $('view3d').addEventListener('click', () => {
   map.setFilter('bldg-3d', S.view3d ? ['>', ['get', 'd'], RADIUS_3D] : null);
   map.setPaintProperty('bldg-fill', 'fill-opacity', S.view3d ? 0 : 0.88); // 3D表示中もクリックで建物を選べるように残す
   map.setLayoutProperty('shadow3d', 'visibility', 'none');
+  map.setLayoutProperty('shadowOuter', 'visibility', S.view3d ? 'visible' : 'none'); // 300mより外の建物の影
   V.setEnabled(S.view3d);
   draw();
   map.easeTo({ pitch: S.view3d ? 55 : 0, duration: 700 });
