@@ -703,8 +703,8 @@ export function initFeatures(C) {
   // 種類を選ぶ前に登録した窓は、高さが 1.5m＋3m の倍数なら掃き出し窓、それ以外は腰窓とみなす
   const winType = (w) => WIN_TYPES[w.t] ? w.t : (Math.abs(((w.h - 1.5) % 3 + 3) % 3) < 0.05 ? 'haki' : 'koshi');
   /** 窓の階（窓の種類の1階の中心の高さから、3mごとに1階上がる） */
-  const winFloor = (w) => Math.max(0, Math.round((w.h - WIN_TYPES[winType(w)].z1) / 3)) + 1;
-  const winLabel = (w) => `${w.name}（${winFloor(w)}階）`;
+  const floorNoOf = (w) => Math.max(0, Math.round((w.h - WIN_TYPES[winType(w)].z1) / 3)) + 1;
+  const winLabel = (w) => `${w.name}（${floorNoOf(w)}階）`;
   function windowGeom(b, w) {
     const pw = placeWindow(b.xy, w.az, (w.pos ?? 50) / 100, Number.isInteger(w.edge) ? w.edge : null);
     if (!pw) return null;
