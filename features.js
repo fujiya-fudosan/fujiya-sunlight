@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=56';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect } from './shadow.js?v=56';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=57';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect } from './shadow.js?v=57';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -981,13 +981,13 @@ export function initFeatures(C) {
           if (b.deleted || b.id === ex || Math.hypot(b.cx, b.cy) > 350) continue;
           const sh = buildingShadow(b, zz, sun); if (!sh) continue;
           for (const q of sh.polys) {
-            cctx.moveTo(q[0][0], q[0][1]); for (let i = 1; i < q.length; i++) cctx.lineTo(q[i][0], q[i][1]); cctx.closePath();
+            cctx.moveTo(q[0][0], q[0][1]); for (let i = 1; i < q.length; i++) cctx.lineTo(q[i][0], q[i][1]);
           }
         }
       };
       cctx.fillStyle = '#d9480f'; pathOf(S.buildings); cctx.fill('nonzero');
       cctx.globalCompositeOperation = 'destination-out'; pathOf(S.baseBuildings); cctx.fill('nonzero');
-      cctx.beginPath(); for (const b of S.buildings) { if (b.deleted) continue; cctx.moveTo(b.xy[0][0], b.xy[0][1]); for (let i = 1; i < b.xy.length; i++) cctx.lineTo(b.xy[i][0], b.xy[i][1]); cctx.closePath(); } cctx.fill('nonzero');
+      cctx.beginPath(); for (const b of S.buildings) { if (b.deleted) continue; cctx.moveTo(b.xy[0][0], b.xy[0][1]); for (let i = 1; i < b.xy.length; i++) cctx.lineTo(b.xy[i][0], b.xy[i][1]); } cctx.fill('nonzero');
       cctx.globalCompositeOperation = 'source-over';
     }
     // 選んだ建物が落とす影を黄色で強調（どの建物の影かを説明するため）
@@ -998,11 +998,11 @@ export function initFeatures(C) {
         if (!(S.compare && S.baseBuildings)) cumCanvas.style.opacity = '0.6';
         cctx.fillStyle = '#f2b705'; cctx.beginPath();
         for (const q of sh.polys) {
-          cctx.moveTo(q[0][0], q[0][1]); for (let i = 1; i < q.length; i++) cctx.lineTo(q[i][0], q[i][1]); cctx.closePath();
+          cctx.moveTo(q[0][0], q[0][1]); for (let i = 1; i < q.length; i++) cctx.lineTo(q[i][0], q[i][1]);
         }
         cctx.fill('nonzero');
         cctx.globalCompositeOperation = 'destination-out';
-        cctx.beginPath(); for (const b of S.buildings) { if (b.deleted || Math.hypot(b.cx - sb.cx, b.cy - sb.cy) > 300) continue; cctx.moveTo(b.xy[0][0], b.xy[0][1]); for (let i = 1; i < b.xy.length; i++) cctx.lineTo(b.xy[i][0], b.xy[i][1]); cctx.closePath(); } cctx.fill('nonzero');
+        cctx.beginPath(); for (const b of S.buildings) { if (b.deleted || Math.hypot(b.cx - sb.cx, b.cy - sb.cy) > 300) continue; cctx.moveTo(b.xy[0][0], b.xy[0][1]); for (let i = 1; i < b.xy.length; i++) cctx.lineTo(b.xy[i][0], b.xy[i][1]); } cctx.fill('nonzero');
         cctx.globalCompositeOperation = 'source-over';
       }
     }

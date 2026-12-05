@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=56';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=56';
-import { initFeatures } from './features.js?v=56';
-import { createView3D, RADIUS_3D } from './view3d.js?v=56';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=57';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=57';
+import { initFeatures } from './features.js?v=57';
+import { createView3D, RADIUS_3D } from './view3d.js?v=57';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -200,12 +200,23 @@ async function loadBuildings() {
     $('loading').hidden = true;
   }
   S.baseList = []; const seen = new Set();
+  // 手で修正した建物・検討プランで変えた建物・窓のある建物は、遠くても必ず残す
+  const keepIds = new Set([...Object.keys(S.edits || {}), ...Object.keys(S.windows || {})]);
+  for (const sc of S.scenarios || []) for (const id of Object.keys(sc.changes || {})) keepIds.add(id);
+  const reach = 1 / Math.tan(MIN_ALT_FOR_RANGE * Math.PI / 180);
   for (const m of need) for (const r of S.meshCache.get(m.m) || []) {
     if (seen.has(r.i)) continue;
     seen.add(r.i);
     const xy = r.g[0].map(([lng, lat]) => S.proj.toXY(lng, lat));
     let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity, cx = 0, cy = 0;
     for (const [x, y] of xy) { minx = Math.min(minx, x); maxx = Math.max(maxx, x); miny = Math.min(miny, y); maxy = Math.max(maxy, y); cx += x; cy += y; }
+    // 表示範囲（東西南北700m）の外にあり、太陽高度6°の影でも範囲に届かない建物は計算に使わない
+    const out = Math.hypot(Math.max(0, minx - HALF, -HALF - maxx), Math.max(0, miny - HALF, -HALF - maxy));
+    if (out > 0 && !keepIds.has(r.i)) {
+      let h = Math.max(r.t - r.b, r.h ?? 0);
+      if (Array.isArray(r.p)) for (const p of r.p) h = Math.max(h, p.t - r.b);
+      if (out > Math.min(2500, h * reach) + 30) continue;
+    }
     const b = { id: r.i, r, xy, bbox: [minx, miny, maxx, maxy], cx: cx / xy.length, cy: cy / xy.length, base: r.b };
     // LOD2の屋根面から取り出した高さの違う部分（実測高さとLOD1が大きく違う建物だけ）
     if (Array.isArray(r.p) && r.p.length) b.lod2 = r.p.map((p) => ({ xy: p.g.map(([lng, lat]) => S.proj.toXY(lng, lat)), h: Math.round((p.t - r.b) * 100) / 100 }));
@@ -301,8 +312,16 @@ function buildShadow(sun) {
   S.night = !(sun.altitude > 0);
   if (!S.night) {
     const zz = z0(), ex = excludeId();
+    // 再生中（2D表示）は、画面に見えている範囲に影が届く建物だけ計算する（一時停止すると全範囲を計算し直す）
+    const view = anim.on && !S.view3d ? viewRect(60) : null;
+    const t = Math.tan(sun.altitude * Math.PI / 180), sdx = -Math.sin(sun.azimuth * Math.PI / 180), sdy = -Math.cos(sun.azimuth * Math.PI / 180);
     for (const b of S.buildings) {
       if (b.deleted || b.id === ex) continue;
+      if (view) {
+        const L = Math.min(Math.max(0, b.top - Math.min(zz, b.base)) / t, 5000), ox = sdx * L, oy = sdy * L;
+        const bb = b.bbox;
+        if (!hit([bb[0] + Math.min(0, ox), bb[1] + Math.min(0, oy), bb[2] + Math.max(0, ox), bb[3] + Math.max(0, oy)], view)) continue;
+      }
       // 影を受ける面の高さ：対象地点の近く（100m以内）は対象地点の地盤＋測定高さ、
       // 遠く（200m以上）は各建物の足元の地盤＋測定高さ。間はなめらかに切り替える（台地・低地の高低差で影が不自然に伸びないように）
       const d = Math.hypot(b.cx, b.cy), w = Math.max(0, Math.min(1, (d - 100) / 100));
@@ -336,7 +355,7 @@ function paintOuter(outer) {
   gctx.setTransform(k, 0, 0, -k, HALF * k, HALF * k); // メートル（東=x・北=y）→ 画像の画素
   gctx.fillStyle = '#2b2b2b';
   gctx.beginPath();
-  for (const polys of outer) for (const p of polys) { gctx.moveTo(p[0][0], p[0][1]); for (let i = 1; i < p.length; i++) gctx.lineTo(p[i][0], p[i][1]); gctx.closePath(); }
+  for (const polys of outer) for (const p of polys) { gctx.moveTo(p[0][0], p[0][1]); for (let i = 1; i < p.length; i++) gctx.lineTo(p[i][0], p[i][1]); }
   gctx.fill('nonzero');
   // 描き直した画像を地図に送る（animate:false のため、play→pause で1回だけ更新する）
   src.play?.(); src.pause?.();
@@ -345,6 +364,18 @@ function paintOuter(outer) {
 
 const hit = (bb, v) => !(bb[2] < v[0] || bb[0] > v[2] || bb[3] < v[1] || bb[1] > v[3]);
 
+// 画面に見えている範囲（メートル座標の外接矩形、margin m の余白つき）
+function viewRect(margin = 0) {
+  const T = screenTransform();
+  if (!T) return null;
+  const cw = map.getCanvas().clientWidth, ch = map.getCanvas().clientHeight;
+  const { a, b, c, d } = T, det = a * d - b * c;
+  const inv = (sx, sy) => { const X = sx - T.e, Y = sy - T.f; return [(d * X - c * Y) / det, (-b * X + a * Y) / det]; };
+  const cs = [inv(0, 0), inv(cw, 0), inv(0, ch), inv(cw, ch)];
+  return [Math.min(...cs.map((q) => q[0])) - margin, Math.min(...cs.map((q) => q[1])) - margin, Math.max(...cs.map((q) => q[0])) + margin, Math.max(...cs.map((q) => q[1])) + margin];
+}
+
+// ※ closePath() は図形が多いと Chrome で極端に遅くなるため使わない（塗りは自動で閉じる。枠線は始点に戻る線で閉じる）
 // 地図の表示に合わせて描画面に影を描く（地図を動かすたびに実行。画面に見えている範囲の建物だけを描く）
 function paintOverlay() {
   const cw = map.getCanvas().clientWidth, ch = map.getCanvas().clientHeight;
@@ -370,7 +401,7 @@ function paintOverlay() {
     octx.beginPath();
     for (const g of S.shadowGroups) {
       if (!hit(g.bbox, view)) continue;
-      for (const p of g.polys) { octx.moveTo(p[0][0], p[0][1]); for (let i = 1; i < p.length; i++) octx.lineTo(p[i][0], p[i][1]); octx.closePath(); }
+      for (const p of g.polys) { octx.moveTo(p[0][0], p[0][1]); for (let i = 1; i < p.length; i++) octx.lineTo(p[i][0], p[i][1]); }
     }
     octx.fill('nonzero');
   }
@@ -379,7 +410,7 @@ function paintOverlay() {
   octx.beginPath();
   for (const bd of S.buildings) {
     if (bd.deleted || !hit(bd.bbox, view)) continue;
-    octx.moveTo(bd.xy[0][0], bd.xy[0][1]); for (let i = 1; i < bd.xy.length; i++) octx.lineTo(bd.xy[i][0], bd.xy[i][1]); octx.closePath();
+    octx.moveTo(bd.xy[0][0], bd.xy[0][1]); for (let i = 1; i < bd.xy.length; i++) octx.lineTo(bd.xy[i][0], bd.xy[i][1]); octx.lineTo(bd.xy[0][0], bd.xy[0][1]);
   }
   octx.fill('nonzero');
   octx.lineWidth = 1.5 / Math.hypot(a, b);
@@ -615,6 +646,8 @@ $('hm').addEventListener('change', (e) => setHm(Number(e.target.value)));
 // 日の出から日の入りまでを再生する。再生速度は「1秒あたり何分進むか」で指定する
 function animFrame(ts) {
   if (!anim.on) return;
+  // 1秒あたり最大30コマ程度にする（速い画面でも余計な計算をしない）
+  if (anim.last && ts - anim.last < 30) { anim.id = requestAnimationFrame(animFrame); return; }
   const dt = anim.last ? Math.min(0.6, (ts - anim.last) / 1000) : 0; // 描画が遅い端末でも再生速度を保つ
   anim.last = ts;
   const end = S.times?.sunset ?? 1439;

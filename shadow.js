@@ -35,10 +35,11 @@ export function shadowExtent(base, top, z0, sun) {
  * 凹形（L字など）：s0でずらした外周 ＋ 影の進む側を向いた辺が掃く四角形。
  * （ある点が影に入るなら、そこから太陽側へ戻ると外周に入る途中で必ず「影の進む側を向いた辺」を横切るため、これで和集合は過不足なく一致する）
  */
-export function shadowPolygons(ringXY, ext) {
-  const { s0, s1, dx, dy } = ext;
-  const a = ringXY.map(([x, y]) => [x + dx * s0, y + dy * s0]);
-  const b = ringXY.map(([x, y]) => [x + dx * s1, y + dy * s1]);
+// 外周ごとの下ごしらえ（凸形かどうか・凸包・向き）。外周の配列が同じなら計算し直さない
+const ringInfo = new WeakMap();
+function infoOf(ringXY) {
+  let inf = ringInfo.get(ringXY);
+  if (inf) return inf;
   const n = ringXY.length;
   let area = 0, pos = 0, neg = 0;
   for (let i = 0; i < n; i++) {
@@ -47,8 +48,31 @@ export function shadowPolygons(ringXY, ext) {
     const c = (q[0] - p[0]) * (r[1] - q[1]) - (q[1] - p[1]) * (r[0] - q[0]);
     if (c > 1e-9) pos++; else if (c < -1e-9) neg++;
   }
-  if (pos === 0 || neg === 0) return [convexHull(a.concat(b))];
-  const sign = area > 0 ? 1 : -1; // 反時計回りなら外向き法線は (ey, -ex)
+  const convex = pos === 0 || neg === 0;
+  inf = { convex, hull: convex ? convexHull(ringXY) : null, sign: area > 0 ? 1 : -1 };
+  ringInfo.set(ringXY, inf);
+  return inf;
+}
+
+export function shadowPolygons(ringXY, ext) {
+  const { s0, s1, dx, dy } = ext;
+  const inf = infoOf(ringXY);
+  if (inf.convex) {
+    // 凸形：凸包（反時計回り）のうち、影の進む側の頂点列を s1、太陽側の頂点列を s0 だけずらしてつなぐ（並べ替え不要）
+    const H = inf.hull, n = H.length;
+    if (n < 3) return [convexHull(ringXY.map(([x, y]) => [x + dx * s0, y + dy * s0]).concat(ringXY.map(([x, y]) => [x + dx * s1, y + dy * s1])))];
+    const px = -dy, py = dx;
+    let imin = 0, imax = 0, vmin = Infinity, vmax = -Infinity;
+    for (let i = 0; i < n; i++) { const v = H[i][0] * px + H[i][1] * py; if (v < vmin) { vmin = v; imin = i; } if (v > vmax) { vmax = v; imax = i; } }
+    const out = [];
+    for (let i = imin; ; i = (i + 1) % n) { out.push([H[i][0] + dx * s1, H[i][1] + dy * s1]); if (i === imax) break; }
+    for (let i = imax; ; i = (i + 1) % n) { out.push([H[i][0] + dx * s0, H[i][1] + dy * s0]); if (i === imin) break; }
+    return [out];
+  }
+  const a = ringXY.map(([x, y]) => [x + dx * s0, y + dy * s0]);
+  const b = ringXY.map(([x, y]) => [x + dx * s1, y + dy * s1]);
+  const n = ringXY.length;
+  const sign = inf.sign; // 反時計回りなら外向き法線は (ey, -ex)
   const polys = [a];
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
