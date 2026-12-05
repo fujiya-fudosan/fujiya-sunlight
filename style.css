@@ -203,6 +203,11 @@ table.elev td { min-width: 56px; height: 34px; text-align: center; border-radius
 .att-details > summary:hover { background: #dbe8e2; }
 .att-details[open] > summary { margin-bottom: 10px; }
 
+/* 窓・バルコニー・庇の設定を開くボタン（塗りつぶしで目立たせる） */
+.win-details > summary, .att-details > summary { background: var(--green); color: #fff; border-color: var(--green); font-size: 15px; }
+.win-details > summary:hover, .att-details > summary:hover { background: var(--green-dark); }
+.win-details > summary::before, .att-details > summary::before { border-color: #fff; background: linear-gradient(var(--green), var(--green)) center / 2px 100% no-repeat, linear-gradient(var(--green), var(--green)) center / 100% 2px no-repeat, #fff; }
+
 /* 地図 */
 #mapWrap { position: relative; flex: 1; }
 #map { position: absolute; inset: 0; }
