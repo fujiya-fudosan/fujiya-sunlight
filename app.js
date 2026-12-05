@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=74';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=74';
-import { initFeatures } from './features.js?v=74';
-import { createView3D, RADIUS_3D } from './view3d.js?v=74';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=75';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=75';
+import { initFeatures } from './features.js?v=75';
+import { createView3D, RADIUS_3D } from './view3d.js?v=75';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -547,11 +547,20 @@ function renderBuilding() {
   const r = b.r, dl = $('bldgInfo');
   dl.replaceChildren();
   const row = (k, v, tag) => { dl.append(el('dt', null, k)); const dd = el('dd', null, v); if (tag) dd.append(el('span', `tag ${tag[0]}`, tag[1])); dl.append(dd); };
+  // 外形の大きさ（外周を囲む最小の長方形の辺）と建築面積（外周の面積）
+  const sizeRows = () => {
+    if (!(b.xy?.length >= 3)) return;
+    const mr = minRect(b.xy);
+    let ar = 0; for (let i = 0; i < b.xy.length; i++) { const p = b.xy[i], q = b.xy[(i + 1) % b.xy.length]; ar += p[0] * q[1] - q[0] * p[1]; }
+    row('外形の大きさ', `約 ${mr.w.toFixed(1)} m × ${mr.d.toFixed(1)} m（長い辺×短い辺）`);
+    row('建築面積', `約 ${(Math.abs(ar) / 2).toFixed(1)} ㎡（外周の面積）`);
+  };
   if (b.userItem) {
     const it = b.userItem;
     row('建物', it.name, b.kind === 'extra' ? ['added', '地図にない既存建物（手動追加）'] : ['plan', '計画建物']);
     row('高さ', `${b.H.toFixed(1)} m（約${it.floors}階相当）`);
     if (it.rect) row('間口・奥行', `${it.rect.w} m × ${it.rect.d} m（回転 ${it.rect.rot}°）`);
+    else sizeRows();
     row('地盤の標高', `${b.base.toFixed(2)} m（${b.kind === 'extra' && Number.isFinite(it.base) ? '国土地理院の標高' : '対象地点の地盤'}）`);
     if (S.groundZ != null && b.kind === 'extra') row('対象地点との地盤差', `${(b.base - S.groundZ >= 0 ? '+' : '') + (b.base - S.groundZ).toFixed(2)} m`);
     slopeRows(b, row);
@@ -566,6 +575,7 @@ function renderBuilding() {
   if (b.useLod2) row('形', `LOD2から取り出した形（${b.lod2.length}部分、最も高い部分 ${Math.max(...b.lod2.map((p) => p.h)).toFixed(1)} m）`, ['src', 'PLATEAU LOD2']);
   else if (r.h != null && b.state !== 'edit' && r.h - b.H >= 20) row('要確認', `実測高さが計算に使う高さより${(r.h - b.H).toFixed(1)}m高いため、高い部分がある可能性があります。必要なら「一部の高さを変える」で直してください`, ['warn', '要確認']);
   row('地上階数', r.s != null ? `${r.s}階` : '未取得');
+  sizeRows();
   row('用途', USAGE[r.u] || (r.u ? `コード ${r.u}` : '未取得'));
   row('地盤の標高', `${r.b.toFixed(2)} m`);
   if (S.groundZ != null) row('対象地点との地盤差', `${(r.b - S.groundZ >= 0 ? '+' : '') + (r.b - S.groundZ).toFixed(2)} m`);
