@@ -336,5 +336,14 @@ function convexHullRef(pts) {
   const layers = slopeLayers(ring, 9, g);
   check('切妻 段の分け方（最も高い段は棟の0.25m下まで）', near(Math.max(...layers.map((l) => l.h)), 8.75, 1e-9) && layers.length > 3, `${layers.length}段`);
 }
+
+// 寄棟：10m×8mの家、軒6m・棟9m（勾配3m／4m）→ 棟は長さ2m（x −1〜1）、妻側の端も軒6m
+{
+  const ring = rectRing(0, 0, 10, 8, 0);
+  const h = roofPlanes(ring, { type: 'hip', eave: 6, ridge: 9 });
+  const z = (x, y) => roofZ(h, x, y, 9);
+  check('寄棟 面は4枚', h.length === 4);
+  check('寄棟 棟は中央の2m・軒はすべて6m', near(z(0, 0), 9, 1e-9) && near(z(1, 0), 9, 1e-9) && near(z(3, 0), 7.5, 1e-9) && near(z(5, 0), 6, 1e-9) && near(z(0, 4), 6, 1e-9) && near(z(0, -4), 6, 1e-9));
+}
 console.log(`\n結果: OK ${ok} / NG ${ng}`);
 process.exit(ng ? 1 : 0);
