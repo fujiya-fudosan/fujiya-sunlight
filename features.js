@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=80';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=80';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=81';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=81';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -809,7 +809,7 @@ export function initFeatures(C) {
     } else {
       // 初期値：棟は実測高さ（最も高い部分）、軒はLOD1の高さ（屋根の中央値）が軒と棟の中ほどになるように
       const H = b.userItem ? b.H : b.lod1H;
-      const ridge = b.r?.h != null && b.r.h > H + 0.3 ? b.r.h : H + 1.5;
+      const ridge = b.r?.h != null && b.r.h > H + 0.3 ? b.r.h : H + 1.0; // 実測高さが中央値とほぼ同じなら、棟を1m高く見込む
       const eave = Math.max(2.5, Math.min(H, 2 * H - ridge));
       $('roofEave').value = eave.toFixed(1); $('roofRidge').value = ridge.toFixed(1);
       if (!roofLine) $('roofDir').value = 'long';
