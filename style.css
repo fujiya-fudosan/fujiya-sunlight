@@ -229,7 +229,9 @@ body.viewer #details { display: block !important; }
 .v-play.on { background: var(--sun); border-color: var(--sun); }
 #vWin { margin-top: 14px; }
 body.viewer .timeline-sum { font-size: 17px; }
-body.viewer #shadeCause button { pointer-events: none; }
+body.viewer #shadeCause button, body.viewer .cause button { pointer-events: none; }
+body.viewer .win-card .mini, body.viewer .win-edit, body.viewer #elevClose { display: none !important; }
+#vElev, #vNote { margin-top: 14px; }
 #vWin .mini { display: none; }
 .v-credit p { margin: 0 0 6px; font-size: 13px; color: #3d413f; line-height: 1.6; }
 .share-box { margin: 10px 0; }

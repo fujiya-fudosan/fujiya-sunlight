@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=59" rel="stylesheet">
+<link href="style.css?v=60" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -46,8 +46,12 @@
         </div>
         <button id="vPlay" type="button" class="primary full v-play">▶ 朝から夕方まで再生</button>
         <div id="vWin" hidden>
-          <h2>窓ごとの日当たり</h2>
+          <h2>窓ごとの日当たり（想定）</h2>
         </div>
+        <div id="vElev" hidden>
+          <h2>面ごと・階ごとの日当たり（想定）</h2>
+        </div>
+        <p id="vNote" class="hint" hidden>建物の形や窓の位置は計画段階の想定にもとづく目安です。実際の設計や周辺の建て替え、庇・バルコニーなどにより変わります。</p>
       </section>
 
       <section>
@@ -425,6 +429,6 @@
   </main>
 </div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script type="module" src="app.js?v=59"></script>
+<script type="module" src="app.js?v=60"></script>
 </body>
 </html>

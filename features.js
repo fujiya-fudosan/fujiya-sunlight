@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=59';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect } from './shadow.js?v=59';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=60';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect } from './shadow.js?v=60';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -691,11 +691,20 @@ export function initFeatures(C) {
   $('chgBox').closest('details').addEventListener('toggle', () => renderChanges());
 
   // ---------- 窓の日照時間 ----------
-  const winHost = () => S.selected || S.targetBldg;
+  // お客様用の画面：窓のある建物 → 検討プランの計画建物 → 対象建物 の順に選ぶ
+  const viewHost = () => {
+    const ok = (b) => b && !b.deleted;
+    for (const id of Object.keys(S.windows || {})) { const b = S.byId?.get(id); if (ok(b) && S.windows[id]?.length) return b; }
+    return (S.buildings || []).find((b) => b.kind === 'plan' && ok(b)) || S.targetBldg || null;
+  };
+  const winHost = () => S.selected || (S.viewOnly ? viewHost() : S.targetBldg);
   // 窓の種類と大きさ（サッシの規格寸法。掃き出し窓16520、腰窓16511）。1階の中心の高さは地面から
   const WIN_TYPES = { haki: { name: '掃き出し窓', w: 1.69, h: 2.03, z1: 1.5 }, koshi: { name: '腰窓', w: 1.69, h: 1.17, z1: 2.0 } };
   // 種類を選ぶ前に登録した窓は、高さが 1.5m＋3m の倍数なら掃き出し窓、それ以外は腰窓とみなす
   const winType = (w) => WIN_TYPES[w.t] ? w.t : (Math.abs(((w.h - 1.5) % 3 + 3) % 3) < 0.05 ? 'haki' : 'koshi');
+  /** 窓の階（窓の種類の1階の中心の高さから、3mごとに1階上がる） */
+  const winFloor = (w) => Math.max(0, Math.round((w.h - WIN_TYPES[winType(w)].z1) / 3)) + 1;
+  const winLabel = (w) => `${w.name}（${winFloor(w)}階）`;
   function windowGeom(b, w) {
     const pw = placeWindow(b.xy, w.az, (w.pos ?? 50) / 100, Number.isInteger(w.edge) ? w.edge : null);
     if (!pw) return null;
@@ -756,7 +765,7 @@ export function initFeatures(C) {
       const sunMin = tl.filter((x) => x.sun).reduce((s, x) => s + x.to - x.from, 0);
       const card = el('div', 'win-card');
       const head = el('div', 'win-head');
-      head.append(el('b', null, w.name), el('span', null, `${WIN_TYPES[winType(w)].name}・壁の向き ${dirName(g.normalAz)}（${g.normalAz.toFixed(0)}°）・中心の高さ${w.h}m`));
+      head.append(el('b', null, winLabel(w)), el('span', null, `${WIN_TYPES[winType(w)].name}・壁の向き ${dirName(g.normalAz)}（${g.normalAz.toFixed(0)}°）・中心の高さ${w.h}m`));
       const edit = el('button', 'mini', '変更'); edit.type = 'button';
       const del = el('button', 'mini', '削除'); del.type = 'button';
       del.addEventListener('click', () => { S.windows[b.id] = list.filter((x) => x !== w); saveWin(); renderWindows(); });
@@ -771,7 +780,7 @@ export function initFeatures(C) {
       edit.addEventListener('click', () => { if (!card.querySelector('.win-edit')) card.insertBefore(windowEditor(w), head.nextSibling); });
       box.append(card);
       // 地図上の窓の印（壁の向きの矢印）
-      const mk = el('div', 'win-marker'); mk.title = w.name; mk.dataset.wid = w.id;
+      const mk = el('div', 'win-marker'); mk.title = winLabel(w); mk.dataset.wid = w.id;
       winMarkers.push(new maplibregl.Marker({ element: mk, rotation: g.normalAz, rotationAlignment: 'map' }).setLngLat(S.proj.toLL(g.x, g.y)).addTo(map));
     }
   }
@@ -913,7 +922,7 @@ export function initFeatures(C) {
     const lg = el('div', 'legend elev-legend');
     [['0分', 0], ['1時間未満', 1], ['1〜2時間', 2], ['2〜3時間', 3], ['3〜4時間', 4], ['4時間以上', 5]].forEach(([t, i]) => { const sp = el('span'); const ic = el('i'); ic.style.background = ELEV_CLASSES[i].color; sp.append(ic, document.createTextNode(t)); lg.append(sp); });
     box.append(lg);
-    box.append(el('p', 'hint', `階の高さは1階あたり3mとして、各面の壁際（長い面は3か所の平均）で、太陽が面の正面側にあり周辺建物にも建物自身にも遮られない時間を10分刻みで計算しています（計算${Math.round(performance.now() - t0)}ミリ秒）。庇・バルコニーは含みません。`));
+    box.append(el('p', 'hint', `階の高さは1階あたり3mとして、各面の壁際（長い面は3か所の平均）で、太陽が面の正面側にあり周辺建物にも建物自身にも遮られない時間を10分刻みで計算しています${S.viewOnly ? '' : `（計算${Math.round(performance.now() - t0)}ミリ秒）`}。庇・バルコニーは含みません。`));
   }
 
   // ---------- 影の原因の内訳 ----------
@@ -1130,7 +1139,7 @@ export function initFeatures(C) {
   });
 
   return {
-    compose, onMapClick, renderBuildingExtra, editBuilding, resetBuilding, paintExtra,
+    compose, onMapClick, renderBuildingExtra, winHost, editBuilding, resetBuilding, paintExtra,
     onRefresh() { renderWindows(); renderCompare(); renderScenList(); renderCauses(); renderElevation(); renderChanges(); },
     onDraw(sun) { windowsNow(sun); },
   };
