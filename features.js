@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=77';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces } from './shadow.js?v=77';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=78';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces } from './shadow.js?v=78';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -585,9 +585,10 @@ export function initFeatures(C) {
     const feats = pts.map((p) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: p } }));
     // 階ごとに描くときは、ほかの階（下の階）の外周も表示する
     for (const r of S.drawMode?.levels?.length ? S.drawMode.levels : S.drawMode?.ref || []) feats.push({ type: 'Feature', properties: { ref: 1 }, geometry: { type: 'LineString', coordinates: [...r, r[0]] } });
-    if (S.drawMode) $('drawSame').hidden = !sameRing();
     if (pts.length >= 2) feats.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: pts.length >= 3 ? [...pts, pts[0]] : pts } });
     src.setData({ type: 'FeatureCollection', features: feats });
+    if (hover) return; // 仮表示の間は地図の線だけを動かす（文字を書き換えるとiPadでタップが効かなくなる）
+    if (S.drawMode) { const hid = !sameRing(); if ($('drawSame').hidden !== hid) $('drawSame').hidden = hid; }
     $('drawCount').textContent = size || `${(S.drawMode?.pts || []).length}点`;
     if (S.drawMode) $('drawMsg').textContent = drawGuide();
   }
@@ -598,7 +599,9 @@ export function initFeatures(C) {
     if (S.drawMode) S.drawMode.pts = []; // 描き方を変えたら最初から
     updateDraft();
   });
-  map.on('mousemove', (e) => { if (S.drawMode && S.drawRect && S.drawMode.pts.length === 2) updateDraft([e.lngLat.lng, e.lngLat.lat]); });
+  // 長方形の仮表示はマウスのある端末だけ。iPad・スマホは、指で触れたときに画面の文字が変わるとタップを受け付けないため
+  const canHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  map.on('mousemove', (e) => { if (canHover && S.drawMode && S.drawRect && S.drawMode.pts.length === 2) updateDraft([e.lngLat.lng, e.lngLat.lat]); });
   $('drawUndo').addEventListener('click', () => {
     const dm = S.drawMode; if (!dm) return;
     if (S.drawRect && dm.pts.length === 4) dm.pts.splice(2); // 長方形は奥行きのクリックを取り消す
