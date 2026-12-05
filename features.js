@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=63';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces } from './shadow.js?v=63';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=64';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces } from './shadow.js?v=64';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -985,10 +985,58 @@ export function initFeatures(C) {
       const e = b.xy.length ? attachEdge(b, a) : -1;
       const wl = e >= 0 ? wallList(b.xy).find((w) => w.i === e) : null;
       const li = el('li', null, `${attName(a)}（${attFloor(a)}階）：${wl ? `${dirName(wl.az)}向きの壁` : '壁'}・高さ${a.z}m・幅${a.w}m×出幅${a.d}m${a.kind === 'balcony' ? (a.rail ? '・手すり（壁）' : '・手すり（格子・ガラス）') : ''}`);
+      const edit = el('button', 'mini', '変更'); edit.type = 'button';
       const del = el('button', 'mini', '削除'); del.type = 'button';
+      edit.addEventListener('click', () => { if (!li.querySelector('.att-edit')) li.append(attEditor(b, a)); });
       del.addEventListener('click', () => { S.attach[b.id] = list.filter((x) => x !== a); if (!S.attach[b.id].length) delete S.attach[b.id]; saveAtt(); C.applyHeights(); C.refreshAll(); });
-      li.append(' ', del); ul.append(li);
+      li.append(' ', edit, ' ', del); ul.append(li);
     }
+  }
+  /** 追加したバルコニー・庇の変更欄。「完了」で計算し直す */
+  function attEditor(b, a) {
+    const box = el('div', 'att-edit');
+    const num = (v, min, max, step) => { const i = el('input'); i.type = 'number'; i.min = String(min); i.max = String(max); i.step = String(step); i.value = String(v); return i; };
+    const lab = (t, ...c) => { const l = el('label', 'inline', t); l.append(...c); return l; };
+    // 壁：今の壁と、ほかの壁（長い順）
+    const wall = el('select');
+    const cur = attachEdge(b, a);
+    for (const w of wallList(b.xy).sort((p, q) => q.len - p.len)) {
+      const o = el('option', null, `${dirName(w.az)}向きの壁（${w.az.toFixed(0)}°・長さ${w.len.toFixed(1)}m）`); o.value = String(w.i); wall.append(o);
+    }
+    if ([...wall.options].some((o) => Number(o.value) === cur)) wall.value = String(cur);
+    const z = num(a.z, 0, 300, 0.1), w = num(a.w, 0.3, 50, 0.1), d = num(a.d, 0.1, 5, 0.05);
+    const floors = el('div', 'chips');
+    for (const [f, zz] of ATT_FLOORS[a.kind]) { const bt = el('button', null, `${f}階`); bt.type = 'button'; bt.addEventListener('click', () => { z.value = String(zz); }); floors.append(bt); }
+    const pos = el('input'); pos.type = 'range'; pos.min = '0'; pos.max = '100'; pos.value = String(a.pos ?? 50);
+    const posV = el('span', 'win-posv', String(a.pos ?? 50));
+    pos.addEventListener('input', () => { posV.textContent = pos.value; });
+    let rail = null;
+    if (a.kind === 'balcony') {
+      rail = el('select');
+      for (const [v, t] of [['1.1', '壁・パネル（高さ1.1m、影を作る）'], ['0', '格子・ガラスなど（影を作らない）']]) { const o = el('option', null, t); o.value = v; rail.append(o); }
+      rail.value = (a.rail ?? 1.1) > 0 ? '1.1' : '0';
+    }
+    const ok = el('button', 'primary', '完了'); ok.type = 'button';
+    const cancel = el('button', null, 'やめる'); cancel.type = 'button';
+    ok.addEventListener('click', () => {
+      const nz = Number(z.value), nw = Number(w.value), nd = Number(d.value);
+      if (!(nz >= 0 && nz <= 300)) { toast('高さは0〜300mで入力してください'); return; }
+      if (nz >= b.H) { toast(`建物の高さ（${b.H}m）より低い位置にしてください`); return; }
+      if (!(nw >= 0.3 && nw <= 50)) { toast('幅は0.3〜50mで入力してください'); return; }
+      if (!(nd >= 0.1 && nd <= 5)) { toast('出幅は0.1〜5mで入力してください'); return; }
+      a.edge = Number(wall.value);
+      const wl = wallList(b.xy).find((x) => x.i === a.edge); if (wl) a.az = Math.round(wl.az);
+      a.z = nz; a.w = nw; a.d = nd; a.pos = Number(pos.value);
+      if (rail) a.rail = Number(rail.value);
+      saveAtt(); C.applyHeights(); C.refreshAll();
+      toast(`${attName(a)}（${attFloor(a)}階）を変更しました`);
+    });
+    cancel.addEventListener('click', () => box.remove());
+    const row = el('div', 'row wrap'); row.append(ok, cancel);
+    box.append(lab('壁', wall), floors, lab(a.kind === 'eave' ? '庇の高さ（地面から、板の上面・m）' : '床の高さ（地面から・m）', z), lab('幅（m）', w), lab('出幅（m）', d), lab('壁の上の位置（外から見て左端0〜右端100、中心の位置）', pos, posV));
+    if (rail) box.append(lab('手すり', rail));
+    box.append(row);
+    return box;
   }
 
   // ---------- 面ごと・階ごとの日照時間（立面の色分け図） ----------
