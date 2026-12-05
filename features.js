@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=66';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces } from './shadow.js?v=66';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=67';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces } from './shadow.js?v=67';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -992,8 +992,16 @@ export function initFeatures(C) {
       li.append(' ', edit, ' ', del); ul.append(li);
     }
   }
-  /** 追加したバルコニー・庇の変更欄。「完了」で計算し直す */
+  /** バルコニー・庇だけを作り直して、3D表示と地図の影にすぐ反映する（日照時間の計算は「完了」で） */
+  function attachLive() {
+    const base = S.buildings.filter((x) => x.kind !== 'attach');
+    S.buildings = base.concat(attachBuildings(base));
+    S.byId = new Map(S.buildings.map((x) => [x.id, x]));
+    C.updateBuildingLayer(); C.scheduleDraw();
+  }
+  /** 追加したバルコニー・庇の変更欄。数字を変えるとすぐ3D表示に反映し、「完了」で計算し直す */
   function attEditor(b, a) {
+    const orig = { ...a };
     const box = el('div', 'att-edit');
     const num = (v, min, max, step) => { const i = el('input'); i.type = 'number'; i.min = String(min); i.max = String(max); i.step = String(step); i.value = String(v); return i; };
     const lab = (t, ...c) => { const l = el('label', 'inline', t); l.append(...c); return l; };
@@ -1006,15 +1014,28 @@ export function initFeatures(C) {
     if ([...wall.options].some((o) => Number(o.value) === cur)) wall.value = String(cur);
     const z = num(a.z, 0, 300, 0.1), w = num(a.w, 0.3, 50, 0.1), d = num(a.d, 0.1, 5, 0.05);
     const floors = el('div', 'chips');
-    for (const [f, zz] of ATT_FLOORS[a.kind]) { const bt = el('button', null, `${f}階`); bt.type = 'button'; bt.addEventListener('click', () => { z.value = String(zz); }); floors.append(bt); }
     const pos = el('input'); pos.type = 'range'; pos.min = '0'; pos.max = '100'; pos.value = String(a.pos ?? 50);
     const posV = el('span', 'win-posv', String(a.pos ?? 50));
-    pos.addEventListener('input', () => { posV.textContent = pos.value; });
+    // 入力に合わせて、すぐ3D表示・地図の影に反映する（範囲外の値の間は反映しない）
+    const live = () => {
+      const nz = Number(z.value), nw = Number(w.value), nd = Number(d.value);
+      if (nz >= 0 && nz < b.H) a.z = nz;
+      if (nw >= 0.3 && nw <= 50) a.w = nw;
+      if (nd >= 0.1 && nd <= 5) a.d = nd;
+      a.pos = Number(pos.value); posV.textContent = pos.value;
+      a.edge = Number(wall.value);
+      if (rail) a.rail = Number(rail.value);
+      attachLive();
+    };
+    for (const [f, zz] of ATT_FLOORS[a.kind]) { const bt = el('button', null, `${f}階`); bt.type = 'button'; bt.addEventListener('click', () => { z.value = String(zz); live(); }); floors.append(bt); }
+    for (const i of [z, w, d, pos]) i.addEventListener('input', live);
+    wall.addEventListener('change', live);
     let rail = null;
     if (a.kind === 'balcony') {
       rail = el('select');
       for (const [v, t] of [['1.1', '壁・パネル（高さ1.1m、影を作る）'], ['0', '格子・ガラスなど（影を作らない）']]) { const o = el('option', null, t); o.value = v; rail.append(o); }
       rail.value = (a.rail ?? 1.1) > 0 ? '1.1' : '0';
+      rail.addEventListener('change', live);
     }
     const ok = el('button', 'primary', '完了'); ok.type = 'button';
     const cancel = el('button', null, 'やめる'); cancel.type = 'button';
@@ -1031,7 +1052,7 @@ export function initFeatures(C) {
       saveAtt(); C.applyHeights(); C.refreshAll();
       toast(`${attName(a)}（${attFloor(a)}階）を変更しました`);
     });
-    cancel.addEventListener('click', () => box.remove());
+    cancel.addEventListener('click', () => { Object.keys(a).forEach((k) => delete a[k]); Object.assign(a, orig); saveAtt(); C.applyHeights(); C.refreshAll(); });
     const row = el('div', 'row wrap'); row.append(ok, cancel);
     box.append(lab('壁', wall), floors, lab(a.kind === 'eave' ? '庇の高さ（地面から、板の上面・m）' : '床の高さ（地面から・m）', z), lab('幅（m）', w), lab('出幅（m）', d), lab('壁の上の位置（外から見て左端0〜右端100、中心の位置）', pos, posV));
     if (rail) box.append(lab('手すり', rail));
