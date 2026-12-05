@@ -1,11 +1,11 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ } from './shadow.js?v=62';
-import { sunLight } from './sun.js?v=62';
+import { roofFacets, planeZ } from './shadow.js?v=63';
+import { sunLight } from './sun.js?v=63';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
-const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0' };
+const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
 export const RADIUS_3D = 300; // 立体にする範囲（対象地点からの半径 m）
 
 export function createView3D(C) {
@@ -103,7 +103,7 @@ export function createView3D(C) {
         if (area < 0) ring = ring.slice().reverse(); // 反時計回りにそろえる
         const z0 = b.base - g0;
         const zt = (x, y) => pc.z(x, y) - g0;
-        if (Math.max(...ring.map(([x, y]) => zt(x, y))) - z0 < 0.2) continue;
+        if (Math.max(...ring.map(([x, y]) => zt(x, y))) - z0 < (b.kind === 'attach' ? 0.05 : 0.2)) continue; // バルコニー・庇の薄い板も描く
         // 壁（外向きの法線）。上端は屋根の高さに合わせる
         for (let i = 0; i < ring.length; i++) {
           const p = ring[i], q = ring[(i + 1) % ring.length];

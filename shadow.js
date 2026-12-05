@@ -452,3 +452,37 @@ export function roofFacets(xy, H, planes) {
   }
   return out;
 }
+
+// ---------- バルコニー・庇（壁から出た、宙に浮いた板） ----------
+/**
+ * 外周の辺 edge の壁に付けるバルコニー・庇の部分（平面座標の外周と、地盤面からの下端・上端の高さ）。
+ * pos：壁の上の位置（外から見て左端0〜右端1、中心の位置）、w：幅、d：出幅、z：床（庇は上面）の高さ、
+ * kind：'balcony'（床板15cm＋手すり）または 'eave'（厚さ10cmの板）、rail：手すりの高さ（0なら影を作らない手すり）
+ * 返り値：[{ xy, z0, z1 }]
+ */
+export function attachPieces(ringXY, edge, pos, w, d, kind, z, rail = 0) {
+  const n = ringXY.length;
+  if (!(edge >= 0 && edge < n) || !(w > 0) || !(d > 0)) return [];
+  let area = 0;
+  for (let i = 0; i < n; i++) { const p = ringXY[i], q = ringXY[(i + 1) % n]; area += p[0] * q[1] - q[0] * p[1]; }
+  const sign = area > 0 ? 1 : -1;
+  const p = ringXY[edge], q = ringXY[(edge + 1) % n];
+  const ex = q[0] - p[0], ey = q[1] - p[1], len = Math.hypot(ex, ey);
+  if (len < 0.3) return [];
+  const ux = ex / len, uy = ey / len, nx = (sign * ey) / len, ny = (-sign * ex) / len; // 壁の向き・外向きの法線
+  const ww = Math.min(w, len);
+  const t = sign > 0 ? pos : 1 - pos; // 外から見て左→右（placeWindow と同じ）
+  const s0 = Math.max(0, Math.min(len - ww, t * len - ww / 2));
+  const pt = (s, o) => [p[0] + ux * s + nx * o, p[1] + uy * s + ny * o];
+  const box = (sa, sb, oa, ob) => [pt(sa, oa), pt(sb, oa), pt(sb, ob), pt(sa, ob)];
+  const s1 = s0 + ww;
+  if (kind === 'eave') return [{ xy: box(s0, s1, 0, d), z0: z - 0.1, z1: z }];
+  const out = [{ xy: box(s0, s1, 0, d), z0: z - 0.15, z1: z }];
+  if (rail > 0) {
+    const th = Math.min(0.1, d / 2);
+    out.push({ xy: box(s0, s1, d - th, d), z0: z, z1: z + rail }); // 前の手すり
+    out.push({ xy: box(s0, s0 + th, 0, d - th), z0: z, z1: z + rail }); // 左右の手すり
+    out.push({ xy: box(s1 - th, s1, 0, d - th), z0: z, z1: z + rail });
+  }
+  return out;
+}

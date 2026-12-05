@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=62" rel="stylesheet">
+<link href="style.css?v=63" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -317,6 +317,40 @@
         <button id="winAdd" type="button" class="primary full">窓を追加</button>
         <div id="winList"></div>
         </details>
+        <details class="sub att-details">
+          <summary>＋ バルコニー・庇を付ける</summary>
+          <div class="grid2">
+            <label>種類
+              <select id="attKind">
+                <option value="balcony">バルコニー</option>
+                <option value="eave">庇</option>
+              </select>
+            </label>
+            <label>向き
+              <select id="attAz">
+                <option value="0">北</option><option value="45">北東</option><option value="90">東</option><option value="135">南東</option>
+                <option value="180" selected>南</option><option value="225">南西</option><option value="270">西</option><option value="315">北西</option>
+              </select>
+            </label>
+          </div>
+          <label class="inline">壁<select id="attWall" class="full"></select></label>
+          <div class="chips" id="attFloors"></div>
+          <label class="inline"><span id="attZLabel">床の高さ（地面から）</span><input id="attZ" type="number" min="0" max="300" step="0.1" value="3.5"> m</label>
+          <div class="grid2">
+            <label>幅（m）<input id="attW" type="number" min="0.3" max="50" step="0.1" value="3.6"></label>
+            <label>出幅（m）<input id="attD" type="number" min="0.1" max="5" step="0.05" value="1.0"></label>
+          </div>
+          <label class="inline" id="attRailRow">手すり
+            <select id="attRail">
+              <option value="1.1">壁・パネル（高さ1.1m、影を作る）</option>
+              <option value="0">格子・ガラスなど（影を作らない）</option>
+            </select>
+          </label>
+          <label class="inline">壁の上の位置（外から見て左端0〜右端100、中心の位置）<input id="attPos" type="range" min="0" max="100" value="50"></label>
+          <button id="attAdd" type="button" class="primary full">バルコニー・庇を追加</button>
+          <ul id="attList" class="att-list"></ul>
+          <p class="hint">階のボタンを押すと高さの目安が入ります（バルコニーの床：2階3.5m・3階6.5m、庇：窓の上で1階2.7m・2階5.7m・3階8.7m）。バルコニーは床板（厚さ15cm）と手すり、庇は厚さ10cmの板として、宙に浮いた形で日影を計算します。窓ごとの日当たり、面ごと・階ごとの表、地図の影、3D表示に反映されます。</p>
+        </details>
         <p class="hint">窓の判定は、太陽が壁の正面側にあり、窓から太陽の方向が周辺建物にもその建物自身にも遮られないときに「日が当たる」とします。上の「この地点の1日の日照」（地図上の点の判定）とは別の計算です。庇・バルコニー・軒の出による影は含みません。</p>
       </section>
 
@@ -430,6 +464,6 @@
   </main>
 </div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script type="module" src="app.js?v=62"></script>
+<script type="module" src="app.js?v=63"></script>
 </body>
 </html>

@@ -254,3 +254,5 @@ body.viewer .win-card .mini, body.viewer .win-edit, body.viewer #elevClose { dis
 .chg-list li .t { flex: 1 1 180px; min-width: 0; }
 .chg-list li .t small { display: block; color: var(--gray); font-size: 12px; }
 .chg-empty, .chg-other { margin: 4px 0; font-size: 13px; color: var(--gray); }
+.att-list { list-style: none; padding: 0; margin: 8px 0 0; font-size: 13px; }
+.att-list li { margin: 4px 0; }
