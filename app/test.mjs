@@ -1,7 +1,7 @@
 // 計算の自動検証（依頼書「17．動作確認」と国立天文台の暦要項との照合）
 // 実行: node app/test.mjs
 import { sunPosition, sunTimes, seasonalPoints, jstDate, fmtTime, sunLight } from './sun.js';
-import { makeProjector, shadowExtent, isSunlit, shadowPolygons, pointInRing, pointInShadow, placeWindow, windowSunlit, rectRing, attachPieces, azDiff, sunBlocker, minRect, heightLimit, slopeParts, buildingShadow, splitByConvex, ringArea, northWalls, slopePlanes, slopeLayers, roofFacets, roofZ, planeZ } from './shadow.js';
+import { makeProjector, shadowExtent, isSunlit, shadowPolygons, pointInRing, pointInShadow, placeWindow, windowSunlit, rectRing, attachPieces, azDiff, sunBlocker, minRect, heightLimit, slopeParts, buildingShadow, splitByConvex, ringArea, northWalls, slopePlanes, slopeLayers, roofFacets, roofZ, planeZ, roofPlanes } from './shadow.js';
 import { parseCityGml } from '../converter/parse.mjs';
 
 let ok = 0, ng = 0;
@@ -321,6 +321,20 @@ function convexHullRef(pts) {
   const sh = buildingShadow(b, 0, { altitude: 45, azimuth: 180 });
   const ys = sh.polys.map((poly) => Math.min(...poly.map((q) => q[1])));
   check('階ごとの建物 2階の影は床の高さの分ずれて始まる', near(Math.max(...ys), -6 + 3, 1e-6), `${ys.map((v) => v.toFixed(2)).join(',')}`);
+}
+
+// 屋根の形：切妻（棟は中心線・軒6m・棟9m）、片流れ（北側の辺が高い）
+{
+  const ring = rectRing(0, 0, 10, 8, 0); // x −5〜5、y −4〜4
+  const g = roofPlanes(ring, { type: 'gable', p: [-5, 0], q: [5, 0], eave: 6, ridge: 9 });
+  const z = (x, y, pl) => roofZ(pl, x, y, 9);
+  check('切妻 面は2枚', g.length === 2);
+  check('切妻 棟の上は9m・軒は6m・中ほどは7.5m', near(z(0, 0, g), 9, 1e-9) && near(z(0, 4, g), 6, 1e-9) && near(z(0, -4, g), 6, 1e-9) && near(z(1, 2, g), 7.5, 1e-9));
+  const sh = roofPlanes(ring, { type: 'shed', p: [-5, 4], q: [5, 4], eave: 6, ridge: 9 });
+  check('片流れ 北側9m・南側6m', sh.length === 1 && near(z(0, 4, sh), 9, 1e-9) && near(z(0, -4, sh), 6, 1e-9) && near(z(3, 0, sh), 7.5, 1e-9));
+  // 影：切妻にすると、棟の高さの箱より影は短い（真南・高度30°、北側の地面）
+  const layers = slopeLayers(ring, 9, g);
+  check('切妻 段の分け方（最も高い段は棟の0.25m下まで）', near(Math.max(...layers.map((l) => l.h)), 8.75, 1e-9) && layers.length > 3, `${layers.length}段`);
 }
 console.log(`\n結果: OK ${ok} / NG ${ng}`);
 process.exit(ng ? 1 : 0);
