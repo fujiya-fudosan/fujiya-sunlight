@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=76';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=76';
-import { initFeatures } from './features.js?v=76';
-import { createView3D, RADIUS_3D } from './view3d.js?v=76';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=77';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=77';
+import { initFeatures } from './features.js?v=77';
+import { createView3D, RADIUS_3D } from './view3d.js?v=77';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -141,8 +141,20 @@ map.on('click', (e) => {
   const f = map.queryRenderedFeatures(e.point, { layers: ['bldg-fill'] })[0];
   if (f) { selectBuilding(f.properties.id); return; }
   selectBuilding(null);
-  setTarget(e.lngLat.lat, e.lngLat.lng, { name: '地図で指定した地点' });
+  // 検討プランの地点から100m以内なら、同じ物件の位置の直しとしてプランの地点も直す（物件名・住所はそのまま）
+  const t = moveScenarioTarget(e.lngLat.lat, e.lngLat.lng, 100);
+  setTarget(e.lngLat.lat, e.lngLat.lng, t ? { name: t.name, address: t.address, keepView: true } : { name: '地図で指定した地点' });
 });
+/** 選んでいる検討プランの地点を (lat, lng) に直して保存する（maxDist m より離れていれば直さない）。直したらその地点を返す */
+function moveScenarioTarget(lat, lng, maxDist = Infinity) {
+  const t = S.scenario?.target;
+  if (S.viewOnly || !t) return null;
+  const d = Math.hypot((lat - t.lat) * 111000, (lng - t.lng) * 111000 * Math.cos((lat * Math.PI) / 180));
+  if (d > maxDist) return null;
+  t.lat = lat; t.lng = lng;
+  F.saveScenarios();
+  return t;
+}
 map.on('mousemove', (e) => {
   if (!map.getLayer('bldg-fill')) return; // 地図の準備ができる前は何もしない
   const f = map.queryRenderedFeatures(e.point, { layers: ['bldg-fill'] })[0];
@@ -614,6 +626,7 @@ $('bldgTarget').addEventListener('click', () => {
   const b = S.selected; if (!b) return;
   const [lng, lat] = S.proj.toLL(b.cx, b.cy);
   selectBuilding(null);
+  moveScenarioTarget(lat, lng); // 検討プランを開き直しても、この建物が対象物件になるように
   setTarget(lat, lng, { name: S.target?.name || '対象物件', address: S.target?.address, id: S.target?.id, keepView: true });
 });
 $('resetAll').addEventListener('click', () => { S.edits = {}; saveEdits(); applyHeights(); refreshAll(); toast('手動修正をすべて元に戻しました'); });
