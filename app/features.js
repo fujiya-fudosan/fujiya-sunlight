@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=61';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect } from './shadow.js?v=61';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=62';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect } from './shadow.js?v=62';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -429,27 +429,67 @@ export function initFeatures(C) {
     if (!S.scenario?.added?.length) ul.append(el('li', 'hint', '追加した建物はまだありません'));
   }
 
-  // 地図上で外周を描く
+  // 地図上で外周を描く（角を順にクリック、または「長方形（3点）」：1辺の両端＋奥行き）
+  S.drawRect = false;
+  function drawGuide() {
+    const dm = S.drawMode; if (!dm) return '';
+    const what = dm.kind === 'part' ? `高さを${dm.h}mにする範囲` : dm.kind === 'reshape' ? '建物の新しい外周' : addKind() === 'extra' ? '地図にない建物' : '計画建物';
+    if (!S.drawRect) return dm.kind === 'part' ? `${what}の角を順にクリックしてください（建物からはみ出してもかまいません）` : `${what}の角を順にクリックしてください`;
+    const n = dm.pts.length;
+    return n === 0 ? `${what}：1辺の端の角をクリックしてください（長方形）` : n === 1 ? '同じ辺のもう一方の角をクリックしてください（長方形）' : n === 2 ? '奥行きの位置をクリックしてください（長方形）' : '長方形ができました。よければ「完了」を押してください';
+  }
+  /** 長方形：A→B を1辺とし、C までの垂直な距離を奥行きにした4つの角（経度・緯度）と寸法 */
+  function rectFrom3(a, b, c) {
+    const [ax, ay] = S.proj.toXY(...a), [bx, by] = S.proj.toXY(...b), [cx, cy] = S.proj.toXY(...c);
+    const ux = bx - ax, uy = by - ay, L = Math.hypot(ux, uy);
+    if (L < 0.3) return null;
+    const nx = -uy / L, ny = ux / L, d = (cx - ax) * nx + (cy - ay) * ny;
+    if (Math.abs(d) < 0.3) return null;
+    const pts = [[ax, ay], [bx, by], [bx + nx * d, by + ny * d], [ax + nx * d, ay + ny * d]].map(([x, y]) => S.proj.toLL(x, y));
+    return { pts, w: L, d: Math.abs(d) };
+  }
   function startDraw(kind, bid, h) {
     S.drawMode = { kind, bid, pts: [], h };
     $('drawBar').hidden = false;
-    $('drawMsg').textContent = kind === 'part' ? `高さを${S.drawMode.h}mにする範囲の角を順にクリックしてください（建物からはみ出してもかまいません）` : kind === 'reshape' ? '建物の角を順にクリックして、新しい外周を描いてください' : addKind() === 'extra' ? '地図にない建物の角を順にクリックしてください' : '計画建物の角を順にクリックしてください';
+    $('drawRect').setAttribute('aria-pressed', String(S.drawRect));
+    $('drawRect').classList.toggle('on', S.drawRect);
+    $('drawMsg').textContent = drawGuide();
     C.setDrawView(true);
     updateDraft(); C.openSheet(false);
   }
   function endDraw() { S.drawMode = null; $('drawBar').hidden = true; C.setDrawView(false); updateDraft(); }
-  function updateDraft() {
+  function updateDraft(hover) {
     const src = map.getSource('draft'); if (!src) return;
-    const pts = S.drawMode?.pts || [];
+    let pts = S.drawMode?.pts || [];
+    let size = '';
+    // 長方形：2点目のあとはマウスの位置で仮の長方形を出す
+    if (S.drawMode && S.drawRect && pts.length === 2 && hover) { const r = rectFrom3(pts[0], pts[1], hover); if (r) { pts = r.pts; size = `間口${r.w.toFixed(1)}m×奥行${r.d.toFixed(1)}m`; } }
+    else if (S.drawMode && S.drawRect && pts.length === 4) { const r = rectFrom3(pts[0], pts[1], pts[2]); if (r) size = `間口${r.w.toFixed(1)}m×奥行${r.d.toFixed(1)}m`; }
+    else if (S.drawMode && S.drawRect && pts.length === 2) { const [ax, ay] = S.proj.toXY(...pts[0]), [bx, by] = S.proj.toXY(...pts[1]); size = `間口${Math.hypot(bx - ax, by - ay).toFixed(1)}m`; }
     const feats = pts.map((p) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: p } }));
     if (pts.length >= 2) feats.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: pts.length >= 3 ? [...pts, pts[0]] : pts } });
     src.setData({ type: 'FeatureCollection', features: feats });
-    $('drawCount').textContent = `${pts.length}点`;
+    $('drawCount').textContent = size || `${(S.drawMode?.pts || []).length}点`;
+    if (S.drawMode) $('drawMsg').textContent = drawGuide();
   }
-  $('drawUndo').addEventListener('click', () => { S.drawMode?.pts.pop(); updateDraft(); });
+  $('drawRect').addEventListener('click', () => {
+    S.drawRect = !S.drawRect;
+    $('drawRect').setAttribute('aria-pressed', String(S.drawRect));
+    $('drawRect').classList.toggle('on', S.drawRect);
+    if (S.drawMode) S.drawMode.pts = []; // 描き方を変えたら最初から
+    updateDraft();
+  });
+  map.on('mousemove', (e) => { if (S.drawMode && S.drawRect && S.drawMode.pts.length === 2) updateDraft([e.lngLat.lng, e.lngLat.lat]); });
+  $('drawUndo').addEventListener('click', () => {
+    const dm = S.drawMode; if (!dm) return;
+    if (S.drawRect && dm.pts.length === 4) dm.pts.splice(2); // 長方形は奥行きのクリックを取り消す
+    else dm.pts.pop();
+    updateDraft();
+  });
   $('drawCancel').addEventListener('click', endDraw);
   $('drawDone').addEventListener('click', () => {
     const dm = S.drawMode; if (!dm) return;
+    if (S.drawRect && dm.pts.length !== 4) { toast('長方形は、1辺の両端の角2つと奥行きの3回クリックしてください'); return; }
     if (dm.pts.length < 3) { toast('3点以上クリックしてください'); return; }
     const ring = dm.pts.map((p) => p.slice());
     endDraw();
@@ -459,7 +499,16 @@ export function initFeatures(C) {
   });
   function onMapClick(e) {
     if (!S.drawMode) return false;
-    S.drawMode.pts.push([e.lngLat.lng, e.lngLat.lat]); updateDraft();
+    const dm = S.drawMode, p = [e.lngLat.lng, e.lngLat.lat];
+    if (S.drawRect) {
+      if (dm.pts.length >= 4) return true; // 長方形はできあがっている（直すときは「1点戻す」）
+      if (dm.pts.length === 2) {
+        const r = rectFrom3(dm.pts[0], dm.pts[1], p);
+        if (!r) { toast('辺から少し離れた位置をクリックしてください'); return true; }
+        dm.pts = r.pts;
+      } else dm.pts.push(p);
+    } else dm.pts.push(p);
+    updateDraft();
     return true;
   }
 
