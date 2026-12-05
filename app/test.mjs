@@ -1,7 +1,7 @@
 // 計算の自動検証（依頼書「17．動作確認」と国立天文台の暦要項との照合）
 // 実行: node app/test.mjs
 import { sunPosition, sunTimes, seasonalPoints, jstDate, fmtTime, sunLight } from './sun.js';
-import { makeProjector, shadowExtent, isSunlit, shadowPolygons, pointInRing, pointInShadow, placeWindow, windowSunlit, rectRing, azDiff, sunBlocker, minRect, heightLimit, slopeParts, buildingShadow, splitByConvex, ringArea, northWalls, slopePlanes, slopeLayers, roofFacets, roofZ, planeZ } from './shadow.js';
+import { makeProjector, shadowExtent, isSunlit, shadowPolygons, pointInRing, pointInShadow, placeWindow, windowSunlit, rectRing, attachPieces, azDiff, sunBlocker, minRect, heightLimit, slopeParts, buildingShadow, splitByConvex, ringArea, northWalls, slopePlanes, slopeLayers, roofFacets, roofZ, planeZ } from './shadow.js';
 import { parseCityGml } from '../converter/parse.mjs';
 
 let ok = 0, ng = 0;
@@ -288,6 +288,24 @@ function convexHullRef(pts) {
   for (const p of P) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
   for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
   up.pop(); lo.pop(); return lo.concat(up);
+}
+
+// バルコニー：出幅1mの2階バルコニー（床3.5m）は、夏至の正午に真下の1階の窓（中心1.5m）をさえぎり、冬至の正午はさえぎらない
+{
+  const ring = rectRing(0, 0, 10, 8, 0);
+  const win = placeWindow(ring, 180, 0.5);
+  const host = { id: 'h', xy: ring, bbox: [-5, -4, 5, 4], base: 0, top: 6 };
+  const bb = (xy) => [Math.min(...xy.map((q) => q[0])), Math.min(...xy.map((q) => q[1])), Math.max(...xy.map((q) => q[0])), Math.max(...xy.map((q) => q[1]))];
+  const pcs = attachPieces(ring, win.edge, 0.5, 3.6, 1.0, 'balcony', 3.5, 1.1);
+  const list = [host, ...pcs.map((pc, k) => ({ id: 'a' + k, xy: pc.xy, bbox: bb(pc.xy), base: pc.z0, top: pc.z1 }))];
+  const g = { x: win.x, y: win.y, z: 1.5, normalAz: win.normalAz };
+  const summer = { altitude: 78, azimuth: 180 }, winter = { altitude: 31, azimuth: 180 };
+  check('バルコニー 部分の数（床板＋手すり3枚）', pcs.length === 4, `${pcs.length}`);
+  check('バルコニー 床板は壁から外へ1m', near(Math.min(...pcs[0].xy.map((q) => q[1])), -5, 1e-9) && near(Math.max(...pcs[0].xy.map((q) => q[1])), -4, 1e-9));
+  check('バルコニー 夏至の正午は真下の窓をさえぎる', windowSunlit(g, summer, [host]) && !windowSunlit(g, summer, list));
+  check('バルコニー 冬至の正午は真下の窓をさえぎらない', windowSunlit(g, winter, list));
+  const eave = attachPieces(ring, win.edge, 0.5, 2, 0.45, 'eave', 2.7);
+  check('庇 厚さ10cmの板1枚', eave.length === 1 && near(eave[0].z1 - eave[0].z0, 0.1, 1e-9));
 }
 console.log(`\n結果: OK ${ok} / NG ${ng}`);
 process.exit(ng ? 1 : 0);

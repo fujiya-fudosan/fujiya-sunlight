@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=62';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=62';
-import { initFeatures } from './features.js?v=62';
-import { createView3D, RADIUS_3D } from './view3d.js?v=62';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=63';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=63';
+import { initFeatures } from './features.js?v=63';
+import { createView3D, RADIUS_3D } from './view3d.js?v=63';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -252,7 +252,7 @@ function applyHeights() {
 
 function updateBuildingLayer() {
   const g0 = S.targetBldg ? S.targetBldg.base : 0;
-  const fc = { type: 'FeatureCollection', features: S.buildings.filter((b) => !b.deleted).map((b) => ({
+  const fc = { type: 'FeatureCollection', features: S.buildings.filter((b) => !b.deleted && b.kind !== 'attach').map((b) => ({
     type: 'Feature', properties: { id: b.id, H: b.H, B: Math.max(0, Math.round((b.base - (S.groundZ ?? g0)) * 10) / 10), st: b.state, d: Math.round(Math.hypot(b.cx, b.cy)) },
     geometry: { type: 'Polygon', coordinates: b.r.g.map((ring) => ring.concat([ring[0]])) },
   })) };
@@ -330,7 +330,7 @@ function buildShadow(sun) {
       // 遠く（200m以上）は各建物の足元の地盤＋測定高さ。間はなめらかに切り替える（台地・低地の高低差で影が不自然に伸びないように）
       const d = Math.hypot(b.cx, b.cy), w = Math.max(0, Math.min(1, (d - 100) / 100));
       if (S.view3d && d <= RADIUS_3D) continue; // 3D表示では半径300m以内の影は立体（three.js）が描く
-      const sh = buildingShadow(b, (1 - w) * zz + w * (b.base + S.hm), sun);
+      const sh = buildingShadow(b, (1 - w) * zz + w * ((b.ground ?? b.base) + S.hm), sun);
       if (!sh) continue;
       const { bbox, polys } = sh;
       if (bbox[2] < -HALF || bbox[0] > HALF || bbox[3] < -HALF || bbox[1] > HALF) continue;
@@ -414,7 +414,7 @@ function paintOverlay() {
   octx.globalCompositeOperation = 'destination-out';
   octx.beginPath();
   for (const bd of S.buildings) {
-    if (bd.deleted || !hit(bd.bbox, view)) continue;
+    if (bd.deleted || bd.kind === 'attach' || !hit(bd.bbox, view)) continue; // バルコニー・庇の下は影をくり抜かない
     octx.moveTo(bd.xy[0][0], bd.xy[0][1]); for (let i = 1; i < bd.xy.length; i++) octx.lineTo(bd.xy[i][0], bd.xy[i][1]); octx.lineTo(bd.xy[0][0], bd.xy[0][1]);
   }
   octx.fill('nonzero');
@@ -506,6 +506,7 @@ function syncInputs() {
 // ---------- 建物情報・編集 ----------
 // 建物の短い説明（影の原因の一覧などで使う）
 function describe(b) {
+  if (b.kind === 'attach') { const h = S.byId?.get(b.host); return `${b.item.kind === 'eave' ? '庇' : 'バルコニー'}（${h ? describe(h) : '建物'}）`; }
   if (b.kind === 'extra') return `地図にない既存建物「${b.userItem.name}」（${b.H.toFixed(1)}m）`;
   if (b.kind === 'plan') return S.viewOnly ? `建て替え後の建物（${b.H.toFixed(1)}m）` : `計画建物「${b.userItem.name}」（${b.H.toFixed(1)}m）`;
   const u = USAGE[b.r.u] || '建物';
@@ -823,7 +824,7 @@ $('makeViewUrl').addEventListener('click', async () => {
   const payload = {
     v: 1, t: { la: +S.target.lat.toFixed(7), ln: +S.target.lng.toFixed(7), n: S.target.name || '', a: S.target.address || '' },
     d: S.ymd, m: Math.round(S.minutes), h: S.hm, b: S.basis, v3: S.view3d ? 1 : 0,
-    sc, e: pick(S.edits), x: (S.extra || []).filter((a) => near(a.id)), w: pick(S.windows),
+    sc, e: pick(S.edits), x: (S.extra || []).filter((a) => near(a.id)), w: pick(S.windows), at: pick(S.attach),
   };
   try {
     const url = `${location.origin}${location.pathname}#view=${await packView(payload)}`;
@@ -878,6 +879,7 @@ async function openViewer(token) {
   S.edits = isObj(p.e) ? p.e : {};
   S.extra = Array.isArray(p.x) ? p.x : [];
   S.windows = isObj(p.w) ? p.w : {};
+  S.attach = isObj(p.at) ? p.at : {};
   S.scenarios = isObj(p.sc) ? [{ id: 'view', name: str(p.sc.n, 40) || '想定', target: { lat: p.t.la, lng: p.t.ln }, changes: isObj(p.sc.c) ? p.sc.c : {}, added: Array.isArray(p.sc.a) ? p.sc.a : [] }] : [];
   S.scenario = S.scenarios[0] || null;
   if (typeof p.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.d)) S.ymd = p.d;
