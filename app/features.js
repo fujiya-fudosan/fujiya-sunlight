@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=78';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces } from './shadow.js?v=78';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=79';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces } from './shadow.js?v=79';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -484,7 +484,7 @@ export function initFeatures(C) {
     if (levelMode()) {
       const n = Number($('planLevelN').value), fh = Number($('planLevelH').value);
       if (!(fh >= 2 && fh <= 6)) { toast('1階あたりの高さは2〜6mで入力してください'); return; }
-      startDraw('level'); Object.assign(S.drawMode, { levels: [], n, fh, ref: [] }); updateDraft();
+      startDraw('level', null, null, { levels: [], n, fh, ref: [] });
       return;
     }
     startDraw('plan');
@@ -506,7 +506,7 @@ export function initFeatures(C) {
         lv.h = v; syncLevelItem(a); persist(b); C.applyHeights(); C.refreshAll();
       });
       const redraw = el('button', 'mini', '外周を描き直す'); redraw.type = 'button';
-      redraw.addEventListener('click', () => { startDraw('relevel', b.id); Object.assign(S.drawMode, { li: i, ref: a.levels.filter((_, k) => k !== i).map((x) => x.ring) }); updateDraft(); });
+      redraw.addEventListener('click', () => { startDraw('relevel', b.id, null, { li: i, ref: a.levels.filter((_, k) => k !== i).map((x) => x.ring) }); });
       li.append(' 高さ', h, 'm ', redraw);
       if (a.levels.length > 2 || i > 0) {
         const del = el('button', 'mini', 'この階を削除'); del.type = 'button';
@@ -529,7 +529,7 @@ export function initFeatures(C) {
   function syncLevelItem(a) { a.ring = a.levels[0].ring; a.H = Math.round(a.levels.reduce((t, l) => t + l.h, 0) * 100) / 100; a.floors = a.levels.length; delete a.rect; }
   $('levelAdd').addEventListener('click', () => {
     const b = S.selected; const a = b?.userItem; if (!a?.levels) return;
-    startDraw('level-add', b.id); Object.assign(S.drawMode, { ref: a.levels.map((x) => x.ring) }); updateDraft();
+    startDraw('level-add', b.id, null, { ref: a.levels.map((x) => x.ring) });
   });
   function renderPlanList() {
     const ul = $('planList'); ul.replaceChildren();
@@ -564,8 +564,8 @@ export function initFeatures(C) {
     const pts = [[ax, ay], [bx, by], [bx + nx * d, by + ny * d], [ax + nx * d, ay + ny * d]].map(([x, y]) => S.proj.toLL(x, y));
     return { pts, w: L, d: Math.abs(d) };
   }
-  function startDraw(kind, bid, h) {
-    S.drawMode = { kind, bid, pts: [], h };
+  function startDraw(kind, bid, h, extra = {}) {
+    S.drawMode = { kind, bid, pts: [], h, ...extra }; // extra：階ごとに描くときの情報（描いた階・階数など）
     $('drawBar').hidden = false;
     $('drawRect').setAttribute('aria-pressed', String(S.drawRect));
     $('drawRect').classList.toggle('on', S.drawRect);
@@ -612,7 +612,7 @@ export function initFeatures(C) {
   /** 「下の階と同じ」で使う外周（なければ null） */
   function sameRing() {
     const dm = S.drawMode; if (!dm) return null;
-    if (dm.kind === 'level') return dm.levels[dm.levels.length - 1] || null;
+    if (dm.kind === 'level') return dm.levels?.[dm.levels.length - 1] || null;
     if (dm.kind === 'level-add') return dm.ref?.[dm.ref.length - 1] || null;
     if (dm.kind === 'relevel' && dm.li > 0) { const a = S.byId.get(dm.bid)?.userItem; return a?.levels?.[dm.li - 1]?.ring || null; }
     return null;
@@ -630,7 +630,7 @@ export function initFeatures(C) {
     endDraw();
     if (dm.kind === 'level') {
       const levels = [...dm.levels, ring];
-      if (levels.length < dm.n) { startDraw('level'); Object.assign(S.drawMode, { levels, n: dm.n, fh: dm.fh, ref: [] }); updateDraft(); return; }
+      if (levels.length < dm.n) { startDraw('level', null, null, { levels, n: dm.n, fh: dm.fh, ref: [] }); return; }
       addPlan(levels[0], null, dm.n * dm.fh, levels.map((r) => ({ ring: r, h: dm.fh })));
       return;
     }
