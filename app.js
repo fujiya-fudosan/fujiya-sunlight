@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=79';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=79';
-import { initFeatures } from './features.js?v=79';
-import { createView3D, RADIUS_3D } from './view3d.js?v=79';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=80';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=80';
+import { initFeatures } from './features.js?v=80';
+import { createView3D, RADIUS_3D } from './view3d.js?v=80';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -550,7 +550,9 @@ const ABS_TXT = (v) => (v ? `、絶対高さ ${v}m` : '');
 function slopeRows(b, row) {
   if (b.cutCount) row('一部の高さ', `${b.cutCount}か所を変更（最も高い部分 ${(b.top - b.base).toFixed(1)}m）`, ['edit', '手動入力']);
   const sl = b.slope; if (!sl) return;
-  const top = Math.max(...b.parts.map((p) => p.top)) - b.base;
+  const top = Math.max(...(b.parts || [b]).map((p) => p.top)) - b.base;
+  if (sl.roof) row('屋根の形', `${sl.roof.type === 'shed' ? '片流れ' : '切妻'}・軒 ${sl.roof.eave}m・${sl.roof.type === 'shed' ? '高い側' : '棟'} ${sl.roof.ridge}m`, ['edit', '手動入力']);
+  if (![1, 2, 3].includes(sl.kind)) return;
   row('斜線の反映', `${KODO[sl.kind]}・北側境界線まで ${sl.north}m${ABS_TXT(sl.abs)}（最も高い部分 ${top.toFixed(1)}m）`, ['scen', '斜線カット']);
 }
 

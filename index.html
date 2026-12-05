@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=79" rel="stylesheet">
+<link href="style.css?v=80" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -260,6 +260,29 @@
             </div>
             <button id="rbApply" type="button" class="primary full">この寸法で建て替える</button>
           </div>
+          <div id="roofBox" class="rebuild">
+            <div class="sub-h">屋根の形（切妻・片流れ）</div>
+            <div class="grid2">
+              <label>種類<select id="roofType">
+                <option value="gable">切妻（棟から左右に下がる）</option>
+                <option value="shed">片流れ（一方へ下がる）</option>
+              </select></label>
+              <label><span id="roofLineLabel">棟の線</span><select id="roofDir">
+                <option value="long">長い辺に平行（自動）</option>
+                <option value="short">短い辺に平行（自動）</option>
+                <option value="map">地図で指定した線</option>
+              </select></label>
+              <label>軒の高さ（m）<input id="roofEave" type="number" min="1" max="300" step="0.1"></label>
+              <label><span id="roofRidgeLabel">棟の高さ（m）</span><input id="roofRidge" type="number" min="1" max="300" step="0.1"></label>
+            </div>
+            <p id="roofNote" class="hint"></p>
+            <div class="row wrap">
+              <button id="roofPick" type="button">地図で線を指定（2点）</button>
+              <button id="roofApply" type="button" class="primary">屋根を反映</button>
+              <button id="roofClear" type="button">屋根を外す</button>
+            </div>
+            <p class="hint">切妻は棟の線から両側の軒へ、片流れは高い側の辺から反対側の軒へ、まっすぐ下がる屋根にします。「地図で線を指定」を押して、切妻は棟の両端、片流れは高い側の辺の両端を地図で2回タップしてください。高さは地面からの高さです。初期値は、棟がPLATEAUの実測高さ（最も高い部分）、軒がLOD1の高さ（屋根の中央値）から逆算した値です。</p>
+          </div>
           <div id="slopeBox" class="rebuild">
             <div class="sub-h">高度地区の北側斜線で屋根を削る</div>
             <div class="grid2">
@@ -475,6 +498,6 @@
   </main>
 </div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script type="module" src="app.js?v=79"></script>
+<script type="module" src="app.js?v=80"></script>
 </body>
 </html>

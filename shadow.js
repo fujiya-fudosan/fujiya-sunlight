@@ -486,3 +486,30 @@ export function attachPieces(ringXY, edge, pos, w, d, kind, z, rail = 0) {
   }
   return out;
 }
+
+// ---------- 屋根の形（切妻・片流れ） ----------
+/**
+ * 屋根の面（slopePlanes と同じ形 { a, bx, by }：z = a + bx·x + by·y、地盤面からの高さ）。屋根は各面の低いほう（と棟の高さ）になる。
+ * roof：{ type: 'gable'（切妻）| 'shed'（片流れ）, p, q（平面座標の線の両端：切妻は棟、片流れは高い側の辺）, eave（軒の高さ）, ridge（棟・高い側の高さ） }
+ */
+export function roofPlanes(ring, roof) {
+  const { p, q, eave, ridge } = roof;
+  const ux0 = q[0] - p[0], uy0 = q[1] - p[1], L = Math.hypot(ux0, uy0);
+  if (!(L > 0.1) || !(ridge > eave)) return [];
+  const nx = -uy0 / L, ny = ux0 / L; // 線の左向きの法線
+  const n0 = nx * p[0] + ny * p[1];
+  const ds = ring.map(([x, y]) => nx * x + ny * y - n0); // 線からの距離（左が正）
+  const dPos = Math.max(0, ...ds), dNeg = Math.max(0, ...ds.map((d) => -d));
+  const rise = ridge - eave;
+  // 線から距離 d の側へ下がる面：z = ridge − s·(±(n·x − n0))
+  const side = (sgn, depth) => { const s = rise / depth; return { a: ridge + sgn * s * n0, bx: -sgn * s * nx, by: -sgn * s * ny }; };
+  if (roof.type === 'shed') {
+    // 建物の多くが乗っている側へ下がる1枚の面
+    const sgn = dPos >= dNeg ? 1 : -1, depth = Math.max(dPos, dNeg);
+    return depth > 0.3 ? [side(sgn, depth)] : [];
+  }
+  const out = [];
+  if (dPos > 0.3) out.push(side(1, dPos));
+  if (dNeg > 0.3) out.push(side(-1, dNeg));
+  return out;
+}
