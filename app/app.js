@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=66';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=66';
-import { initFeatures } from './features.js?v=66';
-import { createView3D, RADIUS_3D } from './view3d.js?v=66';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=67';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=67';
+import { initFeatures } from './features.js?v=67';
+import { createView3D, RADIUS_3D } from './view3d.js?v=67';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -74,7 +74,7 @@ const F = initFeatures({
   z0: () => z0(), excludeId: () => excludeId(), screenTransform: () => screenTransform(),
   get lastSun() { return S.lastSun; },
   describe: (b) => describe(b), setDrawView: (on) => setDrawView(on),
-  mapPadding: () => mapPadding(),
+  mapPadding: () => mapPadding(), updateBuildingLayer: () => updateBuildingLayer(),
   setTarget: (lat, lng, info) => setTarget(lat, lng, info),
   // 作業データの読み込み：建物の修正（高さ・除外・一部の高さ・斜線）を今のデータに追加する
   importEdits: (edits) => { Object.assign(S.edits, edits); saveEdits(); },
@@ -883,7 +883,7 @@ async function openViewer(token) {
   S.scenarios = isObj(p.sc) ? [{ id: 'view', name: str(p.sc.n, 40) || '想定', target: { lat: p.t.la, lng: p.t.ln }, changes: isObj(p.sc.c) ? p.sc.c : {}, added: Array.isArray(p.sc.a) ? p.sc.a : [] }] : [];
   S.scenario = S.scenarios[0] || null;
   if (typeof p.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.d)) S.ymd = p.d;
-  if (Number.isFinite(p.m) && p.m >= 0 && p.m < 1440) S.minutes = p.m;
+  S.minutes = 720; // お客様用の画面は、URLを作ったときの時刻にかかわらず12時で開く（朝・夕方は暗くて見にくいため）
   if (Number.isFinite(p.h) && p.h >= 0 && p.h <= 100) S.hm = p.h;
   if (p.b === 'measured' || p.b === 'lod1') { S.basis = p.b; $('basis').value = p.b; }
   openSheet(true);
