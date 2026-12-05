@@ -265,5 +265,29 @@ check('東京 2026-06-20 日の出 4:25・日の入り 19:00', fmtTime(tokyo2.su
   check('日光の強さ 日の入り直前はほぼ0・夜は0', low.strength < 0.1 && night.strength === 0, `${low.strength.toFixed(3)} / ${night.strength}`);
   check('日光の色 高度7°は夕日に寄る・正午は昼の色', eve.warm > 0.4 && noon.warm === 0, `${eve.warm.toFixed(2)} / ${noon.warm}`);
 }
+
+// 凸形の建物の影（並べ替えなしの求め方）が、2つの外周の凸包と一致すること
+{
+  const area = (p) => { let a = 0; for (let i = 0; i < p.length; i++) { const q = p[i], r = p[(i + 1) % p.length]; a += q[0] * r[1] - r[0] * q[1]; } return a / 2; };
+  let worst = 0, n = 0;
+  for (let k = 0; k < 400; k++) {
+    const ring = rectRing(Math.sin(k) * 50, Math.cos(k * 1.3) * 50, 4 + (k % 9), 3 + (k % 7), (k * 37) % 360);
+    if (k % 2) ring.reverse(); // 時計回りの外周も確かめる
+    const ext = shadowExtent(0, 3 + (k % 20), k % 3 ? 0 : 1.5, { altitude: 3 + (k * 7) % 80, azimuth: (k * 53) % 360 });
+    if (!ext) continue;
+    const ref = convexHullRef(ring.map(([x, y]) => [x + ext.dx * ext.s0, y + ext.dy * ext.s0]).concat(ring.map(([x, y]) => [x + ext.dx * ext.s1, y + ext.dy * ext.s1])));
+    const got = shadowPolygons(ring, ext);
+    worst = Math.max(worst, got.length === 1 ? Math.abs(area(got[0]) - area(ref)) / area(ref) : 1); n++;
+  }
+  check('凸形の影 凸包と一致（400通り）', worst < 1e-9, `${n}通り 最大差 ${worst.toExponential(1)}`);
+}
+function convexHullRef(pts) {
+  const P = pts.slice().sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], up = [];
+  for (const p of P) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+  for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+  up.pop(); lo.pop(); return lo.concat(up);
+}
 console.log(`\n結果: OK ${ok} / NG ${ng}`);
 process.exit(ng ? 1 : 0);
