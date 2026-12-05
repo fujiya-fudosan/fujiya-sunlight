@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ } from './shadow.js?v=69';
-import { sunLight } from './sun.js?v=69';
+import { roofFacets, planeZ } from './shadow.js?v=70';
+import { sunLight } from './sun.js?v=70';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -70,7 +70,6 @@ export function createView3D(C) {
     const c = sun.shadow.camera;
     c.left = -RADIUS_3D * 1.3; c.right = RADIUS_3D * 1.3; c.top = RADIUS_3D * 1.3; c.bottom = -RADIUS_3D * 1.3;
     c.near = 600; c.far = 2400; c.updateProjectionMatrix(); // 光源は1500m先。対象地点のまわり（高さ300m程度まで）が入る範囲
-    sun.shadow.bias = -0.0001; // 約18cm。大きすぎると、壁から1mほどのバルコニー・庇の影が消える
     shadowKey = '';
     map.triggerRepaint();
   }
@@ -93,7 +92,10 @@ export function createView3D(C) {
     sun.target.updateMatrixWorld();
     const sc = sun.shadow.camera;
     sc.left = -r; sc.right = r; sc.top = r; sc.bottom = -r; sc.updateProjectionMatrix();
-    sun.shadow.normalBias = Math.max(0.03, Math.min(0.25, ((2 * r) / quality) * 0.8)); // 影の画素の大きさに合わせる
+    // 影の判定の余裕は、影の1画素の大きさに合わせる（小さすぎると縞模様、大きすぎると小さな出っ張りの影が消える）
+    const texel = (2 * r) / quality;
+    sun.shadow.bias = -Math.max(0.03, texel) / (sc.far - sc.near);
+    sun.shadow.normalBias = Math.max(0.03, Math.min(0.45, texel * 1.2));
   }
 
   /** 建物（対象地点から半径300m）を1つの立体にまとめる。座標は対象地点を原点に 東=x・北=y・上=z（m） */
