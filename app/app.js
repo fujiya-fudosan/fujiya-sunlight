@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=58';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=58';
-import { initFeatures } from './features.js?v=58';
-import { createView3D, RADIUS_3D } from './view3d.js?v=58';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=59';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=59';
+import { initFeatures } from './features.js?v=59';
+import { createView3D, RADIUS_3D } from './view3d.js?v=59';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -267,7 +267,7 @@ const curDate = () => jstDate(S.ymd, S.minutes);
 const z0 = () => (S.groundZ ?? 0) + S.hm;
 const excludeId = () => (S.includeTarget ? null : S.targetBldg?.id);
 
-let raf = 0;
+let raf = 0, lastShadowAt = 0;
 function scheduleDraw() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(); }); }
 
 function draw() {
@@ -279,7 +279,9 @@ function draw() {
   S.lastSun = sun;
   if (S.view3d) { applySunLight(sun); V.setSun(sun); }
   if (!S.target) return;
-  buildShadow(sun);
+  // 3D表示の再生中は、300mより外の地面の影の描き直しを0.25秒ごとに間引く（一時停止すると描き直す）
+  const now = performance.now();
+  if (!(S.view3d && anim.on && now - lastShadowAt < 250)) { lastShadowAt = now; buildShadow(sun); }
   paintOverlay();
 
   // 対象地点の現在の状態
@@ -327,6 +329,7 @@ function buildShadow(sun) {
       // 影を受ける面の高さ：対象地点の近く（100m以内）は対象地点の地盤＋測定高さ、
       // 遠く（200m以上）は各建物の足元の地盤＋測定高さ。間はなめらかに切り替える（台地・低地の高低差で影が不自然に伸びないように）
       const d = Math.hypot(b.cx, b.cy), w = Math.max(0, Math.min(1, (d - 100) / 100));
+      if (S.view3d && d <= RADIUS_3D) continue; // 3D表示では半径300m以内の影は立体（three.js）が描く
       const sh = buildingShadow(b, (1 - w) * zz + w * (b.base + S.hm), sun);
       if (!sh) continue;
       const { bbox, polys } = sh;
@@ -878,7 +881,7 @@ async function openViewer(token) {
   if (p.b === 'measured' || p.b === 'lod1') { S.basis = p.b; $('basis').value = p.b; }
   openSheet(true);
   await setTarget(p.t.la, p.t.ln, { name: str(p.t.n, 60) || '物件', address: str(p.t.a, 200), jump: true });
-  if (p.v3 && !S.view3d) $('view3d').click();
+  if (!S.view3d) $('view3d').click(); // お客様用の画面はいつも3D表示で開く
   // 3D表示の切り替えで地図が動いても、必ず物件を中心に表示し直す
   map.stop();
   map.jumpTo({ center: [p.t.ln, p.t.la], zoom: Math.max(map.getZoom(), 17.5), pitch: S.view3d ? 55 : 0, padding: mapPadding() });
