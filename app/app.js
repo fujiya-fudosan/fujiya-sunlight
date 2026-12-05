@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=59';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=59';
-import { initFeatures } from './features.js?v=59';
-import { createView3D, RADIUS_3D } from './view3d.js?v=59';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=60';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=60';
+import { initFeatures } from './features.js?v=60';
+import { createView3D, RADIUS_3D } from './view3d.js?v=60';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -844,11 +844,15 @@ function renderViewer() {
   $('vCond').textContent = S.scenario ? `条件：${S.scenario.name}` : '条件：現在の周りの建物のまま';
   $('vDate').textContent = `${mo}月${d}日${key ? `（${SEASON[key]}）` : ''}の日当たり・${floor}`;
   document.querySelectorAll('[data-vday]').forEach((b) => b.classList.toggle('on', b.dataset.vday === key));
-  // 窓：対象建物に窓があれば、窓ごとの日当たりを表示する
-  const host = S.targetBldg, list = host ? S.windows[host.id] : null;
+  // 窓のある建物（なければ計画建物・対象建物）について、窓ごと・面ごと・階ごとの日当たり（想定）を表示する
+  const host = F.winHost(), list = host ? S.windows[host.id] : null;
   const vw = $('vWin');
   vw.hidden = !list?.length;
   if (list?.length && $('winList').parentElement !== vw) vw.append($('winList'));
+  const ve = $('vElev');
+  ve.hidden = !host;
+  if (host && $('elevBox').parentElement !== ve) ve.append($('elevBox'));
+  $('vNote').hidden = !host;
 }
 document.querySelectorAll('[data-vday]').forEach((b) => b.addEventListener('click', () => {
   pauseAnim();
@@ -867,6 +871,7 @@ async function openViewer(token) {
   const str = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f<>]/g, '').slice(0, n) : '');
   if (!isObj(p) || p.v !== 1 || !isObj(p.t) || !Number.isFinite(p.t.la) || !Number.isFinite(p.t.ln) || !inArea(p.t.la, p.t.ln)) return false;
   S.viewOnly = true;
+  S.elevOn = true; // 面ごと・階ごとの日当たりを最初から表示する
   document.body.classList.add('viewer');
   document.title = `${str(p.t.n, 60) || '物件'}の日当たり｜株式会社富士屋不動産`;
   // 見るだけの画面では、この端末に保存されたデータは使わず、URLの内容だけで表示する（保存もしない）
