@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=73';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=73';
-import { initFeatures } from './features.js?v=73';
-import { createView3D, RADIUS_3D } from './view3d.js?v=73';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=74';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline } from './shadow.js?v=74';
+import { initFeatures } from './features.js?v=74';
+import { createView3D, RADIUS_3D } from './view3d.js?v=74';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -112,7 +112,7 @@ map.on('load', async () => {
   const c0 = map.getCenter(), dd = 0.001;
   map.addSource('shadowOuter', { type: 'canvas', canvas: outerCanvas, animate: false,
     coordinates: [[c0.lng - dd, c0.lat + dd], [c0.lng + dd, c0.lat + dd], [c0.lng + dd, c0.lat - dd], [c0.lng - dd, c0.lat - dd]] });
-  map.addLayer({ id: 'shadowOuter', type: 'raster', source: 'shadowOuter', layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.36, 'raster-fade-duration': 0 } }, map.getLayer('three3d') ? 'three3d' : undefined); // 立体（three.js）の下に敷く
+  map.addLayer({ id: 'shadowOuter', type: 'raster', source: 'shadowOuter', layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.45, 'raster-fade-duration': 0 } }, map.getLayer('three3d') ? 'three3d' : undefined); // 立体（three.js）の下に敷く
   map.addSource('bldg', { type: 'geojson', data: empty, promoteId: 'id' });
   map.addLayer({ id: 'bldg-fill', type: 'fill', source: 'bldg', paint: {
     'fill-color': ['match', ['get', 'st'], 'edit', '#f6c27a', 'est', '#e6e6e3', 'scen', '#a9c8ea', 'plan', '#f2b8c0', 'added', '#f0c08a', ['interpolate', ['linear'], ['get', 'H'], 3, '#f3eee2', 10, '#ddd2ba', 20, '#b9c2ae', 45, '#7f9a8c', 90, '#2f5d50']],
