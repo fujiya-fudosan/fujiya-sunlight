@@ -187,6 +187,21 @@ table.elev td { min-width: 56px; height: 34px; text-align: center; border-radius
 .win-details[open] > summary::after { transform: rotate(180deg); }
 .win-details > summary:hover { background: #dbe8e2; }
 .win-details[open] > summary { margin-bottom: 10px; }
+.att-details { margin-top: 12px; }
+.att-details > summary {
+  list-style: none; display: flex; align-items: center; gap: 8px;
+  min-height: 44px; padding: 8px 12px; border: 2px solid var(--green); border-radius: 8px;
+  background: var(--green-pale); color: var(--green-dark); font-weight: 700; font-size: 14px;
+}
+.att-details > summary::-webkit-details-marker { display: none; }
+.att-details > summary::before {
+  content: ""; flex: none; width: 18px; height: 18px; border: 2px solid var(--green); border-radius: 2px;
+  background: linear-gradient(var(--green), var(--green)) center / 2px 100% no-repeat, linear-gradient(var(--green), var(--green)) center / 100% 2px no-repeat, #fff;
+}
+.att-details > summary::after { content: "▼"; margin-left: auto; font-size: 11px; transition: transform .15s; }
+.att-details[open] > summary::after { transform: rotate(180deg); }
+.att-details > summary:hover { background: #dbe8e2; }
+.att-details[open] > summary { margin-bottom: 10px; }
 
 /* 地図 */
 #mapWrap { position: relative; flex: 1; }
