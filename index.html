@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=75" rel="stylesheet">
+<link href="style.css?v=76" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -176,7 +176,12 @@
           </select>
         </label>
         <p class="hint">計画建物は、土地をご検討の方向けに建てる予定の建物や、建て替え後を想定した建物です。地図にない既存建物は、PLATEAUのデータ整備後に建った建物などで、選んでいる検討プランだけに追加されます（検討プランがなければ新しく作ります）。「地図に外周を描く」を押し、建物の角を順にクリックして描いてください。長方形の建物は、描いている間に「長方形（3点）」を押すと、1辺の両端の角2つと奥行きの3回のクリックで描けます。描いている間は航空写真に切り替わり、影と建物の塗りつぶしが消えるので、塀や道路の端を目安にできます。</p>
-        <label class="inline">高さ（m）<input id="planH" type="number" min="0.5" max="300" step="0.1" value="9"></label>
+        <label class="inline" id="planHRow">高さ（m）<input id="planH" type="number" min="0.5" max="300" step="0.1" value="9"></label>
+        <label class="check"><input id="planLevels" type="checkbox"> 階ごとに外周を描く（上の階が小さい・張り出している建物）</label>
+        <div id="planLevelRow" class="grid2" hidden>
+          <label>階数<select id="planLevelN"><option value="2">2階建て</option><option value="3" selected>3階建て</option><option value="4">4階建て</option><option value="5">5階建て</option></select></label>
+          <label>1階あたりの高さ（m）<input id="planLevelH" type="number" min="2" max="6" step="0.1" value="3"></label>
+        </div>
         <label id="demolishNewRow" class="check"><input id="demolishNew" type="checkbox" checked> 計画地の既存建物を取り壊す（計画建物と重なる建物）</label>
         <div class="row wrap">
           <button id="planDraw" type="button" class="primary">地図に外周を描く</button>
@@ -198,6 +203,11 @@
             <label>間口（m）<input id="planW2" type="number" min="1" max="200" step="0.1"></label>
             <label>奥行（m）<input id="planD2" type="number" min="1" max="200" step="0.1"></label>
             <label>回転（°）<input id="planRot2" type="number" min="-360" max="360" step="1"></label>
+          </div>
+          <div id="levelBox" hidden>
+            <h3 class="sub-h">階ごとの形</h3>
+            <ul id="levelList" class="att-list level-list"></ul>
+            <button id="levelAdd" type="button">上に1階追加（外周を描く）</button>
           </div>
           <label id="planDemoRow" class="check"><input id="planDemolish" type="checkbox" checked> 計画地の既存建物を取り壊す</label>
           <p id="planDemoInfo" class="hint"></p>
@@ -455,6 +465,7 @@
     <div id="drawBar" class="draw-bar" hidden>
       <span id="drawMsg"></span> <b id="drawCount">0点</b>
       <button id="drawRect" type="button" aria-pressed="false" title="1辺の両端の角を2回クリックし、3回目で奥行きを決めると長方形になります">長方形（3点）</button>
+      <button id="drawSame" type="button" hidden>下の階と同じ</button>
       <button id="drawUndo" type="button">1点戻す</button>
       <button id="drawDone" type="button" class="primary">完了</button>
       <button id="drawCancel" type="button">取消</button>
@@ -464,6 +475,6 @@
   </main>
 </div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script type="module" src="app.js?v=75"></script>
+<script type="module" src="app.js?v=76"></script>
 </body>
 </html>

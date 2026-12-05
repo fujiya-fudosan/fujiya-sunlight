@@ -144,7 +144,7 @@ export function sunBlocker(x, y, z0, sun, buildings, excludeId) {
       // 太陽方向への線分の外接矩形で粗く除外
       const ex = x - dx * s1, ey = y - dy * s1;
       if (Math.max(x, ex) < p.bbox[0] || Math.min(x, ex) > p.bbox[2] || Math.max(y, ey) < p.bbox[1] || Math.min(y, ey) > p.bbox[3]) continue;
-      const ext = { s0: Math.max(0, b.base - z0) / t, s1, dx, dy };
+      const ext = { s0: Math.max(0, (p.base ?? b.base) - z0) / t, s1, dx, dy }; // 階ごとの建物の張り出しは、その部分の下端から
       if (pointInShadow(x, y, p.xy, ext)) return b;
     }
   }
@@ -310,7 +310,7 @@ export function buildingShadow(b, z0, sun) {
   const polys = [];
   let bb = null;
   for (const p of b.parts || [b]) {
-    const e = shadowExtent(b.base, p.top, z0, sun);
+    const e = shadowExtent(p.base ?? b.base, p.top, z0, sun); // 部分ごとの下端（階ごとの建物の上の階は宙に浮いている）
     if (!e) continue;
     const ox = e.dx * e.s1, oy = e.dy * e.s1;
     const pb = [p.bbox[0] + Math.min(0, ox), p.bbox[1] + Math.min(0, oy), p.bbox[2] + Math.max(0, ox), p.bbox[3] + Math.max(0, oy)];
