@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ } from './shadow.js?v=68';
-import { sunLight } from './sun.js?v=68';
+import { roofFacets, planeZ } from './shadow.js?v=69';
+import { sunLight } from './sun.js?v=69';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -11,6 +11,8 @@ export const RADIUS_3D = 300; // 立体にする範囲（対象地点からの�
 export function createView3D(C) {
   const { S, map } = C;
   let renderer, scene, camera, sun, amb, ground, mesh, winGroup, enabled = false, quality = 2048;
+  const sunDir = new THREE.Vector3(0, 0, 1); // 太陽の方向（単位ベクトル）
+  let shadowKey = '';
   const winLit = new THREE.MeshBasicMaterial({ color: 0xffd23f, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
   const winDark = new THREE.MeshBasicMaterial({ color: 0x6f767c, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
   const winGeo = new THREE.PlaneGeometry(1, 1); // 窓ごとに幅・高さへ拡大する
@@ -42,6 +44,7 @@ export function createView3D(C) {
     },
     render(gl, matrix) {
       if (!enabled || !S.target || !mesh) return;
+      fitShadow();
       const mc = maplibregl.MercatorCoordinate.fromLngLat([S.target.lng, S.target.lat], 0);
       const s = mc.meterInMercatorCoordinateUnits();
       const m = new THREE.Matrix4().fromArray(matrix);
@@ -66,9 +69,31 @@ export function createView3D(C) {
     sun.shadow.map?.dispose(); sun.shadow.map = null;
     const c = sun.shadow.camera;
     c.left = -RADIUS_3D * 1.3; c.right = RADIUS_3D * 1.3; c.top = RADIUS_3D * 1.3; c.bottom = -RADIUS_3D * 1.3;
-    c.near = 10; c.far = 4000; c.updateProjectionMatrix();
-    sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.25;
+    c.near = 600; c.far = 2400; c.updateProjectionMatrix(); // 光源は1500m先。対象地点のまわり（高さ300m程度まで）が入る範囲
+    sun.shadow.bias = -0.0001; // 約18cm。大きすぎると、壁から1mほどのバルコニー・庇の影が消える
+    shadowKey = '';
     map.triggerRepaint();
+  }
+  /**
+   * 影を描く範囲を地図の表示に合わせる。拡大しているときは狭い範囲を細かく（約10cm単位）、
+   * 広く見ているときは対象地点から半径約390mまで（立体にする範囲300mを含む）
+   */
+  function fitShadow() {
+    const c = map.getCenter(), z = map.getZoom(), cv = map.getCanvas();
+    const mpp = (156543.03 * Math.cos((c.lat * Math.PI) / 180)) / 2 ** z; // 1画素あたりのm
+    const full = RADIUS_3D * 1.3;
+    const r = Math.max(40, Math.min(full, Math.hypot(cv.clientWidth, cv.clientHeight) * mpp * (1 + map.getPitch() / 45)));
+    let [cx, cy] = S.proj.toXY(c.lng, c.lat);
+    if (r >= full) { cx = 0; cy = 0; } // 広く見ているときは対象地点を中心に
+    const key = `${Math.round(cx)},${Math.round(cy)},${Math.round(r)},${sunDir.x.toFixed(4)},${sunDir.y.toFixed(4)},${sunDir.z.toFixed(4)},${quality}`;
+    if (key === shadowKey) return;
+    shadowKey = key;
+    sun.target.position.set(cx, cy, 0);
+    sun.position.set(cx + sunDir.x * 1500, cy + sunDir.y * 1500, sunDir.z * 1500);
+    sun.target.updateMatrixWorld();
+    const sc = sun.shadow.camera;
+    sc.left = -r; sc.right = r; sc.top = r; sc.bottom = -r; sc.updateProjectionMatrix();
+    sun.shadow.normalBias = Math.max(0.03, Math.min(0.25, ((2 * r) / quality) * 0.8)); // 影の画素の大きさに合わせる
   }
 
   /** 建物（対象地点から半径300m）を1つの立体にまとめる。座標は対象地点を原点に 東=x・北=y・上=z（m） */
@@ -139,8 +164,8 @@ export function createView3D(C) {
     if (!sun) return;
     const up = s.altitude > 0;
     const a = (s.azimuth * Math.PI) / 180, h = (Math.max(0.5, s.altitude) * Math.PI) / 180;
-    sun.position.set(Math.sin(a) * Math.cos(h) * 1500, Math.cos(a) * Math.cos(h) * 1500, Math.sin(h) * 1500);
-    sun.target.position.set(0, 0, 0);
+    sunDir.set(Math.sin(a) * Math.cos(h), Math.cos(a) * Math.cos(h), Math.sin(h));
+    shadowKey = ''; // 次の描画で、表示範囲に合わせて光源の位置を決める
     // 太陽が低いほど直射日光を弱く・夕日の色にする（夕方に壁が昼より明るく写らないように）
     const L = sunLight(s.altitude);
     sun.intensity = up ? 3.0 * L.strength : 0;
