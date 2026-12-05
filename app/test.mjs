@@ -307,5 +307,20 @@ function convexHullRef(pts) {
   const eave = attachPieces(ring, win.edge, 0.5, 2, 0.45, 'eave', 2.7);
   check('庇 厚さ10cmの板1枚', eave.length === 1 && near(eave[0].z1 - eave[0].z0, 0.1, 1e-9));
 }
+
+// 階ごとの建物：2階が南へ2m張り出した部分（床3m〜天井6m）は宙に浮いた形で計算する
+{
+  const r1 = rectRing(0, 0, 10, 8, 0), r2 = rectRing(0, -1, 10, 10, 0); // 1階：y -4〜4、2階：y -6〜4（南へ2m張り出す）
+  const bb = (xy) => [Math.min(...xy.map((q) => q[0])), Math.min(...xy.map((q) => q[1])), Math.max(...xy.map((q) => q[0])), Math.max(...xy.map((q) => q[1]))];
+  const b = { id: 'lv', xy: r1, base: 0, top: 6, bbox: bb(r2), parts: [{ xy: r1, base: 0, top: 3, bbox: bb(r1) }, { xy: r2, base: 3, top: 6, bbox: bb(r2) }] };
+  // 張り出しの下（y=-5、高さ1.5m）は、真南・高度60°の太陽では2階の床にさえぎられる
+  check('階ごとの建物 張り出しの下は日影', !isSunlit(0, -5, 1.5, { altitude: 60, azimuth: 180 }, [b]));
+  // 張り出しより南（y=-8、高さ1.5m）は、南からの日差しなら日が当たる
+  check('階ごとの建物 張り出しより南は日が当たる', isSunlit(0, -8, 1.5, { altitude: 60, azimuth: 180 }, [b]));
+  // 北側の地面（高さ0）に落ちる影：2階部分の影は床の高さ3mの分だけ北へずれて始まる
+  const sh = buildingShadow(b, 0, { altitude: 45, azimuth: 180 });
+  const ys = sh.polys.map((poly) => Math.min(...poly.map((q) => q[1])));
+  check('階ごとの建物 2階の影は床の高さの分ずれて始まる', near(Math.max(...ys), -6 + 3, 1e-6), `${ys.map((v) => v.toFixed(2)).join(',')}`);
+}
 console.log(`\n結果: OK ${ok} / NG ${ng}`);
 process.exit(ng ? 1 : 0);

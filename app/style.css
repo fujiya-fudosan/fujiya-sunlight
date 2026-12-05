@@ -278,3 +278,7 @@ body.viewer .win-card .mini, body.viewer .win-edit, body.viewer #elevClose { dis
 .att-list li { margin: 4px 0; }
 .att-edit { margin: 6px 0 8px; padding: 8px; background: #f6f8f7; border-radius: 6px; display: grid; gap: 6px; }
 .att-edit select { width: 100%; }
+.sub-h { margin: 10px 0 4px; font-size: 13px; color: var(--green-dark); }
+.level-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.level-list li input { width: 5.5em; }
+.level-list li .lv-info { flex: 1 1 100%; font-size: 12px; color: #555; }

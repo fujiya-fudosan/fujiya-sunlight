@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=75';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=75';
-import { initFeatures } from './features.js?v=75';
-import { createView3D, RADIUS_3D } from './view3d.js?v=75';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=76';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=76';
+import { initFeatures } from './features.js?v=76';
+import { createView3D, RADIUS_3D } from './view3d.js?v=76';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -549,7 +549,7 @@ function renderBuilding() {
   const row = (k, v, tag) => { dl.append(el('dt', null, k)); const dd = el('dd', null, v); if (tag) dd.append(el('span', `tag ${tag[0]}`, tag[1])); dl.append(dd); };
   // 外形の大きさ（外周を囲む最小の長方形の辺）と建築面積（外周の面積）
   const sizeRows = () => {
-    if (!(b.xy?.length >= 3)) return;
+    if (!(b.xy?.length >= 3) || b.levelParts) return; // 階ごとの建物は「階ごとの形」に階ごとの大きさを出す
     const mr = minRect(b.xy);
     let ar = 0; for (let i = 0; i < b.xy.length; i++) { const p = b.xy[i], q = b.xy[(i + 1) % b.xy.length]; ar += p[0] * q[1] - q[0] * p[1]; }
     row('外形の大きさ', `約 ${mr.w.toFixed(1)} m × ${mr.d.toFixed(1)} m（長い辺×短い辺）`);

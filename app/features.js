@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=75';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces } from './shadow.js?v=75';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=76';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces } from './shadow.js?v=76';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -156,6 +156,33 @@ export function initFeatures(C) {
     nb.top = Math.max(...parts.map((p) => p.top));
     return nb;
   }
+  /**
+   * 階ごとに外周を描いた建物：各階を、その階の床から天井までの部分にする（上の階が張り出す部分は宙に浮いた形で計算）
+   * levels：[{ ring（[経度,緯度]）, h：階の高さ }]（1階から順）
+   */
+  function applyLevels(nb, levels) {
+    let z = 0;
+    const parts = [];
+    for (const lv of levels) {
+      const xy = lv.ring.map(([lng, lat]) => S.proj.toXY(lng, lat));
+      let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+      for (const [x, y] of xy) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); }
+      parts.push({ xy, base: nb.base + z, top: nb.base + z + lv.h, bbox: [a, b, c, d] });
+      z += lv.h;
+    }
+    nb.parts = parts; nb.levelParts = parts;
+    nb.H = z; nb.top = nb.base + z; nb.lod1H = z;
+    // 外接矩形は全部の階を含める（張り出した階の影や選択の判定のため）
+    nb.bbox = [Math.min(...parts.map((p) => p.bbox[0])), Math.min(...parts.map((p) => p.bbox[1])), Math.max(...parts.map((p) => p.bbox[2])), Math.max(...parts.map((p) => p.bbox[3]))];
+    return nb;
+  }
+  /** 地面からの高さ h（m）にある階の外周（階ごとに描いた建物以外は建物の外周） */
+  function ringAt(b, h) {
+    if (!b?.levelParts) return b?.xy;
+    const z = b.base + h;
+    return (b.levelParts.find((p) => z >= p.base - 1e-6 && z < p.top) || b.levelParts[b.levelParts.length - 1]).xy;
+  }
+
   /** 外周 xy の面積のうち、外周 planXY の中に入る割合（1m前後の格子で数える） */
   function overlapRatio(xy, bb, planXY, pb) {
     if (bb[2] < pb[0] || bb[0] > pb[2] || bb[3] < pb[1] || bb[1] > pb[3]) return 0;
@@ -211,15 +238,16 @@ export function initFeatures(C) {
           nb.demolished.push(o.id);
         }
       }
-      out.push(applyShape(nb, a.cuts, a.slope));
+      out.push(Array.isArray(a.levels) && a.levels.length > 1 ? applyLevels(nb, a.levels) : applyShape(nb, a.cuts, a.slope));
     }
     return out.concat(attachBuildings(out));
   }
 
   /** バルコニー・庇の付く壁（外周が変わって辺の番号が合わなくなったら、向きの近い壁） */
   function attachEdge(b, a) {
-    if (Number.isInteger(a.edge) && a.edge >= 0 && a.edge < b.xy.length) return a.edge;
-    return placeWindow(b.xy, a.az ?? 180, 0.5, null)?.edge ?? -1;
+    const ring = ringAt(b, a.z);
+    if (Number.isInteger(a.edge) && a.edge >= 0 && a.edge < ring.length) return a.edge;
+    return placeWindow(ring, a.az ?? 180, 0.5, null)?.edge ?? -1;
   }
   /** 建物に付けたバルコニー・庇を、計算用の宙に浮いた部分（下端・上端の標高つき）にする */
   function attachBuildings(list) {
@@ -228,7 +256,7 @@ export function initFeatures(C) {
       const items = S.attach?.[host.id];
       if (!items?.length || host.deleted || host.kind === 'attach') continue;
       for (const a of items) {
-        attachPieces(host.xy, attachEdge(host, a), (a.pos ?? 50) / 100, a.w, a.d, a.kind, a.z, a.kind === 'balcony' ? (a.rail ?? 1.1) : 0).forEach((pc, k) => {
+        attachPieces(ringAt(host, a.z), attachEdge(host, a), (a.pos ?? 50) / 100, a.w, a.d, a.kind, a.z, a.kind === 'balcony' ? (a.rail ?? 1.1) : 0).forEach((pc, k) => {
           const b0 = host.base + pc.z0, t0 = host.base + pc.z1;
           const nb = mkBuilding(`${host.id}#${a.id}#${k}`, { g: [ringLL(pc.xy)], b: b0, t: t0, h: pc.z1 - pc.z0, s: null, u: 'attach' }, { kind: 'attach', host: host.id, item: a, ground: host.base });
           nb.xy = pc.xy; // 平面座標はそのまま使う（経度緯度との往復による誤差を避ける）
@@ -436,19 +464,72 @@ export function initFeatures(C) {
   }
   const addKind = () => $('addKind').value;
   $('addKind').addEventListener('change', () => { $('demolishNewRow').hidden = addKind() === 'extra'; });
-  function addPlan(ring, rect, H) {
+  function addPlan(ring, rect, H, levels) {
     if (addKind() === 'extra') { addExtra(ring, rect, H); return; }
     const sc = ensureScenario('新築計画');
-    const a = { id: uid('plan'), name: `計画建物${sc.added.length + 1}`, ring, rect: rect || undefined, H, floors: Math.max(1, Math.round(H / 3)), demolish: $('demolishNew').checked };
+    const a = { id: uid('plan'), name: `計画建物${sc.added.length + 1}`, ring, rect: rect || undefined, H, floors: levels?.length || Math.max(1, Math.round(H / 3)), demolish: $('demolishNew').checked };
+    if (levels?.length > 1) a.levels = levels;
     sc.added.push(a); saveScen();
     C.applyHeights(); C.refreshAll(); renderScenList();
     C.selectBuilding(a.id);
     const n = S.byId.get(a.id)?.demolished?.length || 0;
     if (n) toast(`計画地の既存建物${n}棟を、この検討プランでは取り壊した扱いにしました`);
   }
+  const levelMode = () => $('planLevels').checked && addKind() === 'plan';
+  const syncLevelUi = () => { $('planLevelRow').hidden = !levelMode(); $('planHRow').hidden = levelMode(); };
+  $('planLevels').addEventListener('change', syncLevelUi);
+  $('addKind').addEventListener('change', syncLevelUi);
   $('planDraw').addEventListener('click', () => {
     if (!S.target) { toast('先に対象物件（計画地）を指定してください'); return; }
+    if (levelMode()) {
+      const n = Number($('planLevelN').value), fh = Number($('planLevelH').value);
+      if (!(fh >= 2 && fh <= 6)) { toast('1階あたりの高さは2〜6mで入力してください'); return; }
+      startDraw('level'); Object.assign(S.drawMode, { levels: [], n, fh, ref: [] }); updateDraft();
+      return;
+    }
     startDraw('plan');
+  });
+  // ---------- 階ごとの形（階ごとに描いた計画建物） ----------
+  function renderLevels(b) {
+    const a = b.userItem, box = $('levelBox');
+    box.hidden = !(a && b.kind === 'plan' && Array.isArray(a.levels) && a.levels.length > 1);
+    if (box.hidden) return;
+    const ul = $('levelList'); ul.replaceChildren();
+    a.levels.forEach((lv, i) => {
+      const p = b.levelParts?.[i];
+      const li = el('li');
+      li.append(el('b', null, `${i + 1}階`));
+      const h = el('input'); h.type = 'number'; h.min = '2'; h.max = '10'; h.step = '0.1'; h.value = String(lv.h); h.title = 'この階の高さ（m）';
+      h.addEventListener('change', () => {
+        const v = Number(h.value);
+        if (!(v >= 2 && v <= 10)) { toast('階の高さは2〜10mで入力してください'); h.value = String(lv.h); return; }
+        lv.h = v; syncLevelItem(a); persist(b); C.applyHeights(); C.refreshAll();
+      });
+      const redraw = el('button', 'mini', '外周を描き直す'); redraw.type = 'button';
+      redraw.addEventListener('click', () => { startDraw('relevel', b.id); Object.assign(S.drawMode, { li: i, ref: a.levels.filter((_, k) => k !== i).map((x) => x.ring) }); updateDraft(); });
+      li.append(' 高さ', h, 'm ', redraw);
+      if (a.levels.length > 2 || i > 0) {
+        const del = el('button', 'mini', 'この階を削除'); del.type = 'button';
+        del.addEventListener('click', () => {
+          a.levels.splice(i, 1);
+          if (a.levels.length === 1) { a.H = a.levels[0].h; a.ring = a.levels[0].ring; delete a.levels; a.floors = 1; } else syncLevelItem(a);
+          persist(b); C.applyHeights(); C.refreshAll(); C.selectBuilding(b.id);
+        });
+        li.append(del);
+      }
+      if (p) {
+        const mr = minRect(p.xy);
+        let ar = 0; for (let k = 0; k < p.xy.length; k++) { const q = p.xy[k], r = p.xy[(k + 1) % p.xy.length]; ar += q[0] * r[1] - r[0] * q[1]; }
+        li.append(el('span', 'lv-info', `床 ${(p.base - b.base).toFixed(1)}m〜天井 ${(p.top - b.base).toFixed(1)}m・外形 約${mr.w.toFixed(1)}m×${mr.d.toFixed(1)}m・面積 約${(Math.abs(ar) / 2).toFixed(1)}㎡`));
+      }
+      ul.append(li);
+    });
+  }
+  /** 階ごとの値から、建物全体の外周（1階）・高さ・階数をそろえる */
+  function syncLevelItem(a) { a.ring = a.levels[0].ring; a.H = Math.round(a.levels.reduce((t, l) => t + l.h, 0) * 100) / 100; a.floors = a.levels.length; delete a.rect; }
+  $('levelAdd').addEventListener('click', () => {
+    const b = S.selected; const a = b?.userItem; if (!a?.levels) return;
+    startDraw('level-add', b.id); Object.assign(S.drawMode, { ref: a.levels.map((x) => x.ring) }); updateDraft();
   });
   function renderPlanList() {
     const ul = $('planList'); ul.replaceChildren();
@@ -464,7 +545,11 @@ export function initFeatures(C) {
   S.drawRect = false;
   function drawGuide() {
     const dm = S.drawMode; if (!dm) return '';
-    const what = dm.kind === 'part' ? `高さを${dm.h}mにする範囲` : dm.kind === 'reshape' ? '建物の新しい外周' : addKind() === 'extra' ? '地図にない建物' : '計画建物';
+    const what = dm.kind === 'part' ? `高さを${dm.h}mにする範囲` : dm.kind === 'reshape' ? '建物の新しい外周'
+      : dm.kind === 'level' ? `計画建物の${(dm.levels?.length ?? 0) + 1}階の外周（${(dm.levels?.length ?? 0) + 1}/${dm.n ?? '?'}）`
+      : dm.kind === 'relevel' ? `${(dm.li ?? 0) + 1}階の新しい外周`
+      : dm.kind === 'level-add' ? `追加する${(dm.ref?.length || 0) + 1}階の外周`
+      : addKind() === 'extra' ? '地図にない建物' : '計画建物';
     if (!S.drawRect) return dm.kind === 'part' ? `${what}の角を順にクリックしてください（建物からはみ出してもかまいません）` : `${what}の角を順にクリックしてください`;
     const n = dm.pts.length;
     return n === 0 ? `${what}：1辺の端の角をクリックしてください（長方形）` : n === 1 ? '同じ辺のもう一方の角をクリックしてください（長方形）' : n === 2 ? '奥行きの位置をクリックしてください（長方形）' : '長方形ができました。よければ「完了」を押してください';
@@ -498,6 +583,9 @@ export function initFeatures(C) {
     else if (S.drawMode && S.drawRect && pts.length === 4) { const r = rectFrom3(pts[0], pts[1], pts[2]); if (r) size = `間口${r.w.toFixed(1)}m×奥行${r.d.toFixed(1)}m`; }
     else if (S.drawMode && S.drawRect && pts.length === 2) { const [ax, ay] = S.proj.toXY(...pts[0]), [bx, by] = S.proj.toXY(...pts[1]); size = `間口${Math.hypot(bx - ax, by - ay).toFixed(1)}m`; }
     const feats = pts.map((p) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: p } }));
+    // 階ごとに描くときは、ほかの階（下の階）の外周も表示する
+    for (const r of S.drawMode?.levels?.length ? S.drawMode.levels : S.drawMode?.ref || []) feats.push({ type: 'Feature', properties: { ref: 1 }, geometry: { type: 'LineString', coordinates: [...r, r[0]] } });
+    if (S.drawMode) $('drawSame').hidden = !sameRing();
     if (pts.length >= 2) feats.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: pts.length >= 3 ? [...pts, pts[0]] : pts } });
     src.setData({ type: 'FeatureCollection', features: feats });
     $('drawCount').textContent = size || `${(S.drawMode?.pts || []).length}点`;
@@ -518,16 +606,43 @@ export function initFeatures(C) {
     updateDraft();
   });
   $('drawCancel').addEventListener('click', endDraw);
+  /** 「下の階と同じ」で使う外周（なければ null） */
+  function sameRing() {
+    const dm = S.drawMode; if (!dm) return null;
+    if (dm.kind === 'level') return dm.levels[dm.levels.length - 1] || null;
+    if (dm.kind === 'level-add') return dm.ref?.[dm.ref.length - 1] || null;
+    if (dm.kind === 'relevel' && dm.li > 0) { const a = S.byId.get(dm.bid)?.userItem; return a?.levels?.[dm.li - 1]?.ring || null; }
+    return null;
+  }
+  $('drawSame').addEventListener('click', () => { const r = sameRing(); if (r) finishRing(r.map((p) => p.slice())); });
   $('drawDone').addEventListener('click', () => {
     const dm = S.drawMode; if (!dm) return;
     if (S.drawRect && dm.pts.length !== 4) { toast('長方形は、1辺の両端の角2つと奥行きの3回クリックしてください'); return; }
     if (dm.pts.length < 3) { toast('3点以上クリックしてください'); return; }
-    const ring = dm.pts.map((p) => p.slice());
+    finishRing(dm.pts.map((p) => p.slice()));
+  });
+  /** 描き終えた外周を、描いていたものに使う */
+  function finishRing(ring) {
+    const dm = S.drawMode; if (!dm) return;
     endDraw();
+    if (dm.kind === 'level') {
+      const levels = [...dm.levels, ring];
+      if (levels.length < dm.n) { startDraw('level'); Object.assign(S.drawMode, { levels, n: dm.n, fh: dm.fh, ref: [] }); updateDraft(); return; }
+      addPlan(levels[0], null, dm.n * dm.fh, levels.map((r) => ({ ring: r, h: dm.fh })));
+      return;
+    }
+    if (dm.kind === 'relevel' || dm.kind === 'level-add') {
+      const b = S.byId.get(dm.bid); const a = b?.userItem; if (!a?.levels) return;
+      if (dm.kind === 'relevel') a.levels[dm.li].ring = ring;
+      else a.levels.push({ ring, h: a.levels[a.levels.length - 1].h });
+      syncLevelItem(a); persist(b); C.applyHeights(); C.refreshAll(); C.selectBuilding(b.id);
+      toast(dm.kind === 'relevel' ? `${dm.li + 1}階の外周を描き直しました` : `${a.levels.length}階を追加しました`);
+      return;
+    }
     if (dm.kind === 'plan') addPlan(ring, null, Number($('planH').value) || 9);
     else if (dm.kind === 'part') { const b = S.byId.get(dm.bid); if (b) addCut(b, { ring, h: dm.h }); }
     else { const b = S.byId.get(dm.bid); if (b) editBuilding(b, { ring }); }
-  });
+  }
   function onMapClick(e) {
     if (!S.drawMode) return false;
     const dm = S.drawMode, p = [e.lngLat.lng, e.lngLat.lat];
@@ -561,7 +676,7 @@ export function initFeatures(C) {
     if (b.userItem) {
       const a = b.userItem;
       $('planName2').value = a.name;
-      $('planH2').value = a.H;
+      $('planH2').value = a.H; $('planH2').disabled = !!a.levels; // 階ごとの建物の高さは「階ごとの形」で変える
       $('planW2').value = a.rect?.w ?? ''; $('planD2').value = a.rect?.d ?? ''; $('planRot2').value = a.rect?.rot ?? '';
       $('planRectEdit').hidden = !a.rect;
     }
@@ -592,6 +707,7 @@ export function initFeatures(C) {
     const wallTxt = (b.slopeWalls || []).map((w) => `${DIR8[Math.round(w.az / 45) % 8]}向きの壁（真北から${w.deg.toFixed(0)}°）軒の高さ ${w.eave.toFixed(2)}m`).join('、');
     $('slopeNote').textContent = sl ? `反映中：${wallTxt || '斜線は効いていません'}。最も高い部分 ${(b.top - b.base).toFixed(1)}m（入力した高さ ${b.H.toFixed(1)}m）` : ([1, 2, 3].includes(dk) ? `この場所は建物データでは第${dk}種高度地区です。` : dk === 4 ? 'この場所は建物データでは斜線のない高度地区（最高限度・最低限度の指定のみ）です。' : '');
     $('editTarget').textContent = b.kind === 'plan' ? `計画建物（検討プラン「${S.scenario?.name}」）` : b.kind === 'extra' ? (b.userItem.ex ? `地図にない既存建物（検討プラン「${S.scenario?.name}」だけ）` : '地図にない既存建物（現況に追加、すべての検討プランに反映）') : S.scenario ? `検討プラン「${S.scenario.name}」だけに保存（ほかの検討プランには反映しません）` : '現況のデータ修正（すべての検討プランに反映されます）';
+    renderLevels(b);
     renderWindows(); renderAttach(); renderCauses();
   }
   // ---------- 一部の高さを変える（ポーチ・下屋など） ----------
@@ -652,7 +768,8 @@ export function initFeatures(C) {
     const a = b.userItem;
     const H = Number($('planH2').value);
     if (!(H > 0 && H <= 300)) { toast('高さは0〜300mで入力してください'); return; }
-    a.name = ($('planName2').value || '').trim().slice(0, 30) || a.name; a.H = H; a.floors = Math.max(1, Math.round(H / 3));
+    a.name = ($('planName2').value || '').trim().slice(0, 30) || a.name;
+    if (!a.levels) { a.H = H; a.floors = Math.max(1, Math.round(H / 3)); } // 階ごとの建物の高さは「階ごとの形」で変える
     if (a.rect) {
       const w = Number($('planW2').value), d = Number($('planD2').value), rot = Number($('planRot2').value) || 0;
       if (w > 0 && d > 0) { a.rect.w = w; a.rect.d = d; a.rect.rot = rot; a.ring = ringLL(rectRing(a.rect.cx, a.rect.cy, w, d, rot)); }
@@ -786,7 +903,8 @@ export function initFeatures(C) {
   const floorNoOf = (w) => Math.max(0, Math.round((w.h - WIN_TYPES[winType(w)].z1) / 3)) + 1;
   const winLabel = (w) => `${w.name}（${floorNoOf(w)}階）`;
   function windowGeom(b, w) {
-    const pw = placeWindow(b.xy, w.az, (w.pos ?? 50) / 100, Number.isInteger(w.edge) ? w.edge : null);
+    const ring = ringAt(b, w.h);
+    const pw = placeWindow(ring, w.az, (w.pos ?? 50) / 100, Number.isInteger(w.edge) && w.edge < ring.length ? w.edge : null);
     if (!pw) return null;
     return { ...pw, z: b.base + w.h };
   }
@@ -795,7 +913,7 @@ export function initFeatures(C) {
     const o0 = el('option', null, '向きに最も近い壁（自動）'); o0.value = ''; sel.append(o0);
     if (!b) { wallHostId = null; return; }
     const az = Number($('winAz').value);
-    for (const w of wallList(b.xy).filter((w) => azDiff(w.az, az) <= 45).sort((p, q) => q.len - p.len)) {
+    for (const w of wallList(ringAt(b, Number($('winH').value) || 1.5)).filter((w) => azDiff(w.az, az) <= 45).sort((p, q) => q.len - p.len)) {
       const o = el('option', null, `${dirName(w.az)}向きの壁（${w.az.toFixed(0)}°・長さ${w.len.toFixed(1)}m）`); o.value = String(w.i); sel.append(o);
     }
     if (b.id === wallHostId && prev !== '' && [...sel.options].some((o) => o.value === prev)) sel.value = prev;
@@ -938,7 +1056,7 @@ export function initFeatures(C) {
     const o0 = el('option', null, '向きに最も近い壁（自動）'); o0.value = ''; sel.append(o0);
     if (!b) { attHostId = null; return; }
     const az = Number($('attAz').value);
-    for (const w of wallList(b.xy).filter((w) => azDiff(w.az, az) <= 45).sort((p, q) => q.len - p.len)) {
+    for (const w of wallList(ringAt(b, Number($('attZ').value) || 0)).filter((w) => azDiff(w.az, az) <= 45).sort((p, q) => q.len - p.len)) {
       const o = el('option', null, `${dirName(w.az)}向きの壁（${w.az.toFixed(0)}°・長さ${w.len.toFixed(1)}m）`); o.value = String(w.i); sel.append(o);
     }
     if (b.id === attHostId && prev !== '' && [...sel.options].some((o) => o.value === prev)) sel.value = prev;
@@ -967,7 +1085,7 @@ export function initFeatures(C) {
     if (!(d >= 0.1 && d <= 5)) { toast('出幅は0.1〜5mで入力してください'); return; }
     if (z >= b.H) { toast(`建物の高さ（${b.H}m）より低い位置にしてください`); return; }
     const az = Number($('attAz').value), wallV = $('attWall').value;
-    const edge = wallV !== '' ? Number(wallV) : placeWindow(b.xy, az, 0.5, null)?.edge;
+    const edge = wallV !== '' ? Number(wallV) : placeWindow(ringAt(b, z), az, 0.5, null)?.edge;
     if (!Number.isInteger(edge)) { toast('付ける壁が見つかりませんでした'); return; }
     const a = { id: uid('at'), kind, az, edge, pos: Number($('attPos').value), w, d, z };
     if (kind === 'balcony') a.rail = Number($('attRail').value);
@@ -983,7 +1101,7 @@ export function initFeatures(C) {
     if (!list.length) { ul.append(el('li', 'hint', b ? 'この建物にはまだありません' : '建物が選ばれていません')); return; }
     for (const a of list) {
       const e = b.xy.length ? attachEdge(b, a) : -1;
-      const wl = e >= 0 ? wallList(b.xy).find((w) => w.i === e) : null;
+      const wl = e >= 0 ? wallList(ringAt(b, a.z)).find((w) => w.i === e) : null;
       const li = el('li', null, `${attName(a)}（${attFloor(a)}階）：${wl ? `${dirName(wl.az)}向きの壁` : '壁'}・高さ${a.z}m・幅${a.w}m×出幅${a.d}m${a.kind === 'balcony' ? (a.rail ? '・手すり（壁）' : '・手すり（格子・ガラス）') : ''}`);
       const edit = el('button', 'mini', '変更'); edit.type = 'button';
       const del = el('button', 'mini', '削除'); del.type = 'button';
@@ -1008,7 +1126,7 @@ export function initFeatures(C) {
     // 壁：今の壁と、ほかの壁（長い順）
     const wall = el('select');
     const cur = attachEdge(b, a);
-    for (const w of wallList(b.xy).sort((p, q) => q.len - p.len)) {
+    for (const w of wallList(ringAt(b, a.z)).sort((p, q) => q.len - p.len)) {
       const o = el('option', null, `${dirName(w.az)}向きの壁（${w.az.toFixed(0)}°・長さ${w.len.toFixed(1)}m）`); o.value = String(w.i); wall.append(o);
     }
     if ([...wall.options].some((o) => Number(o.value) === cur)) wall.value = String(cur);
@@ -1046,7 +1164,7 @@ export function initFeatures(C) {
       if (!(nw >= 0.3 && nw <= 50)) { toast('幅は0.3〜50mで入力してください'); return; }
       if (!(nd >= 0.1 && nd <= 5)) { toast('出幅は0.1〜5mで入力してください'); return; }
       a.edge = Number(wall.value);
-      const wl = wallList(b.xy).find((x) => x.i === a.edge); if (wl) a.az = Math.round(wl.az);
+      const wl = wallList(ringAt(b, a.z)).find((x) => x.i === a.edge); if (wl) a.az = Math.round(wl.az);
       a.z = nz; a.w = nw; a.d = nd; a.pos = Number(pos.value);
       if (rail) a.rail = Number(rail.value);
       saveAtt(); C.applyHeights(); C.refreshAll();
@@ -1089,7 +1207,8 @@ export function initFeatures(C) {
     if (!S.times || S.times.sunrise == null) return;
     const t0 = performance.now();
     const near = S.buildings.filter((x) => !x.deleted && Math.hypot(x.cx - b.cx, x.cy - b.cy) < 400);
-    const floors = Math.max(1, Math.min(20, Math.round(b.H / 3)));
+    const lv = b.levelParts; // 階ごとに描いた建物は、各階の外周の壁で計算する
+    const floors = lv ? lv.length : Math.max(1, Math.min(20, Math.round(b.H / 3)));
     const walls = wallList(b.xy).filter((w) => w.len >= 2);
     // 同じ向きの壁はまとめず、長い順に最大8面
     const cols = walls.sort((p, q) => q.len - p.len).slice(0, 8).sort((p, q) => p.az - q.az);
@@ -1100,12 +1219,20 @@ export function initFeatures(C) {
     const grid = cols.map((w) => {
       const poss = w.len >= 6 ? [0.2, 0.5, 0.8] : [0.5];
       return Array.from({ length: floors }, (_, f) => {
-        const h = f * 3 + 1.5;
+        const h = lv ? lv[f].base - b.base + 1.5 : f * 3 + 1.5;
         if (h >= b.top - b.base) return null;
+        // 階ごとの建物：その階の外周で、この面と同じ向き（±30°）のいちばん長い壁
+        let ring = b.xy, wi = w.i;
+        if (lv) {
+          ring = lv[f].xy;
+          const cand = wallList(ring).filter((x) => x.len >= 1 && azDiff(x.az, w.az) <= 30).sort((p, q) => q.len - p.len)[0];
+          if (!cand) return null;
+          wi = cand.i;
+        }
         let tot = 0, n = 0;
         for (const pos of poss) {
-          const g = placeWindow(b.xy, w.az, pos, w.i); if (!g) continue;
-          if (h >= topAt(b, g.x, g.y) - b.base) continue; // 低くした部分・斜線で削った部分には、その階がない
+          const g = placeWindow(ring, w.az, pos, wi); if (!g) continue;
+          if (!lv && h >= topAt(b, g.x, g.y) - b.base) continue; // 低くした部分・斜線で削った部分には、その階がない
           n++;
           const gz = { ...g, z: b.base + h };
           for (const [dt, sun] of suns) if (windowSunlit(gz, sun, near)) tot += dt;
@@ -1128,12 +1255,12 @@ export function initFeatures(C) {
       tbl.append(tr);
     }
     const name = b.userItem ? b.userItem.name : b === S.targetBldg ? '対象建物' : C.describe(b);
-    box.append(el('div', 'elev-title', `${name}：面ごと・階ごとの直射日光の時間（${S.ymd.slice(5).replace('-', '月')}日、窓の高さは掃き出し窓の中心として地面から1階1.5m・2階4.5m・3階7.5m…）`));
+    box.append(el('div', 'elev-title', `${name}：面ごと・階ごとの直射日光の時間（${S.ymd.slice(5).replace('-', '月')}日、窓の高さは掃き出し窓の中心として${lv ? '各階の床から1.5m' : '地面から1階1.5m・2階4.5m・3階7.5m…'}）`));
     const wrap = el('div', 'scroll'); wrap.append(tbl); box.append(wrap);
     const lg = el('div', 'legend elev-legend');
     [['0分', 0], ['1時間未満', 1], ['1〜2時間', 2], ['2〜3時間', 3], ['3〜4時間', 4], ['4時間以上', 5]].forEach(([t, i]) => { const sp = el('span'); const ic = el('i'); ic.style.background = ELEV_CLASSES[i].color; sp.append(ic, document.createTextNode(t)); lg.append(sp); });
     box.append(lg);
-    box.append(el('p', 'hint', `階の高さは1階あたり3mとして、各面の壁際（長い面は3か所の平均）で、太陽が面の正面側にあり周辺建物にも建物自身にも遮られない時間を10分刻みで計算しています${S.viewOnly ? '' : `（計算${Math.round(performance.now() - t0)}ミリ秒）`}。庇・バルコニーは含みません。`));
+    box.append(el('p', 'hint', `${lv ? '各階の外周の壁際' : '階の高さは1階あたり3mとして、各面の壁際'}（長い面は3か所の平均）で、太陽が面の正面側にあり周辺建物にも建物自身にも遮られない時間を10分刻みで計算しています${S.viewOnly ? '' : `（計算${Math.round(performance.now() - t0)}ミリ秒）`}。庇・バルコニーは、付けたものを含みます。`));
   }
 
   // ---------- 影の原因の内訳 ----------
