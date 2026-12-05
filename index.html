@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=61" rel="stylesheet">
+<link href="style.css?v=62" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -175,7 +175,7 @@
             <option value="extra">地図にない既存建物（この検討プランに追加）</option>
           </select>
         </label>
-        <p class="hint">計画建物は、土地をご検討の方向けに建てる予定の建物や、建て替え後を想定した建物です。地図にない既存建物は、PLATEAUのデータ整備後に建った建物などで、選んでいる検討プランだけに追加されます（検討プランがなければ新しく作ります）。「地図に外周を描く」を押し、建物の角を順にクリックして描いてください。描いている間は航空写真に切り替わり、影と建物の塗りつぶしが消えるので、塀や道路の端を目安にできます。</p>
+        <p class="hint">計画建物は、土地をご検討の方向けに建てる予定の建物や、建て替え後を想定した建物です。地図にない既存建物は、PLATEAUのデータ整備後に建った建物などで、選んでいる検討プランだけに追加されます（検討プランがなければ新しく作ります）。「地図に外周を描く」を押し、建物の角を順にクリックして描いてください。長方形の建物は、描いている間に「長方形（3点）」を押すと、1辺の両端の角2つと奥行きの3回のクリックで描けます。描いている間は航空写真に切り替わり、影と建物の塗りつぶしが消えるので、塀や道路の端を目安にできます。</p>
         <label class="inline">高さ（m）<input id="planH" type="number" min="0.5" max="300" step="0.1" value="9"></label>
         <label id="demolishNewRow" class="check"><input id="demolishNew" type="checkbox" checked> 計画地の既存建物を取り壊す（計画建物と重なる建物）</label>
         <div class="row wrap">
@@ -420,6 +420,7 @@
     <div id="clock" class="clock" aria-live="off" hidden></div>
     <div id="drawBar" class="draw-bar" hidden>
       <span id="drawMsg"></span> <b id="drawCount">0点</b>
+      <button id="drawRect" type="button" aria-pressed="false" title="1辺の両端の角を2回クリックし、3回目で奥行きを決めると長方形になります">長方形（3点）</button>
       <button id="drawUndo" type="button">1点戻す</button>
       <button id="drawDone" type="button" class="primary">完了</button>
       <button id="drawCancel" type="button">取消</button>
@@ -429,6 +430,6 @@
   </main>
 </div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script type="module" src="app.js?v=61"></script>
+<script type="module" src="app.js?v=62"></script>
 </body>
 </html>
