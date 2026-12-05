@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=81';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=81';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=82';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=82';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -120,7 +120,7 @@ export function initFeatures(C) {
    */
   function applyShape(nb, cuts, sl) {
     const useSlope = sl && [1, 2, 3].includes(sl.kind);
-    const roof = sl?.roof && ['gable', 'shed'].includes(sl.roof.type) && sl.roof.ridge > sl.roof.eave ? sl.roof : null; // 屋根の形（切妻・片流れ）
+    const roof = sl?.roof && ['gable', 'shed', 'hip'].includes(sl.roof.type) && sl.roof.ridge > sl.roof.eave ? sl.roof : null; // 屋根の形（切妻・片流れ）
     const lod2 = nb.useLod2 && nb.lod2?.length ? nb.lod2 : null; // LOD2の屋根面から取り出した部分
     if (!cuts?.length && !useSlope && !roof && !lod2) return nb;
     let pieces = lod2 ? lod2.map((p) => ({ xy: p.xy, h: p.h })) : [{ xy: nb.xy, h: nb.H }];
@@ -138,7 +138,7 @@ export function initFeatures(C) {
     let rPlanes = [];
     if (roof) {
       const P = (ll) => S.proj.toXY(ll[0], ll[1]);
-      rPlanes = roofPlanes(nb.xy, { ...roof, p: P(roof.p), q: P(roof.q) });
+      rPlanes = roofPlanes(nb.xy, roof.type === 'hip' ? roof : { ...roof, p: P(roof.p), q: P(roof.q) });
       if (rPlanes.length) { const top = Math.max(...pieces.map((p) => p.h)); pieces = pieces.map((p) => (p.h >= top - 1e-6 ? { ...p, h: roof.ridge } : p)); }
     }
     if (sl?.abs) pieces = pieces.map((p) => ({ ...p, h: Math.min(p.h, sl.abs) }));
@@ -790,8 +790,10 @@ export function initFeatures(C) {
   // ---------- 屋根の形（切妻・片流れ） ----------
   let roofLine = null; // 地図で指定した線 { bid, p, q }（[経度,緯度]）
   const isSlope = (sl) => [1, 2, 3].includes(sl?.kind);
+  const ROOF_NAME = { gable: '切妻', shed: '片流れ', hip: '寄棟' };
   function roofLabels() {
-    const shed = $('roofType').value === 'shed';
+    const shed = $('roofType').value === 'shed', hip = $('roofType').value === 'hip';
+    $('roofDirRow').hidden = hip; $('roofPick').hidden = hip; // 寄棟は形が自動で決まる
     $('roofLineLabel').textContent = shed ? '高い側の辺' : '棟の線';
     $('roofRidgeLabel').textContent = shed ? '高い側の高さ（m）' : '棟の高さ（m）';
   }
@@ -804,7 +806,7 @@ export function initFeatures(C) {
     if (roofLine && roofLine.bid !== b.id) roofLine = null;
     if (rf) {
       $('roofType').value = rf.type; $('roofEave').value = rf.eave; $('roofRidge').value = rf.ridge;
-      $('roofDir').value = rf.dir || 'map';
+      $('roofDir').value = rf.type === 'hip' ? 'long' : (rf.dir || 'map');
       if (!roofLine && rf.dir === 'map') roofLine = { bid: b.id, p: rf.p, q: rf.q };
     } else {
       // 初期値：棟は実測高さ（最も高い部分）、軒はLOD1の高さ（屋根の中央値）が軒と棟の中ほどになるように
@@ -816,7 +818,7 @@ export function initFeatures(C) {
     }
     roofLabels();
     $('roofClear').hidden = !rf;
-    $('roofNote').textContent = rf ? `反映中：${rf.type === 'shed' ? '片流れ' : '切妻'}・軒 ${rf.eave}m・${rf.type === 'shed' ? '高い側' : '棟'} ${rf.ridge}m` : '';
+    $('roofNote').textContent = rf ? `反映中：${ROOF_NAME[rf.type]}・軒 ${rf.eave}m・${rf.type === 'shed' ? '高い側' : '棟'} ${rf.ridge}m` : '';
   }
   /** 自動の線：建物を囲む最小の長方形の、長い辺（短い辺）に平行な中心線。片流れは、その線と平行ないちばん北側の辺 */
   function autoRoofLine(b, dir, type) {
@@ -844,14 +846,15 @@ export function initFeatures(C) {
     if (!(eave >= 1 && eave <= 300)) { toast('軒の高さは1〜300mで入力してください'); return; }
     if (!(ridge > eave + 0.1 && ridge <= 300)) { toast(`${type === 'shed' ? '高い側' : '棟'}の高さは、軒の高さより高くしてください`); return; }
     let dir = $('roofDir').value, line;
-    if (dir === 'map') {
+    if (type === 'hip') { dir = 'auto'; line = { p: null, q: null }; } // 寄棟は線を使わない
+    else if (dir === 'map') {
       if (!roofLine || roofLine.bid !== b.id) { toast('「地図で線を指定（2点）」で線を指定してください'); return; }
       line = { p: roofLine.p, q: roofLine.q };
     } else line = autoRoofLine(b, dir, type);
     const roof = { type, dir, p: line.p, q: line.q, eave: Math.round(eave * 100) / 100, ridge: Math.round(ridge * 100) / 100 };
     const sl = b.slope;
     setSlopeOf(b, { ...(isSlope(sl) ? { kind: sl.kind, north: sl.north, abs: sl.abs } : {}), roof });
-    toast(`${type === 'shed' ? '片流れ' : '切妻'}の屋根を反映しました`);
+    toast(`${ROOF_NAME[type]}の屋根を反映しました`);
   }
   $('roofClear').addEventListener('click', () => {
     const b = S.selected; if (!b) return;
@@ -915,7 +918,7 @@ export function initFeatures(C) {
     if (ed.ring) parts.push('建て替え（形を変更）');
     if (ed.cuts?.length) parts.push(`一部の高さ ${ed.cuts.length}か所`);
     if ([1, 2, 3].includes(ed.slope?.kind)) parts.push('斜線あり'); else if (ed.slope === 0) parts.push('斜線なし');
-    if (ed.slope?.roof) parts.push(ed.slope.roof.type === 'shed' ? '片流れの屋根' : '切妻の屋根');
+    if (ed.slope?.roof) parts.push(`${{ gable: '切妻', shed: '片流れ', hip: '寄棟' }[ed.slope.roof.type] || ''}の屋根`);
     if (Array.isArray(ed.cuts) && !ed.cuts.length) parts.push('一部の高さなし');
     return parts.join('・') || '変更あり';
   }

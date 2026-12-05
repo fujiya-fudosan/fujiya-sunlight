@@ -494,6 +494,21 @@ export function attachPieces(ringXY, edge, pos, w, d, kind, z, rail = 0) {
  */
 export function roofPlanes(ring, roof) {
   const { p, q, eave, ridge } = roof;
+  if (roof.type === 'hip') {
+    // 寄棟：建物を囲む最小の長方形の4辺から、同じ勾配で上がる面（棟は長い辺の向き、長さは長い辺−短い辺）
+    if (!(ridge > eave)) return [];
+    const mr = minRect(ring);
+    if (!(mr.d > 0.3)) return [];
+    const th = (-mr.rot * Math.PI) / 180, ux = Math.cos(th), uy = Math.sin(th), vx = -uy, vy = ux;
+    const s = (ridge - eave) / (mr.d / 2);
+    const out = [];
+    for (const [mx, my, half] of [[vx, vy, mr.d / 2], [-vx, -vy, mr.d / 2], [ux, uy, mr.w / 2], [-ux, -uy, mr.w / 2]]) {
+      // 内向きの向き (−mx, −my) の辺：その辺の線 m·x = m·c + half から内側へ上がる
+      const c0 = mx * mr.cx + my * mr.cy + half;
+      out.push({ a: eave + s * c0, bx: -s * mx, by: -s * my });
+    }
+    return out;
+  }
   const ux0 = q[0] - p[0], uy0 = q[1] - p[1], L = Math.hypot(ux0, uy0);
   if (!(L > 0.1) || !(ridge > eave)) return [];
   const nx = -uy0 / L, ny = ux0 / L; // 線の左向きの法線
