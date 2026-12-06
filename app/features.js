@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=83';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=83';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=84';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=84';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -896,6 +896,31 @@ export function initFeatures(C) {
       return [mr.cx + px * rc - py * rs, mr.cy + px * rs + py * rc];
     });
   }
+  // 間口・奥行・回転・高さは、入力と同時に地図・3Dに反映し、入力が止まったら保存して計算し直す
+  let liveBase = null, liveTimer = 0, commitTimer = 0;
+  function liveShape() {
+    const b = S.selected; const a = b?.userItem; if (!a) return;
+    if (!liveBase || liveBase.id !== a.id) liveBase = { id: a.id, ring: a.ring.map((p) => p.slice()) };
+    const H = Number($('planH2').value);
+    if (!a.levels && H > 0 && H <= 300) { a.H = H; a.floors = Math.max(1, Math.round(H / 3)); }
+    const w = Number($('planW2').value), d = Number($('planD2').value), rot = Number($('planRot2').value) || 0;
+    if (!a.levels && w > 0 && w <= 200 && d > 0 && d <= 200) {
+      if (a.rect) { a.rect.w = w; a.rect.d = d; a.rect.rot = rot; a.ring = ringLL(rectRing(a.rect.cx, a.rect.cy, w, d, rot)); }
+      else {
+        const nxy = resizeRing(liveBase.ring.map(([lng, lat]) => S.proj.toXY(lng, lat)), w, d, rot, $('planAnchor').value);
+        if (nxy) a.ring = ringLL(nxy);
+      }
+    }
+    C.applyHeights(); C.scheduleDraw();
+    clearTimeout(commitTimer);
+    commitTimer = setTimeout(() => {
+      liveBase = null;
+      const nb = S.byId.get(a.id) || b;
+      persist(nb); C.refreshAll(); renderPlanList();
+    }, 700);
+  }
+  for (const id of ['planW2', 'planD2', 'planRot2', 'planH2']) $(id).addEventListener('input', () => { clearTimeout(liveTimer); liveTimer = setTimeout(liveShape, 120); });
+  $('planAnchor').addEventListener('change', () => { liveBase = null; }); // 基準の辺は次の入力から使う
   $('planApply').addEventListener('click', () => {
     const b = S.selected; if (!b?.userItem) return;
     const a = b.userItem;
