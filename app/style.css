@@ -132,7 +132,12 @@ select.full { margin-top: 4px; }
 .sub-h { font-size: 13px; color: var(--gray); }
 .rebuild { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); }
 .pad { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
-.pad select { grid-column: 1 / -1; min-height: 40px; }
+.pad select, .pad .move-step { grid-column: 1 / -1; min-height: 40px; }
+.pad .move-step { display: flex; align-items: center; gap: 6px; }
+.pad .move-step input { flex: 1; width: auto; min-width: 0; min-height: 36px; }
+.move-xy { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; align-items: end; margin-top: 6px; }
+.move-xy input { width: 100%; min-height: 36px; }
+.move-xy button { min-height: 40px; }
 .pad button { min-height: 40px; padding: 4px; font-size: 14px; }
 .kv1 { margin: 0; font-size: 14px; }
 .win-card { margin-top: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }

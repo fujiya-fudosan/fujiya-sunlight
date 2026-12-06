@@ -430,8 +430,17 @@ export function initFeatures(C) {
   });
   document.querySelectorAll('[data-move]').forEach((btn) => btn.addEventListener('click', () => {
     const [dx, dy] = btn.dataset.move.split(',').map(Number); const step = Number($('moveStep').value);
+    if (!(step > 0 && step <= 100)) { toast('移動量は0.01〜100mで入力してください'); return; }
     move(dx * step, dy * step);
   }));
+  $('moveXY').addEventListener('click', () => {
+    const e = Number($('moveE').value || 0), n = Number($('moveN').value || 0);
+    if (!Number.isFinite(e) || !Number.isFinite(n) || Math.abs(e) > 100 || Math.abs(n) > 100) { toast('移動距離は-100〜100mで入力してください'); return; }
+    if (e === 0 && n === 0) { toast('東へ・北へのどちらかに距離を入力してください'); return; }
+    move(e, n);
+    const dir = (v, p, m) => (v ? `${v > 0 ? p : m}へ${Math.abs(v)}m` : '');
+    toast(`${[dir(e, '東', '西'), dir(n, '北', '南')].filter(Boolean).join('・')}移動しました`);
+  });
   $('rotL').addEventListener('click', () => rotate(-Number($('rotStep').value)));
   $('rotR').addEventListener('click', () => rotate(Number($('rotStep').value)));
   // 長方形で建て替える：今の外周を囲む最小の長方形を初期値にし、寸法・高さを変えて置き換える

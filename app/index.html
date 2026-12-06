@@ -246,8 +246,15 @@
             <button type="button" data-move="-1,0" aria-label="西へ移動">←西</button>
             <button type="button" data-move="1,0" aria-label="東へ移動">東→</button>
             <button type="button" data-move="0,-1" aria-label="南へ移動">↓南</button>
-            <select id="moveStep" aria-label="移動量"><option value="0.5">0.5m</option><option value="1" selected>1m</option><option value="5">5m</option></select>
+            <label class="move-step">1回の移動量<input id="moveStep" type="number" min="0.01" max="100" step="0.01" value="1" inputmode="decimal" list="moveStepList"> m</label>
+            <datalist id="moveStepList"><option value="0.1"><option value="0.5"><option value="1"><option value="5"></datalist>
           </div>
+          <div class="move-xy">
+            <label>東へ（m）<input id="moveE" type="number" min="-100" max="100" step="0.01" value="0" inputmode="decimal"></label>
+            <label>北へ（m）<input id="moveN" type="number" min="-100" max="100" step="0.01" value="0" inputmode="decimal"></label>
+            <button id="moveXY" type="button">この距離で移動</button>
+          </div>
+          <p class="hint">西・南へ動かすときはマイナスで入力します（例：南へ0.8m → 北へ -0.8）。</p>
           <div class="row wrap">
             <button id="rotL" type="button">左に回転</button>
             <button id="rotR" type="button">右に回転</button>
