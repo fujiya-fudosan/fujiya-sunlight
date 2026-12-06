@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=82" rel="stylesheet">
+<link href="style.css?v=83" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -203,7 +203,11 @@
             <label>間口（m）<input id="planW2" type="number" min="1" max="200" step="0.1"></label>
             <label>奥行（m）<input id="planD2" type="number" min="1" max="200" step="0.1"></label>
             <label>回転（°）<input id="planRot2" type="number" min="-360" max="360" step="1"></label>
+            <label id="planAnchorRow">基準の辺<select id="planAnchor">
+              <option value="c">中心</option><option value="s">南側</option><option value="n">北側</option><option value="e">東側</option><option value="w">西側</option>
+            </select></label>
           </div>
+          <p id="planRectHint" class="hint" hidden>間口・奥行は、外形を囲む最小の長方形の長い辺・短い辺です。数字を変えて「更新」を押すと、その寸法になるように外形を伸び縮みさせます（形は保ったまま）。「基準の辺」の側は位置が動きません。</p>
           <div id="levelBox" hidden>
             <h3 class="sub-h">階ごとの形</h3>
             <ul id="levelList" class="att-list level-list"></ul>
@@ -499,6 +503,6 @@
   </main>
 </div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script type="module" src="app.js?v=82"></script>
+<script type="module" src="app.js?v=83"></script>
 </body>
 </html>

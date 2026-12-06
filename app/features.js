@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=82';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=82';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=83';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=83';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -706,8 +706,11 @@ export function initFeatures(C) {
       const a = b.userItem;
       $('planName2').value = a.name;
       $('planH2').value = a.H; $('planH2').disabled = !!a.levels; // 階ごとの建物の高さは「階ごとの形」で変える
-      $('planW2').value = a.rect?.w ?? ''; $('planD2').value = a.rect?.d ?? ''; $('planRot2').value = a.rect?.rot ?? '';
-      $('planRectEdit').hidden = !a.rect;
+      // 長方形で置いた建物はその寸法、描いた建物は外形を囲む最小の長方形の寸法
+      const mr = a.rect || minRect(b.xy);
+      $('planW2').value = mr.w; $('planD2').value = mr.d; $('planRot2').value = mr.rot;
+      $('planRectEdit').hidden = !!a.levels; // 階ごとの建物は「階ごとの形」で直す
+      $('planAnchorRow').hidden = !!a.rect; $('planRectHint').hidden = !!a.rect || !!a.levels;
     }
     if (!b.userItem) {
       const r = minRect(b.xy); b.rb = r;
@@ -868,6 +871,31 @@ export function initFeatures(C) {
     if (S.scenario) { editBuilding(b, { slope: slope || 0 }); return; }
     C.setSlope(b.id, slope);
   }
+  /**
+   * 外形（平面座標）を、外形を囲む最小の長方形が 間口w×奥行d・回転rot になるように伸び縮み・回転させる（形の比率は保つ）。
+   * anchor：'c' 中心、'n'/'s'/'e'/'w' その向きの辺の位置を動かさない
+   */
+  function resizeRing(xy, w, d, rot, anchor) {
+    const mr = minRect(xy);
+    if (!(mr.w > 0.05 && mr.d > 0.05)) return null;
+    const th = (-mr.rot * Math.PI) / 180, c = Math.cos(th), s = Math.sin(th); // 長い辺の向き u=(c,s)、短い辺の向き v=(−s,c)
+    const sw = w / mr.w, sd = d / mr.d;
+    // 基準の辺：u・v の正負のうち、指定した向きにいちばん近いもの
+    const dir = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] }[anchor];
+    let fu = 0, fv = 0;
+    if (dir) {
+      const du = dir[0] * c + dir[1] * s, dv = -dir[0] * s + dir[1] * c;
+      if (Math.abs(du) >= Math.abs(dv)) fu = Math.sign(du) * mr.w / 2; else fv = Math.sign(dv) * mr.d / 2;
+    }
+    const dr = ((-(rot - mr.rot)) * Math.PI) / 180, rc = Math.cos(dr), rs = Math.sin(dr); // 回転の変化（画面上の時計回りを正）
+    return xy.map(([x, y]) => {
+      const X = x - mr.cx, Y = y - mr.cy;
+      let u = X * c + Y * s, v = -X * s + Y * c;
+      u = fu + (u - fu) * sw; v = fv + (v - fv) * sd; // 基準の辺の位置は変えずに伸び縮み
+      const px = u * c - v * s, py = u * s + v * c;
+      return [mr.cx + px * rc - py * rs, mr.cy + px * rs + py * rc];
+    });
+  }
   $('planApply').addEventListener('click', () => {
     const b = S.selected; if (!b?.userItem) return;
     const a = b.userItem;
@@ -878,6 +906,12 @@ export function initFeatures(C) {
     if (a.rect) {
       const w = Number($('planW2').value), d = Number($('planD2').value), rot = Number($('planRot2').value) || 0;
       if (w > 0 && d > 0) { a.rect.w = w; a.rect.d = d; a.rect.rot = rot; a.ring = ringLL(rectRing(a.rect.cx, a.rect.cy, w, d, rot)); }
+    } else if (!a.levels) {
+      const w = Number($('planW2').value), d = Number($('planD2').value), rot = Number($('planRot2').value) || 0;
+      if (!(w > 0 && w <= 200 && d > 0 && d <= 200)) { toast('間口・奥行は0〜200mで入力してください'); return; }
+      const xy = a.ring.map(([lng, lat]) => S.proj.toXY(lng, lat));
+      const nxy = resizeRing(xy, w, d, rot, $('planAnchor').value);
+      if (nxy) a.ring = ringLL(nxy);
     }
     persist(b); C.applyHeights(); C.refreshAll(); renderPlanList(); toast('建物を更新しました');
   });
