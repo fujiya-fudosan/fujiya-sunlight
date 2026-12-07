@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=85';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=85';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=86';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=86';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1394,6 +1394,15 @@ export function initFeatures(C) {
     }
     return best.top;
   }
+  /** 面ごと・階ごとの日当たりで表示する階数：地上階数 → 屋根の軒の高さ÷3m → 高さ÷3m。登録した窓のいちばん上の階より少なくしない */
+  function floorCount(b) {
+    const hEdited = Number.isFinite(S.edits?.[b.id]?.H) || Number.isFinite(S.scenario?.changes?.[b.id]?.H); // 高さを手で直した建物は、データの地上階数を使わない
+    const given = b.userItem ? b.userItem.floors : (hEdited ? null : b.r?.s);
+    const eave = b.slope?.roof?.eave;
+    let n = Number.isInteger(given) && given > 0 ? given : Number.isFinite(eave) && eave > 0 ? Math.round(eave / 3) : Math.round(b.H / 3);
+    for (const w of S.windows?.[b.id] || []) n = Math.max(n, floorNoOf(w));
+    return Math.max(1, Math.min(20, n));
+  }
   function renderElevation() {
     const box = $('elevBox'); box.replaceChildren();
     $('elevClose').hidden = !S.elevOn;
@@ -1404,7 +1413,7 @@ export function initFeatures(C) {
     const t0 = performance.now();
     const near = S.buildings.filter((x) => !x.deleted && Math.hypot(x.cx - b.cx, x.cy - b.cy) < 400);
     const lv = b.levelParts; // 階ごとに描いた建物は、各階の外周の壁で計算する
-    const floors = lv ? lv.length : Math.max(1, Math.min(20, Math.round(b.H / 3)));
+    const floors = lv ? lv.length : floorCount(b);
     const walls = wallList(b.xy).filter((w) => w.len >= 2);
     // 同じ向きの壁はまとめず、長い順に最大8面
     const cols = walls.sort((p, q) => q.len - p.len).slice(0, 8).sort((p, q) => p.az - q.az);
