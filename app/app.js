@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=84';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=84';
-import { initFeatures } from './features.js?v=84';
-import { createView3D, RADIUS_3D } from './view3d.js?v=84';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=85';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=85';
+import { initFeatures } from './features.js?v=85';
+import { createView3D, RADIUS_3D } from './view3d.js?v=85';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -858,7 +858,7 @@ $('makeViewUrl').addEventListener('click', async () => {
   const payload = {
     v: 1, t: { la: +S.target.lat.toFixed(7), ln: +S.target.lng.toFixed(7), n: S.target.name || '', a: S.target.address || '' },
     d: S.ymd, m: Math.round(S.minutes), h: S.hm, b: S.basis, v3: S.view3d ? 1 : 0,
-    sc, e: pick(S.edits), x: (S.extra || []).filter((a) => near(a.id)), w: pick(S.windows), at: pick(S.attach),
+    sc, e: pick(S.edits), x: (S.extra || []).filter((a) => near(a.id)), w: F.viewWindows(), at: pick(S.attach),
   };
   try {
     const url = `${location.origin}${location.pathname}#view=${await packView(payload)}`;

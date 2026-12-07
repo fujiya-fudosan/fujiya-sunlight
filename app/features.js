@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=84';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=84';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=85';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=85';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1062,11 +1062,26 @@ export function initFeatures(C) {
   $('chgBox').closest('details').addEventListener('toggle', () => renderChanges());
 
   // ---------- 窓の日照時間 ----------
-  // お客様用の画面：窓のある建物 → 検討プランの計画建物 → 対象建物 の順に選ぶ
+  // お客様用の画面：窓のある対象建物 → 窓のある計画建物 → 窓のあるほかの建物（物件に近い順） → 計画建物 → 対象建物 の順に選ぶ
   const viewHost = () => {
     const ok = (b) => b && !b.deleted;
-    for (const id of Object.keys(S.windows || {})) { const b = S.byId?.get(id); if (ok(b) && S.windows[id]?.length) return b; }
-    return (S.buildings || []).find((b) => b.kind === 'plan' && ok(b)) || S.targetBldg || null;
+    const hasWin = (b) => ok(b) && S.windows?.[b.id]?.length > 0;
+    if (hasWin(S.targetBldg)) return S.targetBldg;
+    const plans = (S.buildings || []).filter((b) => b.kind === 'plan' && ok(b));
+    const pw = plans.find(hasWin); if (pw) return pw;
+    const others = Object.keys(S.windows || {}).map((id) => S.byId?.get(id)).filter(hasWin).sort((p, q) => Math.hypot(p.cx, p.cy) - Math.hypot(q.cx, q.cy));
+    return others[0] || plans[0] || S.targetBldg || null;
+  };
+  /** お客様用URLに入れる窓：対象建物・計画建物と、物件から30m以内の建物に付いた窓だけ（以前の別の物件の窓は入れない） */
+  const VIEW_WIN_RANGE = 30;
+  const viewWindows = () => {
+    const out = {};
+    for (const [id, list] of Object.entries(S.windows || {})) {
+      const b = S.byId?.get(id);
+      if (!b || b.deleted || !list?.length) continue;
+      if (b === S.targetBldg || b.kind === 'plan' || Math.hypot(b.cx, b.cy) <= VIEW_WIN_RANGE) out[id] = list;
+    }
+    return out;
   };
   const winHost = () => S.selected || (S.viewOnly ? viewHost() : S.targetBldg);
   // 窓の種類と大きさ（サッシの規格寸法。掃き出し窓16520、腰窓16511）。1階の中心の高さは地面から
@@ -1132,7 +1147,14 @@ export function initFeatures(C) {
     if (!list.length) box.append(el('p', 'hint', 'まだ窓がありません。向きと高さを選んで「窓を追加」を押してください。'));
     const { lat, lng } = S.target;
     for (const w of list) {
-      const g = windowGeom(b, w); if (!g) continue;
+      const g = windowGeom(b, w);
+      if (!g) { // 壁の位置を求められない窓も、抜けたことがわかるように表示する
+        const card = el('div', 'win-card'); const head = el('div', 'win-head');
+        head.append(el('b', null, winLabel(w)), el('span', null, `${WIN_TYPES[winType(w)].name}・中心の高さ${w.h}m`));
+        if (!S.viewOnly) { const del = el('button', 'mini', '削除'); del.type = 'button'; del.addEventListener('click', () => { S.windows[b.id] = list.filter((x) => x !== w); saveWin(); renderWindows(); }); head.append(del); }
+        card.append(head, el('div', 'win-sum', 'この窓は位置を計算できませんでした（向きに合う壁が見つかりません）'));
+        box.append(card); continue;
+      }
       const tl = dayTimeline(S.times.sunrise, S.times.sunset, 5, (m) => sunPosition(jstDate(S.ymd, m), lat, lng), (sun) => windowSunlit(g, sun, S.buildings));
       const sunMin = tl.filter((x) => x.sun).reduce((s, x) => s + x.to - x.from, 0);
       const card = el('div', 'win-card');
@@ -1652,7 +1674,7 @@ export function initFeatures(C) {
 
   return {
     saveScenarios: () => saveScen(),
-    compose, onMapClick, renderBuildingExtra, winHost, editBuilding, resetBuilding, paintExtra,
+    compose, onMapClick, renderBuildingExtra, winHost, viewWindows, editBuilding, resetBuilding, paintExtra,
     onRefresh() { renderWindows(); renderAttach(); renderCompare(); renderScenList(); renderCauses(); renderElevation(); renderChanges(); },
     onDraw(sun) { windowsNow(sun); },
   };
