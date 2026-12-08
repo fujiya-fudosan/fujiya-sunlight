@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=113" rel="stylesheet">
+<link href="style.css?v=114" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -243,6 +243,7 @@
           <button id="bldgApply" type="button" class="primary">反映</button>
         </label>
         <div class="row wrap">
+          <button id="shapeEdit" type="button" class="primary" title="今の外周の辺や角を引っぱったり、長方形を足し引きして直します">形を直す</button>
           <button id="bldgDelete" type="button">この建物を除外</button>
           <button id="bldgReset" type="button">元のデータに戻す</button>
         </div>
@@ -279,7 +280,6 @@
             <button id="rotL" type="button">左に回転</button>
             <button id="rotR" type="button">右に回転</button>
             <select id="rotStep" aria-label="回転角度"><option value="1">1°</option><option value="5" selected>5°</option><option value="15">15°</option><option value="90">90°</option></select>
-            <button id="shapeEdit" type="button" class="primary" title="今の外周の辺や角を引っぱったり、長方形を足し引きして直します">形を直す</button>
             <button id="reshape" type="button">外周を描き直す</button>
           </div>
           <div id="rebuildBox" class="rebuild">
@@ -541,6 +541,6 @@
   </main>
 </div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script type="module" src="app.js?v=113"></script>
+<script type="module" src="app.js?v=114"></script>
 </body>
 </html>
