@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=100';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=100';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=101';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=101';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -580,7 +580,7 @@ export function initFeatures(C) {
       : dm.kind === 'roofline' ? (dm.h === 'shed' ? '片流れの高い側の辺' : '切妻の棟の線')
       : addKind() === 'extra' ? '地図にない建物' : '計画建物';
     if (dm.kind === 'roofline') return `${what}の両端を、地図で2回タップしてください`;
-    if (!S.drawRect) return dm.kind === 'part' ? `${what}の角を順にクリックしてください（建物からはみ出してもかまいません）` : `${what}の角を順にクリックしてください`;
+    if (!S.drawRect) return (dm.kind === 'part' ? `${what}の角を順にクリックしてください（建物からはみ出してもかまいません）` : `${what}の角を順にクリックしてください`) + (dm.pts.length >= 2 ? '。Ctrl（⌘・Shift）を押しながらで直角' : '');
     const n = dm.pts.length;
     return n === 0 ? `${what}：1辺の端の角をクリックしてください（長方形）` : n === 1 ? '同じ辺のもう一方の角をクリックしてください（長方形）' : n === 2 ? '奥行きの位置をクリックしてください（長方形）' : '長方形ができました。よければ「完了」を押してください';
   }
@@ -657,7 +657,9 @@ export function initFeatures(C) {
   const canHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
   map.on('mousemove', (e) => {
     if (!canHover || !S.drawMode || S.drawMode.kind === 'roofline') return;
-    if (S.drawRect ? S.drawMode.pts.length === 2 : S.drawMode.pts.length >= 1) updateDraft([e.lngLat.lng, e.lngLat.lat]);
+    let h = [e.lngLat.lng, e.lngLat.lat];
+    if (!S.drawRect && S.drawMode.pts.length >= 2 && wantsRight(e.originalEvent)) h = rightAngle(S.drawMode.pts, h); // 直角の位置で仮表示
+    if (S.drawRect ? S.drawMode.pts.length === 2 : S.drawMode.pts.length >= 1) updateDraft(h);
   });
   $('drawUndo').addEventListener('click', () => {
     const dm = S.drawMode; if (!dm) return;
@@ -740,9 +742,20 @@ export function initFeatures(C) {
     }
     return best || p;
   }
+  /** Ctrl（⌘・Shift）を押しながら1点ずつ描くとき：直前の辺に直角になる位置に点を置く */
+  const wantsRight = (oe) => !!(oe && (oe.ctrlKey || oe.metaKey || oe.shiftKey));
+  function rightAngle(pts, p) {
+    if (pts.length < 2) return p;
+    const [ax, ay] = S.proj.toXY(...pts[pts.length - 2]), [bx, by] = S.proj.toXY(...pts[pts.length - 1]), [px, py] = S.proj.toXY(...p);
+    const ux = bx - ax, uy = by - ay, L = Math.hypot(ux, uy); if (L < 1e-3) return p;
+    const nx = -uy / L, ny = ux / L, d = (px - bx) * nx + (py - by) * ny; // 直前の辺に直角な向きの成分だけ残す
+    return S.proj.toLL(bx + nx * d, by + ny * d);
+  }
   function onMapClick(e) {
     if (!S.drawMode) return false;
-    const dm = S.drawMode, p = snapPoint(dm, e, [e.lngLat.lng, e.lngLat.lat]);
+    const dm0 = S.drawMode;
+    const right = !S.drawRect && dm0.kind !== 'roofline' && dm0.pts.length >= 2 && wantsRight(e.originalEvent);
+    const dm = S.drawMode, p = right ? rightAngle(dm0.pts, [e.lngLat.lng, e.lngLat.lat]) : snapPoint(dm, e, [e.lngLat.lng, e.lngLat.lat]);
     if (dm.kind === 'roofline') { // 屋根の線は2点で決まる
       dm.pts.push(p); updateDraft();
       if (dm.pts.length === 2) finishRing(dm.pts.map((x) => x.slice()));
