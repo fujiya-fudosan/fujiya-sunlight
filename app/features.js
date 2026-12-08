@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=111';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=111';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=112';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=112';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -644,7 +644,8 @@ export function initFeatures(C) {
   function gridSnap(dm, p) {
     const g = gridInfo(dm); if (!g) return p;
     const [s, t] = g.loc(S.proj.toXY(...p));
-    const near = (v, list) => { let best = Math.round(v / GRID) * GRID; for (const c of list) if (Math.abs(c - v) < Math.abs(best - v)) best = c; return best; };
+    // 外周の辺の線が20cm以内にあれば、方眼より外周の辺を優先する（細い壁が残らないように）
+    const near = (v, list) => { let e = null; for (const c of list) if (Math.abs(c - v) <= 0.2 && (e == null || Math.abs(c - v) < Math.abs(e - v))) e = c; return e ?? Math.round(v / GRID) * GRID; };
     const s2 = near(s, g.cs), t2 = near(t, g.ct);
     return S.proj.toLL(g.o[0] + g.ux * s2 - g.uy * t2, g.o[1] + g.uy * s2 + g.ux * t2);
   }
