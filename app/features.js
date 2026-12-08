@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=102';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=102';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=104';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=104';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -94,7 +94,8 @@ export function initFeatures(C) {
   map.on('load', () => {
     const empty = { type: 'FeatureCollection', features: [] };
     map.addSource('draft', { type: 'geojson', data: empty });
-    map.addLayer({ id: 'draft-line', type: 'line', source: 'draft', paint: { 'line-color': '#c8102e', 'line-width': 2.5, 'line-dasharray': [2, 1] } });
+    map.addLayer({ id: 'draft-acc', type: 'line', source: 'draft', filter: ['==', ['get', 'acc'], 1], paint: { 'line-color': '#2f5d50', 'line-width': 3.5, 'line-opacity': 0.85 } });
+    map.addLayer({ id: 'draft-line', type: 'line', source: 'draft', filter: ['!=', ['get', 'acc'], 1], paint: { 'line-color': '#c8102e', 'line-width': 2.5, 'line-dasharray': [2, 1] } });
     map.addSource('wall-hl', { type: 'geojson', data: empty });
     map.addLayer({ id: 'wall-hl-line', type: 'line', source: 'wall-hl', layout: { 'line-cap': 'round' }, paint: { 'line-color': '#1e7bd6', 'line-width': 7, 'line-opacity': 0.9 } });
     map.addLayer({ id: 'draft-pt', type: 'circle', source: 'draft', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 5, 'circle-color': '#fff', 'circle-stroke-color': '#c8102e', 'circle-stroke-width': 2 } });
@@ -580,9 +581,10 @@ export function initFeatures(C) {
       : dm.kind === 'roofline' ? (dm.h === 'shed' ? '片流れの高い側の辺' : '切妻の棟の線')
       : addKind() === 'extra' ? '地図にない建物' : '計画建物';
     if (dm.kind === 'roofline') return `${what}の両端を、地図で2回タップしてください`;
-    if (!S.drawRect) return (dm.kind === 'part' ? `${what}の角を順にクリックしてください（建物からはみ出してもかまいません）` : `${what}の角を順にクリックしてください`) + (dm.pts.length >= 2 ? '。Ctrl（⌘・Shift）を押しながらで直角' : '');
+    if (!S.drawRect) return (dm.kind === 'part' ? `${what}の角を順にクリックしてください（建物からはみ出してもかまいません）` : `${what}の角を順にクリックしてください`) + (dm.pts.length >= 2 ? '。Shift＋クリックで直角' : '') + (snapRings(dm).length ? '。Ctrl（⌘）＋クリックで線・角に合わせる' : '');
     const n = dm.pts.length;
-    return n === 0 ? `${what}：1辺の端の角をクリックしてください（長方形）` : n === 1 ? '同じ辺のもう一方の角をクリックしてください（長方形）' : n === 2 ? '奥行きの位置をクリックしてください（長方形）' : '長方形ができました。よければ「完了」を押してください';
+    const snapTip = snapRings(dm).length && n < 3 ? '。Ctrl（⌘）＋クリックで線・角に合わせる' : '';
+    return (n === 0 ? `${what}：1辺の端の角をクリックしてください（長方形）` : n === 1 ? '同じ辺のもう一方の角をクリックしてください（長方形）' : n === 2 ? '奥行きの位置をクリックしてください（長方形）' : '長方形ができました。「完了」か、「＋この形を足す」「－この形を引く」を押してください') + snapTip;
   }
   /** 長方形：A→B を1辺とし、C までの垂直な距離を奥行きにした4つの角（経度・緯度）と寸法 */
   function rectFrom3(a, b, c) {
@@ -605,7 +607,7 @@ export function initFeatures(C) {
     updateDraft(); C.openSheet(false);
   }
   function endDraw() { S.drawMode = null; $('drawBar').hidden = true; C.setDrawView(false); map.boxZoom.enable(); updateDraft(); }
-  // MacのCtrl＋クリックは右クリック扱いになるため、描いている間は直角の点として受け付ける
+  // MacのCtrl＋クリックは右クリック扱いになるため、描いている間は（線・角に合わせる）点として受け付ける
   map.on('contextmenu', (e) => { if (S.drawMode && e.originalEvent?.ctrlKey) { e.preventDefault(); onMapClick(e); } });
   // 描いている辺の長さのラベル（地図上、各辺の真ん中）
   const lenMarkers = [];
@@ -641,12 +643,18 @@ export function initFeatures(C) {
         segs.push([last, hover, 'hover']);
       }
     }
+    // 合体中の形：合わせた外周（つながっていなければ、足した形それぞれ）を緑の線で出す
+    const accRings = S.drawMode?.acc ? [S.drawMode.acc] : (S.drawMode?.pieces || []).filter((x) => x.op === 'add').map((x) => x.ring);
+    for (const r of accRings) feats.push({ type: 'Feature', properties: { acc: 1 }, geometry: { type: 'LineString', coordinates: [...r, r[0]] } });
     showLenLabels(segs);
     src.setData({ type: 'FeatureCollection', features: feats });
     if (hover) return; // 仮表示の間は地図の線だけを動かす（文字を書き換えるとiPadでタップが効かなくなる）
-    if (S.drawMode) { const hid = !sameRing(); if ($('drawSame').hidden !== hid) $('drawSame').hidden = hid; }
+    if (S.drawMode) {
+      const hid = !sameRing() || !!S.drawMode.pieces?.length; if ($('drawSame').hidden !== hid) $('drawSame').hidden = hid;
+      const ph = !canPiece(S.drawMode); $('drawAddPiece').hidden = ph; $('drawSubPiece').hidden = ph;
+    }
     const dp = S.drawMode?.pts || [];
-    $('drawCount').textContent = size || (dp.length >= 2 ? `直前の辺 ${segLen(dp[dp.length - 2], dp[dp.length - 1]).toFixed(2)}m・${dp.length}点` : `${dp.length}点`);
+    $('drawCount').textContent = (S.drawMode?.pieces?.length ? `合体${S.drawMode.pieces.length}個・` : '') + (size || (dp.length >= 2 ? `直前の辺 ${segLen(dp[dp.length - 2], dp[dp.length - 1]).toFixed(2)}m・${dp.length}点` : `${dp.length}点`));
     if (S.drawMode) $('drawMsg').textContent = drawGuide();
   }
   $('drawRect').addEventListener('click', () => {
@@ -666,11 +674,62 @@ export function initFeatures(C) {
   });
   $('drawUndo').addEventListener('click', () => {
     const dm = S.drawMode; if (!dm) return;
-    if (S.drawRect && dm.pts.length === 4) dm.pts.splice(2); // 長方形は奥行きのクリックを取り消す
+    if (!dm.pts.length && dm.pieces?.length) { // 描きかけの点がなければ、1つ前に足した・引いた形を取り消す
+      dm.pieces.pop();
+      const r = dm.pieces.length ? combinePieces(dm.pieces) : {};
+      dm.acc = r.ring || null;
+      toast('1つ前の形を取り消しました');
+    } else if (S.drawRect && dm.pts.length === 4) dm.pts.splice(2); // 長方形は奥行きのクリックを取り消す
     else dm.pts.pop();
     updateDraft();
   });
   $('drawCancel').addEventListener('click', endDraw);
+
+  // ---------- 形の合体（足す・引く） ----------
+  // 長方形などをいくつか描いて足したり引いたりし、1つの外周にする。図形の合成は polygon-clipping を使う
+  let PC = null;
+  const loadPC = async () => (PC ||= (await import('https://cdn.jsdelivr.net/npm/polygon-clipping@0.15.7/+esm')).default);
+  const canPiece = (dm) => dm && !['part', 'roofline'].includes(dm.kind);
+  /** いま描いている形（長方形は4点そろったとき、1点ずつは3点以上）。なければ null */
+  const curShape = (dm) => (S.drawRect ? (dm.pts.length === 4 ? dm.pts : null) : (dm.pts.length >= 3 ? dm.pts : null));
+  /** 足す・引くの形を順に合成し、1つの外周（経度・緯度）にする。{ ring } か { err } */
+  function combinePieces(pieces) {
+    const toXY = (r) => [r.map((ll) => S.proj.toXY(...ll))];
+    let acc = null;
+    for (const pc of pieces) {
+      const g = toXY(pc.ring);
+      if (!acc) { if (pc.op === 'sub') return { err: '最初の形は「足す」にしてください' }; acc = [g]; continue; }
+      acc = pc.op === 'sub' ? PC.difference(acc, g) : PC.union(acc, g);
+    }
+    if (!acc?.length) return { err: '形が残りませんでした（全部引かれています）' };
+    if (acc.length > 1) return { err: '離れている部分があります。形どうしを重ねるか、辺をくっつけて描いてください' };
+    const outer = acc[0][0].slice(0, -1);
+    // ほぼ一直線に並んだ点・重なった点を取り除く
+    const clean = [];
+    for (let i = 0; i < outer.length; i++) {
+      const a = clean.length ? clean[clean.length - 1] : outer[outer.length - 1], b = outer[i], c = outer[(i + 1) % outer.length];
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.01) continue;
+      const cross = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+      if (Math.abs(cross) < 0.005) continue;
+      clean.push(b);
+    }
+    if (clean.length < 3) return { err: '形が小さすぎます' };
+    return { ring: clean.map(([x, y]) => S.proj.toLL(x, y)), holes: acc[0].length > 1 };
+  }
+  async function addPiece(op) {
+    const dm = S.drawMode; if (!canPiece(dm)) return;
+    const shape = curShape(dm);
+    if (!shape) { toast(S.drawRect ? '長方形を描き終えてから押してください（3回クリック）' : '3点以上クリックしてから押してください'); return; }
+    await loadPC();
+    const pieces = [...(dm.pieces || []), { op, ring: shape.map((p) => p.slice()) }];
+    const r = combinePieces(pieces);
+    if (r.err && !(r.err.startsWith('離れている') && op === 'add')) { toast(r.err); return; } // 離れた形を足すのは、あとでつなげられるので許す
+    dm.pieces = pieces; dm.acc = r.ring || null; dm.pts = [];
+    toast(`${op === 'sub' ? '引きました' : '足しました'}（${pieces.length}個目）。続けて次の形を描くか、「完了」を押してください`);
+    updateDraft();
+  }
+  $('drawAddPiece').addEventListener('click', () => addPiece('add'));
+  $('drawSubPiece').addEventListener('click', () => addPiece('sub'));
   /** 「下の階と同じ」で使う外周（なければ null） */
   function sameRing() {
     const dm = S.drawMode; if (!dm) return null;
@@ -680,8 +739,18 @@ export function initFeatures(C) {
     return null;
   }
   $('drawSame').addEventListener('click', () => { const r = sameRing(); if (r) finishRing(r.map((p) => p.slice())); });
-  $('drawDone').addEventListener('click', () => {
+  $('drawDone').addEventListener('click', async () => {
     const dm = S.drawMode; if (!dm) return;
+    if (dm.pieces?.length) { // 合体：描きかけの形があれば足してから、全部を1つの外周にする
+      const shape = curShape(dm);
+      if (dm.pts.length && !shape) { toast('描きかけの形を描き終えるか、「1点戻す」で消してから「完了」を押してください'); return; }
+      await loadPC();
+      const r = combinePieces(shape ? [...dm.pieces, { op: 'add', ring: shape.map((p) => p.slice()) }] : dm.pieces);
+      if (r.err) { toast(r.err); return; }
+      if (r.holes) toast('中にできた穴（中庭）は、外周だけを使います');
+      finishRing(r.ring);
+      return;
+    }
     if (S.drawRect && dm.pts.length !== 4) { toast('長方形は、1辺の両端の角2つと奥行きの3回クリックしてください'); return; }
     if (dm.pts.length < 3) { toast('3点以上クリックしてください'); return; }
     finishRing(dm.pts.map((p) => p.slice()));
@@ -717,15 +786,20 @@ export function initFeatures(C) {
   }
   /** 階ごとに描くときに合わせる、ほかの階（下の階など）の外周 */
   function snapRings(dm) {
+    const pcs = (dm.pieces || []).map((x) => x.ring).concat(dm.acc ? [dm.acc] : []); // 合体中の形の角・辺にも合わせる
+    return snapRingsBase(dm).concat(pcs);
+  }
+  function snapRingsBase(dm) {
     if (dm.kind === 'level') return dm.levels || [];
     if (dm.kind === 'level-add') return dm.ref || [];
     if (dm.kind === 'relevel') { const a = S.byId.get(dm.bid)?.userItem; return (a?.levels || []).filter((_, i) => i !== dm.li).map((l) => l.ring); }
     return [];
   }
-  /** クリックした点が、ほかの階の角（優先）や線に画面上で12px以内なら、その位置に合わせる。張り出し部分はそのまま */
+  /** Ctrl（⌘）を押しながらクリックした点が、ほかの階・合体中の形の角（優先）や線に画面上で12px以内なら、その位置に合わせる */
   function snapPoint(dm, e, p) {
     const rings = snapRings(dm);
-    if (!rings.length || e.originalEvent?.altKey) return p;
+    const oe = e.originalEvent;
+    if (!rings.length || !(oe?.ctrlKey || oe?.metaKey)) return p;
     const [x, y] = S.proj.toXY(...p);
     const q = map.unproject([e.point.x + 12, e.point.y]), [qx, qy] = S.proj.toXY(q.lng, q.lat);
     const tol = Math.hypot(qx - x, qy - y);
@@ -745,8 +819,8 @@ export function initFeatures(C) {
     }
     return best || p;
   }
-  /** Ctrl（⌘・Shift）を押しながら1点ずつ描くとき：直前の辺に直角になる位置に点を置く */
-  const wantsRight = (oe) => !!(oe && (oe.ctrlKey || oe.metaKey || oe.shiftKey));
+  /** Shiftを押しながら1点ずつ描くとき：直前の辺に直角になる位置に点を置く */
+  const wantsRight = (oe) => !!oe?.shiftKey;
   function rightAngle(pts, p) {
     if (pts.length < 2) return p;
     const [ax, ay] = S.proj.toXY(...pts[pts.length - 2]), [bx, by] = S.proj.toXY(...pts[pts.length - 1]), [px, py] = S.proj.toXY(...p);
