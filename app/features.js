@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=86';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=86';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=87';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=87';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1091,6 +1091,34 @@ export function initFeatures(C) {
   /** 窓の階（窓の種類の1階の中心の高さから、3mごとに1階上がる） */
   const floorNoOf = (w) => Math.max(0, Math.round((w.h - WIN_TYPES[winType(w)].z1) / 3)) + 1;
   const winLabel = (w) => `${w.name}（${floorNoOf(w)}階）`;
+  /** 窓の寸法（幅・高さ m）。入力がなければ窓の種類の規格寸法 */
+  const okDim = (v) => Number.isFinite(v) && v >= 0.2 && v <= 10;
+  const winDims = (w) => { const t = WIN_TYPES[winType(w)]; return { w: okDim(w.ww) ? w.ww : t.w, h: okDim(w.wh) ? w.wh : t.h }; };
+  const winDesc = (w) => { const d = winDims(w); return `${WIN_TYPES[winType(w)].name}・幅${d.w}m×高さ${d.h}m`; };
+  /** 窓の面の判定点（横3×縦3、壁から0.3m外側） */
+  function winSamples(g, d) {
+    const a = (g.normalAz * Math.PI) / 180, tx = Math.cos(a), ty = -Math.sin(a); // 壁に沿った水平方向
+    const pts = [];
+    for (const u of [-1 / 3, 0, 1 / 3]) for (const v of [-1 / 3, 0, 1 / 3]) pts.push({ x: g.x + tx * u * d.w, y: g.y + ty * u * d.w, z: g.z + v * d.h });
+    return pts;
+  }
+  /** 窓の日当たり：2＝窓全体に当たる、1＝一部に当たる、0＝当たらない */
+  function winLight(g, pts, sun) {
+    if (!sun || sun.altitude <= 0 || azDiff(sun.azimuth, g.normalAz) >= 90) return 0;
+    let n = 0; for (const p of pts) if (isSunlit(p.x, p.y, p.z, sun, S.buildings, null)) n++;
+    return n === pts.length ? 2 : n ? 1 : 0;
+  }
+  /** 1日の窓の日当たり（5分刻み）。区間 { from, to, st } の並び */
+  function winTimeline(g, pts, lat, lng) {
+    const out = [];
+    for (let m = S.times.sunrise; m < S.times.sunset; m += 5) {
+      const end = Math.min(m + 5, S.times.sunset);
+      const st = winLight(g, pts, sunPosition(jstDate(S.ymd, (m + end) / 2), lat, lng));
+      const last = out[out.length - 1];
+      if (last && last.st === st) last.to = end; else out.push({ from: m, to: end, st });
+    }
+    return out;
+  }
   function windowGeom(b, w) {
     const ring = ringAt(b, w.h);
     const pw = placeWindow(ring, w.az, (w.pos ?? 50) / 100, Number.isInteger(w.edge) && w.edge < ring.length ? w.edge : null);
@@ -1126,7 +1154,9 @@ export function initFeatures(C) {
     const list = S.windows[b.id] || (S.windows[b.id] = []);
     const edge = $('winWall').value === '' ? null : Number($('winWall').value);
     const t = $('winType').value in WIN_TYPES ? $('winType').value : 'haki';
-    list.push({ id: uid('w'), name: ($('winName').value || '').trim().slice(0, 20) || `${dirName(az)}の${WIN_TYPES[t].name}${list.length + 1}`, t, h, az, pos: Math.max(0, Math.min(100, pos || 50)), edge });
+    const ww = Number($('winW').value), wh = Number($('winHt').value);
+    if (!okDim(ww) || !okDim(wh)) { toast('窓の幅・高さは0.2〜10mで入力してください'); return; }
+    list.push({ id: uid('w'), name: ($('winName').value || '').trim().slice(0, 20) || `${dirName(az)}の${WIN_TYPES[t].name}${list.length + 1}`, t, h, az, pos: Math.max(0, Math.min(100, pos || 50)), edge, ww, wh });
     $('winName').value = ''; saveWin();
     save(WIN_LAST_KEY, { az, t, h, pos: Math.max(0, Math.min(100, pos || 50)), f: winFloor });
     renderWindows(); C.scheduleDraw();
@@ -1135,7 +1165,9 @@ export function initFeatures(C) {
   let winFloor = winLast && Number.isInteger(winLast.f) && winLast.f >= 0 ? winLast.f : 0;
   const setWinH = () => { $('winH').value = String(WIN_TYPES[$('winType').value].z1 + winFloor * 3); };
   document.querySelectorAll('[data-winf]').forEach((b) => b.addEventListener('click', () => { winFloor = Number(b.dataset.winf); setWinH(); }));
-  $('winType').addEventListener('change', setWinH);
+  const setWinDims = () => { const t = WIN_TYPES[$('winType').value]; $('winW').value = String(t.w); $('winHt').value = String(t.h); };
+  $('winType').addEventListener('change', () => { setWinH(); setWinDims(); });
+  setWinDims();
 
   function renderWindows() {
     const b = winHost(); const box = $('winList'); box.replaceChildren();
@@ -1150,25 +1182,27 @@ export function initFeatures(C) {
       const g = windowGeom(b, w);
       if (!g) { // 壁の位置を求められない窓も、抜けたことがわかるように表示する
         const card = el('div', 'win-card'); const head = el('div', 'win-head');
-        head.append(el('b', null, winLabel(w)), el('span', null, `${WIN_TYPES[winType(w)].name}・中心の高さ${w.h}m`));
+        head.append(el('b', null, winLabel(w)), el('span', null, `${winDesc(w)}・中心の高さ${w.h}m`));
         if (!S.viewOnly) { const del = el('button', 'mini', '削除'); del.type = 'button'; del.addEventListener('click', () => { S.windows[b.id] = list.filter((x) => x !== w); saveWin(); renderWindows(); }); head.append(del); }
         card.append(head, el('div', 'win-sum', 'この窓は位置を計算できませんでした（向きに合う壁が見つかりません）'));
         box.append(card); continue;
       }
-      const tl = dayTimeline(S.times.sunrise, S.times.sunset, 5, (m) => sunPosition(jstDate(S.ymd, m), lat, lng), (sun) => windowSunlit(g, sun, S.buildings));
-      const sunMin = tl.filter((x) => x.sun).reduce((s, x) => s + x.to - x.from, 0);
+      const tl = winTimeline(g, winSamples(g, winDims(w)), lat, lng);
+      const sumOf = (st) => tl.filter((x) => x.st === st).reduce((s, x) => s + x.to - x.from, 0);
+      const fullMin = sumOf(2), partMin = sumOf(1), sunMin = fullMin + partMin;
       const card = el('div', 'win-card');
       const head = el('div', 'win-head');
-      head.append(el('b', null, winLabel(w)), el('span', null, `${WIN_TYPES[winType(w)].name}・壁の向き ${dirName(g.normalAz)}（${g.normalAz.toFixed(0)}°）・中心の高さ${w.h}m`));
+      head.append(el('b', null, winLabel(w)), el('span', null, `${winDesc(w)}・壁の向き ${dirName(g.normalAz)}（${g.normalAz.toFixed(0)}°）・中心の高さ${w.h}m`));
       const edit = el('button', 'mini', '変更'); edit.type = 'button';
       const del = el('button', 'mini', '削除'); del.type = 'button';
       del.addEventListener('click', () => { S.windows[b.id] = list.filter((x) => x !== w); saveWin(); renderWindows(); });
       head.append(edit, del);
       const bar = el('div', 'timeline-bar');
       const span = S.times.sunset - S.times.sunrise;
-      for (const seg of tl) { const s = el('span', seg.sun ? 'sun' : 'shade'); s.style.width = `${((seg.to - seg.from) / span) * 100}%`; bar.append(s); }
-      const segs = tl.filter((x) => x.sun).map((x) => `${fmtTime(x.from)}〜${fmtTime(x.to)}`).join('、');
-      card.append(head, bar, el('div', 'win-sum', sunMin ? `窓に日が当たる時間 ${hm(sunMin)}（${segs}）` : '終日、窓に直射日光は当たりません'));
+      for (const seg of tl) { const s = el('span', seg.st === 2 ? 'sun' : seg.st === 1 ? 'part' : 'shade'); s.style.width = `${((seg.to - seg.from) / span) * 100}%`; bar.append(s); }
+      const segs = tl.filter((x) => x.st).map((x) => `${fmtTime(x.from)}〜${fmtTime(x.to)}${x.st === 2 ? '全体' : '一部'}`).join('、');
+      card.append(head, bar, el('div', 'win-sum', sunMin ? `窓に日が当たる時間 ${hm(sunMin)}（窓全体 ${hm(fullMin)}・一部 ${hm(partMin)}）` : '終日、窓に直射日光は当たりません'));
+      if (sunMin) card.append(el('div', 'win-sum', segs));
       card.append(causeList((m) => { const sun = sunPosition(jstDate(S.ymd, m), lat, lng); if (azDiff(sun.azimuth, g.normalAz) >= 90) return 'back'; return sunBlocker(g.x, g.y, g.z, sun, S.buildings, null); }));
       card.dataset.wid = w.id;
       edit.addEventListener('click', () => { if (!card.querySelector('.win-edit')) card.insertBefore(windowEditor(w), head.nextSibling); });
@@ -1180,13 +1214,17 @@ export function initFeatures(C) {
   }
   /** 登録済みの窓の変更欄。高さ・位置は動かしている間も3D表示に反映し、「完了」で日照時間を計算し直す */
   function windowEditor(w) {
-    const orig = { name: w.name, t: w.t, h: w.h, pos: w.pos };
+    const orig = { name: w.name, t: w.t, h: w.h, pos: w.pos, ww: w.ww, wh: w.wh };
     const box = el('div', 'win-edit');
     const name = el('input'); name.type = 'text'; name.maxLength = 20; name.value = w.name;
     const type = el('select');
     for (const [k, v] of Object.entries(WIN_TYPES)) { const o = el('option', null, `${v.name}（幅${v.w}m×高さ${v.h}m）`); o.value = k; type.append(o); }
     type.value = winType(w);
     const h = el('input'); h.type = 'number'; h.min = '0'; h.max = '300'; h.step = '0.1'; h.value = String(w.h);
+    const dimIn = (v) => { const i = el('input'); i.type = 'number'; i.min = '0.2'; i.max = '10'; i.step = '0.01'; i.value = String(v); return i; };
+    const d0 = winDims(w), ww = dimIn(d0.w), wh = dimIn(d0.h);
+    ww.addEventListener('input', () => { const v = Number(ww.value); if (okDim(v)) { w.ww = v; live(); } });
+    wh.addEventListener('input', () => { const v = Number(wh.value); if (okDim(v)) { w.wh = v; live(); } });
     const floors = el('div', 'chips');
     const pos = el('input'); pos.type = 'range'; pos.min = '0'; pos.max = '100'; pos.value = String(w.pos ?? 50);
     const posV = el('span', 'win-posv', String(w.pos ?? 50));
@@ -1197,7 +1235,7 @@ export function initFeatures(C) {
       bt.addEventListener('click', () => { w.h = WIN_TYPES[type.value].z1 + f * 3; h.value = String(w.h); live(); });
       floors.append(bt);
     }
-    type.addEventListener('change', () => { const f = floorOf(); w.t = type.value; w.h = WIN_TYPES[w.t].z1 + f * 3; h.value = String(w.h); live(); });
+    type.addEventListener('change', () => { const f = floorOf(); w.t = type.value; w.h = WIN_TYPES[w.t].z1 + f * 3; h.value = String(w.h); w.ww = WIN_TYPES[w.t].w; w.wh = WIN_TYPES[w.t].h; ww.value = String(w.ww); wh.value = String(w.wh); live(); });
     h.addEventListener('input', () => { const v = Number(h.value); if (v >= 0 && v <= 300) { w.h = v; live(); } });
     pos.addEventListener('input', () => { w.pos = Number(pos.value); posV.textContent = pos.value; live(); });
     const lab = (t, ...c) => { const l = el('label', 'inline', t); l.append(...c); return l; };
@@ -1207,11 +1245,12 @@ export function initFeatures(C) {
     ok.addEventListener('click', () => {
       w.name = (name.value || '').trim().slice(0, 20) || orig.name;
       if (!(Number(h.value) >= 0 && Number(h.value) <= 300)) { toast('窓の高さは0〜300mで入力してください'); return; }
+      if (!okDim(Number(ww.value)) || !okDim(Number(wh.value))) { toast('窓の幅・高さは0.2〜10mで入力してください'); return; }
       saveWin(); renderWindows(); C.scheduleDraw();
     });
-    cancel.addEventListener('click', () => { Object.assign(w, orig); if (orig.t === undefined) delete w.t; saveWin(); renderWindows(); C.scheduleDraw(); });
+    cancel.addEventListener('click', () => { Object.assign(w, orig); for (const k of ['t', 'ww', 'wh']) if (orig[k] === undefined) delete w[k]; saveWin(); renderWindows(); C.scheduleDraw(); });
     row.append(ok, cancel);
-    box.append(lab('名前', name), lab('窓の種類', type), floors, lab('中心の高さ（地面から・m）', h), lab('壁の上の位置（外から見て左端0〜右端100）', pos, posV), row);
+    box.append(lab('名前', name), lab('窓の種類', type), lab('幅（m）', ww), lab('高さ（m）', wh), floors, lab('中心の高さ（地面から・m）', h), lab('壁の上の位置（外から見て左端0〜右端100）', pos, posV), row);
     return box;
   }
   // すべての窓の「いま日が当たっているか」を3D表示と地図の印に反映する
@@ -1221,11 +1260,11 @@ export function initFeatures(C) {
       const b = S.byId.get(bid); if (!b || b.deleted) continue;
       for (const w of ws) {
         const g = windowGeom(b, w); if (!g) continue;
-        const ty = WIN_TYPES[winType(w)];
-        list.push({ id: w.id, x: g.x, y: g.y, z: g.z, normalAz: g.normalAz, ww: ty.w, wh: ty.h, lit: windowSunlit(g, sun, S.buildings) });
+        const d = winDims(w), st = winLight(g, winSamples(g, d), sun);
+        list.push({ id: w.id, x: g.x, y: g.y, z: g.z, normalAz: g.normalAz, ww: d.w, wh: d.h, lit: st === 2, part: st === 1 });
       }
     }
-    for (const it of list) document.querySelector(`.win-marker[data-wid="${it.id}"]`)?.classList.toggle('lit', it.lit);
+    for (const it of list) { const mk = document.querySelector(`.win-marker[data-wid="${it.id}"]`); mk?.classList.toggle('lit', it.lit); mk?.classList.toggle('part', it.part); }
     C.V?.setWindows(list);
   }
   function windowsNow(sun) {
@@ -1237,7 +1276,7 @@ export function initFeatures(C) {
       let t = '';
       if (sun.altitude <= 0) t = 'いま：太陽が出ていません';
       else if (azDiff(sun.azimuth, g.normalAz) >= 90) t = 'いま：太陽が壁の裏側です';
-      else t = windowSunlit(g, sun, S.buildings) ? 'いま：日が当たっています' : 'いま：建物の影になっています';
+      else { const st = winLight(g, winSamples(g, winDims(w)), sun); t = st === 2 ? 'いま：窓全体に日が当たっています' : st === 1 ? 'いま：窓の一部に日が当たっています' : 'いま：建物の影になっています'; }
       let now = card.querySelector('.win-now'); if (!now) { now = el('div', 'win-now'); card.append(now); }
       now.textContent = t;
     }
@@ -1495,7 +1534,7 @@ export function initFeatures(C) {
   }
   function renderCauses() {
     const host = $('shadeCause'); host.replaceChildren();
-    if (!S.target) return;
+    if (!S.target || $('timelineSection').hidden) return;
     const { lat, lng } = S.target, zz = C.z0(), ex = C.excludeId();
     host.append(causeList((m) => sunBlocker(0, 0, zz, sunPosition(jstDate(S.ymd, m), lat, lng), S.buildings, ex)));
   }

@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=86" rel="stylesheet">
+<link href="style.css?v=87" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -159,7 +159,7 @@
         <p class="hint">対象地点の地盤面からの高さです。周辺建物との地盤の高低差も計算に含めます。</p>
       </section>
 
-      <section id="timelineSection" class="v-keep">
+      <section id="timelineSection" class="v-keep" hidden>
         <h2>この地点の1日の日照</h2>
         <div id="timelineBar" class="timeline-bar" aria-hidden="true"></div>
         <div id="timelineSum" class="timeline-sum">対象物件を指定すると表示されます</div>
@@ -358,6 +358,11 @@
             <option value="koshi">腰窓（幅1.69m×高さ1.17m）</option>
           </select>
         </label>
+        <div class="grid2">
+          <label>窓の幅（m）<input id="winW" type="number" min="0.2" max="10" step="0.01" value="1.69"></label>
+          <label>窓の高さ（m）<input id="winHt" type="number" min="0.2" max="10" step="0.01" value="2.03"></label>
+        </div>
+        <p class="hint">窓の種類を選ぶと規格の寸法が入ります。実際の窓に合わせて数字を直せます。日当たりは窓の中の9点（横3×縦3）で判定し、「窓全体に当たる」「一部に当たる」を分けて表示します。</p>
         <div class="chips"><button type="button" data-winf="0">1階</button><button type="button" data-winf="1">2階</button><button type="button" data-winf="2">3階</button></div>
         <label class="inline">窓の中心の高さ（地面から）<input id="winH" type="number" min="0" max="300" step="0.1" value="1.5"> m</label>
         <p class="hint">階のボタンを押すと、窓の種類に合った中心の高さが入ります（掃き出し窓：1階1.5m・2階4.5m・3階7.5m、腰窓：1階2.0m・2階5.0m・3階8.0m）。1階の床を地面から約0.5m、1階分の高さを3mとした目安です。3D表示では、窓をサッシの規格寸法（掃き出し窓16520、腰窓16511）の大きさで描きます。</p>
@@ -513,6 +518,6 @@
   </main>
 </div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script type="module" src="app.js?v=86"></script>
+<script type="module" src="app.js?v=87"></script>
 </body>
 </html>
