@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=116" rel="stylesheet">
+<link href="style.css?v=117" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -532,6 +532,7 @@
       <button id="drawAddPiece" type="button" title="いま描いた形を足して、続けて次の形を描きます">＋この形を足す</button>
       <button id="drawSubPiece" type="button" title="いま描いた形を、それまでの形から引いて（切り欠いて）、続けて次の形を描きます">－この形を引く</button>
       <button id="drawUndo" type="button">1点戻す</button>
+      <button id="drawCheck" type="button" title="数字やつまみを隠して、完了したときの形だけを表示します">確認</button>
       <button id="drawDone" type="button" class="primary">完了</button>
       <button id="drawCancel" type="button">取消</button>
       <div id="drawKeys" class="draw-keys" hidden>辺は直角にそろい、形ができたあとは45.5cmの点線や外周の辺に合います。<b>Shift＋クリック</b>：斜めに置く　／　<b>Ctrl（⌘）＋クリック</b>：下の階や足した形の線・角に合わせる</div>
@@ -541,6 +542,6 @@
   </main>
 </div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script type="module" src="app.js?v=116"></script>
+<script type="module" src="app.js?v=117"></script>
 </body>
 </html>

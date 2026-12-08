@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=116';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=116';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=117';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=117';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -95,6 +95,7 @@ export function initFeatures(C) {
     const empty = { type: 'FeatureCollection', features: [] };
     map.addSource('draft', { type: 'geojson', data: empty });
     map.addLayer({ id: 'draft-grid', type: 'line', source: 'draft', filter: ['==', ['get', 'grid'], 1], paint: { 'line-color': '#5a6b63', 'line-width': 0.8, 'line-opacity': 0.55, 'line-dasharray': [3, 3] } });
+    map.addLayer({ id: 'draft-fill', type: 'fill', source: 'draft', filter: ['==', ['get', 'prev'], 1], paint: { 'fill-color': '#2f5d50', 'fill-opacity': 0.25 } });
     map.addLayer({ id: 'draft-acc', type: 'line', source: 'draft', filter: ['==', ['get', 'acc'], 1], paint: { 'line-color': '#2f5d50', 'line-width': 3.5, 'line-opacity': 0.85 } });
     map.addLayer({ id: 'draft-line', type: 'line', source: 'draft', filter: ['all', ['!=', ['get', 'acc'], 1], ['!=', ['get', 'grid'], 1]], paint: { 'line-color': '#c8102e', 'line-width': 2.5, 'line-dasharray': [2, 1] } });
     map.addSource('wall-hl', { type: 'geojson', data: empty });
@@ -675,7 +676,7 @@ export function initFeatures(C) {
   }
   const plainClick = (oe) => !(oe?.shiftKey || oe?.ctrlKey || oe?.metaKey);
   let rectDrag = null, skipClick = false;
-  const canRectDrag = () => S.drawMode && S.drawRect && S.drawMode.kind !== 'roofline' && S.drawMode.pts.length === 0;
+  const canRectDrag = () => S.drawMode && !S.drawMode.preview && S.drawRect && S.drawMode.kind !== 'roofline' && S.drawMode.pts.length === 0;
   function dragStart(e) {
     if (!canRectDrag()) return;
     if (e.originalEvent?.touches && e.originalEvent.touches.length !== 1) return;
@@ -724,8 +725,8 @@ export function initFeatures(C) {
   const HANDLE_DEF = [[0, 0, 'LB'], [1, 0, 'RB'], [1, 1, 'RT'], [0, 1, 'LT'], [0.5, 0, 'B'], [1, 0.5, 'R'], [0.5, 1, 'T'], [0, 0.5, 'L']];
   function refreshHandles() {
     const dm = S.drawMode;
-    const show = dm && S.drawRect && dm.pts.length === 4 && !dm.dragging;
-    if (!show) { if (!handleDrag) for (const m of handles.splice(0)) m.remove(); return; }
+    const show = dm && !dm.preview && S.drawRect && dm.pts.length === 4 && !dm.dragging;
+    if (!show) { for (const m of handles.splice(0)) m.remove(); handleDrag = null; return; } // 出さないときは必ず全部消す
     const r = rectParams(dm.pts);
     HANDLE_DEF.forEach(([fs, ft, sides], i) => {
       const ll = S.proj.toLL(r.o[0] + r.u[0] * fs * r.w + r.n[0] * ft * r.h, r.o[1] + r.u[1] * fs * r.w + r.n[1] * ft * r.h);
@@ -769,8 +770,8 @@ export function initFeatures(C) {
   }
   function refreshPolyHandles() {
     const dm = S.drawMode;
-    const show = dm && dm.acc && dm.pts.length === 0 && !rectDrag;
-    if (!show) { if (!polyDrag) for (const m of polyHandles.splice(0)) m.remove(); return; }
+    const show = dm && !dm.preview && dm.acc && dm.pts.length === 0 && !rectDrag;
+    if (!show) { for (const m of polyHandles.splice(0)) m.remove(); polyDrag = null; return; }
     const xy = dm.acc.map((q) => S.proj.toXY(...q)), n = xy.length;
     const defs = [];
     for (let i = 0; i < n; i++) defs.push({ k: 'v', i, at: xy[i] });
@@ -845,6 +846,24 @@ export function initFeatures(C) {
   }
   function updateDraft(hover) {
     const src = map.getSource('draft'); if (!src) return;
+    if (S.drawMode?.preview) { // 確認：完了したときの形だけを塗って見せる（数字・つまみ・点線は隠す）
+      if (hover) return;
+      const r = S.drawMode.preview;
+      showLenLabels([]); refreshHandles(); refreshPolyHandles();
+      src.setData({ type: 'FeatureCollection', features: [
+        { type: 'Feature', properties: { prev: 1 }, geometry: { type: 'Polygon', coordinates: [[...r, r[0]]] } },
+        { type: 'Feature', properties: { acc: 1 }, geometry: { type: 'LineString', coordinates: [...r, r[0]] } }] });
+      const xy = r.map((q) => S.proj.toXY(...q)), mr = minRect(xy);
+      let ar = 0; for (let i = 0; i < xy.length; i++) { const a = xy[i], b = xy[(i + 1) % xy.length]; ar += a[0] * b[1] - b[0] * a[1]; }
+      $('drawMsg').textContent = `確認：${xy.length}辺・外形 約${mr.w.toFixed(1)}m×${mr.d.toFixed(1)}m・面積 約${(Math.abs(ar) / 2).toFixed(1)}㎡。よければ「完了」、直すときは「戻って直す」`;
+      $('drawCount').textContent = '確認中';
+      $('drawCheck').textContent = '戻って直す';
+      for (const id of ['drawRect', 'drawAlign', 'drawAddPiece', 'drawSubPiece', 'drawUndo', 'drawSame', 'drawKeys']) $(id).hidden = true;
+      return;
+    }
+    $('drawCheck').textContent = '確認';
+    $('drawRect').hidden = false; $('drawUndo').hidden = false;
+    if (S.drawRect && S.drawMode && S.drawMode.kind !== 'roofline') $('drawAlign').hidden = false;
     let pts = S.drawMode?.pts || [];
     let size = '';
     // 長方形：2点目のあとはマウスの位置で仮の長方形を出す
@@ -881,6 +900,7 @@ export function initFeatures(C) {
     if (S.drawMode) {
       const hid = !sameRing() || !!S.drawMode.pieces?.length; if ($('drawSame').hidden !== hid) $('drawSame').hidden = hid;
       const ph = !canPiece(S.drawMode); $('drawAddPiece').hidden = ph; $('drawSubPiece').hidden = ph;
+      $('drawCheck').hidden = S.drawMode.kind === 'roofline';
       $('drawKeys').hidden = ph || !canHover; // キーの使い方は、建物の外周を描くとき（キーボードのある端末）だけ
     }
     const dp = S.drawMode?.pts || [];
@@ -1015,21 +1035,33 @@ export function initFeatures(C) {
     return null;
   }
   $('drawSame').addEventListener('click', () => { const r = sameRing(); if (r) finishRing(r.map((p) => p.slice())); });
-  $('drawDone').addEventListener('click', async () => {
-    const dm = S.drawMode; if (!dm) return;
+  /** 完了したときにできる外周。{ ring } か { err } */
+  async function finalRing(dm) {
     if (dm.pieces?.length) { // 合体：描きかけの形があれば足してから、全部を1つの外周にする
       const shape = curShape(dm);
-      if (dm.pts.length && !shape) { toast('描きかけの形を描き終えるか、「1点戻す」で消してから「完了」を押してください'); return; }
+      if (dm.pts.length && !shape) return { err: '描きかけの形を描き終えるか、「1点戻す」で消してから押してください' };
       await loadPC();
       const r = combinePieces(shape ? [...dm.pieces, { op: 'add', ring: shape.map((p) => p.slice()) }] : dm.pieces);
-      if (r.err) { toast(r.err); return; }
       if (r.holes) toast('中にできた穴（中庭）は、外周だけを使います');
-      finishRing(r.ring);
-      return;
+      return r;
     }
-    if (S.drawRect && dm.pts.length !== 4) { toast('長方形は、1辺の両端の角2つと奥行きの3回クリックしてください'); return; }
-    if (dm.pts.length < 3) { toast('3点以上クリックしてください'); return; }
-    finishRing((S.drawRect ? dm.pts : closeOrth(dm, dm.pts)).map((p) => p.slice()));
+    if (S.drawRect && dm.pts.length !== 4) return { err: '長方形を描き終えてから押してください' };
+    if (dm.pts.length < 3) return { err: '3点以上クリックしてから押してください' };
+    return { ring: (S.drawRect ? dm.pts : closeOrth(dm, dm.pts)).map((p) => p.slice()) };
+  }
+  $('drawCheck').addEventListener('click', async () => {
+    const dm = S.drawMode; if (!dm || dm.kind === 'roofline') return;
+    if (dm.preview) { dm.preview = null; updateDraft(); return; } // 戻って直す
+    const r = await finalRing(dm);
+    if (r.err) { toast(r.err); return; }
+    dm.preview = r.ring; updateDraft();
+  });
+  $('drawDone').addEventListener('click', async () => {
+    const dm = S.drawMode; if (!dm) return;
+    if (dm.preview) { finishRing(dm.preview.map((p) => p.slice())); return; }
+    const r = await finalRing(dm);
+    if (r.err) { toast(r.err); return; }
+    finishRing(r.ring);
   });
   /** 外周を変えたら、窓は「壁の番号」でなく向きで付け直す（同じ向きの壁に付く） */
   function reattachWindows(id) {
@@ -1168,6 +1200,7 @@ export function initFeatures(C) {
   function onMapClick(e) {
     if (!S.drawMode) return false;
     if (skipClick) return true; // 長方形を引っぱり終えた直後のクリックは無視
+    if (S.drawMode.preview) return true; // 確認中は点を置かない
     const dm = S.drawMode;
     let p = snapPoint(dm, e, [e.lngLat.lng, e.lngLat.lat]);
     const oe = e.originalEvent, snapped = oe?.ctrlKey || oe?.metaKey;
