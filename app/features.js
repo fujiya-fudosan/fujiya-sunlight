@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=108';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=108';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=109';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=109';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -730,7 +730,7 @@ export function initFeatures(C) {
     if (S.drawMode && S.drawRect && pts.length === 2 && hover) { const r = rectFrom3(pts[0], pts[1], hover); if (r) { pts = r.pts; size = `間口${r.w.toFixed(1)}m×奥行${r.d.toFixed(1)}m`; } }
     else if (S.drawMode && S.drawRect && pts.length === 4) { const r = rectFrom3(pts[0], pts[1], pts[2]); if (r) size = `間口${r.w.toFixed(1)}m×奥行${r.d.toFixed(1)}m`; }
     else if (S.drawMode && S.drawRect && pts.length === 2) { const [ax, ay] = S.proj.toXY(...pts[0]), [bx, by] = S.proj.toXY(...pts[1]); size = `間口${Math.hypot(bx - ax, by - ay).toFixed(1)}m`; }
-    if (S.drawMode && orthKind(S.drawMode) && pts.length >= 3) pts = closeOrth(S.drawMode, pts); // 直角に閉じる角も先に見せる
+    if (S.drawMode && !hover && orthKind(S.drawMode) && pts.length >= 3) pts = closeOrth(S.drawMode, pts); // 直角に閉じる角も先に見せる
     const feats = pts.map((p) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: p } }));
     // 階ごとに描くときは、ほかの階（下の階）の外周も表示する
     for (const r of S.drawMode?.levels?.length ? S.drawMode.levels : S.drawMode?.ref || []) feats.push({ type: 'Feature', properties: { ref: 1 }, geometry: { type: 'LineString', coordinates: [...r, r[0]] } });
