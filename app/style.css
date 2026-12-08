@@ -320,5 +320,3 @@ body.viewer .panel-nav { display: none !important; }
 /* 窓のカードを押したとき：地図上の窓を目立たせる */
 .win-card.clickable { cursor: pointer; }
 .win-card.focus { outline: 3px solid #1e7bd6; outline-offset: 1px; }
-.win-marker.focus { transform-origin: center; animation: winFocus .6s ease-in-out infinite alternate; filter: drop-shadow(0 0 3px #1e7bd6) drop-shadow(0 0 3px #1e7bd6); }
-@keyframes winFocus { from { scale: 1.2; } to { scale: 2.2; } }
