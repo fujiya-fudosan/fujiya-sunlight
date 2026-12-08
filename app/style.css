@@ -317,3 +317,8 @@ body.viewer .panel-nav { display: none !important; }
 .rect-handle { width: 14px; height: 14px; background: #fff; border: 2px solid #c8102e; border-radius: 3px; cursor: grab; box-shadow: 0 1px 3px rgba(0,0,0,.35); touch-action: none; }
 .rect-handle.edge { width: 12px; height: 12px; border-radius: 50%; border-color: #2f5d50; }
 @media (pointer: coarse) { .rect-handle { width: 22px; height: 22px; } .rect-handle.edge { width: 20px; height: 20px; } }
+/* 窓のカードを押したとき：地図上の窓を目立たせる */
+.win-card.clickable { cursor: pointer; }
+.win-card.focus { outline: 3px solid #1e7bd6; outline-offset: 1px; }
+.win-marker.focus { transform-origin: center; animation: winFocus .6s ease-in-out infinite alternate; filter: drop-shadow(0 0 3px #1e7bd6) drop-shadow(0 0 3px #1e7bd6); }
+@keyframes winFocus { from { scale: 1.2; } to { scale: 2.2; } }

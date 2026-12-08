@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=115';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=115';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=116';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=116';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1756,11 +1756,37 @@ export function initFeatures(C) {
       card.append(causeList((m) => { const sun = sunPosition(jstDate(S.ymd, m), lat, lng); if (azDiff(sun.azimuth, g.normalAz) >= WIN_MAX_AZ) return 'back'; return sunBlocker(g.x, g.y, g.z, sun, S.buildings, null); }));
       card.dataset.wid = w.id;
       edit.addEventListener('click', () => { if (!card.querySelector('.win-edit')) card.insertBefore(windowEditor(w), head.nextSibling); });
+      // カードを押すと、地図上でその窓を目立たせる（ボタン・入力欄を押したときは除く）
+      card.addEventListener('click', (e) => { if (e.target.closest('button, input, select, textarea, .win-edit')) return; focusWindow(w, g, card); });
+      card.classList.add('clickable');
       box.append(card);
       // 地図上の窓の印（壁の向きの矢印）
       const mk = el('div', 'win-marker'); mk.title = winLabel(w); mk.dataset.wid = w.id;
       winMarkers.push(new maplibregl.Marker({ element: mk, rotation: g.normalAz, rotationAlignment: 'map' }).setLngLat(S.proj.toLL(g.x, g.y)).addTo(map));
     }
+  }
+  // ---------- 窓を地図上で目立たせる（5秒） ----------
+  let winFocusTimer = null;
+  function focusWindow(w, g, card) {
+    clearTimeout(winFocusTimer);
+    document.querySelectorAll('.win-card.focus').forEach((c) => c.classList.remove('focus'));
+    document.querySelectorAll('.win-marker.focus').forEach((m) => m.classList.remove('focus'));
+    card.classList.add('focus');
+    document.querySelector(`.win-marker[data-wid="${w.id}"]`)?.classList.add('focus');
+    // 3D表示：窓の大きさの青い枠（壁のすぐ外側）
+    const d = winDims(w), a = (g.normalAz * Math.PI) / 180, nx = Math.sin(a), ny = Math.cos(a), tx = ny, ty = -nx;
+    const seg = { p: [g.x - 0.3 * nx - tx * d.w / 2, g.y - 0.3 * ny - ty * d.w / 2], q: [g.x - 0.3 * nx + tx * d.w / 2, g.y - 0.3 * ny + ty * d.w / 2], nx, ny, z0: g.z - d.h / 2, z1: g.z + d.h / 2 };
+    C.V?.setWallHighlight?.(seg);
+    // 2D表示：窓の幅の青い線
+    map.getSource('wall-hl')?.setData({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [S.proj.toLL(...seg.p), S.proj.toLL(...seg.q)] } }] });
+    // 画面の外なら、窓の位置まで地図を動かす
+    const ll = S.proj.toLL(g.x, g.y);
+    if (!map.getBounds().contains(ll)) map.easeTo({ center: ll, duration: 600 });
+    winFocusTimer = setTimeout(() => {
+      card.classList.remove('focus');
+      document.querySelectorAll('.win-marker.focus').forEach((m) => m.classList.remove('focus'));
+      showWallHl(); // 壁の青い表示を元に戻す
+    }, 5000);
   }
   /** ほかの建物に付いている窓の一覧（地図で選べない建物の窓も、ここから選ぶ・消すことができる） */
   function renderOtherWindows(cur) {
