@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=93';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=93';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=94';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=94';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -336,6 +336,8 @@ export function initFeatures(C) {
   // ほかの物件のプランなら、先にその物件の場所へ移動する。変更がまだないプランは対象物件を中心にする
   scenSelect.addEventListener('change', async () => {
     const sc = S.scenarios.find((x) => x.id === scenSelect.value);
+    // 検討プランを選んだら、その年の冬至の12時で表示する
+    if (sc) { S.ymd = seasonalPoints(new Date().getFullYear()).winter.ymd; S.minutes = 720; }
     const t = sc?.target;
     const far = t && Number.isFinite(t.lat) && Number.isFinite(t.lng) && (!S.target
       || Math.hypot((t.lat - S.target.lat) * 111000, (t.lng - S.target.lng) * 111000 * Math.cos((t.lat * Math.PI) / 180)) > 1);
