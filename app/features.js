@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=110';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=110';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=111';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=111';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -94,8 +94,9 @@ export function initFeatures(C) {
   map.on('load', () => {
     const empty = { type: 'FeatureCollection', features: [] };
     map.addSource('draft', { type: 'geojson', data: empty });
+    map.addLayer({ id: 'draft-grid', type: 'line', source: 'draft', filter: ['==', ['get', 'grid'], 1], paint: { 'line-color': '#5a6b63', 'line-width': 0.8, 'line-opacity': 0.55, 'line-dasharray': [3, 3] } });
     map.addLayer({ id: 'draft-acc', type: 'line', source: 'draft', filter: ['==', ['get', 'acc'], 1], paint: { 'line-color': '#2f5d50', 'line-width': 3.5, 'line-opacity': 0.85 } });
-    map.addLayer({ id: 'draft-line', type: 'line', source: 'draft', filter: ['!=', ['get', 'acc'], 1], paint: { 'line-color': '#c8102e', 'line-width': 2.5, 'line-dasharray': [2, 1] } });
+    map.addLayer({ id: 'draft-line', type: 'line', source: 'draft', filter: ['all', ['!=', ['get', 'acc'], 1], ['!=', ['get', 'grid'], 1]], paint: { 'line-color': '#c8102e', 'line-width': 2.5, 'line-dasharray': [2, 1] } });
     map.addSource('wall-hl', { type: 'geojson', data: empty });
     map.addLayer({ id: 'wall-hl-line', type: 'line', source: 'wall-hl', layout: { 'line-cap': 'round' }, paint: { 'line-color': '#1e7bd6', 'line-width': 7, 'line-opacity': 0.9 } });
     map.addLayer({ id: 'draft-pt', type: 'circle', source: 'draft', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 5, 'circle-color': '#fff', 'circle-stroke-color': '#c8102e', 'circle-stroke-width': 2 } });
@@ -622,13 +623,51 @@ export function initFeatures(C) {
     const pts = [[a[0], a[1]], [a[0] + ux * s, a[1] + uy * s], [a[0] + ux * s + nx * t, a[1] + uy * s + ny * t], [a[0] + nx * t, a[1] + ny * t]].map(([x, y]) => S.proj.toLL(x, y));
     return { pts, w: Math.abs(s), d: Math.abs(t) };
   }
+  // ---------- 45.5cmの方眼（外周の形が1つできてから、完了・取消まで） ----------
+  const GRID = 0.455;
+  /** 方眼の基準：原点・向き・範囲と、外周の辺の位置（向きにそろえた座標）。まだ形がなければ null */
+  function gridInfo(dm) {
+    if (!dm || dm.kind === 'roofline' || dm.kind === 'part') return null;
+    let rings = (dm.pieces || []).map((x) => x.ring);
+    if (dm.acc) rings.push(dm.acc);
+    if (!rings.length && S.drawRect && dm.pts.length === 4) rings = [dm.pts];
+    if (!rings.length) { const lv = snapRingsBase(dm); if (lv.length) rings = lv; }
+    if (!rings.length) return null;
+    const r0 = rings[0].map((q) => S.proj.toXY(...q));
+    const th = longestAngle(r0), ux = Math.cos(th), uy = Math.sin(th), o = r0[0];
+    const loc = ([x, y]) => [(x - o[0]) * ux + (y - o[1]) * uy, -(x - o[0]) * uy + (y - o[1]) * ux];
+    const cs = [], ct = []; let smin = Infinity, smax = -Infinity, tmin = Infinity, tmax = -Infinity;
+    for (const r of rings) for (const q of r) { const [s, t] = loc(S.proj.toXY(...q)); cs.push(s); ct.push(t); smin = Math.min(smin, s); smax = Math.max(smax, s); tmin = Math.min(tmin, t); tmax = Math.max(tmax, t); }
+    return { o, ux, uy, loc, cs, ct, smin, smax, tmin, tmax };
+  }
+  /** 方眼の線か外周の辺の線のうち、近いほうに合わせる（縦・横それぞれ） */
+  function gridSnap(dm, p) {
+    const g = gridInfo(dm); if (!g) return p;
+    const [s, t] = g.loc(S.proj.toXY(...p));
+    const near = (v, list) => { let best = Math.round(v / GRID) * GRID; for (const c of list) if (Math.abs(c - v) < Math.abs(best - v)) best = c; return best; };
+    const s2 = near(s, g.cs), t2 = near(t, g.ct);
+    return S.proj.toLL(g.o[0] + g.ux * s2 - g.uy * t2, g.o[1] + g.uy * s2 + g.ux * t2);
+  }
+  /** 方眼の点線（地図に出す線） */
+  function gridFeatures(dm) {
+    const g = gridInfo(dm); if (!g) return [];
+    const m = 3, s0 = Math.floor((g.smin - m) / GRID) * GRID, s1 = g.smax + m, t0 = Math.floor((g.tmin - m) / GRID) * GRID, t1 = g.tmax + m;
+    if ((s1 - s0) / GRID > 300 || (t1 - t0) / GRID > 300) return []; // 大きすぎる形には出さない
+    const P = (s, t) => S.proj.toLL(g.o[0] + g.ux * s - g.uy * t, g.o[1] + g.uy * s + g.ux * t);
+    const out = [];
+    for (let s = s0; s <= s1 + 1e-6; s += GRID) out.push({ type: 'Feature', properties: { grid: 1 }, geometry: { type: 'LineString', coordinates: [P(s, t0), P(s, t1)] } });
+    for (let t = t0; t <= t1 + 1e-6; t += GRID) out.push({ type: 'Feature', properties: { grid: 1 }, geometry: { type: 'LineString', coordinates: [P(s0, t), P(s1, t)] } });
+    return out;
+  }
+  const plainClick = (oe) => !(oe?.shiftKey || oe?.ctrlKey || oe?.metaKey);
   let rectDrag = null, skipClick = false;
   const canRectDrag = () => S.drawMode && S.drawRect && S.drawMode.kind !== 'roofline' && S.drawMode.pts.length === 0;
   function dragStart(e) {
     if (!canRectDrag()) return;
     if (e.originalEvent?.touches && e.originalEvent.touches.length !== 1) return;
     e.preventDefault(); // 地図が一緒に動かないようにする
-    const p0 = snapPoint(S.drawMode, e, [e.lngLat.lng, e.lngLat.lat]);
+    let p0 = snapPoint(S.drawMode, e, [e.lngLat.lng, e.lngLat.lat]);
+    if (plainClick(e.originalEvent)) p0 = gridSnap(S.drawMode, p0);
     const a = S.proj.toXY(...p0);
     rectDrag = { a, th: rectAngle(S.drawMode, a), px: e.point, moved: false };
   }
@@ -636,7 +675,8 @@ export function initFeatures(C) {
     if (!rectDrag || !S.drawMode) return;
     if (!rectDrag.moved && Math.hypot(e.point.x - rectDrag.px.x, e.point.y - rectDrag.px.y) < 6) return;
     rectDrag.moved = true;
-    const p = snapPoint(S.drawMode, e, [e.lngLat.lng, e.lngLat.lat]);
+    let p = snapPoint(S.drawMode, e, [e.lngLat.lng, e.lngLat.lat]);
+    if (plainClick(e.originalEvent)) p = gridSnap(S.drawMode, p);
     const r = rectByDrag(rectDrag.a, S.proj.toXY(...p), rectDrag.th);
     S.drawMode.pts = r.pts; S.drawMode.dragging = true;
     updateDraft();
@@ -681,7 +721,9 @@ export function initFeatures(C) {
         m.on('dragstart', () => { handleDrag = { i, r0: rectParams(S.drawMode.pts) }; });
         m.on('drag', () => {
           if (!handleDrag || !S.drawMode) return;
-          const r0 = handleDrag.r0, sd = HANDLE_DEF[handleDrag.i][2], p = m.getLngLat(), [x, y] = S.proj.toXY(p.lng, p.lat);
+          const r0 = handleDrag.r0, sd = HANDLE_DEF[handleDrag.i][2], ml = m.getLngLat();
+          const sp = S.drawMode.pieces?.length || snapRingsBase(S.drawMode).length ? gridSnap(S.drawMode, [ml.lng, ml.lat]) : [ml.lng, ml.lat]; // 方眼・外周の辺に合わせる
+          const [x, y] = S.proj.toXY(...sp);
           const s = (x - r0.o[0]) * r0.u[0] + (y - r0.o[1]) * r0.u[1], t = (x - r0.o[0]) * r0.n[0] + (y - r0.o[1]) * r0.n[1];
           let s0 = 0, s1 = r0.w, t0 = 0, t1 = r0.h;
           if (sd.includes('L')) s0 = Math.min(s, s1 - 0.3);
@@ -732,6 +774,8 @@ export function initFeatures(C) {
     else if (S.drawMode && S.drawRect && pts.length === 2) { const [ax, ay] = S.proj.toXY(...pts[0]), [bx, by] = S.proj.toXY(...pts[1]); size = `間口${Math.hypot(bx - ax, by - ay).toFixed(1)}m`; }
     if (S.drawMode && !hover && orthKind(S.drawMode) && pts.length >= 3) pts = closeOrth(S.drawMode, pts); // 直角に閉じる角も先に見せる
     const feats = pts.map((p) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: p } }));
+    // 45.5cmの方眼：足した形・下の階があればいつも。最初の長方形だけのときは、引っぱっている間は出さない（方眼が一緒に動くため）
+    if (S.drawMode && (S.drawMode.pieces?.length || snapRingsBase(S.drawMode).length || (!S.drawMode.dragging && !handleDrag))) feats.push(...gridFeatures(S.drawMode));
     // 階ごとに描くときは、ほかの階（下の階）の外周も表示する
     for (const r of S.drawMode?.levels?.length ? S.drawMode.levels : S.drawMode?.ref || []) feats.push({ type: 'Feature', properties: { ref: 1 }, geometry: { type: 'LineString', coordinates: [...r, r[0]] } });
     if (pts.length >= 2) feats.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: pts.length >= 3 ? [...pts, pts[0]] : pts } });
@@ -776,6 +820,7 @@ export function initFeatures(C) {
     if (!canHover || !S.drawMode || S.drawMode.kind === 'roofline') return;
     let h = [e.lngLat.lng, e.lngLat.lat];
     const oe = e.originalEvent;
+    if (plainClick(oe)) h = gridSnap(S.drawMode, h); // 方眼・外周の辺に合わせた位置で仮表示
     if (orthKind(S.drawMode) && !wantsFree(oe) && !(oe?.ctrlKey || oe?.metaKey)) h = orthPoint(S.drawMode, h); // 直角の位置で仮表示
     if (rectDrag) return; // 長方形を引っぱっている間は、引っぱる処理で描く
     if (S.drawRect ? S.drawMode.pts.length === 1 || S.drawMode.pts.length === 2 : S.drawMode.pts.length >= 1) updateDraft(h);
@@ -1000,6 +1045,7 @@ export function initFeatures(C) {
     const dm = S.drawMode;
     let p = snapPoint(dm, e, [e.lngLat.lng, e.lngLat.lat]);
     const oe = e.originalEvent, snapped = oe?.ctrlKey || oe?.metaKey;
+    if (plainClick(oe) && dm.kind !== 'roofline') p = gridSnap(dm, p); // 方眼・外周の辺に合わせる
     if (orthKind(dm) && !wantsFree(oe) && !snapped) { p = orthPoint(dm, p); dm.orth = true; } // 原則は直角
     if (dm.kind === 'roofline') { // 屋根の線は2点で決まる
       dm.pts.push(p); updateDraft();

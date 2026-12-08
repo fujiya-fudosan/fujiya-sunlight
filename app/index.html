@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=110" rel="stylesheet">
+<link href="style.css?v=111" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -533,13 +533,13 @@
       <button id="drawUndo" type="button">1点戻す</button>
       <button id="drawDone" type="button" class="primary">完了</button>
       <button id="drawCancel" type="button">取消</button>
-      <div id="drawKeys" class="draw-keys" hidden>辺は直角にそろいます。<b>Shift＋クリック</b>：斜めに置く　／　<b>Ctrl（⌘）＋クリック</b>：下の階や足した形の線・角に合わせる</div>
+      <div id="drawKeys" class="draw-keys" hidden>辺は直角にそろい、形ができたあとは45.5cmの点線や外周の辺に合います。<b>Shift＋クリック</b>：斜めに置く　／　<b>Ctrl（⌘）＋クリック</b>：下の階や足した形の線・角に合わせる</div>
     </div>
     <div id="loading" class="loading" hidden>建物データを読み込み中…</div>
     <div id="toast" class="toast" role="status" hidden></div>
   </main>
 </div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script type="module" src="app.js?v=110"></script>
+<script type="module" src="app.js?v=111"></script>
 </body>
 </html>
