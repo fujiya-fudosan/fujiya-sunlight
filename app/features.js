@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=98';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=98';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=99';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=99';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -683,9 +683,39 @@ export function initFeatures(C) {
     else if (dm.kind === 'part') { const b = S.byId.get(dm.bid); if (b) addCut(b, { ring, h: dm.h }); }
     else { const b = S.byId.get(dm.bid); if (b) editBuilding(b, { ring }); }
   }
+  /** 階ごとに描くときに合わせる、ほかの階（下の階など）の外周 */
+  function snapRings(dm) {
+    if (dm.kind === 'level') return dm.levels || [];
+    if (dm.kind === 'level-add') return dm.ref || [];
+    if (dm.kind === 'relevel') { const a = S.byId.get(dm.bid)?.userItem; return (a?.levels || []).filter((_, i) => i !== dm.li).map((l) => l.ring); }
+    return [];
+  }
+  /** クリックした点が、ほかの階の角（優先）や線に画面上で12px以内なら、その位置に合わせる。張り出し部分はそのまま */
+  function snapPoint(dm, e, p) {
+    const rings = snapRings(dm);
+    if (!rings.length || e.originalEvent?.altKey) return p;
+    const [x, y] = S.proj.toXY(...p);
+    const q = map.unproject([e.point.x + 12, e.point.y]), [qx, qy] = S.proj.toXY(q.lng, q.lat);
+    const tol = Math.hypot(qx - x, qy - y);
+    let best = null, bd = tol;
+    for (const r of rings) for (const ll of r) { const [vx, vy] = S.proj.toXY(...ll); const d = Math.hypot(vx - x, vy - y); if (d <= bd) { bd = d; best = ll.slice(); } }
+    if (best) return best;
+    bd = tol;
+    for (const r of rings) {
+      const xy = r.map((ll) => S.proj.toXY(...ll));
+      for (let i = 0; i < xy.length; i++) {
+        const [ax, ay] = xy[i], [bx, by] = xy[(i + 1) % xy.length];
+        const ux = bx - ax, uy = by - ay, L2 = ux * ux + uy * uy; if (L2 < 1e-6) continue;
+        const t = Math.max(0, Math.min(1, ((x - ax) * ux + (y - ay) * uy) / L2));
+        const px = ax + ux * t, py = ay + uy * t, d = Math.hypot(px - x, py - y);
+        if (d <= bd) { bd = d; best = S.proj.toLL(px, py); }
+      }
+    }
+    return best || p;
+  }
   function onMapClick(e) {
     if (!S.drawMode) return false;
-    const dm = S.drawMode, p = [e.lngLat.lng, e.lngLat.lat];
+    const dm = S.drawMode, p = snapPoint(dm, e, [e.lngLat.lng, e.lngLat.lat]);
     if (dm.kind === 'roofline') { // 屋根の線は2点で決まる
       dm.pts.push(p); updateDraft();
       if (dm.pts.length === 2) finishRing(dm.pts.map((x) => x.slice()));
