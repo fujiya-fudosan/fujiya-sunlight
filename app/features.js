@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=104';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=104';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=105';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=105';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -581,10 +581,9 @@ export function initFeatures(C) {
       : dm.kind === 'roofline' ? (dm.h === 'shed' ? '片流れの高い側の辺' : '切妻の棟の線')
       : addKind() === 'extra' ? '地図にない建物' : '計画建物';
     if (dm.kind === 'roofline') return `${what}の両端を、地図で2回タップしてください`;
-    if (!S.drawRect) return (dm.kind === 'part' ? `${what}の角を順にクリックしてください（建物からはみ出してもかまいません）` : `${what}の角を順にクリックしてください`) + (dm.pts.length >= 2 ? '。Shift＋クリックで直角' : '') + (snapRings(dm).length ? '。Ctrl（⌘）＋クリックで線・角に合わせる' : '');
+    if (!S.drawRect) return (dm.kind === 'part' ? `${what}の角を順にクリックしてください（建物からはみ出してもかまいません）` : `${what}の角を順にクリックしてください`);
     const n = dm.pts.length;
-    const snapTip = snapRings(dm).length && n < 3 ? '。Ctrl（⌘）＋クリックで線・角に合わせる' : '';
-    return (n === 0 ? `${what}：1辺の端の角をクリックしてください（長方形）` : n === 1 ? '同じ辺のもう一方の角をクリックしてください（長方形）' : n === 2 ? '奥行きの位置をクリックしてください（長方形）' : '長方形ができました。「完了」か、「＋この形を足す」「－この形を引く」を押してください') + snapTip;
+    return (n === 0 ? `${what}：1辺の端の角をクリックしてください（長方形）` : n === 1 ? '同じ辺のもう一方の角をクリックしてください（長方形）' : n === 2 ? '奥行きの位置をクリックしてください（長方形）' : '長方形ができました。「完了」か、「＋この形を足す」「－この形を引く」を押してください');
   }
   /** 長方形：A→B を1辺とし、C までの垂直な距離を奥行きにした4つの角（経度・緯度）と寸法 */
   function rectFrom3(a, b, c) {
@@ -652,6 +651,7 @@ export function initFeatures(C) {
     if (S.drawMode) {
       const hid = !sameRing() || !!S.drawMode.pieces?.length; if ($('drawSame').hidden !== hid) $('drawSame').hidden = hid;
       const ph = !canPiece(S.drawMode); $('drawAddPiece').hidden = ph; $('drawSubPiece').hidden = ph;
+      $('drawKeys').hidden = ph || !canHover; // キーの使い方は、建物の外周を描くとき（キーボードのある端末）だけ
     }
     const dp = S.drawMode?.pts || [];
     $('drawCount').textContent = (S.drawMode?.pieces?.length ? `合体${S.drawMode.pieces.length}個・` : '') + (size || (dp.length >= 2 ? `直前の辺 ${segLen(dp[dp.length - 2], dp[dp.length - 1]).toFixed(2)}m・${dp.length}点` : `${dp.length}点`));

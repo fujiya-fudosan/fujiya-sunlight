@@ -313,3 +313,4 @@ body.viewer .panel-nav { display: none !important; }
 .len-label { padding: 1px 6px; font-size: 11.5px; font-weight: 700; color: #8a0f22; background: rgba(255,255,255,.92); border: 1px solid #c8102e; border-radius: 9px; white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; }
 .len-label.close { color: #666; border-color: #aaa; border-style: dashed; }
 .len-label.hover { color: #fff; background: #c8102e; }
+.draw-keys { flex-basis: 100%; text-align: center; font-size: 12.5px; color: #444; background: #fff6d6; border-radius: 6px; padding: 3px 8px; }
