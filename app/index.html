@@ -69,7 +69,8 @@
             <button type="submit">移動</button>
           </form>
         </details>
-        <p class="hint">地図上の建物以外の場所をクリックすると、その地点を対象にします。建物をクリックすると建物情報が開きます。</p>
+        <div class="row"><button id="targetPick" type="button">地図で位置を指定し直す</button></div>
+        <p class="hint">対象物件を指定したあとは、地図をクリックしても対象物件は変わりません（建物をクリックすると建物情報が開きます）。地図で位置を変えたいときは「地図で位置を指定し直す」を押してから、地図を1回クリックしてください。</p>
       </section>
 
       <section id="scenSection">
@@ -225,9 +226,11 @@
           <button id="bldgApply" type="button" class="primary">反映</button>
         </label>
         <div class="row wrap">
-          <button id="bldgTarget" type="button">この建物を対象物件にする</button>
           <button id="bldgDelete" type="button">この建物を除外</button>
           <button id="bldgReset" type="button">元のデータに戻す</button>
+        </div>
+        <div id="bldgTargetRow" class="row">
+          <button id="bldgTarget" type="button">この建物を対象物件にする</button>
         </div>
         <div id="partBox" class="rebuild">
           <div class="sub-h">一部の高さを変える（ポーチ・下屋など）</div>

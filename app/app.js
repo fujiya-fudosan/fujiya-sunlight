@@ -138,9 +138,15 @@ map.on('click', (e) => {
   if (S.viewOnly) return; // お客様用（見るだけ）の画面では、地図をタップしても何も変えない
   if (F.onMapClick(e)) return; // 外周の描画中
   if (!map.getLayer('bldg-fill')) return;
-  const f = map.queryRenderedFeatures(e.point, { layers: ['bldg-fill'] })[0];
-  if (f) { selectBuilding(f.properties.id); return; }
-  selectBuilding(null);
+  // 「地図で位置を指定し直す」を押したあと、またはまだ対象物件がないときだけ、クリックした地点を対象物件にする
+  const pick = S.pickTarget || !S.target;
+  if (S.pickTarget) { setPickTarget(false); selectBuilding(null); }
+  else {
+    const f = map.queryRenderedFeatures(e.point, { layers: ['bldg-fill'] })[0];
+    if (f) { selectBuilding(f.properties.id); return; }
+    selectBuilding(null);
+  }
+  if (!pick) return; // 対象物件の指定後は、建物のない所をクリックしても選択を外すだけ
   // 検討プランの地点から100m以内なら、同じ物件の位置の直しとしてプランの地点も直す（物件名・住所はそのまま）
   const t = moveScenarioTarget(e.lngLat.lat, e.lngLat.lng, 100);
   setTarget(e.lngLat.lat, e.lngLat.lng, t ? { name: t.name, address: t.address, keepView: true } : { name: '地図で指定した地点' });
@@ -155,8 +161,20 @@ function moveScenarioTarget(lat, lng, maxDist = Infinity) {
   F.saveScenarios();
   return t;
 }
+/** 「地図で位置を指定し直す」の待ち状態を切り替える */
+function setPickTarget(on) {
+  S.pickTarget = on;
+  const btn = $('targetPick');
+  btn.textContent = on ? '地図をクリックしてください（取り消す）' : '地図で位置を指定し直す';
+  btn.classList.toggle('primary', on);
+}
+$('targetPick').addEventListener('click', () => {
+  setPickTarget(!S.pickTarget);
+  if (S.pickTarget) toast('地図で対象物件の位置をクリックしてください');
+});
 map.on('mousemove', (e) => {
   if (!map.getLayer('bldg-fill')) return; // 地図の準備ができる前は何もしない
+  if (S.pickTarget) { map.getCanvas().style.cursor = 'crosshair'; return; }
   const f = map.queryRenderedFeatures(e.point, { layers: ['bldg-fill'] })[0];
   map.getCanvas().style.cursor = f ? 'pointer' : 'crosshair';
 });
@@ -529,6 +547,7 @@ function describe(b) {
 }
 function selectBuilding(id) {
   S.selected = id ? S.byId.get(id) : null;
+  disarmBldgTarget();
   map.setFilter('bldg-sel', ['==', ['get', 'id'], id || '']);
   $('bldgSection').hidden = !S.selected;
   placeBuildingSection();
@@ -558,6 +577,7 @@ function slopeRows(b, row) {
 
 function renderBuilding() {
   const b = S.selected; if (!b) return;
+  $('bldgTargetRow').hidden = !!(S.targetBldg && S.targetBldg.id === b.id); // すでに対象物件の建物なら出さない
   const r = b.r, dl = $('bldgInfo');
   dl.replaceChildren();
   const row = (k, v, tag) => { dl.append(el('dt', null, k)); const dd = el('dd', null, v); if (tag) dd.append(el('span', `tag ${tag[0]}`, tag[1])); dl.append(dd); };
@@ -624,8 +644,20 @@ $('bldgApply').addEventListener('click', () => {
 });
 $('bldgDelete').addEventListener('click', () => editSelected({ deleted: !S.selected?.deleted }));
 $('bldgReset').addEventListener('click', () => { if (!S.selected) return; if (F.resetBuilding(S.selected)) { toast('検討プランでの変更を元に戻しました'); return; } delete S.edits[S.selected.id]; saveEdits(); applyHeights(); refreshAll(); toast('元のデータに戻しました'); });
+// 「この建物を対象物件にする」は押し間違えで変わらないよう、3秒以内にもう一度押したときだけ変更する
+let bldgTargetTimer = null;
+function disarmBldgTarget() {
+  clearTimeout(bldgTargetTimer); bldgTargetTimer = null;
+  const btn = $('bldgTarget'); btn.textContent = 'この建物を対象物件にする'; btn.classList.remove('primary');
+}
 $('bldgTarget').addEventListener('click', () => {
   const b = S.selected; if (!b) return;
+  if (!bldgTargetTimer) {
+    const btn = $('bldgTarget'); btn.textContent = 'もう一度押すと対象物件を変更します'; btn.classList.add('primary');
+    bldgTargetTimer = setTimeout(disarmBldgTarget, 3000);
+    return;
+  }
+  disarmBldgTarget();
   const [lng, lat] = S.proj.toLL(b.cx, b.cy);
   selectBuilding(null);
   moveScenarioTarget(lat, lng); // 検討プランを開き直しても、この建物が対象物件になるように
