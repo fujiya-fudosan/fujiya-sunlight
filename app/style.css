@@ -294,3 +294,6 @@ body.viewer .win-card .mini, body.viewer .win-edit, body.viewer #elevClose { dis
 .undo-btn { margin-top: 8px; width: 100%; }
 .undo-btn:disabled { opacity: .5; cursor: default; }
 body.viewer .undo-btn { display: none !important; }
+.win-others { margin-top: 14px; }
+.win-others .win-card { background: #fafaf7; }
+body.viewer .win-others { display: none !important; }

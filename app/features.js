@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=90';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=90';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=91';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=91';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1202,7 +1202,7 @@ export function initFeatures(C) {
   function renderWindows() {
     const b = winHost(); const box = $('winList'); box.replaceChildren();
     $('winHost').textContent = b ? (b.userItem ? b.userItem.name : b === S.targetBldg ? '対象建物' : C.describe(b)) : '建物が選ばれていません（対象建物か計画建物をクリック）';
-    fillWallSelect(); showWallHl();
+    fillWallSelect(); showWallHl(); renderOtherWindows(b);
     for (const m of winMarkers.splice(0)) m.remove();
     if (!b || !S.times || S.times.sunrise == null) return;
     const list = S.windows[b.id] || [];
@@ -1240,6 +1240,31 @@ export function initFeatures(C) {
       // 地図上の窓の印（壁の向きの矢印）
       const mk = el('div', 'win-marker'); mk.title = winLabel(w); mk.dataset.wid = w.id;
       winMarkers.push(new maplibregl.Marker({ element: mk, rotation: g.normalAz, rotationAlignment: 'map' }).setLngLat(S.proj.toLL(g.x, g.y)).addTo(map));
+    }
+  }
+  /** ほかの建物に付いている窓の一覧（地図で選べない建物の窓も、ここから選ぶ・消すことができる） */
+  function renderOtherWindows(cur) {
+    const box = $('winOthers'); box.replaceChildren();
+    if (S.viewOnly) return;
+    const items = Object.entries(S.windows || {}).filter(([id, ws]) => ws?.length && id !== cur?.id);
+    if (!items.length) return;
+    box.append(el('div', 'sub-h', 'ほかの建物に付いている窓'));
+    for (const [id, ws] of items) {
+      const b = S.byId?.get(id);
+      let name;
+      if (b) name = `${b.userItem ? b.userItem.name : C.describe(b)}（対象地点から約${Math.round(Math.hypot(b.cx, b.cy))}m）${b.deleted ? '・計算から除外中' : ''}`;
+      else {
+        const sc = S.scenarios.find((x) => x.added?.some((a) => a.id === id));
+        name = sc ? `検討プラン「${sc.name}」の${sc.added.find((a) => a.id === id).name}（いまの検討プランにはない建物）` : 'いまの表示範囲・検討プランにない建物';
+      }
+      const card = el('div', 'win-card'); const head = el('div', 'win-head');
+      head.append(el('b', null, name));
+      if (b && !b.deleted) { const pick = el('button', 'mini', 'この建物を選ぶ'); pick.type = 'button'; pick.addEventListener('click', () => C.selectBuilding(id)); head.append(pick); }
+      const del = el('button', 'mini', '窓をすべて削除'); del.type = 'button';
+      del.addEventListener('click', () => { delete S.windows[id]; saveWin(); renderWindows(); C.scheduleDraw(); toast(`窓を${ws.length}か所削除しました（「1つ戻す」で戻せます）`); });
+      head.append(del);
+      card.append(head, el('div', 'win-sum', `窓${ws.length}か所：${ws.map((w) => w.name).join('、')}`));
+      box.append(card);
     }
   }
   /** 登録済みの窓の変更欄。高さ・位置は動かしている間も3D表示に反映し、「完了」で日照時間を計算し直す */
