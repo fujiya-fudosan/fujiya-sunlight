@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=107';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=107';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=108';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=108';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -730,6 +730,7 @@ export function initFeatures(C) {
     if (S.drawMode && S.drawRect && pts.length === 2 && hover) { const r = rectFrom3(pts[0], pts[1], hover); if (r) { pts = r.pts; size = `間口${r.w.toFixed(1)}m×奥行${r.d.toFixed(1)}m`; } }
     else if (S.drawMode && S.drawRect && pts.length === 4) { const r = rectFrom3(pts[0], pts[1], pts[2]); if (r) size = `間口${r.w.toFixed(1)}m×奥行${r.d.toFixed(1)}m`; }
     else if (S.drawMode && S.drawRect && pts.length === 2) { const [ax, ay] = S.proj.toXY(...pts[0]), [bx, by] = S.proj.toXY(...pts[1]); size = `間口${Math.hypot(bx - ax, by - ay).toFixed(1)}m`; }
+    if (S.drawMode && orthKind(S.drawMode) && pts.length >= 3) pts = closeOrth(S.drawMode, pts); // 直角に閉じる角も先に見せる
     const feats = pts.map((p) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: p } }));
     // 階ごとに描くときは、ほかの階（下の階）の外周も表示する
     for (const r of S.drawMode?.levels?.length ? S.drawMode.levels : S.drawMode?.ref || []) feats.push({ type: 'Feature', properties: { ref: 1 }, geometry: { type: 'LineString', coordinates: [...r, r[0]] } });
@@ -774,7 +775,8 @@ export function initFeatures(C) {
   map.on('mousemove', (e) => {
     if (!canHover || !S.drawMode || S.drawMode.kind === 'roofline') return;
     let h = [e.lngLat.lng, e.lngLat.lat];
-    if (!S.drawRect && S.drawMode.pts.length >= 2 && wantsRight(e.originalEvent)) h = rightAngle(S.drawMode.pts, h); // 直角の位置で仮表示
+    const oe = e.originalEvent;
+    if (orthKind(S.drawMode) && !wantsFree(oe) && !(oe?.ctrlKey || oe?.metaKey)) h = orthPoint(S.drawMode, h); // 直角の位置で仮表示
     if (rectDrag) return; // 長方形を引っぱっている間は、引っぱる処理で描く
     if (S.drawRect ? S.drawMode.pts.length === 1 || S.drawMode.pts.length === 2 : S.drawMode.pts.length >= 1) updateDraft(h);
   });
@@ -787,6 +789,7 @@ export function initFeatures(C) {
       toast('1つ前の形を取り消しました');
     } else if (S.drawRect && dm.pts.length === 4) dm.pts.splice(2); // 長方形は奥行きのクリックを取り消す
     else dm.pts.pop();
+    if (dm.axisFromEdge && dm.pts.length < 2) { dm.axis = null; dm.axisFromEdge = false; }
     updateDraft();
   });
   $('drawCancel').addEventListener('click', endDraw);
@@ -797,7 +800,7 @@ export function initFeatures(C) {
   const loadPC = async () => (PC ||= (await import('https://cdn.jsdelivr.net/npm/polygon-clipping@0.15.7/+esm')).default);
   const canPiece = (dm) => dm && !['part', 'roofline'].includes(dm.kind);
   /** いま描いている形（長方形は4点そろったとき、1点ずつは3点以上）。なければ null */
-  const curShape = (dm) => (S.drawRect ? (dm.pts.length === 4 ? dm.pts : null) : (dm.pts.length >= 3 ? dm.pts : null));
+  const curShape = (dm) => (S.drawRect ? (dm.pts.length === 4 ? dm.pts : null) : (dm.pts.length >= 3 ? closeOrth(dm, dm.pts) : null));
   /** 足す・引くの形を順に合成し、1つの外周（経度・緯度）にする。{ ring } か { err } */
   function combinePieces(pieces) {
     const toXY = (r) => [r.map((ll) => S.proj.toXY(...ll))];
@@ -832,6 +835,7 @@ export function initFeatures(C) {
     const r = combinePieces(pieces);
     if (r.err && !(r.err.startsWith('離れている') && op === 'add')) { toast(r.err); return; } // 離れた形を足すのは、あとでつなげられるので許す
     dm.pieces = pieces; dm.acc = r.ring || null; dm.pts = [];
+    if (dm.axisFromEdge) dm.axisFromEdge = false; // 次の形も同じ向きにそろえる
     toast(`${op === 'sub' ? '引きました' : '足しました'}（${pieces.length}個目）。続けて次の形を描くか、「完了」を押してください`);
     updateDraft();
   }
@@ -860,7 +864,7 @@ export function initFeatures(C) {
     }
     if (S.drawRect && dm.pts.length !== 4) { toast('長方形は、1辺の両端の角2つと奥行きの3回クリックしてください'); return; }
     if (dm.pts.length < 3) { toast('3点以上クリックしてください'); return; }
-    finishRing(dm.pts.map((p) => p.slice()));
+    finishRing((S.drawRect ? dm.pts : closeOrth(dm, dm.pts)).map((p) => p.slice()));
   });
   /** 描き終えた外周を、描いていたものに使う */
   function finishRing(ring) {
@@ -926,21 +930,45 @@ export function initFeatures(C) {
     }
     return best || p;
   }
-  /** Shiftを押しながら1点ずつ描くとき：直前の辺に直角になる位置に点を置く */
-  const wantsRight = (oe) => !!oe?.shiftKey;
-  function rightAngle(pts, p) {
-    if (pts.length < 2) return p;
-    const [ax, ay] = S.proj.toXY(...pts[pts.length - 2]), [bx, by] = S.proj.toXY(...pts[pts.length - 1]), [px, py] = S.proj.toXY(...p);
-    const ux = bx - ax, uy = by - ay, L = Math.hypot(ux, uy); if (L < 1e-3) return p;
-    const nx = -uy / L, ny = ux / L, d = (px - bx) * nx + (py - by) * ny; // 直前の辺に直角な向きの成分だけ残す
-    return S.proj.toLL(bx + nx * d, by + ny * d);
+  // ---------- 1点ずつ描くときは原則として直角（辺を基準の向きか、その直角の向きにそろえる）。Shift＋クリックで自由 ----------
+  const wantsFree = (oe) => !!oe?.shiftKey;
+  const orthKind = (dm) => dm && !S.drawRect && dm.kind !== 'roofline';
+  /** 基準の向き（ラジアン）。合体の1つ目の形・下の階・描き直す建物。なければ null（最初の辺の向きを使う） */
+  function orthAxis(dm) {
+    if (dm.axis != null) return dm.axis;
+    if (S.rectAlign === 'north') return 0;
+    const ll = dm.pieces?.[0]?.ring || snapRingsBase(dm).slice(-1)[0];
+    if (ll) return longestAngle(ll.map((q) => S.proj.toXY(...q)));
+    const b = dm.bid && S.byId.get(dm.bid);
+    return b?.xy ? longestAngle(b.xy) : null;
+  }
+  /** 直前の点から、基準の向きかその直角の向きのうち近いほうへそろえた位置 */
+  function orthPoint(dm, p) {
+    if (!dm.pts.length) return p;
+    const th = orthAxis(dm); if (th == null) return p; // 最初の辺は自由に引き、その向きを基準にする
+    const ux = Math.cos(th), uy = Math.sin(th), [lx, ly] = S.proj.toXY(...dm.pts[dm.pts.length - 1]), [px, py] = S.proj.toXY(...p);
+    const s = (px - lx) * ux + (py - ly) * uy, t = (px - lx) * -uy + (py - ly) * ux;
+    return Math.abs(s) >= Math.abs(t) ? S.proj.toLL(lx + ux * s, ly + uy * s) : S.proj.toLL(lx - uy * t, ly + ux * t);
+  }
+  /** 完了・足す・引くの前に：最後の点から最初の点への辺が斜めなら、角を1つ足して直角に閉じる */
+  function closeOrth(dm, pts) {
+    if (!dm.orth || pts.length < 3) return pts;
+    const th = orthAxis(dm); if (th == null) return pts;
+    const ux = Math.cos(th), uy = Math.sin(th), loc = (q) => { const [x, y] = S.proj.toXY(...q); return [x * ux + y * uy, -x * uy + y * ux]; };
+    const F = loc(pts[0]), L = loc(pts[pts.length - 1]), P = loc(pts[pts.length - 2]);
+    const dS = F[0] - L[0], dT = F[1] - L[1];
+    if (Math.abs(dS) < 0.01 || Math.abs(dT) < 0.01) return pts;
+    const lastAlongU = Math.abs(L[0] - P[0]) >= Math.abs(L[1] - P[1]); // 直前の辺の向きと交互になるように角を置く
+    const c = lastAlongU ? [L[0], F[1]] : [F[0], L[1]];
+    return [...pts, S.proj.toLL(c[0] * ux - c[1] * uy, c[0] * uy + c[1] * ux)];
   }
   function onMapClick(e) {
     if (!S.drawMode) return false;
     if (skipClick) return true; // 長方形を引っぱり終えた直後のクリックは無視
-    const dm0 = S.drawMode;
-    const right = !S.drawRect && dm0.kind !== 'roofline' && dm0.pts.length >= 2 && wantsRight(e.originalEvent);
-    const dm = S.drawMode, p = right ? rightAngle(dm0.pts, [e.lngLat.lng, e.lngLat.lat]) : snapPoint(dm, e, [e.lngLat.lng, e.lngLat.lat]);
+    const dm = S.drawMode;
+    let p = snapPoint(dm, e, [e.lngLat.lng, e.lngLat.lat]);
+    const oe = e.originalEvent, snapped = oe?.ctrlKey || oe?.metaKey;
+    if (orthKind(dm) && !wantsFree(oe) && !snapped) { p = orthPoint(dm, p); dm.orth = true; } // 原則は直角
     if (dm.kind === 'roofline') { // 屋根の線は2点で決まる
       dm.pts.push(p); updateDraft();
       if (dm.pts.length === 2) finishRing(dm.pts.map((x) => x.slice()));
@@ -953,7 +981,11 @@ export function initFeatures(C) {
         if (!r) { toast('辺から少し離れた位置をクリックしてください'); return true; }
         dm.pts = r.pts;
       } else dm.pts.push(p);
-    } else dm.pts.push(p);
+    } else {
+      dm.pts.push(p);
+      // 基準の向きがないときは、最初の辺の向きを基準にする
+      if (dm.pts.length === 2 && dm.axis == null && orthAxis(dm) == null) { const [ax, ay] = S.proj.toXY(...dm.pts[0]), [bx, by] = S.proj.toXY(...dm.pts[1]); dm.axis = Math.atan2(by - ay, bx - ax); dm.axisFromEdge = true; }
+    }
     updateDraft();
     return true;
   }
