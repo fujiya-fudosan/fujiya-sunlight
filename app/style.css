@@ -297,3 +297,14 @@ body.viewer .undo-btn { display: none !important; }
 .win-others { margin-top: 14px; }
 .win-others .win-card { background: #fafaf7; }
 body.viewer .win-others { display: none !important; }
+
+/* 操作パネルの見出し（押すとその欄へ移動） */
+.panel-nav { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 10px; background: #fff; border-bottom: 1px solid var(--line); box-shadow: 0 2px 4px rgba(0,0,0,.05); }
+.panel-nav button { min-height: 30px; padding: 3px 9px; font-size: 12.5px; border-radius: 15px; background: #f4f7f5; border-color: #cfdcd5; color: var(--green-dark); white-space: nowrap; }
+.panel-nav button:hover { background: #e3eee8; border-color: var(--green); }
+#panel section, #panel details { scroll-margin-top: calc(var(--nav-h, 90px) + 8px); }
+body.viewer .panel-nav { display: none !important; }
+@media (max-width: 899px) {
+  .panel-nav { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  #panel:not(.open) .panel-nav { display: none; }
+}

@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=94';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=94';
-import { initFeatures, noteSaved } from './features.js?v=94';
-import { createView3D, RADIUS_3D } from './view3d.js?v=94';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=95';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=95';
+import { initFeatures, noteSaved } from './features.js?v=95';
+import { createView3D, RADIUS_3D } from './view3d.js?v=95';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -552,6 +552,7 @@ function selectBuilding(id) {
   disarmBldgTarget();
   map.setFilter('bldg-sel', ['==', ['get', 'id'], id || '']);
   $('bldgSection').hidden = !S.selected;
+  $('navBldg').hidden = !S.selected; // 見出しの「選択した建物」は建物を選んでいるときだけ
   placeBuildingSection();
   if (S.selected) { renderBuilding(); openSheet(true); $('bldgSection').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
   else F.onRefresh();
@@ -837,6 +838,18 @@ function openSheet(open) {
   $('sheetToggle').textContent = open ? '地図を広く表示' : '詳細設定を開く';
 }
 $('sheetToggle').addEventListener('click', () => openSheet(!$('panel').classList.contains('open')));
+
+// ---------- 操作パネルの見出し（押すとその欄までスクロールする） ----------
+const setNavH = () => document.documentElement.style.setProperty('--nav-h', `${$('panelNav').offsetHeight}px`);
+setNavH(); window.addEventListener('resize', setNavH);
+document.querySelectorAll('#panelNav [data-go]').forEach((btn) => btn.addEventListener('click', () => {
+  const t = $(btn.dataset.go); if (!t || t.hidden) return;
+  openSheet(true);
+  if (btn.dataset.open && t.tagName === 'DETAILS') t.open = true; // 窓・バルコニーの欄は開いてから移動
+  if (btn.dataset.openIn) t.querySelector('details')?.setAttribute('open', '');
+  setNavH();
+  requestAnimationFrame(() => t.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+}));
 
 // ---------- データ情報・共有 ----------
 function renderDataInfo() {
