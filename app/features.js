@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=105';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=105';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=106';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=106';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -703,7 +703,8 @@ export function initFeatures(C) {
     }
     if (!acc?.length) return { err: '形が残りませんでした（全部引かれています）' };
     if (acc.length > 1) return { err: '離れている部分があります。形どうしを重ねるか、辺をくっつけて描いてください' };
-    const outer = acc[0][0].slice(0, -1);
+    const o0 = acc[0][0], f = o0[0], l = o0[o0.length - 1];
+    const outer = Math.hypot(f[0] - l[0], f[1] - l[1]) < 1e-6 ? o0.slice(0, -1) : o0.slice(); // 閉じた形（最初＝最後）のときだけ最後の点を除く
     // ほぼ一直線に並んだ点・重なった点を取り除く
     const clean = [];
     for (let i = 0; i < outer.length; i++) {
