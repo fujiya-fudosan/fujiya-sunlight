@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=96';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=96';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=97';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=97';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1109,9 +1109,11 @@ export function initFeatures(C) {
     for (const u of [-1 / 3, 0, 1 / 3]) for (const v of [-1 / 3, 0, 1 / 3]) pts.push({ x: g.x + tx * u * d.w, y: g.y + ty * u * d.w, z: g.z + v * d.h });
     return pts;
   }
-  /** 窓の日当たり：2＝窓全体に当たる、1＝一部に当たる、0＝当たらない */
+  const WIN_MAX_AZ = 80; // 太陽が壁の正面からこの角度以上ずれていたら、窓に日が当たらないとみなす
+  const WIN_PART_MIN = 3; // 9点のうち、この数以上に日が当たれば「一部」
+  /** 窓の日当たり：2＝窓全体に当たる、1＝一部に当たる（9点中3点以上）、0＝当たらない */
   function winLight(g, pts, sun) {
-    if (!sun || sun.altitude <= 0 || azDiff(sun.azimuth, g.normalAz) >= 90) return 0;
+    if (!sun || sun.altitude <= 0 || azDiff(sun.azimuth, g.normalAz) >= WIN_MAX_AZ) return 0; // 壁とほぼ平行な光は数えない
     // まず窓全体（判定点すべて）に影を落とす可能性のある建物だけに絞り、9点はその中で判定する（計算を軽くするため）
     let zmin = Infinity, r = 0;
     for (const p of pts) { zmin = Math.min(zmin, p.z); r = Math.max(r, Math.hypot(p.x - g.x, p.y - g.y)); }
@@ -1128,7 +1130,7 @@ export function initFeatures(C) {
       if (b.parts) { for (const p of b.parts) if (hit(p)) { cands.push(b); break; } } else if (hit(b)) cands.push(b);
     }
     let n = 0; for (const p of pts) if (isSunlit(p.x, p.y, p.z, sun, cands, null)) n++;
-    return n === pts.length ? 2 : n ? 1 : 0;
+    return n === pts.length ? 2 : n >= WIN_PART_MIN ? 1 : 0; // 角をかすめる程度（2点以下）は「当たらない」
   }
   /** 1日の窓の日当たり（5分刻み）。区間 { from, to, st } の並び */
   // 1日の窓の日当たりは、建物・日付・窓が変わらなければ計算し直さない
@@ -1260,7 +1262,7 @@ export function initFeatures(C) {
       const segs = tl.filter((x) => x.st).map((x) => `${fmtTime(x.from)}〜${fmtTime(x.to)}（${x.st === 2 ? '全体' : '一部'}）`).join('、');
       card.append(head, bar, el('div', 'win-sum', sunMin ? `窓に日が当たる時間 ${hm(sunMin)}（窓全体 ${hm(fullMin)}・一部 ${hm(partMin)}）` : '終日、窓に直射日光は当たりません'));
       if (sunMin) card.append(el('div', 'win-sum', segs));
-      card.append(causeList((m) => { const sun = sunPosition(jstDate(S.ymd, m), lat, lng); if (azDiff(sun.azimuth, g.normalAz) >= 90) return 'back'; return sunBlocker(g.x, g.y, g.z, sun, S.buildings, null); }));
+      card.append(causeList((m) => { const sun = sunPosition(jstDate(S.ymd, m), lat, lng); if (azDiff(sun.azimuth, g.normalAz) >= WIN_MAX_AZ) return 'back'; return sunBlocker(g.x, g.y, g.z, sun, S.buildings, null); }));
       card.dataset.wid = w.id;
       edit.addEventListener('click', () => { if (!card.querySelector('.win-edit')) card.insertBefore(windowEditor(w), head.nextSibling); });
       box.append(card);
@@ -1356,7 +1358,7 @@ export function initFeatures(C) {
       const g = windowGeom(b, w); if (!g) continue;
       let t = '';
       if (sun.altitude <= 0) t = 'いま：太陽が出ていません';
-      else if (azDiff(sun.azimuth, g.normalAz) >= 90) t = 'いま：太陽が壁の裏側です';
+      else if (azDiff(sun.azimuth, g.normalAz) >= WIN_MAX_AZ) t = 'いま：太陽が壁の正面にありません（裏側か、壁とほぼ平行）';
       else { const st = winLight(g, winSamples(g, winDims(w)), sun); t = st === 2 ? 'いま：窓全体に日が当たっています' : st === 1 ? 'いま：窓の一部に日が当たっています' : 'いま：建物の影になっています'; }
       let now = card.querySelector('.win-now'); if (!now) { now = el('div', 'win-now'); card.append(now); }
       now.textContent = t;
@@ -1610,7 +1612,7 @@ export function initFeatures(C) {
       box.append(btn);
     }
     if (list.length > 5) box.append(el('div', 'hint', `ほか${list.length - 5}棟`));
-    if (back) box.append(el('div', 'hint', `太陽が壁の裏側にある時間　${hm(back)}`));
+    if (back) box.append(el('div', 'hint', `太陽が壁の正面にない時間（裏側・ほぼ平行）　${hm(back)}`));
     return box;
   }
   function renderCauses() {

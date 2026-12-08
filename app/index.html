@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=96" rel="stylesheet">
+<link href="style.css?v=97" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -421,7 +421,7 @@
           <ul id="attList" class="att-list"></ul>
           <p class="hint">階のボタンを押すと高さの目安が入ります（バルコニーの床：2階3.5m・3階6.5m、庇：窓の上で1階2.7m・2階5.7m・3階8.7m）。バルコニーは床板（厚さ15cm）と手すり、庇は厚さ10cmの板として、宙に浮いた形で日影を計算します。窓ごとの日当たり、面ごと・階ごとの表、地図の影、3D表示に反映されます。</p>
         </details>
-        <p class="hint">窓の判定は、太陽が壁の正面側にあり、窓から太陽の方向が周辺建物にもその建物自身にも遮られないときに「日が当たる」とします。上の「この地点の1日の日照」（地図上の点の判定）とは別の計算です。庇・バルコニー・軒の出による影は含みません。</p>
+        <p class="hint">窓の判定は、窓の中の9点（横3×縦3）それぞれについて、太陽の方向が周辺建物にもその建物自身にも遮られないかを調べます。9点すべてに当たれば「窓全体」、3点以上なら「一部」、2点以下（角をかすめる程度）は「当たらない」とします。太陽が壁の正面から80°以上ずれているとき（壁とほぼ平行な光）も「当たらない」とします。庇・バルコニー・軒の出による影は含みません。</p>
       </section>
 
       <section id="timeSection" class="time-sec">
@@ -535,6 +535,6 @@
   </main>
 </div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script type="module" src="app.js?v=96"></script>
+<script type="module" src="app.js?v=97"></script>
 </body>
 </html>
