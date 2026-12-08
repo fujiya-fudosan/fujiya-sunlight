@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=112';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=112';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=113';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=113';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -463,6 +463,14 @@ export function initFeatures(C) {
     editBuilding(b, { ring: ringLL(rectRing(base.cx, base.cy, w, d, rot)), H });
     toast('長方形で建て替えました（検討プランに保存）');
   });
+  // 形を直す：今の外周を読み込んで、辺・角を引っぱる／長方形を足し引きする
+  $('shapeEdit').addEventListener('click', () => {
+    const b = S.selected; if (!b) return;
+    if (!S.scenario && !b.userItem) { toast('既存建物の形の変更は、検討プランを作成してから行ってください'); return; }
+    if (b.userItem?.levels) { toast('階ごとの建物は、「階ごとの形」の各階の「形を直す」から直してください'); return; }
+    const ring = b.userItem ? b.userItem.ring.map((q) => q.slice()) : ringLL(b.xy);
+    startDraw('reshape', b.id, null, { pieces: [{ op: 'add', ring }], acc: ring, editShape: true });
+  });
   $('reshape').addEventListener('click', () => {
     if (!S.selected) return;
     if (!S.scenario && !S.selected.userItem) { toast('既存建物の外周の描き直しは、検討プランを作成してから行ってください'); return; }
@@ -537,7 +545,9 @@ export function initFeatures(C) {
       });
       const redraw = el('button', 'mini', '外周を描き直す'); redraw.type = 'button';
       redraw.addEventListener('click', () => { startDraw('relevel', b.id, null, { li: i, ref: a.levels.filter((_, k) => k !== i).map((x) => x.ring) }); });
-      li.append(' 高さ', h, 'm ', redraw);
+      const fix = el('button', 'mini', '形を直す'); fix.type = 'button';
+      fix.addEventListener('click', () => { const ring = lv.ring.map((q) => q.slice()); startDraw('relevel', b.id, null, { li: i, ref: a.levels.filter((_, k) => k !== i).map((x) => x.ring), pieces: [{ op: 'add', ring }], acc: ring, editShape: true }); });
+      li.append(' 高さ', h, 'm ', fix, redraw);
       if (a.levels.length > 2 || i > 0) {
         const del = el('button', 'mini', 'この階を削除'); del.type = 'button';
         del.addEventListener('click', () => {
@@ -582,6 +592,7 @@ export function initFeatures(C) {
       : dm.kind === 'roofline' ? (dm.h === 'shed' ? '片流れの高い側の辺' : '切妻の棟の線')
       : addKind() === 'extra' ? '地図にない建物' : '計画建物';
     if (dm.kind === 'roofline') return `${what}の両端を、地図で2回タップしてください`;
+    if (dm.editShape && dm.pts.length === 0) return '形を直す：緑の外周の辺（丸）や角（四角）を引っぱるか、長方形を描いて「＋この形を足す」「－この形を引く」。終わったら「完了」';
     if (!S.drawRect) return (dm.kind === 'part' ? `${what}の角を順にクリックしてください（建物からはみ出してもかまいません）` : `${what}の角を順にクリックしてください`);
     const n = dm.pts.length;
     return (n === 0 ? `${what}：角から対角の角まで引っぱってください（または1辺の端の角をクリック）` : n === 1 ? '同じ辺のもう一方の角をクリックしてください（長方形）' : n === 2 ? '奥行きの位置をクリックしてください（長方形）' : '長方形ができました。角・辺のつまみを引っぱると直せます。よければ「完了」か「＋この形を足す」「－この形を引く」');
@@ -628,6 +639,7 @@ export function initFeatures(C) {
   /** 方眼の基準：原点・向き・範囲と、外周の辺の位置（向きにそろえた座標）。まだ形がなければ null */
   function gridInfo(dm) {
     if (!dm || dm.kind === 'roofline' || dm.kind === 'part') return null;
+    if (dm.gridFreeze) return dm.gridFreeze; // 辺・角を引っぱっている間は、引っぱる前の形で合わせる
     let rings = (dm.pieces || []).map((x) => x.ring);
     if (dm.acc) rings.push(dm.acc);
     if (!rings.length && S.drawRect && dm.pts.length === 4) rings = [dm.pts];
@@ -740,6 +752,69 @@ export function initFeatures(C) {
       } else if (!handleDrag || handleDrag.i !== i) handles[i].setLngLat(ll);
     });
   }
+  // ---------- 合わせた外周（緑の線）の辺・角を引っぱって直す ----------
+  let shiftDown = false;
+  window.addEventListener('keydown', (e) => { if (e.key === 'Shift') shiftDown = true; });
+  window.addEventListener('keyup', (e) => { if (e.key === 'Shift') shiftDown = false; });
+  const polyHandles = [];
+  let polyDrag = null;
+  /** 外周（XY）の辺 i の外向き・内向きを問わない単位法線 */
+  const edgeNormal = (xy, i) => { const a = xy[i], b = xy[(i + 1) % xy.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / L, (b[0] - a[0]) / L]; };
+  /** 辺 i を法線方向に d だけ平行に動かした外周（XY） */
+  function moveEdge(xy, i, d) {
+    const n = edgeNormal(xy, i), out = xy.map((p) => p.slice()), j = (i + 1) % xy.length;
+    out[i][0] += n[0] * d; out[i][1] += n[1] * d; out[j][0] += n[0] * d; out[j][1] += n[1] * d;
+    return out;
+  }
+  function refreshPolyHandles() {
+    const dm = S.drawMode;
+    const show = dm && dm.acc && dm.pts.length === 0 && !rectDrag;
+    if (!show) { if (!polyDrag) for (const m of polyHandles.splice(0)) m.remove(); return; }
+    const xy = dm.acc.map((q) => S.proj.toXY(...q)), n = xy.length;
+    const defs = [];
+    for (let i = 0; i < n; i++) defs.push({ k: 'v', i, at: xy[i] });
+    for (let i = 0; i < n; i++) { const a = xy[i], b = xy[(i + 1) % n]; defs.push({ k: 'e', i, at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }); }
+    while (polyHandles.length > defs.length) polyHandles.pop().remove();
+    defs.forEach((d, idx) => {
+      const ll = S.proj.toLL(...d.at);
+      let m = polyHandles[idx];
+      if (!m) {
+        m = new maplibregl.Marker({ element: el('div', 'rect-handle'), draggable: true }).setLngLat(ll).addTo(map);
+        m.on('dragstart', () => {
+          const def = m._def; const xy0 = S.drawMode.acc.map((q) => S.proj.toXY(...q));
+          polyDrag = { idx: polyHandles.indexOf(m), def, xy0 };
+          S.drawMode.gridFreeze = gridInfo(S.drawMode);
+        });
+        m.on('drag', () => {
+          if (!polyDrag || !S.drawMode) return;
+          const { def, xy0 } = polyDrag, ml = m.getLngLat();
+          const pp = shiftDown ? [ml.lng, ml.lat] : gridSnap(S.drawMode, [ml.lng, ml.lat]);
+          const P = S.proj.toXY(...pp), N = xy0.length;
+          let xy;
+          if (def.k === 'e') { const nrm = edgeNormal(xy0, def.i), a = xy0[def.i], b = xy0[(def.i + 1) % N], mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; xy = moveEdge(xy0, def.i, (P[0] - mid[0]) * nrm[0] + (P[1] - mid[1]) * nrm[1]); }
+          else { // 角：その角につながる2辺を、それぞれの法線方向に動かす
+            const k = def.i, e1 = (k - 1 + N) % N, v = xy0[k], n1 = edgeNormal(xy0, e1), n2 = edgeNormal(xy0, k);
+            const dot = n1[0] * n2[0] + n1[1] * n2[1];
+            if (Math.abs(dot) > 0.2) { xy = xy0.map((p) => p.slice()); xy[k] = P; } // 直角でない角は、その点だけ動かす
+            else xy = moveEdge(moveEdge(xy0, e1, (P[0] - v[0]) * n1[0] + (P[1] - v[1]) * n1[1]), k, (P[0] - v[0]) * n2[0] + (P[1] - v[1]) * n2[1]);
+          }
+          S.drawMode.acc = xy.map((p) => S.proj.toLL(...p));
+          updateDraft();
+        });
+        m.on('dragend', () => {
+          const dm2 = S.drawMode; polyDrag = null;
+          if (!dm2) return;
+          dm2.gridFreeze = null;
+          dm2.pieces = [{ op: 'add', ring: dm2.acc.map((q) => q.slice()) }]; // 直した形を新しい1つ目の形にする
+          updateDraft();
+        });
+        polyHandles[idx] = m;
+      }
+      m._def = d;
+      m.getElement().className = `rect-handle${d.k === 'e' ? ' edge' : ''}`;
+      if (!polyDrag || polyDrag.idx !== idx) m.setLngLat(ll);
+    });
+  }
   function startDraw(kind, bid, h, extra = {}) {
     S.drawMode = { kind, bid, pts: [], h, ...extra }; // extra：階ごとに描くときの情報（描いた階・階数など）
     $('drawBar').hidden = false;
@@ -794,8 +869,10 @@ export function initFeatures(C) {
     // 合体中の形：合わせた外周（つながっていなければ、足した形それぞれ）を緑の線で出す
     const accRings = S.drawMode?.acc ? [S.drawMode.acc] : (S.drawMode?.pieces || []).filter((x) => x.op === 'add').map((x) => x.ring);
     for (const r of accRings) feats.push({ type: 'Feature', properties: { acc: 1 }, geometry: { type: 'LineString', coordinates: [...r, r[0]] } });
+    // 直している外周（緑の線）の辺の長さも出す
+    if (S.drawMode?.acc && pts.length === 0) { const r = S.drawMode.acc; for (let i = 0; i < r.length; i++) segs.push([r[i], r[(i + 1) % r.length]]); }
     showLenLabels(segs);
-    refreshHandles();
+    refreshHandles(); refreshPolyHandles();
     src.setData({ type: 'FeatureCollection', features: feats });
     if (hover) return; // 仮表示の間は地図の線だけを動かす（文字を書き換えるとiPadでタップが効かなくなる）
     if (S.drawMode) {
@@ -828,6 +905,7 @@ export function initFeatures(C) {
   });
   $('drawUndo').addEventListener('click', () => {
     const dm = S.drawMode; if (!dm) return;
+    if (!dm.pts.length && dm.editShape && dm.pieces?.length === 1) { toast('元の形は消せません。やめるときは「取消」を押してください'); return; }
     if (!dm.pts.length && dm.pieces?.length) { // 描きかけの点がなければ、1つ前に足した・引いた形を取り消す
       dm.pieces.pop();
       const r = dm.pieces.length ? combinePieces(dm.pieces) : {};
@@ -912,6 +990,12 @@ export function initFeatures(C) {
     if (dm.pts.length < 3) { toast('3点以上クリックしてください'); return; }
     finishRing((S.drawRect ? dm.pts : closeOrth(dm, dm.pts)).map((p) => p.slice()));
   });
+  /** 外周を変えたら、窓は「壁の番号」でなく向きで付け直す（同じ向きの壁に付く） */
+  function reattachWindows(id) {
+    const ws = S.windows?.[id]; if (!ws?.length) return;
+    for (const w of ws) w.edge = null;
+    saveWin();
+  }
   /** 描き終えた外周を、描いていたものに使う */
   function finishRing(ring) {
     const dm = S.drawMode; if (!dm) return;
@@ -931,7 +1015,7 @@ export function initFeatures(C) {
     }
     if (dm.kind === 'relevel' || dm.kind === 'level-add') {
       const b = S.byId.get(dm.bid); const a = b?.userItem; if (!a?.levels) return;
-      if (dm.kind === 'relevel') a.levels[dm.li].ring = ring;
+      if (dm.kind === 'relevel') { a.levels[dm.li].ring = ring; reattachWindows(b.id); }
       else a.levels.push({ ring, h: a.levels[a.levels.length - 1].h });
       syncLevelItem(a); persist(b); C.applyHeights(); C.refreshAll(); C.selectBuilding(b.id);
       toast(dm.kind === 'relevel' ? `${dm.li + 1}階の外周を描き直しました` : `${a.levels.length}階を追加しました`);
@@ -939,7 +1023,7 @@ export function initFeatures(C) {
     }
     if (dm.kind === 'plan') addPlan(ring, null, Number($('planH').value) || 9);
     else if (dm.kind === 'part') { const b = S.byId.get(dm.bid); if (b) addCut(b, { ring, h: dm.h }); }
-    else { const b = S.byId.get(dm.bid); if (b) editBuilding(b, { ring }); }
+    else { const b = S.byId.get(dm.bid); if (b) { reattachWindows(b.id); editBuilding(b, { ring }); } }
   }
   /** 階ごとに描くときに合わせる、ほかの階（下の階など）の外周 */
   function snapRings(dm) {
