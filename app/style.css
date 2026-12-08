@@ -309,3 +309,4 @@ body.viewer .panel-nav { display: none !important; }
   .panel-nav { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
   #panel:not(.open) .panel-nav { display: none; }
 }
+.panel-nav button[aria-pressed=true] { background: var(--green); color: #fff; border-color: var(--green); }
