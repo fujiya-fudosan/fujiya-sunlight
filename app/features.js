@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=101';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=101';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=102';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=102';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -601,9 +601,12 @@ export function initFeatures(C) {
     $('drawRect').classList.toggle('on', S.drawRect);
     $('drawMsg').textContent = drawGuide();
     C.setDrawView(true);
+    map.boxZoom.disable(); // Shift＋クリックを直角の点に使うため、描いている間は範囲ズームを止める
     updateDraft(); C.openSheet(false);
   }
-  function endDraw() { S.drawMode = null; $('drawBar').hidden = true; C.setDrawView(false); updateDraft(); }
+  function endDraw() { S.drawMode = null; $('drawBar').hidden = true; C.setDrawView(false); map.boxZoom.enable(); updateDraft(); }
+  // MacのCtrl＋クリックは右クリック扱いになるため、描いている間は直角の点として受け付ける
+  map.on('contextmenu', (e) => { if (S.drawMode && e.originalEvent?.ctrlKey) { e.preventDefault(); onMapClick(e); } });
   // 描いている辺の長さのラベル（地図上、各辺の真ん中）
   const lenMarkers = [];
   const segLen = (a, b) => { const [ax, ay] = S.proj.toXY(...a), [bx, by] = S.proj.toXY(...b); return Math.hypot(bx - ax, by - ay); };
