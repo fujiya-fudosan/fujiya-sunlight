@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=109';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=109';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=110';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=110';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -958,9 +958,41 @@ export function initFeatures(C) {
     const F = loc(pts[0]), L = loc(pts[pts.length - 1]), P = loc(pts[pts.length - 2]);
     const dS = F[0] - L[0], dT = F[1] - L[1];
     if (Math.abs(dS) < 0.01 || Math.abs(dT) < 0.01) return pts;
-    const lastAlongU = Math.abs(L[0] - P[0]) >= Math.abs(L[1] - P[1]); // 直前の辺の向きと交互になるように角を置く
-    const c = lastAlongU ? [L[0], F[1]] : [F[0], L[1]];
-    return [...pts, S.proj.toLL(c[0] * ux - c[1] * uy, c[0] * uy + c[1] * ux)];
+    // 角の候補は2つ（先に縦へ行くか、横へ行くか）。辺が交差せず、面積が大きいほうを使い、一直線に並んだ点はまとめる
+    const toLL = (c) => S.proj.toLL(c[0] * ux - c[1] * uy, c[0] * uy + c[1] * ux);
+    let best = null;
+    for (const c of [[L[0], F[1]], [F[0], L[1]]]) {
+      const ring = cleanCollinear([...pts, toLL(c)]);
+      const xy = ring.map((q) => S.proj.toXY(...q));
+      if (xy.length < 3 || selfCross(xy)) continue;
+      let ar = 0; for (let i = 0; i < xy.length; i++) { const a = xy[i], b = xy[(i + 1) % xy.length]; ar += a[0] * b[1] - b[0] * a[1]; }
+      if (!best || Math.abs(ar) > best.ar) best = { ring, ar: Math.abs(ar) };
+    }
+    return best ? best.ring : pts;
+  }
+  /** 一直線に並んだ点（間の点）を取り除く */
+  function cleanCollinear(pts) {
+    const out = pts.slice();
+    for (let k = 0; k < 2; k++) for (let i = out.length - 1; i >= 0 && out.length > 3; i--) {
+      const a = S.proj.toXY(...out[(i - 1 + out.length) % out.length]), b = S.proj.toXY(...out[i]), c = S.proj.toXY(...out[(i + 1) % out.length]);
+      const cross = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+      if (Math.abs(cross) < 0.005 || Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.01) out.splice(i, 1);
+    }
+    return out;
+  }
+  /** 外周の辺どうしが交差・重なっていないか（隣どうしの辺は除く） */
+  function selfCross(xy) {
+    const n = xy.length, seg = (i) => [xy[i], xy[(i + 1) % n]];
+    const orient = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    const onSeg = (a, b, c) => Math.min(a[0], b[0]) - 1e-6 <= c[0] && c[0] <= Math.max(a[0], b[0]) + 1e-6 && Math.min(a[1], b[1]) - 1e-6 <= c[1] && c[1] <= Math.max(a[1], b[1]) + 1e-6;
+    for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      const [a, b] = seg(i), [c, d] = seg(j);
+      const o1 = orient(a, b, c), o2 = orient(a, b, d), o3 = orient(c, d, a), o4 = orient(c, d, b), e = 1e-6;
+      if (((o1 > e && o2 < -e) || (o1 < -e && o2 > e)) && ((o3 > e && o4 < -e) || (o3 < -e && o4 > e))) return true;
+      if ((Math.abs(o1) <= e && onSeg(a, b, c)) || (Math.abs(o2) <= e && onSeg(a, b, d)) || (Math.abs(o3) <= e && onSeg(c, d, a)) || (Math.abs(o4) <= e && onSeg(c, d, b))) return true;
+    }
+    return false;
   }
   function onMapClick(e) {
     if (!S.drawMode) return false;
