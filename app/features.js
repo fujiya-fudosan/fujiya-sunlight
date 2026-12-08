@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=88';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=88';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=89';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=89';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -92,6 +92,8 @@ export function initFeatures(C) {
     const empty = { type: 'FeatureCollection', features: [] };
     map.addSource('draft', { type: 'geojson', data: empty });
     map.addLayer({ id: 'draft-line', type: 'line', source: 'draft', paint: { 'line-color': '#c8102e', 'line-width': 2.5, 'line-dasharray': [2, 1] } });
+    map.addSource('wall-hl', { type: 'geojson', data: empty });
+    map.addLayer({ id: 'wall-hl-line', type: 'line', source: 'wall-hl', layout: { 'line-cap': 'round' }, paint: { 'line-color': '#1e7bd6', 'line-width': 7, 'line-opacity': 0.9 } });
     map.addLayer({ id: 'draft-pt', type: 'circle', source: 'draft', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 5, 'circle-color': '#fff', 'circle-stroke-color': '#c8102e', 'circle-stroke-width': 2 } });
   });
 
@@ -1136,7 +1138,32 @@ export function initFeatures(C) {
     if (b.id === wallHostId && prev !== '' && [...sel.options].some((o) => o.value === prev)) sel.value = prev;
     wallHostId = b.id;
   }
-  $('winAz').addEventListener('change', fillWallSelect);
+  $('winAz').addEventListener('change', () => { fillWallSelect(); showWallHl(); });
+  // 窓を付ける予定の壁（プルダウンで選んだ壁、「自動」なら自動で選ばれる壁）を地図と3D表示で青く光らせる
+  const winDetails = $('winAdd').closest('details');
+  function showWallHl() {
+    const src = map.getSource('wall-hl');
+    const b = winHost();
+    let seg = null;
+    if (b && !S.viewOnly && winDetails?.open && b.xy?.length >= 3) {
+      const h = Number($('winH').value) || 1.5;
+      const ring = ringAt(b, h);
+      const v = $('winWall').value;
+      const i = v !== '' ? Number(v) : placeWindow(ring, Number($('winAz').value), 0.5, null)?.edge;
+      if (Number.isInteger(i) && i >= 0 && i < ring.length) {
+        const p = ring[i], q = ring[(i + 1) % ring.length];
+        const w = wallList(ring).find((x) => x.i === i);
+        const a = ((w?.az ?? 0) * Math.PI) / 180;
+        const lv = b.levelParts?.find((x) => b.base + h >= x.base - 1e-6 && b.base + h < x.top);
+        seg = { p, q, nx: Math.sin(a), ny: Math.cos(a), z0: lv ? lv.base : b.base, z1: lv ? lv.top : b.top };
+      }
+    }
+    src?.setData({ type: 'FeatureCollection', features: seg ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [S.proj.toLL(...seg.p), S.proj.toLL(...seg.q)] } }] : [] });
+    C.V?.setWallHighlight?.(seg);
+  }
+  $('winWall').addEventListener('change', showWallHl);
+  $('winH').addEventListener('input', () => { fillWallSelect(); showWallHl(); });
+  winDetails?.addEventListener('toggle', showWallHl);
   // 最後に使った窓の設定（向き・種類・階・高さ・位置）。次に開いたときの初期値にする
   const WIN_LAST_KEY = 'fujiya-sunlight-win-last-v1';
   const winLast = load(WIN_LAST_KEY, null);
@@ -1163,7 +1190,7 @@ export function initFeatures(C) {
   });
   // 階のボタン：窓の種類に合った中心の高さを入れる。種類を変えたときも、今の階のまま高さを合わせる
   let winFloor = winLast && Number.isInteger(winLast.f) && winLast.f >= 0 ? winLast.f : 0;
-  const setWinH = () => { $('winH').value = String(WIN_TYPES[$('winType').value].z1 + winFloor * 3); };
+  const setWinH = () => { $('winH').value = String(WIN_TYPES[$('winType').value].z1 + winFloor * 3); fillWallSelect(); showWallHl(); };
   document.querySelectorAll('[data-winf]').forEach((b) => b.addEventListener('click', () => { winFloor = Number(b.dataset.winf); setWinH(); }));
   const setWinDims = () => { const t = WIN_TYPES[$('winType').value]; $('winW').value = String(t.w); $('winHt').value = String(t.h); };
   $('winType').addEventListener('change', () => { setWinH(); setWinDims(); });
@@ -1172,7 +1199,7 @@ export function initFeatures(C) {
   function renderWindows() {
     const b = winHost(); const box = $('winList'); box.replaceChildren();
     $('winHost').textContent = b ? (b.userItem ? b.userItem.name : b === S.targetBldg ? '対象建物' : C.describe(b)) : '建物が選ばれていません（対象建物か計画建物をクリック）';
-    fillWallSelect();
+    fillWallSelect(); showWallHl();
     for (const m of winMarkers.splice(0)) m.remove();
     if (!b || !S.times || S.times.sunrise == null) return;
     const list = S.windows[b.id] || [];

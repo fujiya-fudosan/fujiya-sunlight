@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ } from './shadow.js?v=88';
-import { sunLight } from './sun.js?v=88';
+import { roofFacets, planeZ } from './shadow.js?v=89';
+import { sunLight } from './sun.js?v=89';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -10,7 +10,9 @@ export const RADIUS_3D = 300; // 立体にする範囲（対象地点からの�
 
 export function createView3D(C) {
   const { S, map } = C;
-  let renderer, scene, camera, sun, amb, ground, mesh, winGroup, enabled = false, quality = 2048;
+  let renderer, scene, camera, sun, amb, ground, mesh, winGroup, hlGroup, enabled = false, quality = 2048;
+  const hlMat = new THREE.MeshBasicMaterial({ color: 0x1e7bd6, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
+  const hlLine = new THREE.LineBasicMaterial({ color: 0x0b4f99 });
   const sunDir = new THREE.Vector3(0, 0, 1); // 太陽の方向（単位ベクトル）
   let shadowKey = '';
   const winLit = new THREE.MeshBasicMaterial({ color: 0xffd23f, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
@@ -38,6 +40,8 @@ export function createView3D(C) {
       scene.add(ground);
       winGroup = new THREE.Group();
       scene.add(winGroup);
+      hlGroup = new THREE.Group();
+      scene.add(hlGroup);
       renderer = new THREE.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true });
       renderer.autoClear = false;
       renderer.shadowMap.enabled = true;
@@ -203,8 +207,26 @@ export function createView3D(C) {
     if (enabled) map.triggerRepaint();
   }
 
+  /** 窓を付ける壁を青く塗る。seg：{ p, q（壁の両端の平面座標）, nx, ny（外向き）, z0, z1（標高）}、null で消す */
+  function setWallHighlight(seg) {
+    if (!hlGroup) return;
+    hlGroup.clear();
+    if (seg) {
+      const g0 = S.groundZ ?? 0, o = 0.12; // 壁面のすぐ外側に描く
+      const [px, py] = [seg.p[0] + seg.nx * o, seg.p[1] + seg.ny * o], [qx, qy] = [seg.q[0] + seg.nx * o, seg.q[1] + seg.ny * o];
+      const z0 = seg.z0 - g0, z1 = seg.z1 - g0;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute([px, py, z0, qx, qy, z0, qx, qy, z1, px, py, z0, qx, qy, z1, px, py, z1], 3));
+      hlGroup.add(new THREE.Mesh(geo, hlMat));
+      const lg = new THREE.BufferGeometry();
+      lg.setAttribute('position', new THREE.Float32BufferAttribute([px, py, z0, qx, qy, z0, qx, qy, z1, px, py, z1, px, py, z0], 3));
+      hlGroup.add(new THREE.Line(lg, hlLine));
+    }
+    if (enabled) map.triggerRepaint();
+  }
+
   return {
-    setWindows,
+    setWindows, setWallHighlight,
     setEnabled(on) { enabled = on; if (on) update(); map.triggerRepaint(); },
     get enabled() { return enabled; },
     update() { if (enabled) update(); },
