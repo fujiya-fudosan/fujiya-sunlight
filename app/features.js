@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=114';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=114';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=115';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=115';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -469,6 +469,7 @@ export function initFeatures(C) {
     if (!S.scenario && !b.userItem) { toast('既存建物の形の変更は、検討プランを作成してから行ってください'); return; }
     if (b.userItem?.levels) { toast('階ごとの建物は、「階ごとの形」の各階の「形を直す」から直してください'); return; }
     const ring = b.userItem ? b.userItem.ring.map((q) => q.slice()) : ringLL(b.xy);
+    loadPC();
     startDraw('reshape', b.id, null, { pieces: [{ op: 'add', ring }], acc: ring, editShape: true });
   });
   $('reshape').addEventListener('click', () => {
@@ -805,6 +806,8 @@ export function initFeatures(C) {
           const dm2 = S.drawMode; polyDrag = null;
           if (!dm2) return;
           dm2.gridFreeze = null;
+          const r = combinePieces([{ op: 'add', ring: dm2.acc.map((q) => q.slice()) }]); // 細い壁・ひげを整理
+          if (r.ring) dm2.acc = r.ring;
           dm2.pieces = [{ op: 'add', ring: dm2.acc.map((q) => q.slice()) }]; // 直した形を新しい1つ目の形にする
           updateDraft();
         });
@@ -937,18 +940,56 @@ export function initFeatures(C) {
     if (!acc?.length) return { err: '形が残りませんでした（全部引かれています）' };
     if (acc.length > 1) return { err: '離れている部分があります。形どうしを重ねるか、辺をくっつけて描いてください' };
     const o0 = acc[0][0], f = o0[0], l = o0[o0.length - 1];
-    const outer = Math.hypot(f[0] - l[0], f[1] - l[1]) < 1e-6 ? o0.slice(0, -1) : o0.slice(); // 閉じた形（最初＝最後）のときだけ最後の点を除く
-    // ほぼ一直線に並んだ点・重なった点を取り除く
-    const clean = [];
-    for (let i = 0; i < outer.length; i++) {
-      const a = clean.length ? clean[clean.length - 1] : outer[outer.length - 1], b = outer[i], c = outer[(i + 1) % outer.length];
-      if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.01) continue;
-      const cross = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
-      if (Math.abs(cross) < 0.005) continue;
-      clean.push(b);
-    }
+    let outer = Math.hypot(f[0] - l[0], f[1] - l[1]) < 1e-6 ? o0.slice(0, -1) : o0.slice(); // 閉じた形（最初＝最後）のときだけ最後の点を除く
+    // 細い壁（幅12cm未満のすき間・はみ出し）を消す：縦・横の座標が12cm以内の辺は同じ線にそろえる（1つ目の形の辺を優先）
+    outer = desliver(outer, toXY(pieces[0].ring)[0]);
+    const clean = cleanXY(outer);
     if (clean.length < 3) return { err: '形が小さすぎます' };
     return { ring: clean.map(([x, y]) => S.proj.toLL(x, y)), holes: acc[0].length > 1 };
+  }
+  /** 重なった点・一直線に並んだ点・行って戻る「ひげ」を取り除く（XY） */
+  function cleanXY(pts) {
+    let cur = pts.slice();
+    for (let pass = 0; pass < 4; pass++) {
+      const out = [];
+      for (let i = 0; i < cur.length; i++) {
+        const a = out.length ? out[out.length - 1] : cur[cur.length - 1], b = cur[i], c = cur[(i + 1) % cur.length];
+        if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.01) continue;
+        const cross = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+        if (Math.abs(cross) < 0.005) continue;
+        out.push(b);
+      }
+      if (out.length === cur.length) return out;
+      cur = out;
+    }
+    return cur;
+  }
+  /** 縦・横（1つ目の形の向き）の座標で、12cm以内に近い値を1つにそろえる */
+  function desliver(xy, firstXY) {
+    if (xy.length < 4 || !firstXY?.length) return xy;
+    const th = longestAngle(firstXY), ux = Math.cos(th), uy = Math.sin(th), o = firstXY[0];
+    const loc = ([x, y]) => [(x - o[0]) * ux + (y - o[1]) * uy, -(x - o[0]) * uy + (y - o[1]) * ux];
+    const L = xy.map(loc), F = firstXY.map(loc);
+    const unify = (vals, pref) => {
+      const sorted = [...new Set(vals)].sort((a, b) => a - b), map = new Map();
+      let grp = [];
+      const flush = () => { if (!grp.length) return; const p = pref.find((v) => v >= grp[0] - 0.12 && v <= grp[grp.length - 1] + 0.12); const rep = p ?? grp[Math.floor(grp.length / 2)]; for (const v of grp) map.set(v, rep); grp = []; };
+      for (const v of sorted) { if (grp.length && v - grp[grp.length - 1] > 0.12) flush(); grp.push(v); }
+      flush();
+      return map;
+    };
+    const ms = unify(L.map((p) => p[0]), F.map((p) => p[0])), mt = unify(L.map((p) => p[1]), F.map((p) => p[1]));
+    const out = L.map(([s, t]) => { const s2 = ms.get(s), t2 = mt.get(t); return [o[0] + ux * s2 - uy * t2, o[1] + uy * s2 + ux * t2]; });
+    // そろえた結果、形がくびれて分かれたら、いちばん大きい部分を使う
+    if (PC) {
+      const u = PC.union([out.concat([out[0]])]);
+      if (u.length) {
+        let best = u[0], ba = -1;
+        for (const poly of u) { const r = poly[0]; let a = 0; for (let i = 0; i < r.length - 1; i++) a += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1]; if (Math.abs(a) > ba) { ba = Math.abs(a); best = poly; } }
+        return best[0].slice(0, -1);
+      }
+    }
+    return out;
   }
   async function addPiece(op) {
     const dm = S.drawMode; if (!canPiece(dm)) return;
