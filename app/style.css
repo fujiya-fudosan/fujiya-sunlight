@@ -291,8 +291,9 @@ body.viewer .win-card .mini, body.viewer .win-edit, body.viewer #elevClose { dis
 .level-list li .lv-info { flex: 1 1 100%; font-size: 12px; color: #555; }
 
 /* 1つ戻す */
-.undo-btn { margin-top: 8px; width: 100%; }
-.undo-btn:disabled { opacity: .5; cursor: default; }
+.panel-nav .undo-btn { background: var(--green); color: #fff; border-color: var(--green); font-weight: 500; }
+.panel-nav .undo-btn:hover { background: var(--green-dark); }
+.panel-nav .undo-btn:disabled { background: #f4f7f5; color: var(--gray); border-color: #cfdcd5; opacity: .6; cursor: default; }
 body.viewer .undo-btn { display: none !important; }
 .win-others { margin-top: 14px; }
 .win-others .win-card { background: #fafaf7; }

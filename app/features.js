@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=95';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=95';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=96';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=96';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1809,7 +1809,7 @@ export function initFeatures(C) {
   const undoStack = [];
   let lastSnap = snapOf(), lastAt = 0, restoring = false;
   const undoBtn = $('undoBtn');
-  const updUndo = () => { undoBtn.disabled = !undoStack.length; undoBtn.textContent = undoStack.length ? `1つ戻す（${undoStack.length}）` : '1つ戻す'; };
+  const updUndo = () => { undoBtn.disabled = !undoStack.length; undoBtn.textContent = undoStack.length ? `↶ 1つ戻す（${undoStack.length}）` : '↶ 1つ戻す'; };
   saveHook = () => {
     if (restoring || S.viewOnly) return;
     const cur = snapOf();
