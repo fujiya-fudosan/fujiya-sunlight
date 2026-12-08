@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=99';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=99';
-import { initFeatures, noteSaved } from './features.js?v=99';
-import { createView3D, RADIUS_3D } from './view3d.js?v=99';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=100';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=100';
+import { initFeatures, noteSaved } from './features.js?v=100';
+import { createView3D, RADIUS_3D } from './view3d.js?v=100';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -591,6 +591,18 @@ function renderBuilding() {
     let ar = 0; for (let i = 0; i < b.xy.length; i++) { const p = b.xy[i], q = b.xy[(i + 1) % b.xy.length]; ar += p[0] * q[1] - q[0] * p[1]; }
     row('外形の大きさ', `約 ${mr.w.toFixed(1)} m × ${mr.d.toFixed(1)} m（長い辺×短い辺）`);
     row('建築面積', `約 ${(Math.abs(ar) / 2).toFixed(1)} ㎡（外周の面積）`);
+    // 1辺ずつの長さ（壁の向き）と外周の合計
+    const DIR8 = ['北', '北東', '東', '南東', '南', '南西', '西', '北西'], sg = ar > 0 ? 1 : -1;
+    let per = 0; const sides = [];
+    for (let i = 0; i < b.xy.length; i++) {
+      const p = b.xy[i], q = b.xy[(i + 1) % b.xy.length], ex = q[0] - p[0], ey = q[1] - p[1], L = Math.hypot(ex, ey);
+      if (L < 0.05) continue;
+      per += L;
+      const az = ((Math.atan2(sg * ey, -sg * ex) * 180) / Math.PI + 360) % 360;
+      sides.push(`${DIR8[Math.round(az / 45) % 8]} ${L.toFixed(2)}m`);
+    }
+    row('辺の長さ（壁の向き）', sides.join('・'));
+    row('外周の合計', `${per.toFixed(2)} m`);
   };
   if (b.userItem) {
     const it = b.userItem;

@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=99';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=99';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=100';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=100';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -604,6 +604,17 @@ export function initFeatures(C) {
     updateDraft(); C.openSheet(false);
   }
   function endDraw() { S.drawMode = null; $('drawBar').hidden = true; C.setDrawView(false); updateDraft(); }
+  // 描いている辺の長さのラベル（地図上、各辺の真ん中）
+  const lenMarkers = [];
+  const segLen = (a, b) => { const [ax, ay] = S.proj.toXY(...a), [bx, by] = S.proj.toXY(...b); return Math.hypot(bx - ax, by - ay); };
+  function showLenLabels(segs) {
+    for (const m of lenMarkers.splice(0)) m.remove();
+    for (const [a, b, cls] of segs) {
+      const L = segLen(a, b); if (L < 0.05) continue;
+      const d = el('div', `len-label${cls ? ` ${cls}` : ''}`, `${L.toFixed(2)}m`);
+      lenMarkers.push(new maplibregl.Marker({ element: d }).setLngLat([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]).addTo(map));
+    }
+  }
   function updateDraft(hover) {
     const src = map.getSource('draft'); if (!src) return;
     let pts = S.drawMode?.pts || [];
@@ -616,10 +627,23 @@ export function initFeatures(C) {
     // 階ごとに描くときは、ほかの階（下の階）の外周も表示する
     for (const r of S.drawMode?.levels?.length ? S.drawMode.levels : S.drawMode?.ref || []) feats.push({ type: 'Feature', properties: { ref: 1 }, geometry: { type: 'LineString', coordinates: [...r, r[0]] } });
     if (pts.length >= 2) feats.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: pts.length >= 3 ? [...pts, pts[0]] : pts } });
+    // 辺の長さ：描いた辺（3点以上なら閉じる辺も）と、1点ずつ描くときは最後の点からマウスの位置まで
+    const segs = [];
+    if (S.drawMode && S.drawMode.kind !== 'roofline') {
+      for (let i = 0; i + 1 < pts.length; i++) segs.push([pts[i], pts[i + 1]]);
+      if (pts.length >= 3) segs.push([pts[pts.length - 1], pts[0], 'close']);
+      if (hover && !S.drawRect && pts.length >= 1) {
+        const last = pts[pts.length - 1];
+        feats.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [last, hover] } });
+        segs.push([last, hover, 'hover']);
+      }
+    }
+    showLenLabels(segs);
     src.setData({ type: 'FeatureCollection', features: feats });
     if (hover) return; // 仮表示の間は地図の線だけを動かす（文字を書き換えるとiPadでタップが効かなくなる）
     if (S.drawMode) { const hid = !sameRing(); if ($('drawSame').hidden !== hid) $('drawSame').hidden = hid; }
-    $('drawCount').textContent = size || `${(S.drawMode?.pts || []).length}点`;
+    const dp = S.drawMode?.pts || [];
+    $('drawCount').textContent = size || (dp.length >= 2 ? `直前の辺 ${segLen(dp[dp.length - 2], dp[dp.length - 1]).toFixed(2)}m・${dp.length}点` : `${dp.length}点`);
     if (S.drawMode) $('drawMsg').textContent = drawGuide();
   }
   $('drawRect').addEventListener('click', () => {
@@ -631,7 +655,10 @@ export function initFeatures(C) {
   });
   // 長方形の仮表示はマウスのある端末だけ。iPad・スマホは、指で触れたときに画面の文字が変わるとタップを受け付けないため
   const canHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-  map.on('mousemove', (e) => { if (canHover && S.drawMode && S.drawRect && S.drawMode.pts.length === 2) updateDraft([e.lngLat.lng, e.lngLat.lat]); });
+  map.on('mousemove', (e) => {
+    if (!canHover || !S.drawMode || S.drawMode.kind === 'roofline') return;
+    if (S.drawRect ? S.drawMode.pts.length === 2 : S.drawMode.pts.length >= 1) updateDraft([e.lngLat.lng, e.lngLat.lat]);
+  });
   $('drawUndo').addEventListener('click', () => {
     const dm = S.drawMode; if (!dm) return;
     if (S.drawRect && dm.pts.length === 4) dm.pts.splice(2); // 長方形は奥行きのクリックを取り消す
