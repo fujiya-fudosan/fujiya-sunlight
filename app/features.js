@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=106';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=106';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=107';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=107';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -583,7 +583,7 @@ export function initFeatures(C) {
     if (dm.kind === 'roofline') return `${what}の両端を、地図で2回タップしてください`;
     if (!S.drawRect) return (dm.kind === 'part' ? `${what}の角を順にクリックしてください（建物からはみ出してもかまいません）` : `${what}の角を順にクリックしてください`);
     const n = dm.pts.length;
-    return (n === 0 ? `${what}：1辺の端の角をクリックしてください（長方形）` : n === 1 ? '同じ辺のもう一方の角をクリックしてください（長方形）' : n === 2 ? '奥行きの位置をクリックしてください（長方形）' : '長方形ができました。「完了」か、「＋この形を足す」「－この形を引く」を押してください');
+    return (n === 0 ? `${what}：角から対角の角まで引っぱってください（または1辺の端の角をクリック）` : n === 1 ? '同じ辺のもう一方の角をクリックしてください（長方形）' : n === 2 ? '奥行きの位置をクリックしてください（長方形）' : '長方形ができました。角・辺のつまみを引っぱると直せます。よければ「完了」か「＋この形を足す」「－この形を引く」');
   }
   /** 長方形：A→B を1辺とし、C までの垂直な距離を奥行きにした4つの角（経度・緯度）と寸法 */
   function rectFrom3(a, b, c) {
@@ -595,17 +595,120 @@ export function initFeatures(C) {
     const pts = [[ax, ay], [bx, by], [bx + nx * d, by + ny * d], [ax + nx * d, ay + ny * d]].map(([x, y]) => S.proj.toLL(x, y));
     return { pts, w: L, d: Math.abs(d) };
   }
+  // ---------- 長方形：ドラッグで描く・つまみで直す ----------
+  S.rectAlign = 'auto'; // 長方形の向き：auto（形・下の階・建物にそろえる）／north（真北）
+  $('drawAlign').addEventListener('click', () => {
+    S.rectAlign = S.rectAlign === 'auto' ? 'north' : 'auto';
+    $('drawAlign').textContent = S.rectAlign === 'auto' ? '向き：自動' : '向き：真北';
+  });
+  /** 外周のいちばん長い辺の向き（XY、ラジアン） */
+  function longestAngle(ringXY) {
+    let best = 0, th = 0;
+    for (let i = 0; i < ringXY.length; i++) { const p = ringXY[i], q = ringXY[(i + 1) % ringXY.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L > best) { best = L; th = Math.atan2(q[1] - p[1], q[0] - p[0]); } }
+    return th;
+  }
+  /** 長方形の向き：合体の1つ目の形 → 下の階 → 描き直す建物 → 押した位置の建物・対象建物。なければ真北（0） */
+  function rectAngle(dm, startXY) {
+    if (S.rectAlign === 'north') return 0;
+    const ll = dm.pieces?.[0]?.ring || snapRingsBase(dm).slice(-1)[0];
+    if (ll) return longestAngle(ll.map((p) => S.proj.toXY(...p)));
+    const b = (dm.bid && S.byId.get(dm.bid)) || S.buildings.find((x) => !x.deleted && x.xy && pointInRing(startXY[0], startXY[1], x.xy)) || S.targetBldg;
+    return b?.xy ? longestAngle(b.xy) : 0;
+  }
+  /** 始点 a（XY）・向き th で、対角 b（XY）までの長方形（4点、経度・緯度）と寸法 */
+  function rectByDrag(a, b, th) {
+    const ux = Math.cos(th), uy = Math.sin(th), nx = -uy, ny = ux;
+    const s = (b[0] - a[0]) * ux + (b[1] - a[1]) * uy, t = (b[0] - a[0]) * nx + (b[1] - a[1]) * ny;
+    const pts = [[a[0], a[1]], [a[0] + ux * s, a[1] + uy * s], [a[0] + ux * s + nx * t, a[1] + uy * s + ny * t], [a[0] + nx * t, a[1] + ny * t]].map(([x, y]) => S.proj.toLL(x, y));
+    return { pts, w: Math.abs(s), d: Math.abs(t) };
+  }
+  let rectDrag = null, skipClick = false;
+  const canRectDrag = () => S.drawMode && S.drawRect && S.drawMode.kind !== 'roofline' && S.drawMode.pts.length === 0;
+  function dragStart(e) {
+    if (!canRectDrag()) return;
+    if (e.originalEvent?.touches && e.originalEvent.touches.length !== 1) return;
+    e.preventDefault(); // 地図が一緒に動かないようにする
+    const p0 = snapPoint(S.drawMode, e, [e.lngLat.lng, e.lngLat.lat]);
+    const a = S.proj.toXY(...p0);
+    rectDrag = { a, th: rectAngle(S.drawMode, a), px: e.point, moved: false };
+  }
+  function dragMove(e) {
+    if (!rectDrag || !S.drawMode) return;
+    if (!rectDrag.moved && Math.hypot(e.point.x - rectDrag.px.x, e.point.y - rectDrag.px.y) < 6) return;
+    rectDrag.moved = true;
+    const p = snapPoint(S.drawMode, e, [e.lngLat.lng, e.lngLat.lat]);
+    const r = rectByDrag(rectDrag.a, S.proj.toXY(...p), rectDrag.th);
+    S.drawMode.pts = r.pts; S.drawMode.dragging = true;
+    updateDraft();
+  }
+  function dragEnd() {
+    if (!rectDrag) return;
+    const moved = rectDrag.moved; rectDrag = null;
+    if (!S.drawMode) return;
+    S.drawMode.dragging = false;
+    if (!moved) return; // 動かさなかったときは、ふつうのクリック（3回クリックの1点目）として扱う
+    skipClick = true; setTimeout(() => { skipClick = false; }, 50);
+    const [a, b, c] = S.drawMode.pts.map((ll) => S.proj.toXY(...ll));
+    if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.3 || Math.hypot(c[0] - b[0], c[1] - b[1]) < 0.3) { S.drawMode.pts = []; toast('もう少し大きく引っぱってください'); }
+    updateDraft();
+  }
+  map.on('mousedown', dragStart); map.on('touchstart', dragStart);
+  map.on('mousemove', dragMove); map.on('touchmove', dragMove);
+  map.on('mouseup', dragEnd); map.on('touchend', dragEnd); window.addEventListener('mouseup', dragEnd);
+
+  // つまみ：長方形ができたら角4つと辺の真ん中4つに出し、引っぱって大きさを直す
+  const handles = [];
+  let handleDrag = null;
+  /** 長方形の4点から、原点・向き・間口・奥行（XY） */
+  function rectParams(pts) {
+    const [o, b, , d] = pts.map((ll) => S.proj.toXY(...ll));
+    const w = Math.hypot(b[0] - o[0], b[1] - o[1]), h = Math.hypot(d[0] - o[0], d[1] - o[1]);
+    return { o, u: [(b[0] - o[0]) / w, (b[1] - o[1]) / w], n: [(d[0] - o[0]) / h, (d[1] - o[1]) / h], w, h };
+  }
+  const rectPts = (r) => [[0, 0], [r.w, 0], [r.w, r.h], [0, r.h]].map(([s, t]) => S.proj.toLL(r.o[0] + r.u[0] * s + r.n[0] * t, r.o[1] + r.u[1] * s + r.n[1] * t));
+  // つまみの位置（s,t を 0〜1 で）と、動かす辺：L＝左（s=0）、R＝右（s=w）、B＝下（t=0）、T＝上（t=h）
+  const HANDLE_DEF = [[0, 0, 'LB'], [1, 0, 'RB'], [1, 1, 'RT'], [0, 1, 'LT'], [0.5, 0, 'B'], [1, 0.5, 'R'], [0.5, 1, 'T'], [0, 0.5, 'L']];
+  function refreshHandles() {
+    const dm = S.drawMode;
+    const show = dm && S.drawRect && dm.pts.length === 4 && !dm.dragging;
+    if (!show) { if (!handleDrag) for (const m of handles.splice(0)) m.remove(); return; }
+    const r = rectParams(dm.pts);
+    HANDLE_DEF.forEach(([fs, ft, sides], i) => {
+      const ll = S.proj.toLL(r.o[0] + r.u[0] * fs * r.w + r.n[0] * ft * r.h, r.o[1] + r.u[1] * fs * r.w + r.n[1] * ft * r.h);
+      if (!handles[i]) {
+        const elx = el('div', `rect-handle${sides.length === 1 ? ' edge' : ''}`);
+        const m = new maplibregl.Marker({ element: elx, draggable: true }).setLngLat(ll).addTo(map);
+        m.on('dragstart', () => { handleDrag = { i, r0: rectParams(S.drawMode.pts) }; });
+        m.on('drag', () => {
+          if (!handleDrag || !S.drawMode) return;
+          const r0 = handleDrag.r0, sd = HANDLE_DEF[handleDrag.i][2], p = m.getLngLat(), [x, y] = S.proj.toXY(p.lng, p.lat);
+          const s = (x - r0.o[0]) * r0.u[0] + (y - r0.o[1]) * r0.u[1], t = (x - r0.o[0]) * r0.n[0] + (y - r0.o[1]) * r0.n[1];
+          let s0 = 0, s1 = r0.w, t0 = 0, t1 = r0.h;
+          if (sd.includes('L')) s0 = Math.min(s, s1 - 0.3);
+          if (sd.includes('R')) s1 = Math.max(s, s0 + 0.3);
+          if (sd.includes('B')) t0 = Math.min(t, t1 - 0.3);
+          if (sd.includes('T')) t1 = Math.max(t, t0 + 0.3);
+          const o = [r0.o[0] + r0.u[0] * s0 + r0.n[0] * t0, r0.o[1] + r0.u[1] * s0 + r0.n[1] * t0];
+          S.drawMode.pts = rectPts({ o, u: r0.u, n: r0.n, w: s1 - s0, h: t1 - t0 });
+          updateDraft();
+        });
+        m.on('dragend', () => { handleDrag = null; updateDraft(); });
+        handles[i] = m;
+      } else if (!handleDrag || handleDrag.i !== i) handles[i].setLngLat(ll);
+    });
+  }
   function startDraw(kind, bid, h, extra = {}) {
     S.drawMode = { kind, bid, pts: [], h, ...extra }; // extra：階ごとに描くときの情報（描いた階・階数など）
     $('drawBar').hidden = false;
     $('drawRect').setAttribute('aria-pressed', String(S.drawRect));
     $('drawRect').classList.toggle('on', S.drawRect);
+    $('drawAlign').hidden = !S.drawRect || kind === 'roofline';
     $('drawMsg').textContent = drawGuide();
     C.setDrawView(true);
     map.boxZoom.disable(); // Shift＋クリックを直角の点に使うため、描いている間は範囲ズームを止める
     updateDraft(); C.openSheet(false);
   }
-  function endDraw() { S.drawMode = null; $('drawBar').hidden = true; C.setDrawView(false); map.boxZoom.enable(); updateDraft(); }
+  function endDraw() { S.drawMode = null; rectDrag = null; $('drawBar').hidden = true; C.setDrawView(false); map.boxZoom.enable(); updateDraft(); }
   // MacのCtrl＋クリックは右クリック扱いになるため、描いている間は（線・角に合わせる）点として受け付ける
   map.on('contextmenu', (e) => { if (S.drawMode && e.originalEvent?.ctrlKey) { e.preventDefault(); onMapClick(e); } });
   // 描いている辺の長さのラベル（地図上、各辺の真ん中）
@@ -636,7 +739,7 @@ export function initFeatures(C) {
     if (S.drawMode && S.drawMode.kind !== 'roofline') {
       for (let i = 0; i + 1 < pts.length; i++) segs.push([pts[i], pts[i + 1]]);
       if (pts.length >= 3) segs.push([pts[pts.length - 1], pts[0], 'close']);
-      if (hover && !S.drawRect && pts.length >= 1) {
+      if (hover && (!S.drawRect || pts.length === 1) && pts.length >= 1) { // 1点ずつ描くとき・長方形の2点目を置く前
         const last = pts[pts.length - 1];
         feats.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [last, hover] } });
         segs.push([last, hover, 'hover']);
@@ -646,6 +749,7 @@ export function initFeatures(C) {
     const accRings = S.drawMode?.acc ? [S.drawMode.acc] : (S.drawMode?.pieces || []).filter((x) => x.op === 'add').map((x) => x.ring);
     for (const r of accRings) feats.push({ type: 'Feature', properties: { acc: 1 }, geometry: { type: 'LineString', coordinates: [...r, r[0]] } });
     showLenLabels(segs);
+    refreshHandles();
     src.setData({ type: 'FeatureCollection', features: feats });
     if (hover) return; // 仮表示の間は地図の線だけを動かす（文字を書き換えるとiPadでタップが効かなくなる）
     if (S.drawMode) {
@@ -659,6 +763,7 @@ export function initFeatures(C) {
   }
   $('drawRect').addEventListener('click', () => {
     S.drawRect = !S.drawRect;
+    $('drawAlign').hidden = !S.drawRect;
     $('drawRect').setAttribute('aria-pressed', String(S.drawRect));
     $('drawRect').classList.toggle('on', S.drawRect);
     if (S.drawMode) S.drawMode.pts = []; // 描き方を変えたら最初から
@@ -670,7 +775,8 @@ export function initFeatures(C) {
     if (!canHover || !S.drawMode || S.drawMode.kind === 'roofline') return;
     let h = [e.lngLat.lng, e.lngLat.lat];
     if (!S.drawRect && S.drawMode.pts.length >= 2 && wantsRight(e.originalEvent)) h = rightAngle(S.drawMode.pts, h); // 直角の位置で仮表示
-    if (S.drawRect ? S.drawMode.pts.length === 2 : S.drawMode.pts.length >= 1) updateDraft(h);
+    if (rectDrag) return; // 長方形を引っぱっている間は、引っぱる処理で描く
+    if (S.drawRect ? S.drawMode.pts.length === 1 || S.drawMode.pts.length === 2 : S.drawMode.pts.length >= 1) updateDraft(h);
   });
   $('drawUndo').addEventListener('click', () => {
     const dm = S.drawMode; if (!dm) return;
@@ -831,6 +937,7 @@ export function initFeatures(C) {
   }
   function onMapClick(e) {
     if (!S.drawMode) return false;
+    if (skipClick) return true; // 長方形を引っぱり終えた直後のクリックは無視
     const dm0 = S.drawMode;
     const right = !S.drawRect && dm0.kind !== 'roofline' && dm0.pts.length >= 2 && wantsRight(e.originalEvent);
     const dm = S.drawMode, p = right ? rightAngle(dm0.pts, [e.lngLat.lng, e.lngLat.lat]) : snapPoint(dm, e, [e.lngLat.lng, e.lngLat.lat]);
