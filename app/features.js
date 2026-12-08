@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=89';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=89';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=90';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=90';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -11,7 +11,10 @@ const DIRS = [['北', 0], ['北東', 45], ['東', 90], ['南東', 135], ['南', 
 const dirName = (az) => DIRS.reduce((b, d) => (azDiff(az, d[1]) < azDiff(az, b[1]) ? d : b))[0];
 const hm = (m) => `${Math.floor(Math.round(m) / 60)}時間${Math.round(m) % 60}分`;
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch { return d; } };
-const save = (k, v) => { if (document.body.classList.contains('viewer')) return; try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 保存できない環境 */ } };
+let saveHook = null; // 保存のたびに「1つ戻す」の履歴を取る
+const save = (k, v) => { if (document.body.classList.contains('viewer')) return; try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 保存できない環境 */ } saveHook?.(); };
+/** app.js 側で保存したとき（建物の修正）に呼ぶ */
+export const noteSaved = () => saveHook?.();
 const uid = (p) => `${p}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 export function initFeatures(C) {
@@ -1746,6 +1749,52 @@ export function initFeatures(C) {
     } catch (e) { toast('画像を保存できませんでした'); console.error(e); }
     S.ymd = keep.ymd; S.minutes = keep.minutes; C.refreshAll();
   });
+
+  // ---------- 1つ戻す ----------
+  // 保存するデータ（建物の修正・検討プラン・地図にない建物・窓・バルコニー・庇・削除した建物）を、変わる前の状態で最大30回分残す。
+  // 1秒以内に続けた変更（スライダーを動かす・移動ボタンを続けて押すなど）は1回分にまとめる
+  const UNDO_LABEL = { edits: '建物の修正', scenarios: '検討プラン', extra: '地図にない建物', windows: '窓', attach: 'バルコニー・庇' };
+  const snapOf = () => ({ edits: JSON.stringify(S.edits || {}), scenarios: JSON.stringify(S.scenarios || []), extra: JSON.stringify(S.extra || []), windows: JSON.stringify(S.windows || {}), attach: JSON.stringify(S.attach || {}), trash: JSON.stringify(S.trash || []) });
+  const undoStack = [];
+  let lastSnap = snapOf(), lastAt = 0, restoring = false;
+  const undoBtn = $('undoBtn');
+  const updUndo = () => { undoBtn.disabled = !undoStack.length; undoBtn.textContent = undoStack.length ? `1つ戻す（${undoStack.length}）` : '1つ戻す'; };
+  saveHook = () => {
+    if (restoring || S.viewOnly) return;
+    const cur = snapOf();
+    if (Object.keys(cur).every((k) => cur[k] === lastSnap[k])) return;
+    const now = Date.now();
+    if (now - lastAt > 1000 || !undoStack.length) { undoStack.push(lastSnap); if (undoStack.length > 30) undoStack.shift(); }
+    lastAt = now; lastSnap = cur; updUndo();
+  };
+  function undo() {
+    const prev = undoStack.pop();
+    if (!prev) { toast('戻せる操作がありません'); return; }
+    const cur = snapOf();
+    const changed = Object.keys(UNDO_LABEL).filter((k) => prev[k] !== cur[k]).map((k) => UNDO_LABEL[k]);
+    restoring = true;
+    try {
+      S.edits = JSON.parse(prev.edits); S.scenarios = JSON.parse(prev.scenarios); S.extra = JSON.parse(prev.extra);
+      S.windows = JSON.parse(prev.windows); S.attach = JSON.parse(prev.attach); S.trash = JSON.parse(prev.trash);
+      C.saveEdits(); saveScen(); saveExtra(); saveWin(); saveAtt(); saveTrash();
+    } finally { restoring = false; }
+    lastSnap = prev; lastAt = 0;
+    if (S.scenario) S.scenario = S.scenarios.find((x) => x.id === S.scenario.id) || null;
+    if (!S.scenario) S.compare = false;
+    renderScenList();
+    if (S.target) { C.applyHeights(); C.refreshAll(); }
+    if (!S.selected) C.selectBuilding(null);
+    updUndo();
+    toast(`${changed.join('・') || '操作'}の変更を1つ戻しました`);
+  }
+  undoBtn.addEventListener('click', undo);
+  document.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z' || S.viewOnly) return;
+    const t = e.target;
+    if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return; // 入力欄では文字の取り消し
+    e.preventDefault(); undo();
+  });
+  updUndo();
 
   return {
     saveScenarios: () => saveScen(),
