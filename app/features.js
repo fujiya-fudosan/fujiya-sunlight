@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=91';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=91';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=92';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=92';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1110,11 +1110,36 @@ export function initFeatures(C) {
   /** 窓の日当たり：2＝窓全体に当たる、1＝一部に当たる、0＝当たらない */
   function winLight(g, pts, sun) {
     if (!sun || sun.altitude <= 0 || azDiff(sun.azimuth, g.normalAz) >= 90) return 0;
-    let n = 0; for (const p of pts) if (isSunlit(p.x, p.y, p.z, sun, S.buildings, null)) n++;
+    // まず窓全体（判定点すべて）に影を落とす可能性のある建物だけに絞り、9点はその中で判定する（計算を軽くするため）
+    let zmin = Infinity, r = 0;
+    for (const p of pts) { zmin = Math.min(zmin, p.z); r = Math.max(r, Math.hypot(p.x - g.x, p.y - g.y)); }
+    r += 0.5;
+    const t = Math.tan((sun.altitude * Math.PI) / 180), dx = -Math.sin((sun.azimuth * Math.PI) / 180), dy = -Math.cos((sun.azimuth * Math.PI) / 180);
+    const cands = [];
+    const hit = (p) => {
+      if (p.top <= zmin) return false;
+      const s1 = Math.min((p.top - zmin) / t, 5000), ex = g.x - dx * s1, ey = g.y - dy * s1, bb = p.bbox;
+      return !((g.x > ex ? g.x : ex) + r < bb[0] || (g.x < ex ? g.x : ex) - r > bb[2] || (g.y > ey ? g.y : ey) + r < bb[1] || (g.y < ey ? g.y : ey) - r > bb[3]);
+    };
+    for (const b of S.buildings) {
+      if (b.deleted || b.top <= zmin) continue;
+      if (b.parts) { for (const p of b.parts) if (hit(p)) { cands.push(b); break; } } else if (hit(b)) cands.push(b);
+    }
+    let n = 0; for (const p of pts) if (isSunlit(p.x, p.y, p.z, sun, cands, null)) n++;
     return n === pts.length ? 2 : n ? 1 : 0;
   }
   /** 1日の窓の日当たり（5分刻み）。区間 { from, to, st } の並び */
+  // 1日の窓の日当たりは、建物・日付・窓が変わらなければ計算し直さない
+  let tlCache = new Map(), tlCacheRef = null;
   function winTimeline(g, pts, lat, lng) {
+    if (tlCacheRef !== S.buildings) { tlCache = new Map(); tlCacheRef = S.buildings; }
+    const key = `${S.ymd}|${lat}|${lng}|${S.times.sunrise}|${JSON.stringify(pts)}|${g.normalAz}`;
+    const hitC = tlCache.get(key); if (hitC) return hitC;
+    const out = winTimelineCalc(g, pts, lat, lng);
+    tlCache.set(key, out);
+    return out;
+  }
+  function winTimelineCalc(g, pts, lat, lng) {
     const out = [];
     for (let m = S.times.sunrise; m < S.times.sunset; m += 5) {
       const end = Math.min(m + 5, S.times.sunset);
