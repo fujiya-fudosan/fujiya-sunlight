@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=124';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=124';
-import { initFeatures, noteSaved } from './features.js?v=124';
-import { createView3D, RADIUS_3D } from './view3d.js?v=124';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=125';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=125';
+import { initFeatures, noteSaved } from './features.js?v=125';
+import { createView3D, RADIUS_3D } from './view3d.js?v=125';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -42,11 +42,32 @@ const map = new maplibregl.Map({
       { id: 'photo', type: 'raster', source: 'photo', layout: { visibility: 'none' } },
     ],
   },
-  center: [139.7089, 35.7565], zoom: 16.5, maxZoom: 20, minZoom: 11, maxPitch: 70,
+  center: [139.7089, 35.7565], zoom: 16.5, maxZoom: 23, minZoom: 11, maxPitch: 85,
   customAttribution: '国土交通省 PLATEAU（加工）',
   preserveDrawingBuffer: true, // 画像保存・表示確認のため描画内容を保持する
 });
 map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+// 「目線」：地面から約1.6mの人の目線（ほぼ水平）で見る。もう一度押すと見下ろす視点に戻す
+let eyeOn = false;
+function eyeZoom(h, pitch) { // カメラの高さが h（m）になるズーム（MapLibreの画角は約36.9°、中心までの距離は画面の高さ×1.5）
+  const H = map.getCanvas().clientHeight || 600, lat = map.getCenter().lat * Math.PI / 180;
+  return Math.log2((1.5 * H * 40075016.686 * Math.cos(lat) * Math.cos(pitch * Math.PI / 180)) / (512 * h));
+}
+function toggleEye() {
+  if (eyeOn) { eyeOn = false; $('eyeBtn').classList.remove('on'); map.easeTo({ pitch: 55, zoom: Math.min(map.getZoom(), 18.5), duration: 900 }); return; }
+  const go = () => { eyeOn = true; $('eyeBtn').classList.add('on'); map.easeTo({ pitch: 85, zoom: Math.min(23, eyeZoom(1.6, 85)), duration: 1200 }); };
+  if (!S.view3d) { $('view3d').click(); setTimeout(go, 750); } else go();
+}
+class EyeControl {
+  onAdd() {
+    const d = document.createElement('div'); d.className = 'maplibregl-ctrl maplibregl-ctrl-group eye-ctrl';
+    const b = document.createElement('button'); b.type = 'button'; b.id = 'eyeBtn'; b.textContent = '目線'; b.title = '地面から約1.6mの人の目線で見る（もう一度押すと元の視点）';
+    b.addEventListener('click', toggleEye); d.append(b); return d;
+  }
+  onRemove() {}
+}
+map.addControl(new EyeControl(), 'top-right');
+map.on('pitchend', () => { if (eyeOn && map.getPitch() < 70) { eyeOn = false; document.getElementById('eyeBtn')?.classList.remove('on'); } });
 map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
 map.on('rotate', () => { $('north').querySelector('i').style.transform = `rotate(${-map.getBearing()}deg)`; });
 
