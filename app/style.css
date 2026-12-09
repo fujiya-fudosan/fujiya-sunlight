@@ -320,3 +320,6 @@ body.viewer .panel-nav { display: none !important; }
 /* 窓のカードを押したとき：地図上の窓を目立たせる */
 .win-card.clickable { cursor: pointer; }
 .win-card.focus { outline: 3px solid #1e7bd6; outline-offset: 1px; }
+.edge-move { flex-basis: 100%; display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; background: #eef5f1; border-radius: 6px; padding: 4px 8px; font-size: 13px; }
+.edge-move input { width: 80px; }
+.edge-move small { color: #666; }

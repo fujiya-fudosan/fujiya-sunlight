@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=120';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=120';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=121';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=121';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -97,7 +97,8 @@ export function initFeatures(C) {
     map.addLayer({ id: 'draft-grid', type: 'line', source: 'draft', filter: ['==', ['get', 'grid'], 1], paint: { 'line-color': '#5a6b63', 'line-width': 0.8, 'line-opacity': 0.55, 'line-dasharray': [3, 3] } });
     map.addLayer({ id: 'draft-fill', type: 'fill', source: 'draft', filter: ['==', ['get', 'prev'], 1], paint: { 'fill-color': '#2f5d50', 'fill-opacity': 0.25 } });
     map.addLayer({ id: 'draft-acc', type: 'line', source: 'draft', filter: ['==', ['get', 'acc'], 1], paint: { 'line-color': '#2f5d50', 'line-width': 3.5, 'line-opacity': 0.85 } });
-    map.addLayer({ id: 'draft-line', type: 'line', source: 'draft', filter: ['all', ['!=', ['get', 'acc'], 1], ['!=', ['get', 'grid'], 1]], paint: { 'line-color': '#c8102e', 'line-width': 2.5, 'line-dasharray': [2, 1] } });
+    map.addLayer({ id: 'draft-sel', type: 'line', source: 'draft', filter: ['==', ['get', 'sel'], 1], layout: { 'line-cap': 'round' }, paint: { 'line-color': '#1e7bd6', 'line-width': 7, 'line-opacity': 0.9 } });
+    map.addLayer({ id: 'draft-line', type: 'line', source: 'draft', filter: ['all', ['!=', ['get', 'acc'], 1], ['!=', ['get', 'grid'], 1], ['!=', ['get', 'sel'], 1]], paint: { 'line-color': '#c8102e', 'line-width': 2.5, 'line-dasharray': [2, 1] } });
     map.addSource('wall-hl', { type: 'geojson', data: empty });
     map.addLayer({ id: 'wall-hl-line', type: 'line', source: 'wall-hl', layout: { 'line-cap': 'round' }, paint: { 'line-color': '#1e7bd6', 'line-width': 7, 'line-opacity': 0.9 } });
     map.addLayer({ id: 'draft-pt', type: 'circle', source: 'draft', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 5, 'circle-color': '#fff', 'circle-stroke-color': '#c8102e', 'circle-stroke-width': 2 } });
@@ -679,6 +680,7 @@ export function initFeatures(C) {
   const canRectDrag = () => S.drawMode && !S.drawMode.preview && S.drawRect && S.drawMode.kind !== 'roofline' && S.drawMode.pts.length === 0;
   function dragStart(e) {
     if (!canRectDrag()) return;
+    if (e.originalEvent?.target?.closest?.('.maplibregl-marker')) return; // つまみやラベルの上では長方形を描かない
     if (e.originalEvent?.touches && e.originalEvent.touches.length !== 1) return;
     e.preventDefault(); // 地図が一緒に動かないようにする
     let p0 = snapPoint(S.drawMode, e, [e.lngLat.lng, e.lngLat.lat]);
@@ -762,6 +764,24 @@ export function initFeatures(C) {
   let polyDrag = null;
   /** 外周（XY）の辺 i の外向き・内向きを問わない単位法線 */
   const edgeNormal = (xy, i) => { const a = xy[i], b = xy[(i + 1) % xy.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / L, (b[0] - a[0]) / L]; };
+  /** edgeNormal の向きを外向きにするための係数（外周の回り方で決まる） */
+  const outFactor = (xy) => { let a = 0; for (let i = 0; i < xy.length; i++) { const p = xy[i], q = xy[(i + 1) % xy.length]; a += p[0] * q[1] - q[0] * p[1]; } return a > 0 ? -1 : 1; };
+  // 数字で辺を動かす
+  $('edgeMoveGo').addEventListener('click', () => {
+    const dm = S.drawMode; if (!dm?.acc || !Number.isInteger(dm.edgeSel)) return;
+    const v = Number($('edgeMoveVal').value);
+    if (!Number.isFinite(v) || Math.abs(v) > 50) { toast('動かす量は -50〜50m で入力してください'); return; }
+    const xy = dm.acc.map((q) => S.proj.toXY(...q)), n = xy.length;
+    const moved = moveEdge(xy, dm.edgeSel, v * outFactor(xy));
+    const r = combinePieces([{ op: 'add', ring: moved.map((p) => S.proj.toLL(...p)) }]);
+    if (r.err) { toast(r.err); return; }
+    dm.acc = r.ring; dm.pieces = [{ op: 'add', ring: r.ring.map((q) => q.slice()) }];
+    if (r.ring.length !== n) dm.edgeSel = null; // 形が整理されて辺の数が変わったら選び直し
+    toast(`辺を ${Math.abs(v)}m ${v >= 0 ? '外' : '内'}へ動かしました`);
+    updateDraft();
+  });
+  $('edgeMoveVal').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('edgeMoveGo').click(); });
+  $('edgeMoveClose').addEventListener('click', () => { if (S.drawMode) { S.drawMode.edgeSel = null; updateDraft(); } });
   /** 辺 i を法線方向に d だけ平行に動かした外周（XY） */
   function moveEdge(xy, i, d) {
     const n = edgeNormal(xy, i), out = xy.map((p) => p.slice()), j = (i + 1) % xy.length;
@@ -782,7 +802,14 @@ export function initFeatures(C) {
       let m = polyHandles[idx];
       if (!m) {
         m = new maplibregl.Marker({ element: el('div', 'rect-handle'), draggable: true }).setLngLat(ll).addTo(map);
+        m.getElement().addEventListener('click', (ev) => { // 辺の丸をクリック（引っぱらない）：数字で動かす
+          ev.stopPropagation();
+          if (m._moved) { m._moved = false; return; }
+          if (m._def?.k !== 'e' || !S.drawMode) return;
+          S.drawMode.edgeSel = m._def.i; updateDraft(); $('edgeMoveVal').focus(); $('edgeMoveVal').select();
+        });
         m.on('dragstart', () => {
+          m._moved = true;
           const def = m._def; const xy0 = S.drawMode.acc.map((q) => S.proj.toXY(...q));
           polyDrag = { idx: polyHandles.indexOf(m), def, xy0 };
           S.drawMode.gridFreeze = gridInfo(S.drawMode);
@@ -802,8 +829,19 @@ export function initFeatures(C) {
           }
           S.drawMode.acc = xy.map((p) => S.proj.toLL(...p));
           updateDraft();
+          // 動かした量を描くバーに大きく出す
+          const of = outFactor(xy0);
+          if (def.k === 'e') {
+            const nrm = edgeNormal(xy0, def.i), a = xy0[def.i], b = xy0[(def.i + 1) % N], mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+            const dd = ((P[0] - mid[0]) * nrm[0] + (P[1] - mid[1]) * nrm[1]) * of;
+            $('drawCount').textContent = `この辺を ${Math.abs(dd).toFixed(2)}m ${dd >= 0 ? '外' : '内'}へ`;
+          } else {
+            const v = xy0[def.i];
+            $('drawCount').textContent = `角を ${Math.hypot(P[0] - v[0], P[1] - v[1]).toFixed(2)}m 動かしています`;
+          }
         });
         m.on('dragend', () => {
+          setTimeout(() => { m._moved = false; }, 50);
           const dm2 = S.drawMode; polyDrag = null;
           if (!dm2) return;
           dm2.gridFreeze = null;
@@ -815,7 +853,7 @@ export function initFeatures(C) {
         polyHandles[idx] = m;
       }
       m._def = d;
-      m.getElement().className = `rect-handle${d.k === 'e' ? ' edge' : ''}`;
+      m.getElement().classList.toggle('edge', d.k === 'e'); // classNameを書き換えると地図の部品の設定まで消えて位置がずれるので、classListで切り替える
       if (!polyDrag || polyDrag.idx !== idx) m.setLngLat(ll);
     });
   }
@@ -836,12 +874,21 @@ export function initFeatures(C) {
   // 描いている辺の長さのラベル（地図上、各辺の真ん中）
   const lenMarkers = [];
   const segLen = (a, b) => { const [ax, ay] = S.proj.toXY(...a), [bx, by] = S.proj.toXY(...b); return Math.hypot(bx - ax, by - ay); };
-  function showLenLabels(segs) {
+  function showLenLabels(segs, center) {
     for (const m of lenMarkers.splice(0)) m.remove();
+    const c = center ? map.project(center) : null;
     for (const [a, b, cls] of segs) {
       const L = segLen(a, b); if (L < 0.05) continue;
+      if (L < 0.5 && cls !== 'hover') continue; // 短い辺は数字を出さない（重なって読めなくなるため）
       const d = el('div', `len-label${cls ? ` ${cls}` : ''}`, `${L.toFixed(2)}m`);
-      lenMarkers.push(new maplibregl.Marker({ element: d }).setLngLat([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]).addTo(map));
+      let offset = [0, 0];
+      if (c) { // 形の外側へ少しずらして、つまみと重ならないようにする
+        const pa = map.project(a), pb = map.project(b), mx = (pa.x + pb.x) / 2, my = (pa.y + pb.y) / 2;
+        let nx = -(pb.y - pa.y), ny = pb.x - pa.x; const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+        if ((mx - c.x) * nx + (my - c.y) * ny < 0) { nx = -nx; ny = -ny; }
+        offset = [nx * 18, ny * 18];
+      }
+      lenMarkers.push(new maplibregl.Marker({ element: d, offset }).setLngLat([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]).addTo(map));
     }
   }
   function updateDraft(hover) {
@@ -893,7 +940,13 @@ export function initFeatures(C) {
     for (const r of accRings) feats.push({ type: 'Feature', properties: { acc: 1 }, geometry: { type: 'LineString', coordinates: [...r, r[0]] } });
     // 直している外周（緑の線）の辺の長さも出す
     if (S.drawMode?.acc && pts.length === 0) { const r = S.drawMode.acc; for (let i = 0; i < r.length; i++) segs.push([r[i], r[(i + 1) % r.length]]); }
-    showLenLabels(segs);
+    const cRing = S.drawMode?.acc && pts.length === 0 ? S.drawMode.acc : pts.length >= 3 ? pts : null;
+    const center = cRing ? [cRing.reduce((t, q) => t + q[0], 0) / cRing.length, cRing.reduce((t, q) => t + q[1], 0) / cRing.length] : null;
+    showLenLabels(segs, center);
+    // 数字で動かす辺（選んだ辺を太く）
+    const es = S.drawMode?.edgeSel, ar = S.drawMode?.acc;
+    $('edgeMoveBox').hidden = !(ar && pts.length === 0 && Number.isInteger(es) && es < ar.length && !S.drawMode.preview);
+    if (!$('edgeMoveBox').hidden) feats.push({ type: 'Feature', properties: { sel: 1 }, geometry: { type: 'LineString', coordinates: [ar[es], ar[(es + 1) % ar.length]] } });
     refreshHandles(); refreshPolyHandles();
     src.setData({ type: 'FeatureCollection', features: feats });
     if (hover) return; // 仮表示の間は地図の線だけを動かす（文字を書き換えるとiPadでタップが効かなくなる）
