@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=119';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=119';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=120';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=120';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1694,14 +1694,25 @@ export function initFeatures(C) {
     if (b.id === wallHostId && prev !== '' && [...sel.options].some((o) => o.value === prev)) sel.value = prev;
     wallHostId = b.id;
   }
-  $('winAz').addEventListener('change', () => { fillWallSelect(); showWallHl(); });
+  $('winAz').addEventListener('change', () => { hlFrom = 'win'; fillWallSelect(); showWallHl(); });
   // 窓を付ける予定の壁（プルダウンで選んだ壁、「自動」なら自動で選ばれる壁）を地図と3D表示で青く光らせる
   const winDetails = $('winAdd').closest('details');
+  let hlFrom = 'win'; // 窓とバルコニーの欄を両方開いているときは、あとから操作したほうの壁を光らせる
   function showWallHl() {
     const src = map.getSource('wall-hl');
     const b = winHost();
     let seg = null;
-    if (b && !S.viewOnly && winDetails?.open && b.xy?.length >= 3) {
+    const attOpen = $('attDetails')?.open;
+    if (b && !S.viewOnly && attOpen && (hlFrom === 'att' || !winDetails?.open) && b.xy?.length >= 3) { // バルコニー・庇を付ける壁
+      const z = Number($('attZ').value) || 0;
+      const ring = ringAt(b, z), v = $('attWall').value;
+      const i = v !== '' ? Number(v) : placeWindow(ring, Number($('attAz').value), 0.5, null)?.edge;
+      if (Number.isInteger(i) && i >= 0 && i < ring.length) {
+        const wl = wallList(ring).find((x) => x.i === i), a = ((wl?.az ?? 0) * Math.PI) / 180;
+        const lv = b.levelParts?.find((x) => b.base + z >= x.base - 1e-6 && b.base + z < x.top);
+        seg = { p: ring[i], q: ring[(i + 1) % ring.length], nx: Math.sin(a), ny: Math.cos(a), z0: lv ? lv.base : b.base, z1: lv ? lv.top : b.top };
+      }
+    } else if (b && !S.viewOnly && winDetails?.open && b.xy?.length >= 3) {
       const h = Number($('winH').value) || 1.5;
       const ring = ringAt(b, h);
       const v = $('winWall').value;
@@ -1717,9 +1728,9 @@ export function initFeatures(C) {
     src?.setData({ type: 'FeatureCollection', features: seg ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [S.proj.toLL(...seg.p), S.proj.toLL(...seg.q)] } }] : [] });
     C.V?.setWallHighlight?.(seg);
   }
-  $('winWall').addEventListener('change', showWallHl);
-  $('winH').addEventListener('input', () => { fillWallSelect(); showWallHl(); });
-  winDetails?.addEventListener('toggle', showWallHl);
+  $('winWall').addEventListener('change', () => { hlFrom = 'win'; showWallHl(); });
+  $('winH').addEventListener('input', () => { hlFrom = 'win'; fillWallSelect(); showWallHl(); });
+  winDetails?.addEventListener('toggle', () => { if (winDetails.open) hlFrom = 'win'; showWallHl(); });
   // 最後に使った窓の設定（向き・種類・階・高さ・位置）。次に開いたときの初期値にする
   const WIN_LAST_KEY = 'fujiya-sunlight-win-last-v1';
   const winLast = load(WIN_LAST_KEY, null);
@@ -1746,7 +1757,7 @@ export function initFeatures(C) {
   });
   // 階のボタン：窓の種類に合った中心の高さを入れる。種類を変えたときも、今の階のまま高さを合わせる
   let winFloor = winLast && Number.isInteger(winLast.f) && winLast.f >= 0 ? winLast.f : 0;
-  const setWinH = () => { $('winH').value = String(WIN_TYPES[$('winType').value].z1 + winFloor * 3); fillWallSelect(); showWallHl(); };
+  const setWinH = () => { $('winH').value = String(WIN_TYPES[$('winType').value].z1 + winFloor * 3); hlFrom = 'win'; fillWallSelect(); showWallHl(); };
   document.querySelectorAll('[data-winf]').forEach((b) => b.addEventListener('click', () => { winFloor = Number(b.dataset.winf); setWinH(); }));
   const setWinDims = () => { const t = WIN_TYPES[$('winType').value]; $('winW').value = String(t.w); $('winHt').value = String(t.h); };
   $('winType').addEventListener('change', () => { setWinH(); setWinDims(); });
@@ -1966,6 +1977,13 @@ export function initFeatures(C) {
   }
   $('attKind').addEventListener('change', attKindChanged);
   $('attAz').addEventListener('change', fillAttWall);
+  // バルコニー・庇を付ける壁を青く光らせる
+  const attHl = () => { hlFrom = 'att'; showWallHl(); };
+  $('attKind').addEventListener('change', () => { fillAttWall(); attHl(); });
+  for (const id of ['attAz', 'attWall']) $(id).addEventListener('change', attHl);
+  $('attZ').addEventListener('input', () => { fillAttWall(); attHl(); });
+  $('attFloors').addEventListener('click', () => setTimeout(() => { fillAttWall(); attHl(); }, 0));
+  $('attDetails').addEventListener('toggle', () => { hlFrom = $('attDetails').open ? 'att' : 'win'; showWallHl(); });
   attKindChanged();
   const attName = (a) => (a.kind === 'eave' ? '庇' : 'バルコニー');
   const attFloor = (a) => (a.kind === 'eave' ? Math.max(1, Math.round((a.z - 2.7) / 3) + 1) : Math.max(1, Math.round((a.z - 0.5) / 3) + 1));
