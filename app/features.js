@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=118';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=118';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=119';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=119';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1847,7 +1847,32 @@ export function initFeatures(C) {
   }
   /** 登録済みの窓の変更欄。高さ・位置は動かしている間も3D表示に反映し、「完了」で日照時間を計算し直す */
   function windowEditor(w) {
-    const orig = { name: w.name, t: w.t, h: w.h, pos: w.pos, ww: w.ww, wh: w.wh };
+    const orig = { name: w.name, t: w.t, h: w.h, pos: w.pos, ww: w.ww, wh: w.wh, az: w.az, edge: w.edge };
+    const host = winHost();
+    // 設置する壁：その高さの外周のすべての壁から選ぶ。選ぶと窓の向きも壁の向きに合わせる
+    const wall = el('select');
+    const hlWall = () => {
+      if (!host) return;
+      const ring = ringAt(host, w.h), i = Number(wall.value);
+      const wi = wallList(ring).find((x) => x.i === i); if (!wi) return;
+      const a = (wi.az * Math.PI) / 180, lv = host.levelParts?.find((x) => host.base + w.h >= x.base - 1e-6 && host.base + w.h < x.top);
+      const seg = { p: ring[i], q: ring[(i + 1) % ring.length], nx: Math.sin(a), ny: Math.cos(a), z0: lv ? lv.base : host.base, z1: lv ? lv.top : host.top };
+      map.getSource('wall-hl')?.setData({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [S.proj.toLL(...seg.p), S.proj.toLL(...seg.q)] } }] });
+      C.V?.setWallHighlight?.(seg);
+    };
+    const fillWall = () => {
+      wall.replaceChildren();
+      if (!host) return;
+      const ring = ringAt(host, w.h), cur = host && windowGeom(host, w)?.edge;
+      for (const x of wallList(ring).sort((p, q) => p.az - q.az)) { const o = el('option', null, `${dirName(x.az)}向きの壁（${x.az.toFixed(0)}°・長さ${x.len.toFixed(1)}m）`); o.value = String(x.i); wall.append(o); }
+      if (Number.isInteger(cur)) wall.value = String(cur);
+    };
+    fillWall();
+    wall.addEventListener('change', () => {
+      const i = Number(wall.value), wi = host && wallList(ringAt(host, w.h)).find((x) => x.i === i);
+      if (!wi) return;
+      w.edge = i; w.az = Math.round(wi.az); live(); hlWall();
+    });
     const box = el('div', 'win-edit');
     const name = el('input'); name.type = 'text'; name.maxLength = 20; name.value = w.name;
     const type = el('select');
@@ -1865,7 +1890,7 @@ export function initFeatures(C) {
     const floorOf = () => Math.max(0, Math.round((w.h - WIN_TYPES[winType(w)].z1) / 3));
     for (let f = 0; f < 3; f++) {
       const bt = el('button', null, `${f + 1}階`); bt.type = 'button';
-      bt.addEventListener('click', () => { w.h = WIN_TYPES[type.value].z1 + f * 3; h.value = String(w.h); live(); });
+      bt.addEventListener('click', () => { w.h = WIN_TYPES[type.value].z1 + f * 3; h.value = String(w.h); live(); fillWall(); });
       floors.append(bt);
     }
     type.addEventListener('change', () => { const f = floorOf(); w.t = type.value; w.h = WIN_TYPES[w.t].z1 + f * 3; h.value = String(w.h); w.ww = WIN_TYPES[w.t].w; w.wh = WIN_TYPES[w.t].h; ww.value = String(w.ww); wh.value = String(w.wh); live(); });
@@ -1881,9 +1906,9 @@ export function initFeatures(C) {
       if (!okDim(Number(ww.value)) || !okDim(Number(wh.value))) { toast('窓の幅・高さは0.2〜10mで入力してください'); return; }
       saveWin(); renderWindows(); C.scheduleDraw();
     });
-    cancel.addEventListener('click', () => { Object.assign(w, orig); for (const k of ['t', 'ww', 'wh']) if (orig[k] === undefined) delete w[k]; saveWin(); renderWindows(); C.scheduleDraw(); });
+    cancel.addEventListener('click', () => { Object.assign(w, orig); for (const k of ['t', 'ww', 'wh', 'edge']) if (orig[k] === undefined) delete w[k]; saveWin(); renderWindows(); C.scheduleDraw(); });
     row.append(ok, cancel);
-    box.append(lab('名前', name), lab('窓の種類', type), lab('幅（m）', ww), lab('高さ（m）', wh), floors, lab('中心の高さ（地面から・m）', h), lab('壁の上の位置（外から見て左端0〜右端100）', pos, posV), row);
+    box.append(lab('名前', name), lab('設置する壁', wall), lab('窓の種類', type), lab('幅（m）', ww), lab('高さ（m）', wh), floors, lab('中心の高さ（地面から・m）', h), lab('壁の上の位置（外から見て左端0〜右端100）', pos, posV), row);
     return box;
   }
   // すべての窓の「いま日が当たっているか」を3D表示と地図の印に反映する
