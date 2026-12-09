@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=123';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=123';
-import { initFeatures, noteSaved } from './features.js?v=123';
-import { createView3D, RADIUS_3D } from './view3d.js?v=123';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=124';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=124';
+import { initFeatures, noteSaved } from './features.js?v=124';
+import { createView3D, RADIUS_3D } from './view3d.js?v=124';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -532,6 +532,9 @@ function syncInputs() {
   $('time').value = `${String(Math.floor(mm / 60)).padStart(2, '0')}:${String(mm % 60).padStart(2, '0')}`;
   $('slider').value = mm;
   $('vSlider').value = mm;
+  $('vDateInput').value = S.ymd;
+  const spv = seasonalPoints(Number(S.ymd.slice(0, 4)));
+  document.querySelectorAll('[data-vday]').forEach((b) => { const k = b.dataset.vday; b.classList.toggle('on', k === 'today' ? S.ymd === toJst(new Date()).ymd : spv[k]?.ymd === S.ymd); });
   $('hm').value = S.hm;
   document.querySelectorAll('[data-hm]').forEach((b) => b.classList.toggle('on', Number(b.dataset.hm) === S.hm));
   document.querySelectorAll('[data-time]').forEach((b) => b.classList.toggle('on', Number(b.dataset.time) === S.minutes));
@@ -940,11 +943,12 @@ const SEASON = { spring: '春分', summer: '夏至', autumn: '秋分', winter: '
 function renderViewer() {
   const sp = seasonalPoints(Number(S.ymd.slice(0, 4)));
   const key = Object.keys(SEASON).find((k) => sp[k].ymd === S.ymd);
+  const isToday = S.ymd === toJst(new Date()).ymd;
   const [, mo, d] = S.ymd.split('-').map(Number);
   const floor = S.hm === 0 ? '地面' : `高さ${S.hm}m（${S.hm < 3 ? '1階' : `${Math.floor(S.hm / 3) + 1}階`}の窓のあたり）`;
   $('vCond').textContent = S.scenario ? `条件：${S.scenario.name}` : '条件：現在の周りの建物のまま';
-  $('vDate').textContent = `${mo}月${d}日${key ? `（${SEASON[key]}）` : ''}の日当たり・${floor}`;
-  document.querySelectorAll('[data-vday]').forEach((b) => b.classList.toggle('on', b.dataset.vday === key));
+  $('vDate').textContent = `${mo}月${d}日${key ? `（${SEASON[key]}）` : isToday ? '（本日）' : ''}の日当たり・${floor}`;
+  document.querySelectorAll('[data-vday]').forEach((b) => b.classList.toggle('on', b.dataset.vday === 'today' ? isToday : b.dataset.vday === key));
   // 窓のある建物（なければ計画建物・対象建物）について、窓ごと・面ごと・階ごとの日当たり（想定）を表示する
   const host = F.winHost(), list = host ? S.windows[host.id] : null;
   const vw = $('vWin');
@@ -957,7 +961,7 @@ function renderViewer() {
 }
 document.querySelectorAll('[data-vday]').forEach((b) => b.addEventListener('click', () => {
   pauseAnim();
-  S.ymd = seasonalPoints(Number(S.ymd.slice(0, 4)))[b.dataset.vday].ymd;
+  S.ymd = b.dataset.vday === 'today' ? toJst(new Date()).ymd : seasonalPoints(Number(S.ymd.slice(0, 4)))[b.dataset.vday].ymd;
   refreshAll();
 }));
 // お客様用の画面：再生・一時停止（止めたところから続ける）、±30分、スライダー、朝から再生
@@ -965,6 +969,12 @@ $('vPlay').addEventListener('click', () => { if (anim.on) pauseAnim(); else play
 $('vMorning').addEventListener('click', () => { if (anim.on) pauseAnim(); S.minutes = Math.ceil(S.times?.sunrise ?? 360); playAnim(); });
 $('vBack').addEventListener('click', () => { if (anim.on) pauseAnim(); $('animBack').click(); });
 $('vFwd').addEventListener('click', () => { if (anim.on) pauseAnim(); $('animFwd').click(); });
+// お客様用の画面：日付を選ぶ
+$('vDateInput').addEventListener('change', (e) => {
+  const v = e.target.value; if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
+  if (anim.on) pauseAnim();
+  S.ymd = v; refreshAll();
+});
 $('vSlider').addEventListener('input', (e) => { if (anim.on) pauseAnim(); setMinutes(Number(e.target.value)); });
 async function openViewer(token) {
   let p;

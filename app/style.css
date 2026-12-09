@@ -328,3 +328,5 @@ body.viewer .panel-nav { display: none !important; }
 .edge-move { flex-basis: 100%; display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; background: #eef5f1; border-radius: 6px; padding: 4px 8px; font-size: 13px; }
 .edge-move input { width: 80px; }
 .edge-move small { color: #666; }
+.v-datepick { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; font-weight: 600; }
+.v-datepick input { flex: 1; min-height: 44px; font-size: 16px; }

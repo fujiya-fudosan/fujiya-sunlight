@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=123" rel="stylesheet">
+<link href="style.css?v=124" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -55,7 +55,9 @@
       <section id="viewerSection" class="v-only v-keep">
         <p id="vCond" class="v-cond"></p>
         <p id="vDate" class="v-date"></p>
+        <label class="v-datepick">日付<input id="vDateInput" type="date" aria-label="日付を選ぶ"></label>
         <div class="chips v-days" role="group" aria-label="季節の切り替え">
+          <button type="button" data-vday="today">本日</button>
           <button type="button" data-vday="spring">春分</button>
           <button type="button" data-vday="summer">夏至</button>
           <button type="button" data-vday="autumn">秋分</button>
@@ -552,6 +554,6 @@
   </main>
 </div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script type="module" src="app.js?v=123"></script>
+<script type="module" src="app.js?v=124"></script>
 </body>
 </html>
