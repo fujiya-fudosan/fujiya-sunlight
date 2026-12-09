@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=121';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=121';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=122';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=122';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -20,25 +20,75 @@ const uid = (p) => `${p}-${Date.now().toString(36)}${Math.random().toString(36).
 export function initFeatures(C) {
   const { S, map, $, el, toast } = C;
   S.scenarios = load(SCEN_KEY, []);
-  S.windows = load(WIN_KEY, {});
   S.extra = load(EXTRA_KEY, []);
   S.trash = load(TRASH_KEY, []);
-  S.attach = load(ATT_KEY, {});
   S.scenario = null; // 選択中の検討プラン（null は現況）
+  // ---------- 窓・バルコニー・庇は検討プランごとに保存する ----------
+  // 保存形式：{ _v:2, scopes: { '': 現況の分, 検討プランID: その検討プランの分 }, legacy: 以前の形式で既存建物に付けたもの（振り分け待ち） }
+  const isPlanId = (id) => /^(plan|ex|extra)-/.test(id);
+  /** 以前の形式（建物ID → 一覧）を、検討プランごとの形式に振り分ける */
+  function migrateScoped(raw, scenarios) {
+    const st = { _v: 2, scopes: { '': {} }, legacy: {} };
+    for (const [id, list] of Object.entries(raw || {})) {
+      if (!Array.isArray(list) || !list.length) continue;
+      const sc = scenarios.find((x) => x.added?.some((a) => a.id === id));
+      if (sc) (st.scopes[sc.id] ||= {})[id] = list;
+      else if (isPlanId(id)) st.scopes[''][id] = list;
+      else st.legacy[id] = list; // 既存建物：その建物が対象物件の検討プランを開いたときに振り分ける
+    }
+    return st;
+  }
+  function makeScoped(key, prop) {
+    const raw = load(key, {});
+    let st = raw && raw._v === 2 && raw.scopes ? raw : migrateScoped(raw, S.scenarios);
+    let viewV = {};
+    Object.defineProperty(S, prop, {
+      configurable: true,
+      get() { if (S.viewOnly) return viewV; const k = S.scenario?.id || ''; return (st.scopes[k] ||= {}); },
+      set(v) { if (S.viewOnly) { viewV = v || {}; return; } st.scopes[S.scenario?.id || ''] = v || {}; },
+    });
+    return {
+      save: () => save(key, st),
+      all: () => st,
+      dump: () => JSON.stringify(st),
+      restore: (j) => { st = JSON.parse(j); },
+      /** 読み込んだデータ（新旧どちらの形式でも）を足し込む */
+      merge: (d, scenarios) => {
+        const add = d && d._v === 2 && d.scopes ? d : migrateScoped(d, scenarios);
+        for (const [k, obj] of Object.entries(add.scopes || {})) Object.assign((st.scopes[k] ||= {}), obj);
+        Object.assign((st.legacy ||= {}), add.legacy || {});
+      },
+      /** 以前の形式の既存建物の分：いまの検討プランの対象建物（対象地点が建物の中、または中心が15m以内）なら、この検討プランへ移す */
+      resolve: () => {
+        if (S.viewOnly || !S.scenario || !st.legacy) return false;
+        let moved = false;
+        for (const [id, list] of Object.entries(st.legacy)) {
+          const b = S.byId?.get(id); if (!b?.xy) continue;
+          if (pointInRing(0, 0, b.xy) || Math.hypot(b.cx, b.cy) < 15) {
+            const scope = (st.scopes[S.scenario.id] ||= {});
+            scope[id] = (scope[id] || []).concat(list); delete st.legacy[id]; moved = true;
+          }
+        }
+        return moved;
+      },
+    };
+  }
+  const WS = makeScoped(WIN_KEY, 'windows');
+  const AS = makeScoped(ATT_KEY, 'attach');
   S.compare = false;
   S.drawMode = null; // { kind:'plan'|'reshape', pts:[[lng,lat]], bid }
   const saveScen = () => save(SCEN_KEY, S.scenarios);
-  const saveWin = () => save(WIN_KEY, S.windows);
+  const saveWin = () => WS.save();
   let wallHostId = null; // 窓の「壁」を選んだ建物。描き直しても同じ建物なら、その壁を選んだままにする
   const saveExtra = () => save(EXTRA_KEY, S.extra);
   const saveTrash = () => save(TRASH_KEY, S.trash);
-  const saveAtt = () => save(ATT_KEY, S.attach);
+  const saveAtt = () => AS.save();
   const isGlobalExtra = (b) => b.kind === 'extra' && !b.userItem?.ex; // 以前の仕組みで現況に追加した地図にない建物（全検討プラン共通）
   const persist = (b) => (isGlobalExtra(b) ? saveExtra() : saveScen());
 
   // ---------- 作業データの書き出し・読み込み（別の端末で使う・バックアップ） ----------
   $('exportData').addEventListener('click', () => {
-    const data = { app: 'fujiya-sunlight', format: 1, exported: new Date().toISOString(), edits: S.edits, scenarios: S.scenarios, extra: S.extra, windows: S.windows, attach: S.attach, trash: S.trash };
+    const data = { app: 'fujiya-sunlight', format: 1, exported: new Date().toISOString(), edits: S.edits, scenarios: S.scenarios, extra: S.extra, windows: WS.all(), attach: AS.all(), trash: S.trash };
     const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const d = new Date(); const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -64,18 +114,22 @@ export function initFeatures(C) {
       .map((sc) => ({ ...sc, name: str(sc.name, 40) || '検討プラン', added: sc.added.filter((a) => isObj(a) && typeof a.id === 'string' && ring(a.ring)).map((a) => ({ ...a, name: str(a.name, 40) })) }));
     // 地図にない建物
     const extra = (Array.isArray(d.extra) ? d.extra : []).filter((a) => isObj(a) && typeof a.id === 'string' && ring(a.ring) && Number.isFinite(a.H)).map((a) => ({ ...a, name: str(a.name, 40) }));
-    // 窓
-    const wins = {};
-    if (isObj(d.windows)) for (const [id, v] of Object.entries(d.windows)) if (Array.isArray(v)) wins[id] = v.filter(isObj).map((w) => ({ ...w, name: str(w.name, 20) }));
-    // バルコニー・庇
-    const atts = {};
-    if (isObj(d.attach)) for (const [id, v] of Object.entries(d.attach)) if (Array.isArray(v)) atts[id] = v.filter((a) => isObj(a) && typeof a.id === 'string' && ['balcony', 'eave'].includes(a.kind) && [a.w, a.d, a.z].every(Number.isFinite)).map((a) => ({ ...a, name: str(a.name, 20) }));
-    const nE = Object.keys(edits).length, nW = Object.values(wins).reduce((t, v) => t + v.length, 0), nA = Object.values(atts).reduce((t, v) => t + v.length, 0);
+    // 窓・バルコニー・庇（検討プランごとの形式と、以前の形式のどちらでも）
+    const cleanW = (v) => v.filter(isObj).map((w) => ({ ...w, name: str(w.name, 20) }));
+    const cleanA = (v) => v.filter((a) => isObj(a) && typeof a.id === 'string' && ['balcony', 'eave'].includes(a.kind) && [a.w, a.d, a.z].every(Number.isFinite)).map((a) => ({ ...a, name: str(a.name, 20) }));
+    const cleanMap = (m, fn) => { const o = {}; if (isObj(m)) for (const [id, v] of Object.entries(m)) if (Array.isArray(v)) o[id] = fn(v); return o; };
+    const cleanScoped = (d0, fn) => {
+      if (isObj(d0) && d0._v === 2 && isObj(d0.scopes)) { const sc = {}; for (const [k, m] of Object.entries(d0.scopes)) sc[k] = cleanMap(m, fn); return { _v: 2, scopes: sc, legacy: cleanMap(d0.legacy, fn) }; }
+      return cleanMap(d0, fn);
+    };
+    const wins = cleanScoped(d.windows, cleanW), atts = cleanScoped(d.attach, cleanA);
+    const countOf = (x) => (x._v === 2 ? [...Object.values(x.scopes), x.legacy] : [x]).reduce((t, m) => t + Object.values(m).reduce((u, v) => u + v.length, 0), 0);
+    const nE = Object.keys(edits).length, nW = countOf(wins), nA = countOf(atts);
     if (!nE && !scen.length && !extra.length && !nW && !nA) { toast('読み込める内容がありませんでした'); return; }
     for (const sc of scen) { const i = S.scenarios.findIndex((x) => x.id === sc.id); if (i >= 0) S.scenarios[i] = sc; else S.scenarios.push(sc); }
     for (const a of extra) { const i = S.extra.findIndex((x) => x.id === a.id); if (i >= 0) S.extra[i] = a; else S.extra.push(a); }
-    Object.assign(S.windows, wins);
-    Object.assign(S.attach, atts); saveAtt();
+    WS.merge(wins, S.scenarios);
+    AS.merge(atts, S.scenarios); saveAtt();
     for (const t of (Array.isArray(d.trash) ? d.trash : []).filter((t) => isObj(t) && typeof t.id === 'string' && isObj(t.item) && ring(t.item.ring))) if (!S.trash.some((x) => x.id === t.id)) S.trash.push(t);
     saveTrash();
     if (S.scenario) S.scenario = S.scenarios.find((x) => x.id === S.scenario.id) || null;
@@ -366,8 +420,12 @@ export function initFeatures(C) {
   $('scenCopy').addEventListener('click', () => {
     if (!S.scenario) return;
     const sc = JSON.parse(JSON.stringify(S.scenario)); sc.id = uid('sc'); sc.name = `${S.scenario.name}のコピー`; sc.created = new Date().toISOString();
-    sc.added.forEach((a) => { const old = a.id; a.id = uid('plan'); if (S.windows[old]) S.windows[a.id] = JSON.parse(JSON.stringify(S.windows[old])); });
-    S.scenarios.push(sc); saveScen(); saveWin(); setScenario(sc.id);
+    const idMap = {};
+    sc.added.forEach((a) => { const old = a.id; a.id = uid(old.startsWith('ex-') ? 'ex' : 'plan'); idMap[old] = a.id; });
+    // 窓・バルコニー・庇も、コピーした検討プランへ写す（建物IDは付け替え）
+    const copyScope = (cur) => { const o = {}; for (const [id, list] of Object.entries(cur || {})) o[idMap[id] || id] = JSON.parse(JSON.stringify(list)); return o; };
+    WS.all().scopes[sc.id] = copyScope(S.windows); AS.all().scopes[sc.id] = copyScope(S.attach);
+    S.scenarios.push(sc); saveScen(); saveWin(); saveAtt(); setScenario(sc.id);
   });
   // 名前の変更：今の名前が入った入力欄を開いて書き換える
   $('scenRename').addEventListener('click', () => {
@@ -1819,6 +1877,8 @@ export function initFeatures(C) {
   function renderWindows() {
     const b = winHost(); const box = $('winList'); box.replaceChildren();
     $('winHost').textContent = b ? (b.userItem ? b.userItem.name : b === S.targetBldg ? '対象建物' : C.describe(b)) : '建物が選ばれていません（対象建物か計画建物をクリック）';
+    if (WS.resolve()) { saveWin(); C.scheduleDraw(); } // 以前の形式の既存建物の窓を、この検討プランへ振り分け
+    if (AS.resolve()) { saveAtt(); setTimeout(() => C.applyHeights(), 0); }
     fillWallSelect(); showWallHl(); renderOtherWindows(b);
     for (const m of winMarkers.splice(0)) m.remove();
     if (!b || !S.times || S.times.sunrise == null) return;
@@ -2453,7 +2513,7 @@ export function initFeatures(C) {
   // 保存するデータ（建物の修正・検討プラン・地図にない建物・窓・バルコニー・庇・削除した建物）を、変わる前の状態で最大30回分残す。
   // 1秒以内に続けた変更（スライダーを動かす・移動ボタンを続けて押すなど）は1回分にまとめる
   const UNDO_LABEL = { edits: '建物の修正', scenarios: '検討プラン', extra: '地図にない建物', windows: '窓', attach: 'バルコニー・庇' };
-  const snapOf = () => ({ edits: JSON.stringify(S.edits || {}), scenarios: JSON.stringify(S.scenarios || []), extra: JSON.stringify(S.extra || []), windows: JSON.stringify(S.windows || {}), attach: JSON.stringify(S.attach || {}), trash: JSON.stringify(S.trash || []) });
+  const snapOf = () => ({ edits: JSON.stringify(S.edits || {}), scenarios: JSON.stringify(S.scenarios || []), extra: JSON.stringify(S.extra || []), windows: WS.dump(), attach: AS.dump(), trash: JSON.stringify(S.trash || []) });
   const undoStack = [];
   let lastSnap = snapOf(), lastAt = 0, restoring = false;
   const undoBtn = $('undoBtn');
@@ -2474,7 +2534,7 @@ export function initFeatures(C) {
     restoring = true;
     try {
       S.edits = JSON.parse(prev.edits); S.scenarios = JSON.parse(prev.scenarios); S.extra = JSON.parse(prev.extra);
-      S.windows = JSON.parse(prev.windows); S.attach = JSON.parse(prev.attach); S.trash = JSON.parse(prev.trash);
+      WS.restore(prev.windows); AS.restore(prev.attach); S.trash = JSON.parse(prev.trash);
       C.saveEdits(); saveScen(); saveExtra(); saveWin(); saveAtt(); saveTrash();
     } finally { restoring = false; }
     lastSnap = prev; lastAt = 0;
