@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=122';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=122';
-import { initFeatures, noteSaved } from './features.js?v=122';
-import { createView3D, RADIUS_3D } from './view3d.js?v=122';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=123';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=123';
+import { initFeatures, noteSaved } from './features.js?v=123';
+import { createView3D, RADIUS_3D } from './view3d.js?v=123';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -507,6 +507,10 @@ function refreshDay() {
   if (!anim.on && (S.minutes < S.times.sunrise || S.minutes > S.times.sunset)) S.minutes = 720;
   $('sliderMin').textContent = `日の出 ${fmtTime(S.times.sunrise)}`;
   $('sliderMax').textContent = `日の入り ${fmtTime(S.times.sunset)}`;
+  // お客様用の画面のスライダー（5分刻み）
+  const vs = $('vSlider'); vs.min = Math.ceil(S.times.sunrise / 5) * 5; vs.max = Math.floor(S.times.sunset / 5) * 5;
+  $('vSliderMin').textContent = `日の出 ${fmtTime(S.times.sunrise)}`;
+  $('vSliderMax').textContent = `日の入り ${fmtTime(S.times.sunset)}`;
 }
 
 function refreshAll() {
@@ -527,6 +531,7 @@ function syncInputs() {
   const mm = Math.min(1439, Math.round(S.minutes));
   $('time').value = `${String(Math.floor(mm / 60)).padStart(2, '0')}:${String(mm % 60).padStart(2, '0')}`;
   $('slider').value = mm;
+  $('vSlider').value = mm;
   $('hm').value = S.hm;
   document.querySelectorAll('[data-hm]').forEach((b) => b.classList.toggle('on', Number(b.dataset.hm) === S.hm));
   document.querySelectorAll('[data-time]').forEach((b) => b.classList.toggle('on', Number(b.dataset.time) === S.minutes));
@@ -752,13 +757,13 @@ function playAnim() {
   if (S.minutes < rise || S.minutes >= set - 1) S.minutes = Math.ceil(rise);
   anim.on = true; anim.last = 0;
   $('animPlay').textContent = '❚❚ 一時停止'; $('animPlay').setAttribute('aria-label', '一時停止'); $('animPlay').classList.add('on');
-  $('vPlay').textContent = '■ 止める'; $('vPlay').classList.add('on');
+  $('vPlay').textContent = '❚❚ 一時停止'; $('vPlay').setAttribute('aria-label', '一時停止'); $('vPlay').classList.add('on');
   anim.id = requestAnimationFrame(animFrame);
 }
 function pauseAnim() {
   anim.on = false; cancelAnimationFrame(anim.id);
   $('animPlay').textContent = '▶ 再生'; $('animPlay').setAttribute('aria-label', '再生'); $('animPlay').classList.remove('on');
-  $('vPlay').textContent = '▶ 朝から夕方まで再生'; $('vPlay').classList.remove('on');
+  $('vPlay').textContent = '▶ 再生'; $('vPlay').setAttribute('aria-label', '再生'); $('vPlay').classList.remove('on');
   S.minutes = Math.round(S.minutes); syncInputs(); scheduleDraw();
 }
 // 「再生」は日の出から。一時停止したあとの「再生」だけは、止めたところから続ける
@@ -955,11 +960,12 @@ document.querySelectorAll('[data-vday]').forEach((b) => b.addEventListener('clic
   S.ymd = seasonalPoints(Number(S.ymd.slice(0, 4)))[b.dataset.vday].ymd;
   refreshAll();
 }));
-$('vPlay').addEventListener('click', () => {
-  if (anim.on) { pauseAnim(); return; }
-  S.minutes = Math.ceil(S.times?.sunrise ?? 360);
-  playAnim();
-});
+// お客様用の画面：再生・一時停止（止めたところから続ける）、±30分、スライダー、朝から再生
+$('vPlay').addEventListener('click', () => { if (anim.on) pauseAnim(); else playAnim(); });
+$('vMorning').addEventListener('click', () => { if (anim.on) pauseAnim(); S.minutes = Math.ceil(S.times?.sunrise ?? 360); playAnim(); });
+$('vBack').addEventListener('click', () => { if (anim.on) pauseAnim(); $('animBack').click(); });
+$('vFwd').addEventListener('click', () => { if (anim.on) pauseAnim(); $('animFwd').click(); });
+$('vSlider').addEventListener('input', (e) => { if (anim.on) pauseAnim(); setMinutes(Number(e.target.value)); });
 async function openViewer(token) {
   let p;
   try { p = await unpackView(token); } catch { return false; }
