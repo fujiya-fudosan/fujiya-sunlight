@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=187" rel="stylesheet">
+<link href="style.css?v=188" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -327,21 +327,28 @@
             <button id="rbApply" type="button" class="primary full">この寸法で建て替える</button>
           </div>
           <div id="roofBox" class="rebuild">
-            <div class="sub-h">屋根の形（切妻・片流れ）</div>
+            <div class="sub-h">屋根の形（切妻・片流れ・陸屋根）</div>
             <div class="grid2">
               <label>種類<select id="roofType">
                 <option value="gable">切妻（棟から左右に下がる）</option>
                 <option value="shed">片流れ（一方へ下がる）</option>
                 <option value="hip">寄棟（4方向に下がる）</option>
+                <option value="flat">陸屋根（平ら・ルーフバルコニー）</option>
               </select></label>
               <label id="roofDirRow"><span id="roofLineLabel">棟の線</span><select id="roofDir">
                 <option value="long">長い辺に平行（自動）</option>
                 <option value="short">短い辺に平行（自動）</option>
                 <option value="map">地図で指定した線</option>
               </select></label>
-              <label>軒の高さ（m）<input id="roofEave" type="number" min="1" max="300" step="0.1"></label>
-              <label><span id="roofRidgeLabel">棟の高さ（m）</span><input id="roofRidge" type="number" min="1" max="300" step="0.1"></label>
+              <label id="roofEaveRow">軒の高さ（m）<input id="roofEave" type="number" min="1" max="300" step="0.1"></label>
+              <label id="roofRidgeRow"><span id="roofRidgeLabel">棟の高さ（m）</span><input id="roofRidge" type="number" min="1" max="300" step="0.1"></label>
             </div>
+            <div class="row wrap rail-row">
+              <label class="check"><input id="roofRail" type="checkbox"> ルーフバルコニーの手すり壁</label>
+              <label class="inline">高さ<input id="roofRailH" class="rail-h" type="number" min="0.3" max="3" step="0.05" value="1.1">m</label>
+              <label class="inline">種類<select id="roofRailT"><option value="1">壁（影を作る）</option><option value="0">格子・ガラス（影を作らない）</option></select></label>
+            </div>
+            <p class="hint">手すり壁は、陸屋根の屋上の外周と、上の階が乗っていない下の階の屋上（一部がルーフバルコニーの場合）の外周に立てます。チェック・高さ・種類を変えるとすぐ反映します。一部だけルーフバルコニーにするときは、「形を直す」で上の階からその部分を「−この形を引く」で抜いてください。</p>
             <p id="roofNote" class="hint"></p>
             <div class="row wrap">
               <button id="roofPick" type="button">地図で線を指定（2点）</button>
@@ -585,6 +592,6 @@
   </main>
 </div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script type="module" src="app.js?v=187"></script>
+<script type="module" src="app.js?v=188"></script>
 </body>
 </html>

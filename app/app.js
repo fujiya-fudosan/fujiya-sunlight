@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=187';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=187';
-import { initFeatures, noteSaved } from './features.js?v=187';
-import { createView3D, RADIUS_3D } from './view3d.js?v=187';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=188';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=188';
+import { initFeatures, noteSaved } from './features.js?v=188';
+import { createView3D, RADIUS_3D } from './view3d.js?v=188';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -591,7 +591,8 @@ function slopeRows(b, row) {
   if (b.cutCount) row('一部の高さ', `${b.cutCount}か所を変更（最も高い部分 ${(b.top - b.base).toFixed(1)}m）`, ['edit', '手動入力']);
   const sl = b.slope; if (!sl) return;
   const top = Math.max(...(b.parts || [b]).map((p) => p.top)) - b.base;
-  if (sl.roof) row('屋根の形', `${{ gable: '切妻', shed: '片流れ', hip: '寄棟' }[sl.roof.type] || ''}・軒 ${sl.roof.eave}m・${sl.roof.type === 'shed' ? '高い側' : '棟'} ${sl.roof.ridge}m`, ['edit', '手動入力']);
+  if (sl.roof) row('屋根の形', sl.roof.type === 'flat' ? '陸屋根（平ら）' : `${{ gable: '切妻', shed: '片流れ', hip: '寄棟' }[sl.roof.type] || ''}・軒 ${sl.roof.eave}m・${sl.roof.type === 'shed' ? '高い側' : '棟'} ${sl.roof.ridge}m`, ['edit', '手動入力']);
+  if (sl.rail) row('ルーフバルコニー', `手すり壁 ${sl.rail.h}m（${sl.rail.wall === false ? '格子・ガラス' : '壁'}）`, ['edit', '手動入力']);
   if (![1, 2, 3].includes(sl.kind)) return;
   row('斜線の反映', `${KODO[sl.kind]}・北側境界線まで ${sl.north}m${sl.road ? '（北側は道路のため斜線なし）' : sl.roadAz?.length ? `（道路に面する壁 ${sl.roadAz.length}面は斜線なし）` : ''}${ABS_TXT(sl.abs)}（最も高い部分 ${top.toFixed(1)}m）`, ['scen', '斜線カット']);
 }
