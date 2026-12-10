@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=185';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=185';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=186';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=186';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2099,7 +2099,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=185`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=186`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2112,7 +2112,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=185`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=186`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2633,7 +2633,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=185`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=186`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -3100,9 +3100,9 @@ export function initFeatures(C) {
       w.name = (name.value || '').trim().slice(0, 20) || orig.name;
       if (!(Number(h.value) >= 0 && Number(h.value) <= 300)) { toast('窓の高さは0〜300mで入力してください'); return; }
       if (!okDim(Number(ww.value)) || !okDim(Number(wh.value))) { toast('窓の幅・高さは0.2〜10mで入力してください'); return; }
-      saveWin(); renderWindows(); C.scheduleDraw();
+      selWin = null; saveWin(); renderWindows(); C.scheduleDraw(); // 変更が終わったら、青い選択の表示も終える
     });
-    cancel.addEventListener('click', () => { Object.assign(w, orig); for (const k of ['t', 'ww', 'wh', 'edge']) if (orig[k] === undefined) delete w[k]; saveWin(); renderWindows(); C.scheduleDraw(); });
+    cancel.addEventListener('click', () => { Object.assign(w, orig); for (const k of ['t', 'ww', 'wh', 'edge']) if (orig[k] === undefined) delete w[k]; selWin = null; saveWin(); renderWindows(); C.scheduleDraw(); });
     row.append(ok, cancel);
     box.append(lab('名前', name), lab('設置する壁', wall), lab('窓の種類', type), lab('幅（m）', ww), lab('高さ（m）', wh), floors, lab('中心の高さ（地面から・m）', h), lab('壁の上の位置（外から見て左端0〜右端100）', posRow(pos, posV)));
     row.classList.add('win-edit-btns'); box._btns = row; // 完了・やめるは、カードのいちばん下（窓の熱の出入りの欄の下）に置く
