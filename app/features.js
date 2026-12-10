@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=153';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=153';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=154';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=154';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -615,9 +615,33 @@ export function initFeatures(C) {
   // ---------- 階ごとの形（階ごとに描いた計画建物） ----------
   function renderLevels(b) {
     const a = b.userItem, box = $('levelBox');
-    box.hidden = !(a && b.kind === 'plan' && Array.isArray(a.levels) && a.levels.length > 1);
+    box.hidden = !(a && b.kind === 'plan');
     if (box.hidden) return;
     const ul = $('levelList'); ul.replaceChildren();
+    const multi = Array.isArray(a.levels) && a.levels.length > 1;
+    $('levelAdd').hidden = !multi;
+    if (!multi) {
+      // 総2階・総3階で入れた建物を、同じ外周・同じ高さの階に分けて、階ごとに直せるようにする
+      const li = el('li');
+      const n = el('input'); n.type = 'number'; n.min = '2'; n.max = '10'; n.step = '1';
+      n.value = String(Math.min(10, Math.max(2, Math.round(a.floors || a.H / 3) || 2))); n.title = '分ける階数';
+      const go = el('button', 'mini', '階ごとに分ける'); go.type = 'button';
+      go.addEventListener('click', () => {
+        const k = Math.round(Number(n.value));
+        if (!(k >= 2 && k <= 10)) { toast('階数は2〜10で入力してください'); return; }
+        const fh = Math.round((a.H / k) * 100) / 100;
+        if (!(fh >= 2 && fh <= 10)) { toast(`1階あたり${fh}mになります。階数を変えてください（1階あたり2〜10m）`); return; }
+        if (a.cuts?.length && !confirm('「一部の高さを変える（ポーチ・下屋など）」の設定は、階ごとに分けると外れます。分けますか？')) return;
+        const ring = a.ring.map((q) => q.slice());
+        a.levels = Array.from({ length: k }, (_, i) => ({ ring: ring.map((q) => q.slice()), h: i === k - 1 ? Math.round((a.H - fh * (k - 1)) * 100) / 100 : fh }));
+        delete a.cuts;
+        syncLevelItem(a); persist(b); C.applyHeights(); C.refreshAll(); C.selectBuilding(b.id);
+        toast(`${k}階に分けました。各階の「形を直す」で、その階だけ形を変えられます`);
+      });
+      li.append(el('span', null, '総2階・総3階などで入れた建物を、階ごとに直せるようにします　'), n, '階に ', go);
+      ul.append(li);
+      return;
+    }
     a.levels.forEach((lv, i) => {
       const p = b.levelParts?.[i];
       const li = el('li');
@@ -1860,7 +1884,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=153`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=154`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -1873,7 +1897,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=153`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=154`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2359,7 +2383,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=153`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=154`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
