@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=181" rel="stylesheet">
+<link href="style.css?v=182" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -257,6 +257,13 @@
             <h3 class="sub-h">階ごとの形</h3>
             <ul id="levelList" class="att-list level-list"></ul>
             <button id="levelAdd" type="button">上に1階追加（外周を描く）</button>
+          </div>
+          <div id="garageBox">
+            <h3 class="sub-h">ビルトインガレージ</h3>
+            <ul id="garageList" class="att-list"></ul>
+            <label class="row inline">天井高<input id="garageH" type="number" min="1.8" max="6" step="0.1" value="2.7" aria-label="ガレージの天井高（m）"> m
+              <button id="garageDraw" type="button" class="primary">ガレージを描く</button></label>
+            <p class="hint">1階の中のガレージ部分の角を順にクリックして描きます（建物の外周の近く50cm以内の角は外周に合わせます）。ガレージの外側の壁（建物の外周と重なる壁）は柱と外壁材だけの壁として外皮から外し、室内とガレージの間の壁とガレージの上の床（天井断熱）を外皮に加えます（温度差係数1.0）。ガレージの床・広さは延床面積・気積から外します。</p>
           </div>
           <label id="planDemoRow" class="check"><input id="planDemolish" type="checkbox" checked> 計画地の既存建物を取り壊す</label>
           <p id="planDemoInfo" class="hint"></p>
@@ -577,6 +584,6 @@
   </main>
 </div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script type="module" src="app.js?v=181"></script>
+<script type="module" src="app.js?v=182"></script>
 </body>
 </html>

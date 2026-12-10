@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ } from './shadow.js?v=181';
-import { sunLight } from './sun.js?v=181';
+import { roofFacets, planeZ } from './shadow.js?v=182';
+import { sunLight } from './sun.js?v=182';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -10,7 +10,7 @@ export const RADIUS_3D = 300; // 立体にする範囲（対象地点からの�
 
 export function createView3D(C) {
   const { S, map } = C;
-  let renderer, scene, camera, sun, amb, ground, mesh, winGroup, hlGroup, enabled = false, quality = 2048, lastMat = null, lastWins = [], pickTris = null;
+  let renderer, scene, camera, sun, amb, ground, mesh, winGroup, hlGroup, enabled = false, quality = 2048, lastMat = null, lastWins = [], pickTris = null, garGroup;
   const hlMat = new THREE.MeshBasicMaterial({ color: 0x1e7bd6, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
   const hlLine = new THREE.LineBasicMaterial({ color: 0x0b4f99 });
   const sunDir = new THREE.Vector3(0, 0, 1); // 太陽の方向（単位ベクトル）
@@ -43,6 +43,8 @@ export function createView3D(C) {
       scene.add(winGroup);
       hlGroup = new THREE.Group();
       scene.add(hlGroup);
+      garGroup = new THREE.Group();
+      scene.add(garGroup);
       renderer = new THREE.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true });
       renderer.autoClear = false;
       renderer.shadowMap.enabled = true;
@@ -265,6 +267,22 @@ export function createView3D(C) {
     return best;
   }
 
+  /** ビルトインガレージのシャッター側の開口（暗い面）を描く。list：{ x, y, z（地面からの中心の高さ）, az（外向き）, w, h } */
+  const garMat = new THREE.MeshLambertMaterial({ color: 0x2f3438, side: THREE.DoubleSide });
+  const garGeo = new THREE.PlaneGeometry(1, 1);
+  function setGarages(list) {
+    if (!garGroup) return;
+    garGroup.clear();
+    const g0 = S.groundZ ?? 0;
+    for (const o of list || []) {
+      const a = (o.az * Math.PI) / 180, nx = Math.sin(a), ny = Math.cos(a);
+      const m = new THREE.Mesh(garGeo, garMat);
+      const x = o.x + nx * 0.04, y = o.y + ny * 0.04, z = o.z - g0;
+      m.position.set(x, y, z); m.up.set(0, 0, 1); m.lookAt(x + nx, y + ny, z); m.scale.set(o.w, o.h, 1);
+      garGroup.add(m);
+    }
+    map.triggerRepaint();
+  }
   /** 画面の点にある建物のIDを返す（いちばん手前の建物。なければ null） */
   function pickBuilding(pt) {
     if (!enabled || !lastMat || !pickTris) return null;
@@ -285,7 +303,7 @@ export function createView3D(C) {
   }
 
   return {
-    setWindows, setWallHighlight, pickWindow, pickBuilding,
+    setWindows, setWallHighlight, pickWindow, pickBuilding, setGarages,
     debugWin() { if (!lastMat || !lastWins.length) return null; const w = lastWins[0], cv = map.getCanvas(), v = new THREE.Vector3(w.x, w.y, w.z - (S.groundZ ?? 0)).applyMatrix4(lastMat); return [(v.x + 1) / 2 * cv.clientWidth, (1 - v.y) / 2 * cv.clientHeight, v.z]; },
     setEnabled(on) { enabled = on; if (on) update(); map.triggerRepaint(); },
     get enabled() { return enabled; },

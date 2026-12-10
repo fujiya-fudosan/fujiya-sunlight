@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=181';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=181';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=182';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=182';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -763,6 +763,75 @@ export function initFeatures(C) {
       ul.append(li);
     });
   }
+  // ---------- ビルトインガレージ ----------
+  const outline1F = (b) => (b.levelParts ? [...b.levelParts].sort((p, q) => p.base - q.base)[0].xy : b.xy);
+  const segDist = (px, py, a, c) => { const ex = c[0] - a[0], ey = c[1] - a[1], L2 = ex * ex + ey * ey || 1; const t = Math.max(0, Math.min(1, ((px - a[0]) * ex + (py - a[1]) * ey) / L2)); const x = a[0] + ex * t, y = a[1] + ey * t; return { d: Math.hypot(px - x, py - y), x, y }; };
+  const outlineDist = (ring, x, y) => { let best = { d: Infinity }; for (let i = 0; i < ring.length; i++) { const r = segDist(x, y, ring[i], ring[(i + 1) % ring.length]); if (r.d < best.d) best = r; } return best; };
+  /** 描いた角が建物の外周の50cm以内なら外周に合わせる（角の近くは角に） */
+  function snapToOutline(b, ringLL) {
+    const ol = outline1F(b);
+    return ringLL.map(([lng, lat]) => {
+      const [x, y] = S.proj.toXY(lng, lat);
+      const v = ol.find((q) => Math.hypot(q[0] - x, q[1] - y) < 0.5);
+      if (v) return S.proj.toLL(v[0], v[1]);
+      const r = outlineDist(ol, x, y);
+      return r.d < 0.5 ? S.proj.toLL(r.x, r.y) : [lng, lat];
+    });
+  }
+  /** ガレージの形（その場の座標）と辺（外側の壁か、室内との間の壁か）・シャッター側の辺 */
+  function garagesOf(b) {
+    const gs = b.userItem?.garages || []; if (!gs.length || !S.proj) return [];
+    const ol = outline1F(b), DIR8 = ['北', '北東', '東', '南東', '南', '南西', '西', '北西'];
+    return gs.map((gr, gi) => {
+      const xy = gr.ring.map(([lng, lat]) => S.proj.toXY(lng, lat));
+      let ar = 0; for (let i = 0; i < xy.length; i++) { const a = xy[i], c = xy[(i + 1) % xy.length]; ar += a[0] * c[1] - c[0] * a[1]; }
+      const sg = ar > 0 ? 1 : -1;
+      const edges = [];
+      for (let i = 0; i < xy.length; i++) {
+        const p = xy[i], q = xy[(i + 1) % xy.length], ex = q[0] - p[0], ey = q[1] - p[1], L = Math.hypot(ex, ey); if (L < 0.05) continue;
+        const outer = [p, q, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]].every(([x, y]) => outlineDist(ol, x, y).d < 0.35);
+        const az = ((Math.atan2(sg * ey, -sg * ex) * 180) / Math.PI + 360) % 360;
+        edges.push({ i, p, q, L, outer, az, dir: DIR8[Math.round(az / 45) % 8] });
+      }
+      const outs = edges.filter((e) => e.outer);
+      const open = outs.find((e) => e.i === gr.open) || outs.slice().sort((e1, e2) => e2.L - e1.L)[0] || null;
+      return { gi, gr, xy, h: gr.h, area: Math.abs(ar) / 2, edges, open };
+    });
+  }
+  /** 窓・ドアがガレージの壁（外側の壁）にあるか */
+  function inGarage(b, g) {
+    for (const G of garagesOf(b)) for (const e of G.edges) if (e.outer && segDist(g.x, g.y, e.p, e.q).d < 0.35 && g.z - b.base < G.h) return true;
+    return false;
+  }
+  function renderGarages(b) {
+    const lab = (t, x, u) => { const l = el('label', 'inline', t); l.append(x); if (u) l.append(el('span', 'heat-unit', u)); return l; };
+    const box = $('garageBox'), a = b.userItem; box.hidden = !a; if (!a) return;
+    const ul = $('garageList'); ul.replaceChildren();
+    $('garageH').value = String(Math.min(3, (a.levels?.[0]?.h ?? 3) - 0.3).toFixed(1));
+    for (const G of garagesOf(b)) {
+      const li = el('li');
+      li.append(el('b', null, `ガレージ${G.gi + 1}`), el('span', 'lv-info', ` 面積 約${G.area.toFixed(1)}㎡`));
+      const hin = el('input'); hin.type = 'number'; hin.min = '1.8'; hin.max = '6'; hin.step = '0.1'; hin.value = String(G.h); hin.className = 'heat-eta';
+      hin.addEventListener('change', () => { const v = Number(hin.value); if (v >= 1.8 && v <= 6) { G.gr.h = v; persist(b); C.applyHeights(); C.refreshAll(); C.selectBuilding(b.id); } else toast('天井高は1.8〜6mで入力してください'); });
+      const osel = el('select');
+      for (const e of G.edges.filter((x) => x.outer)) { const o = el('option', null, `${e.dir} ${e.L.toFixed(2)}m`); o.value = String(e.i); osel.append(o); }
+      { const o = el('option', null, 'なし（閉じたガレージ）'); o.value = '-1'; osel.append(o); }
+      osel.value = G.gr.open === -1 ? '-1' : G.open ? String(G.open.i) : '-1';
+      osel.addEventListener('change', () => { G.gr.open = Number(osel.value); persist(b); C.scheduleDraw(); });
+      const del = el('button', 'mini', '削除'); del.type = 'button';
+      del.addEventListener('click', () => { a.garages.splice(G.gi, 1); if (!a.garages.length) delete a.garages; persist(b); C.applyHeights(); C.refreshAll(); C.selectBuilding(b.id); });
+      const inner = G.edges.filter((e) => !e.outer).reduce((t, e) => t + e.L, 0), outer = G.edges.filter((e) => e.outer).reduce((t, e) => t + e.L, 0);
+      const row = el('div', 'row wrap heat-row'); row.append(lab('天井高 ', hin, 'm'), lab(' シャッター（開口） ', osel), del);
+      li.append(row, el('div', 'heat-sub', `外側の壁（柱と外壁材のみ）${outer.toFixed(1)}m・室内との間の壁 ${inner.toFixed(1)}m`));
+      ul.append(li);
+    }
+    if (!a.garages?.length) ul.append(el('li', 'hint', 'ガレージはありません'));
+  }
+  $('garageDraw').addEventListener('click', () => {
+    const b = S.selected; if (!b?.userItem) return;
+    const h = Number($('garageH').value); if (!(h >= 1.8 && h <= 6)) { toast('天井高は1.8〜6mで入力してください'); return; }
+    startDraw('garage', b.id, h, { ref: [outline1F(b).map(([x, y]) => S.proj.toLL(x, y))] });
+  });
   /** 階ごとの値から、建物全体の外周（1階）・高さ・階数をそろえる */
   function syncLevelItem(a) { a.ring = a.levels[0].ring; a.H = Math.round(a.levels.reduce((t, l) => t + l.h, 0) * 100) / 100; a.floors = a.levels.length; delete a.rect; }
   $('levelAdd').addEventListener('click', () => {
@@ -787,6 +856,7 @@ export function initFeatures(C) {
       : dm.kind === 'level' ? `計画建物の${(dm.levels?.length ?? 0) + 1}階の外周（${(dm.levels?.length ?? 0) + 1}/${dm.n ?? '?'}）`
       : dm.kind === 'relevel' ? `${(dm.li ?? 0) + 1}階の新しい外周`
       : dm.kind === 'level-add' ? `追加する${(dm.ref?.length || 0) + 1}階の外周`
+      : dm.kind === 'garage' ? 'ビルトインガレージ'
       : dm.kind === 'roofline' ? (dm.h === 'shed' ? '片流れの高い側の辺' : '切妻の棟の線')
       : addKind() === 'extra' ? '地図にない建物' : '計画建物';
     if (dm.kind === 'roofline') return `${what}の両端を、地図で2回タップしてください`;
@@ -1361,6 +1431,13 @@ export function initFeatures(C) {
       toast(dm.kind === 'relevel' ? `${dm.li + 1}階の外周を描き直しました` : `${a.levels.length}階を追加しました`);
       return;
     }
+    if (dm.kind === 'garage') {
+      const b = S.byId.get(dm.bid); const a = b?.userItem; if (!a) return;
+      a.garages = [...(a.garages || []), { ring: snapToOutline(b, ring), h: dm.h }];
+      persist(b); C.applyHeights(); C.refreshAll(); C.selectBuilding(b.id);
+      toast(`ビルトインガレージを追加しました（${a.garages.length}か所目）`);
+      return;
+    }
     if (dm.kind === 'plan') addPlan(ring, null, Number($('planH').value) || 9);
     else if (dm.kind === 'part') { const b = S.byId.get(dm.bid); if (b) addCut(b, { ring, h: dm.h }); }
     else { const b = S.byId.get(dm.bid); if (b) { reattachWindows(b.id); editBuilding(b, { ring }); } }
@@ -1372,7 +1449,7 @@ export function initFeatures(C) {
   }
   function snapRingsBase(dm) {
     if (dm.kind === 'level') return dm.levels || [];
-    if (dm.kind === 'level-add') return dm.ref || [];
+    if (dm.kind === 'level-add' || dm.kind === 'garage') return dm.ref || [];
     if (dm.kind === 'relevel') { const a = S.byId.get(dm.bid)?.userItem; return (a?.levels || []).filter((_, i) => i !== dm.li).map((l) => l.ring); }
     return [];
   }
@@ -1566,6 +1643,7 @@ export function initFeatures(C) {
     $('slopeNote').textContent = sl ? `反映中：${wallTxt || '斜線は効いていません'}。最も高い部分 ${(b.top - b.base).toFixed(1)}m（入力した高さ ${b.H.toFixed(1)}m）` : ([1, 2, 3].includes(dk) ? `この場所は建物データでは第${dk}種高度地区です。` : dk === 4 ? 'この場所は建物データでは斜線のない高度地区（最高限度・最低限度の指定のみ）です。' : '');
     $('editTarget').textContent = b.kind === 'plan' ? `計画建物（検討プラン「${S.scenario?.name}」）` : b.kind === 'extra' ? (b.userItem.ex ? `地図にない既存建物（検討プラン「${S.scenario?.name}」だけ）` : '地図にない既存建物（現況に追加、すべての検討プランに反映）') : S.scenario ? `検討プラン「${S.scenario.name}」だけに保存（ほかの検討プランには反映しません）` : '現況のデータ修正（すべての検討プランに反映されます）';
     renderLevels(b);
+    renderGarages(b);
   }
   // ---------- 一部の高さを変える（ポーチ・下屋など） ----------
   /** 既存建物の今の「一部の高さ」（検討プラン中はそのプランの値） */
@@ -2007,7 +2085,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=181`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=182`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2020,7 +2098,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=181`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=182`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2541,7 +2619,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=181`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=182`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -2620,8 +2698,14 @@ export function initFeatures(C) {
     }
     const roofIns = ins === 'roof' && sloped != null;
     const top = roofIns ? sloped : ceilFlat;
-    const walls = wall + (roofIns ? gable : 0);
-    return { walls, top, lowerRoof, floor, total: walls + top + lowerRoof + floor, vol: vol + (roofIns ? attic : 0), roofIns, hasRoof: sloped != null, fa, fa1 };
+    // ビルトインガレージ：外側の壁は外皮から外し、室内との間の壁・ガレージの上の床（天井断熱）を外皮に加える。床・気積・延床からは除く
+    const gs = garagesOf(b);
+    const gOut = gs.reduce((t, G) => t + G.edges.filter((e) => e.outer).reduce((u, e) => u + e.L, 0) * G.h, 0);
+    const gWall = gs.reduce((t, G) => t + G.edges.filter((e) => !e.outer).reduce((u, e) => u + e.L, 0) * G.h, 0);
+    const gCeil = gs.reduce((t, G) => t + G.area, 0), gVol = gs.reduce((t, G) => t + G.area * G.h, 0);
+    const walls = Math.max(0, wall + (roofIns ? gable : 0) - gOut);
+    floor = Math.max(0, floor - gCeil);
+    return { walls, top, lowerRoof, floor, gWall, gCeil, gOut, total: walls + top + lowerRoof + floor + gWall + gCeil, vol: Math.max(1, vol + (roofIns ? attic : 0) - gVol), roofIns, hasRoof: sloped != null, fa: Math.max(1, fa - gCeil), fa1: Math.max(0, fa1 - gCeil) };
   }
   /** 「選択した建物」の欄に出す各階の床面積と外皮面積（冷暖房負荷の計算と同じ面積） */
   async function envInfo(b) {
@@ -2635,10 +2719,12 @@ export function initFeatures(C) {
       const sg = ar > 0 ? 1 : -1;
       for (let i = 0; i < xy.length; i++) { const a = xy[i], c = xy[(i + 1) % xy.length], ex = c[0] - a[0], ey = c[1] - a[1], L = Math.hypot(ex, ey); if (L < 0.05) continue; const az = ((Math.atan2(sg * ey, -sg * ex) * 180) / Math.PI + 360) % 360, k = DIR8[Math.round(az / 45) % 8]; wd[k] = (wd[k] || 0) + L * h; }
     }
+    for (const G of garagesOf(b)) for (const e of G.edges) if (e.outer && wd[e.dir] != null) wd[e.dir] = Math.max(0, wd[e.dir] - e.L * G.h); // ガレージの外側の壁は除く
     let aWin = 0, aDoor = 0;
-    for (const w of S.windows[b.id] || []) { if (!windowGeom(b, w)) continue; const d = winDims(w); if (isDoor(w)) aDoor += d.w * d.h; else aWin += d.w * d.h; }
+    for (const w of S.windows[b.id] || []) { const g = windowGeom(b, w); if (!g || inGarage(b, g)) continue; const d = winDims(w); if (isDoor(w)) aDoor += d.w * d.h; else aWin += d.w * d.h; }
     if (cfg.winAOv) aWin = cfg.winAOv;
-    return { env, floors, wd: DIR8.filter((k) => wd[k]).map((k) => [k, wd[k]]), aWin, aDoor, gable: env.walls - Object.values(wd).reduce((t, v) => t + v, 0) };
+    const gA = garagesOf(b).reduce((t, G) => t + G.area, 0); if (gA && floors.length) floors[0] = Math.max(0, floors[0] - gA); // 1階の床面積はガレージを除く
+    return { env, floors, gA, wd: DIR8.filter((k) => wd[k] > 0.05).map((k) => [k, wd[k]]), aWin, aDoor, gable: Math.max(0, env.walls - Object.values(wd).reduce((t, v) => t + v, 0)) };
   }
   const xSat = (T, rh) => { const es = 6.1078 * Math.pow(10, (7.5 * T) / (T + 237.3)); const e = (es * rh) / 100; return (622 * e) / (1013.25 - e); }; // g/kg
   function loadPanel(b, list) {
@@ -2711,6 +2797,7 @@ export function initFeatures(C) {
       for (const w of list) {
         k++;
         const g = windowGeom(b, w); if (!g) continue;
+        if (inGarage(b, g)) continue; // ガレージの壁の窓・シャッターは冷暖房負荷に入れない
         if (isDoor(w)) { const dd = winDims(w); doors.push({ w, area: dd.w * dd.h }); continue; } // 玄関ドア：熱貫流だけ
         const d = winDims(w);
         let hr = heatGet(g, d, st);
@@ -2734,6 +2821,7 @@ export function initFeatures(C) {
         const uW = sp ? sp.wall : cfg.uW, uC = sp ? sp.ceil : cfg.uC, uR = sp ? sp.ceil : cfg.uR, uF = sp ? sp.floor : cfg.uF;
         const parts = {
           wall: uW * wallNet, top: (env.roofIns ? uR : uC) * env.top, lower: uC * env.lowerRoof, floor: uF * FLOOR_H * env.floor,
+          gWall: uW * env.gWall, gCeil: uC * env.gCeil, // ガレージとの間の壁・ガレージの上の床（温度差係数1.0）
           win: data.wins.reduce((t, x) => t + (sp ? sp.win : winU(x.w)) * x.area, 0) * kWin,
           door: data.doors.reduce((t, x) => t + (sp ? sp.door : winU(x.w)) * x.area, 0),
         };
@@ -2741,7 +2829,7 @@ export function initFeatures(C) {
         return { parts, tot, ua: tot / env.total };
       };
       const LS = lossOf(null);
-      envLine.textContent = `外皮面積 ${env.total.toFixed(1)}㎡（壁${env.roofIns ? '・妻壁' : ''} ${env.walls.toFixed(1)}〔うち窓 ${aWin.toFixed(1)}${cfg.winAOv ? '（手入力）' : ''}・ドア ${aDoor.toFixed(1)}〕・${env.roofIns ? '屋根（勾配）' : '天井'} ${env.top.toFixed(1)}・下の階の屋上の天井 ${env.lowerRoof.toFixed(1)}・床 ${env.floor.toFixed(1)}）→ 計算したUA値 ${LS.ua.toFixed(2)}／気積 ${V.toFixed(0)}㎥ → 換気 ${Q.toFixed(0)}㎥/h${!env.hasRoof && cfg.ins === 'roof' ? '（この建物は屋根の形がないので平らな天井で計算）' : ''}`;
+      envLine.textContent = `外皮面積 ${env.total.toFixed(1)}㎡（壁${env.roofIns ? '・妻壁' : ''} ${env.walls.toFixed(1)}〔うち窓 ${aWin.toFixed(1)}${cfg.winAOv ? '（手入力）' : ''}・ドア ${aDoor.toFixed(1)}〕・${env.roofIns ? '屋根（勾配）' : '天井'} ${env.top.toFixed(1)}・下の階の屋上の天井 ${env.lowerRoof.toFixed(1)}・床 ${env.floor.toFixed(1)}${env.gCeil ? `・ガレージとの間の壁 ${env.gWall.toFixed(1)}・ガレージの上の床 ${env.gCeil.toFixed(1)}` : ''}）→ 計算したUA値 ${LS.ua.toFixed(2)}／気積 ${V.toFixed(0)}㎥ → 換気 ${Q.toFixed(0)}㎥/h${!env.hasRoof && cfg.ins === 'roof' ? '（この建物は屋根の形がないので平らな天井で計算）' : ''}`;
       const xiH = xSat(season.tH, cfg.rhH), xiC = xSat(season.tC, cfg.rhC);
       // 窓の日射は等級で変わらないので、先に1時間ごとに出しておく
       const solArr = new Float32Array(8760);
@@ -2762,7 +2850,7 @@ export function initFeatures(C) {
       // 熱容量 kJ/K（cW：外壁の部位の熱容量）
       const capOf = (cW) => {
         if (!cfg.cap) return cfg.capV * env.fa;
-        const body = CAP_CEIL * (env.top + env.lowerRoof) + cW * wallNet + CAP_FLOOR * env.floor + CAP_IN * env.fa + (cfg.cap === 'mass' ? CAP_DOMA * env.fa1 : 0);
+        const body = CAP_CEIL * (env.top + env.lowerRoof + env.gCeil) + cW * (wallNet + env.gWall) + CAP_FLOOR * env.floor + CAP_IN * env.fa + (cfg.cap === 'mass' ? CAP_DOMA * env.fa1 : 0);
         return body * (1 + CAP_FURN);
       };
       const capNow = capOf(GRADE_SPEC[cfg.spec]?.cW ?? 10.375);
@@ -3048,6 +3136,13 @@ export function initFeatures(C) {
     }
     for (const it of list) { const mk = document.querySelector(`.win-marker[data-wid="${it.id}"]`); mk?.classList.toggle('lit', it.lit); mk?.classList.toggle('part', it.part); }
     C.V?.setWindows(list);
+    // ビルトインガレージのシャッター側の開口
+    const gl = [];
+    for (const b of S.buildings || []) {
+      if (b.deleted || !b.userItem?.garages?.length) continue;
+      for (const G of garagesOf(b)) { const e = G.open; if (!e || G.gr.open === -1) continue; gl.push({ x: (e.p[0] + e.q[0]) / 2, y: (e.p[1] + e.q[1]) / 2, z: b.base + (G.h - 0.1) / 2, az: e.az, w: Math.max(0.5, e.L - 0.3), h: Math.max(0.5, G.h - 0.1) }); }
+    }
+    C.V?.setGarages?.(gl);
   }
   function windowsNow(sun) {
     allWindowsNow(sun);
@@ -3568,7 +3663,7 @@ export function initFeatures(C) {
 
   return {
     saveScenarios: () => saveScen(),
-    compose, onMapClick, renderBuildingExtra, winHost, openWindow, ensureLoadHost, envInfo, viewWindows, viewLoad, setViewLoad, editBuilding, resetBuilding, paintExtra,
+    compose, onMapClick, renderBuildingExtra, winHost, openWindow, ensureLoadHost, envInfo, garagesOf, viewWindows, viewLoad, setViewLoad, editBuilding, resetBuilding, paintExtra,
     onRefresh() { renderWindows(); renderAttach(); renderCompare(); renderScenList(); renderCauses(); renderElevation(); renderChanges(); },
     onDraw(sun) { windowsNow(sun); },
   };
