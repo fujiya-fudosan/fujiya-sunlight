@@ -350,3 +350,4 @@ body:not(.show-pin) .target-marker { display: none; } /* 赤い印はふだん�
 .heat-mon .hb.heat-c i { background: #4f8fd6; }
 .heat-note summary { font-size: 12px; cursor: pointer; margin-top: 4px; }
 body.viewer .heat-box, body.viewer .heat-season { display: none !important; }
+.heat-w { margin-top: 6px; padding: 6px 8px; background: #fbf6ec; border-radius: 6px; }
