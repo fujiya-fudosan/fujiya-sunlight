@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=173';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=173';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=174';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=174';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2003,7 +2003,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=173`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=174`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2016,7 +2016,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=173`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=174`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2534,7 +2534,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=173`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=174`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -2981,6 +2981,19 @@ export function initFeatures(C) {
     box.append(lab('名前', name), lab('設置する壁', wall), lab('窓の種類', type), lab('幅（m）', ww), lab('高さ（m）', wh), floors, lab('中心の高さ（地面から・m）', h), lab('壁の上の位置（外から見て左端0〜右端100）', posRow(pos, posV)));
     row.classList.add('win-edit-btns'); box._btns = row; // 完了・やめるは、カードのいちばん下（窓の熱の出入りの欄の下）に置く
     return box;
+  }
+  /** 冷暖房負荷を出す建物を決める。選んでいる建物に窓がなければ、窓を付けた建物（対象地点にいちばん近いもの）を選び直す。
+   *  返り値：'ok'（そのまま）・'switched'（選び直した）・'none'（窓のある建物がない） */
+  function ensureLoadHost() {
+    const h = winHost();
+    if (h && (S.windows[h.id] || []).length) return 'ok';
+    const ids = Object.keys(S.windows || {}).filter((k) => (S.windows[k] || []).length);
+    const cand = ids.map((k) => S.buildings.find((b) => b.id === k && !b.deleted)).filter(Boolean);
+    if (!cand.length) return 'none';
+    const d2 = (b) => { const [a, c, e, f] = b.bbox; const x = (a + e) / 2, y = (c + f) / 2; return x * x + y * y; };
+    cand.sort((p, q) => d2(p) - d2(q));
+    C.selectBuilding(cand[0].id);
+    return 'switched';
   }
   /** 3D表示・地図の印で押した窓：その建物を選び、窓のカードを開いて変更欄を出す */
   function openWindow(wid) {
@@ -3531,7 +3544,7 @@ export function initFeatures(C) {
 
   return {
     saveScenarios: () => saveScen(),
-    compose, onMapClick, renderBuildingExtra, winHost, openWindow, viewWindows, viewLoad, setViewLoad, editBuilding, resetBuilding, paintExtra,
+    compose, onMapClick, renderBuildingExtra, winHost, openWindow, ensureLoadHost, viewWindows, viewLoad, setViewLoad, editBuilding, resetBuilding, paintExtra,
     onRefresh() { renderWindows(); renderAttach(); renderCompare(); renderScenList(); renderCauses(); renderElevation(); renderChanges(); },
     onDraw(sun) { windowsNow(sun); },
   };
