@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=157';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=157';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=158';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=158';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1923,7 +1923,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=157`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=158`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -1936,7 +1936,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=157`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=158`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2423,7 +2423,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=157`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=158`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -2802,12 +2802,14 @@ export function initFeatures(C) {
     const k = $('attKind').value;
     $('attZLabel').textContent = k === 'eave' ? '庇の高さ（地面から、板の上面）' : '床の高さ（地面から）';
     $('attRailRow').hidden = k !== 'balcony';
+    $('attRailH').disabled = $('attRail').value !== '1';
     $('attD').value = k === 'eave' ? '0.45' : '1.0';
     const fl = $('attFloors'); fl.replaceChildren();
     for (const [f, z] of ATT_FLOORS[k]) { const bt = el('button', null, `${f}階`); bt.type = 'button'; bt.addEventListener('click', () => { $('attZ').value = String(z); }); fl.append(bt); }
     $('attZ').value = String(ATT_FLOORS[k][0][1]);
   }
   $('attKind').addEventListener('change', attKindChanged);
+  $('attRail').addEventListener('change', () => { $('attRailH').disabled = $('attRail').value !== '1'; });
   $('attAz').addEventListener('change', fillAttWall);
   // バルコニー・庇を付ける壁を青く光らせる
   const attHl = () => { hlFrom = 'att'; showWallHl(); };
@@ -2831,7 +2833,11 @@ export function initFeatures(C) {
     const edge = wallV !== '' ? Number(wallV) : placeWindow(ringAt(b, z), az, 0.5, null)?.edge;
     if (!Number.isInteger(edge)) { toast('付ける壁が見つかりませんでした'); return; }
     const a = { id: uid('at'), kind, az, edge, pos: Number($('attPos').value), w, d, z };
-    if (kind === 'balcony') a.rail = Number($('attRail').value);
+    if (kind === 'balcony') {
+      const rh = Number($('attRailH').value);
+      if ($('attRail').value === '1' && !(rh >= 0.3 && rh <= 3)) { toast('手すりの高さは0.3〜3mで入力してください'); return; }
+      a.rail = $('attRail').value === '1' ? rh : 0;
+    }
     (S.attach[b.id] ||= []).push(a); saveAtt();
     C.applyHeights(); C.refreshAll();
     toast(`${attName(a)}（${attFloor(a)}階）を追加しました`);
@@ -2845,7 +2851,7 @@ export function initFeatures(C) {
     for (const a of list) {
       const e = b.xy.length ? attachEdge(b, a) : -1;
       const wl = e >= 0 ? wallList(ringAt(b, a.z)).find((w) => w.i === e) : null;
-      const li = el('li', null, `${attName(a)}（${attFloor(a)}階）：${wl ? `${dirName(wl.az)}向きの壁` : '壁'}・高さ${a.z}m・幅${a.w}m×出幅${a.d}m${a.kind === 'balcony' ? (a.rail ? '・手すり（壁）' : '・手すり（格子・ガラス）') : ''}`);
+      const li = el('li', null, `${attName(a)}（${attFloor(a)}階）：${wl ? `${dirName(wl.az)}向きの壁` : '壁'}・高さ${a.z}m・幅${a.w}m×出幅${a.d}m${a.kind === 'balcony' ? (a.rail ? `・手すり（壁）${a.rail}m` : '・手すり（格子・ガラス）') : ''}`);
       const edit = el('button', 'mini', '変更'); edit.type = 'button';
       const del = el('button', 'mini', '削除'); del.type = 'button';
       edit.addEventListener('click', () => { if (!li.querySelector('.att-edit')) li.append(attEditor(b, a)); });
@@ -2885,18 +2891,20 @@ export function initFeatures(C) {
       if (nd >= 0.1 && nd <= 5) a.d = nd;
       a.pos = Number(pos.value); posV.textContent = pos.value;
       a.edge = Number(wall.value);
-      if (rail) a.rail = Number(rail.value);
+      if (rail) { const rh = Number(railH.value); railH.disabled = rail.value !== '1'; if (rail.value !== '1') a.rail = 0; else if (rh >= 0.3 && rh <= 3) a.rail = rh; }
       attachLive();
     };
     for (const [f, zz] of ATT_FLOORS[a.kind]) { const bt = el('button', null, `${f}階`); bt.type = 'button'; bt.addEventListener('click', () => { z.value = String(zz); live(); }); floors.append(bt); }
     for (const i of [z, w, d, pos]) i.addEventListener('input', live);
     wall.addEventListener('change', live);
-    let rail = null;
+    let rail = null, railH = null;
     if (a.kind === 'balcony') {
       rail = el('select');
-      for (const [v, t] of [['1.1', '壁・パネル（高さ1.1m、影を作る）'], ['0', '格子・ガラスなど（影を作らない）']]) { const o = el('option', null, t); o.value = v; rail.append(o); }
-      rail.value = (a.rail ?? 1.1) > 0 ? '1.1' : '0';
-      rail.addEventListener('change', live);
+      for (const [v, t] of [['1', '壁・パネル（影を作る）'], ['0', '格子・ガラスなど（影を作らない）']]) { const o = el('option', null, t); o.value = v; rail.append(o); }
+      const r0 = a.rail ?? 1.1;
+      rail.value = r0 > 0 ? '1' : '0';
+      railH = el('input'); railH.type = 'number'; railH.min = '0.3'; railH.max = '3'; railH.step = '0.05'; railH.className = 'rail-h'; railH.value = String(r0 > 0 ? r0 : 1.1); railH.disabled = r0 <= 0;
+      rail.addEventListener('change', live); railH.addEventListener('input', live);
     }
     const ok = el('button', 'primary', '完了'); ok.type = 'button';
     const cancel = el('button', null, 'やめる'); cancel.type = 'button';
@@ -2908,15 +2916,16 @@ export function initFeatures(C) {
       if (!(nd >= 0.1 && nd <= 5)) { toast('出幅は0.1〜5mで入力してください'); return; }
       a.edge = Number(wall.value);
       const wl = wallList(ringAt(b, a.z)).find((x) => x.i === a.edge); if (wl) a.az = Math.round(wl.az);
+      if (rail && rail.value === '1' && !(Number(railH.value) >= 0.3 && Number(railH.value) <= 3)) { toast('手すりの高さは0.3〜3mで入力してください'); return; }
       a.z = nz; a.w = nw; a.d = nd; a.pos = Number(pos.value);
-      if (rail) a.rail = Number(rail.value);
+      if (rail) a.rail = rail.value === '1' ? Number(railH.value) : 0;
       saveAtt(); C.applyHeights(); C.refreshAll();
       toast(`${attName(a)}（${attFloor(a)}階）を変更しました`);
     });
     cancel.addEventListener('click', () => { Object.keys(a).forEach((k) => delete a[k]); Object.assign(a, orig); saveAtt(); C.applyHeights(); C.refreshAll(); });
     const row = el('div', 'row wrap'); row.append(ok, cancel);
     box.append(lab('壁', wall), floors, lab(a.kind === 'eave' ? '庇の高さ（地面から、板の上面・m）' : '床の高さ（地面から・m）', z), lab('幅（m）', w), lab('出幅（m）', d), lab('壁の上の位置（外から見て左端0〜右端100、中心の位置）', pos, posV));
-    if (rail) box.append(lab('手すり', rail));
+    if (rail) { const rr = el('div', 'row wrap'); const hl = lab('高さ', railH); hl.append('m'); rr.append(lab('手すり', rail), hl); box.append(rr); }
     box.append(row);
     return box;
   }

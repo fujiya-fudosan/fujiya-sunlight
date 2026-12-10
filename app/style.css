@@ -426,3 +426,5 @@ body.viewer #navLoad { display: none; }
 .load-table tr.c td:nth-child(2) { color: #c05621; }
 .load-table tr.sum td { font-weight: 700; border-top: 2px solid #ccc; }
 .floor-pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; padding: 6px 8px; background: #fff7e6; border: 1px solid #f0c36d; border-radius: 6px; font-size: 12px; }
+.rail-h { width: 64px; }
+.rail-h:disabled { background: #f0f0f0; color: #999; }
