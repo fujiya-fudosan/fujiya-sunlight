@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=159';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=159';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=160';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=160';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1012,6 +1012,7 @@ export function initFeatures(C) {
     C.setDrawView(true);
     map.boxZoom.disable(); // Shift＋クリックを直角の点に使うため、描いている間は範囲ズームを止める
     updateDraft(); C.openSheet(false);
+    if (extra.editShape && extra.acc) setTimeout(() => { if (S.drawMode?.editShape) fitDrawRing(S.drawMode.acc); }, 650); // 2Dに戻す動きが終わってから
   }
   function endDraw() { S.drawMode = null; rectDrag = null; $('drawBar').hidden = true; C.setDrawView(false); map.boxZoom.enable(); updateDraft(); }
   // MacのCtrl＋クリックは右クリック扱いになるため、描いている間は（線・角に合わせる）点として受け付ける
@@ -1019,22 +1020,40 @@ export function initFeatures(C) {
   // 描いている辺の長さのラベル（地図上、各辺の真ん中）
   const lenMarkers = [];
   const segLen = (a, b) => { const [ax, ay] = S.proj.toXY(...a), [bx, by] = S.proj.toXY(...b); return Math.hypot(bx - ax, by - ay); };
-  function showLenLabels(segs, center) {
+  function showLenLabels(segs, center, ring) {
     for (const m of lenMarkers.splice(0)) m.remove();
     const c = center ? map.project(center) : null;
+    const rs = ring?.length >= 3 ? ring.map((q) => { const p = map.project(q); return [p.x, p.y]; }) : null; // 外周（画面の座標）：外側の向きを決める
     for (const [a, b, cls] of segs) {
       const L = segLen(a, b); if (L < 0.05) continue;
       if (L < 0.5 && cls !== 'hover') continue; // 短い辺は数字を出さない（重なって読めなくなるため）
-      const d = el('div', `len-label${cls ? ` ${cls}` : ''}`, `${L.toFixed(2)}m`);
-      let offset = [0, 0];
-      if (c) { // 形の外側へ少しずらして、つまみと重ならないようにする
-        const pa = map.project(a), pb = map.project(b), mx = (pa.x + pb.x) / 2, my = (pa.y + pb.y) / 2;
-        let nx = -(pb.y - pa.y), ny = pb.x - pa.x; const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
-        if ((mx - c.x) * nx + (my - c.y) * ny < 0) { nx = -nx; ny = -ny; }
-        offset = [nx * 18, ny * 18];
-      }
-      lenMarkers.push(new maplibregl.Marker({ element: d, offset }).setLngLat([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]).addTo(map));
+      const txt = `${L.toFixed(2)}m`;
+      const pa = map.project(a), pb = map.project(b), dx = pb.x - pa.x, dy = pb.y - pa.y, px = Math.hypot(dx, dy);
+      if (px < txt.length * 7 + 6 && cls !== 'hover') continue; // 画面の上で辺が短く、数字が入りきらないときは出さない
+      const d = el('div', `len-label${cls ? ` ${cls}` : ''}`, txt);
+      // 図面の寸法のように、辺と平行に傾けて辺のすぐ外側に置く
+      let ang = (Math.atan2(dy, dx) * 180) / Math.PI; if (ang > 90) ang -= 180; if (ang <= -90) ang += 180;
+      let nx = -dy / (px || 1), ny = dx / (px || 1);
+      const mx = (pa.x + pb.x) / 2, my = (pa.y + pb.y) / 2;
+      if (rs) { if (pointInRing(mx + nx * 3, my + ny * 3, rs)) { nx = -nx; ny = -ny; } }
+      else if (c && (mx - c.x) * nx + (my - c.y) * ny < 0) { nx = -nx; ny = -ny; }
+      const off = c || rs ? 13 : 0;
+      lenMarkers.push(new maplibregl.Marker({ element: d, offset: [nx * off, ny * off], rotation: ang, rotationAlignment: 'viewport' }).setLngLat([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]).addTo(map));
     }
+  }
+  // 地図を動かしたら、数字の位置・向きを置き直す
+  map.on('moveend', () => { if (S.drawMode && !S.drawMode.preview) updateDraft(); });
+  /** 「形を直す」を始めたとき、その形が画面いっぱいに入るように拡大する */
+  function fitDrawRing(ring) {
+    if (!ring?.length) return;
+    let a = Infinity, b = Infinity, c2 = -Infinity, d = -Infinity;
+    for (const [x, y] of ring) { a = Math.min(a, x); b = Math.min(b, y); c2 = Math.max(c2, x); d = Math.max(d, y); }
+    const mc = map.getContainer().getBoundingClientRect(), bar = $('drawBar').getBoundingClientRect();
+    const overlap = bar.height && bar.bottom > mc.top && bar.top < mc.top + mc.height / 2 && bar.left < mc.right && bar.right > mc.left;
+    const top = overlap ? Math.min(mc.height * 0.6, bar.bottom - mc.top + 40) : 60;
+    const pad = { top, bottom: 50, left: 50, right: 50 };
+    if (mc.height - top - 50 < 80) { pad.top = 40; }
+    try { map.fitBounds([[a, b], [c2, d]], { padding: pad, maxZoom: 21, duration: 500 }); } catch { /* 画面が小さすぎるときはそのまま */ }
   }
   function updateDraft(hover) {
     const src = map.getSource('draft'); if (!src) return;
@@ -1087,7 +1106,7 @@ export function initFeatures(C) {
     if (S.drawMode?.acc && pts.length === 0) { const r = S.drawMode.acc; for (let i = 0; i < r.length; i++) segs.push([r[i], r[(i + 1) % r.length]]); }
     const cRing = S.drawMode?.acc && pts.length === 0 ? S.drawMode.acc : pts.length >= 3 ? pts : null;
     const center = cRing ? [cRing.reduce((t, q) => t + q[0], 0) / cRing.length, cRing.reduce((t, q) => t + q[1], 0) / cRing.length] : null;
-    showLenLabels(segs, center);
+    showLenLabels(segs, center, S.drawMode?.acc && pts.length === 0 ? S.drawMode.acc : pts.length >= 3 && !hover ? pts : null);
     // 数字で動かす辺（選んだ辺を太く）
     const es = S.drawMode?.edgeSel, ar = S.drawMode?.acc;
     $('edgeMoveBox').hidden = !(ar && pts.length === 0 && Number.isInteger(es) && es < ar.length && !S.drawMode.preview);
@@ -1923,7 +1942,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=159`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=160`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -1936,7 +1955,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=159`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=160`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2423,7 +2442,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=159`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=160`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
