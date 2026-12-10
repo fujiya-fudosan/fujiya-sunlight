@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=147';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=147';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=148';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=148';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1854,7 +1854,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=147`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=148`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -1867,7 +1867,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=147`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=148`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2022,6 +2022,14 @@ export function initFeatures(C) {
     box.addEventListener('click', (ev) => ev.stopPropagation()); // 欄の中を押しても、窓の位置へ地図を動かさない
     const d = winDims(w), area = d.w * d.h;
     const st = nearestMetpv(S.target.lat, S.target.lng);
+    // 設定を変えたら、この窓の欄だけを計算し直す（一覧全体は描き直さない）
+    const recalc = () => { saveWin(); const hr0 = heatGet(g, d, st); if (hr0 && typeof show === 'function') show(hr0); };
+    const rebuild = () => { saveWin(); heatOpen.add(w.id); const nb = heatPanel(b, w, g); box.replaceWith(nb); };
+    const live = (inp, ok, set, msg) => {
+      let tm = null;
+      inp.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(() => { const v = Number(inp.value); if (inp.value !== '' && ok(v)) { set(v); recalc(); } }, 400); });
+      inp.addEventListener('change', () => { const v = Number(inp.value); if (ok(v)) { clearTimeout(tm); set(v); recalc(); } else toast(msg); });
+    };
     // ガラスの種類・η・U値
     const gsel = el('select');
     for (const [k, v] of Object.entries(GLASS)) { const o = el('option', null, `${v.name}（η${v.eta.toFixed(2)}）`); o.value = k; gsel.append(o); }
@@ -2029,9 +2037,9 @@ export function initFeatures(C) {
     const num = (v, min, max, step) => { const i = el('input'); i.type = 'number'; i.min = min; i.max = max; i.step = step; i.value = v; i.className = 'heat-eta'; return i; };
     const eta = num(winEta(w).toFixed(2), '0.01', '1', '0.01');
     const uin = num(winU(w).toFixed(2), '0.1', '10', '0.01');
-    gsel.addEventListener('change', () => { w.gl = gsel.value; delete w.eta; saveWin(); renderWindows(); });
-    eta.addEventListener('change', () => { const v = Number(eta.value); if (v > 0 && v <= 1) { w.eta = v; saveWin(); renderWindows(); } else toast('η値は0.01〜1で入力してください'); });
-    uin.addEventListener('change', () => { const v = Number(uin.value); if (v > 0 && v <= 10) { w.uv = v; saveWin(); renderWindows(); } else toast('U値は0.1〜10で入力してください'); });
+    gsel.addEventListener('change', () => { w.gl = gsel.value; delete w.eta; rebuild(); });
+    live(eta, (v) => v > 0 && v <= 1, (v) => { w.eta = v; }, 'η値は0.01〜1で入力してください');
+    live(uin, (v) => v > 0 && v <= 10, (v) => { w.uv = v; }, 'U値は0.1〜10で入力してください');
     const row = el('div', 'row wrap heat-row');
     const lab = (t, x, u) => { const l = el('label', 'inline', t); l.append(x); if (u) l.append(el('span', 'heat-unit', u)); return l; };
     row.append(lab('ガラス ', gsel), lab('η値 ', eta), lab('U値 ', uin, 'W/㎡K'));
@@ -2041,13 +2049,13 @@ export function initFeatures(C) {
     const accSel = (tbl, cur) => { const sl = el('select'); for (const [k, v] of Object.entries(tbl)) { const o = el('option', null, v.name); o.value = k; sl.append(o); } sl.value = cur; return sl; };
     const isel = accSel(INNER, acc0.ik), osel = accSel(OUTER, acc0.ok);
     const iF = num(acc0.iFv.toFixed(2), '0.05', '1', '0.05'), oF = num(acc0.oFv.toFixed(2), '0.05', '1', '0.05');
-    const chk = (on, dis, key) => { const c = el('input'); c.type = 'checkbox'; c.checked = on; c.disabled = dis; c.title = '使う（外しても種類と倍率は残ります）'; c.addEventListener('change', () => { if (c.checked) delete w[key]; else w[key] = true; saveWin(); renderWindows(); }); return c; };
+    const chk = (on, dis, key) => { const c = el('input'); c.type = 'checkbox'; c.checked = on; c.disabled = dis; c.title = '使う（外しても種類と倍率は残ります）'; c.addEventListener('change', () => { if (c.checked) delete w[key]; else w[key] = true; rebuild(); }); return c; };
     const ic = chk(!w.innOff, acc0.ik === 'none', 'innOff'), oc = chk(!w.outOff, acc0.ok === 'none', 'outOff');
     oF.disabled = acc0.ok === 'shutter' || acc0.ok === 'none'; iF.disabled = acc0.ik === 'none';
-    isel.addEventListener('change', () => { w.inn = isel.value; delete w.innF; saveWin(); renderWindows(); });
-    osel.addEventListener('change', () => { w.out = osel.value; delete w.outF; saveWin(); renderWindows(); });
-    iF.addEventListener('change', () => { const v = Number(iF.value); if (v > 0 && v <= 1) { w.innF = v; saveWin(); renderWindows(); } else toast('倍率は0.05〜1で入力してください'); });
-    oF.addEventListener('change', () => { const v = Number(oF.value); if (v > 0 && v <= 1) { w.outF = v; saveWin(); renderWindows(); } else toast('倍率は0.05〜1で入力してください'); });
+    isel.addEventListener('change', () => { w.inn = isel.value; delete w.innF; delete w.innOff; rebuild(); });
+    osel.addEventListener('change', () => { w.out = osel.value; delete w.outF; delete w.outOff; rebuild(); });
+    live(iF, (v) => v > 0 && v <= 1, (v) => { w.innF = v; }, '倍率は0.05〜1で入力してください');
+    live(oF, (v) => v > 0 && v <= 1, (v) => { w.outF = v; }, '倍率は0.05〜1で入力してください');
     const row2 = el('div', 'row wrap heat-row');
     const useLab = (c) => { const l = el('label', 'inline heat-use'); l.append(c, el('span', null, '使う')); return l; };
     const r2a = el('div', 'row wrap heat-row'), r2b = el('div', 'row wrap heat-row');
