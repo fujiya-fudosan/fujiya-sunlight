@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=137';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=137';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=138';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=138';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1845,20 +1845,37 @@ export function initFeatures(C) {
   const GLASS_DEF = 'loweS';
   const winEta = (w) => (Number.isFinite(w.eta) && w.eta > 0 && w.eta <= 1 ? w.eta : (GLASS[w.gl] || GLASS[GLASS_DEF]).eta);
   const SEASON_KEY = 'fujiya-sunlight-heat-season-v1';
-  const season = Object.assign({ h1: 11, h2: 4, c1: 6, c2: 9 }, load(SEASON_KEY, {}));
+  const season = Object.assign({ h1: 11, h2: 4, c1: 6, c2: 9, tH: 22, tC: 25 }, load(SEASON_KEY, {}));
+  const U_DEF = 2.33; // 窓の熱貫流率 W/(㎡・K) の初期値
+  const winU = (w) => (Number.isFinite(w.uv) && w.uv > 0 && w.uv <= 10 ? w.uv : U_DEF);
   const inMonths = (m, a, b) => (a <= b ? m >= a && m <= b : m >= a || m <= b);
   const nearestMetpv = (lat, lng) => METPV_PTS.map((p) => ({ ...p, km: Math.hypot((p.lat - lat) * 111.0, (p.lng - lng) * 111.0 * Math.cos((lat * Math.PI) / 180)) })).sort((p, q) => p.km - q.km)[0];
   const metpvData = new Map(); // code → Promise<Uint16Array(17520)>（前半8760＝直達、後半8760＝散乱）
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=137`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=138`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
       })().catch((e) => { metpvData.delete(code); throw e; }));
     }
     return metpvData.get(code);
+  }
+  // 外気温（METPV-20 平均年の1時間ごとの気温。0.1℃単位を、1時間ごとの差で保存）
+  const metpvTemp = new Map();
+  function loadTemp(code) {
+    if (!metpvTemp.has(code)) {
+      metpvTemp.set(code, (async () => {
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=138`)).text()).trim();
+        const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
+        const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+        const t = new Float32Array(8760); let v = 0;
+        for (let i = 0; i < 8760; i++) { v += dl[i]; t[i] = v / 10; }
+        return t;
+      })().catch((e) => { metpvTemp.delete(code); throw e; }));
+    }
+    return metpvTemp.get(code);
   }
   const HEAT_YEAR = 2025; // 平年（365日）の暦で太陽の位置を出す
   const doyYmd = (doy) => { const d = new Date(Date.UTC(HEAT_YEAR, 0, 1 + doy)); return `${HEAT_YEAR}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`; };
@@ -1915,7 +1932,7 @@ export function initFeatures(C) {
   // 計算結果：1時間ごと（8760）の 直達（影なし）・散乱＋照り返し（W/㎡）、日が当たる割合
   let heatCache = new Map(), heatCacheRef = null;
   const heatJobs = new Map();
-  const heatKey = (g, d, st) => `n2|${st.code}|${g.x.toFixed(2)}|${g.y.toFixed(2)}|${g.z.toFixed(2)}|${g.normalAz.toFixed(1)}|${d.w}|${d.h}`;
+  const heatKey = (g, d, st) => `n3|${st.code}|${g.x.toFixed(2)}|${g.y.toFixed(2)}|${g.z.toFixed(2)}|${g.normalAz.toFixed(1)}|${d.w}|${d.h}`;
   function heatGet(g, d, st) {
     if (heatCacheRef !== S.buildings) { heatCache = new Map(); heatCacheRef = S.buildings; heatJobs.clear(); }
     return heatCache.get(heatKey(g, d, st)) || null;
@@ -1927,7 +1944,7 @@ export function initFeatures(C) {
     if (heatJobs.has(key)) return heatJobs.get(key);
     const ref = S.buildings;
     const job = (async () => {
-      const data = await loadMetpv(st.code);
+      const [data, temp] = await Promise.all([loadMetpv(st.code), loadTemp(st.code)]);
       const pts = heatSamples(g, d), cells = [];
       const dir = new Float32Array(8760), dif = new Float32Array(8760), lit = new Float32Array(8760);
       const W = 1e6 / 3600; // MJ/㎡（1時間の積算）→ W/㎡（1時間の平均）
@@ -1948,7 +1965,7 @@ export function initFeatures(C) {
         }
         if (doy % 5 === 4) { onProgress?.(doy + 1); await new Promise((res) => setTimeout(res, 0)); if (S.buildings !== ref) throw new Error('stale'); }
       }
-      const out = { dir, dif, lit };
+      const out = { dir, dif, lit, temp };
       heatCache.set(key, out);
       return out;
     })();
@@ -1959,80 +1976,115 @@ export function initFeatures(C) {
   const hrGain = (hr, i) => hr.dir[i] * hr.lit[i] + hr.dif[i]; // 窓1㎡に当たる量（影を考えた平均、W/㎡）
   const kwh = (v) => (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2));
   /** 窓カードの「部屋に入る日射熱」欄 */
+  /** その時間の室温（暖房期・冷房期以外は null＝冷暖房しないので熱貫流は数えない） */
+  const roomTemp = (m) => (inMonths(m, season.h1, season.h2) ? season.tH : inMonths(m, season.c1, season.c2) ? season.tC : null);
+  /** 窓の熱貫流（W/㎡）。プラス＝外から入る、マイナス＝外へ逃げる */
+  const condOf = (hr, i, u) => { const tr = roomTemp(DOY_MONTH[Math.floor(i / 24)]); return tr == null ? 0 : u * (hr.temp[i] - tr); };
+  const sgn = (v, unit) => `${v >= 0 ? '＋' : '−'}${Math.abs(v) >= 100 ? Math.abs(v).toFixed(0) : Math.abs(v).toFixed(Math.abs(v) >= 10 ? 1 : 2)} ${unit}`;
+  /** 窓カードの「窓の熱の出入り」欄 */
   function heatPanel(b, w, g) {
     const box = el('div', 'heat-box');
-    box.append(el('div', 'heat-title', '部屋に入る日射熱（目安）'));
+    box.append(el('div', 'heat-title', '窓の熱の出入り（日射熱と熱貫流・目安）'));
     const d = winDims(w), area = d.w * d.h;
     const st = nearestMetpv(S.target.lat, S.target.lng);
-    // ガラスの種類とη
+    // ガラスの種類・η・U値
     const gsel = el('select');
     for (const [k, v] of Object.entries(GLASS)) { const o = el('option', null, `${v.name}（η${v.eta.toFixed(2)}）`); o.value = k; gsel.append(o); }
     gsel.value = GLASS[w.gl] ? w.gl : GLASS_DEF;
-    const eta = el('input'); eta.type = 'number'; eta.min = '0.01'; eta.max = '1'; eta.step = '0.01'; eta.value = winEta(w).toFixed(2); eta.className = 'heat-eta';
+    const num = (v, min, max, step) => { const i = el('input'); i.type = 'number'; i.min = min; i.max = max; i.step = step; i.value = v; i.className = 'heat-eta'; return i; };
+    const eta = num(winEta(w).toFixed(2), '0.01', '1', '0.01');
+    const uin = num(winU(w).toFixed(2), '0.1', '10', '0.01');
     gsel.addEventListener('change', () => { w.gl = gsel.value; delete w.eta; saveWin(); renderWindows(); });
     eta.addEventListener('change', () => { const v = Number(eta.value); if (v > 0 && v <= 1) { w.eta = v; saveWin(); renderWindows(); } else toast('η値は0.01〜1で入力してください'); });
+    uin.addEventListener('change', () => { const v = Number(uin.value); if (v > 0 && v <= 10) { w.uv = v; saveWin(); renderWindows(); } else toast('U値は0.1〜10で入力してください'); });
     const row = el('div', 'row wrap heat-row');
-    const l1 = el('label', 'inline', 'ガラス '); l1.append(gsel);
-    const l2 = el('label', 'inline', 'η値 '); l2.append(eta);
-    row.append(l1, l2);
+    const lab = (t, x, u) => { const l = el('label', 'inline', t); l.append(x); if (u) l.append(el('span', 'heat-unit', u)); return l; };
+    row.append(lab('ガラス ', gsel), lab('η値 ', eta), lab('U値 ', uin, 'W/㎡K'));
     box.append(row);
     const res = el('div', 'heat-res'); box.append(res);
     const show = (hr) => {
       res.replaceChildren();
-      const e = winEta(w);
-      const doy = ymdDoy(S.ymd), [, mm, dd] = S.ymd.split('-').map(Number);
-      // 選んだ日（時刻別）
-      const day = Array.from({ length: 24 }, (_, j) => hrGain(hr, doy * 24 + j) * e); // Wh/㎡
-      const dayKwh = day.reduce((s, v) => s + v, 0) / 1000;
-      res.append(el('div', 'win-sum', `${mm}月${dd}日に入る熱：窓1㎡あたり ${kwh(dayKwh)} kWh/㎡・この窓（${area.toFixed(2)}㎡）で ${kwh(dayKwh * area)} kWh`));
-      const dmax = Math.max(...day, 1);
-      const dbar = el('div', 'heat-bars heat-day');
-      const dInfo = el('div', 'heat-pick hint', '棒を押すと、その1時間の数字が出ます');
+      const e = winEta(w), u = winU(w);
+      const doy = ymdDoy(S.ymd), [, mm, dd] = S.ymd.split('-').map(Number), tr = roomTemp(mm);
       const pick = (bar, c, info, text) => { bar.querySelectorAll('.hb.sel').forEach((x) => x.classList.remove('sel')); c.classList.add('sel'); info.className = 'heat-pick'; info.textContent = text; };
-      for (let j = 5; j < 19; j++) {
-        const c = el('div', 'hb'); const f = el('i'); f.style.height = `${(day[j] / dmax) * 100}%`; c.title = `${j}時〜${j + 1}時`;
-        c.append(f, el('span', null, j % 3 === 0 ? String(j) : '')); dbar.append(c);
-        c.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          const i = doy * 24 + j, lp = Math.round(hr.lit[i] * 100);
-          pick(dbar, c, dInfo, `${mm}月${dd}日 ${j}時〜${j + 1}時：斜面日射量 ${Math.round(hr.dir[i] + hr.dif[i])} W/㎡（直達 ${Math.round(hr.dir[i])}・散乱と照り返し ${Math.round(hr.dif[i])}）、直達が当たる割合 ${lp}％ → 入る熱 窓1㎡あたり ${Math.round(day[j])} W/㎡・この窓で ${Math.round(day[j] * area)} W（${(day[j] * area / 1000).toFixed(2)} kWh）`);
-        });
+      /** 上向き（日射で入る）と下向き（熱貫流）の棒 */
+      const bars = (cls, items, scale) => {
+        const bar = el('div', `heat-bars2 ${cls}`);
+        for (const it of items) {
+          const c = el('div', `hb${it.cls ? ' ' + it.cls : ''}`);
+          const up = el('div', 'up'), dn = el('div', 'dn'), fu = el('i'), fd = el('i');
+          fu.style.height = `${Math.max(0, it.gain) / scale * 100}%`;
+          const cv = it.cond; // マイナス（逃げる）は下、プラス（入る）は上に重ねず下段に薄く
+          fd.style.height = `${Math.abs(cv) / scale * 100}%`; if (cv > 0) fd.className = 'in';
+          up.append(fu); dn.append(fd);
+          c.append(up, dn, el('span', null, it.label)); c.title = it.title || '';
+          c.addEventListener('click', (ev) => { ev.stopPropagation(); it.onPick(c); });
+          bar.append(c);
+        }
+        return bar;
+      };
+      // ---- 選んだ日（時刻別） ----
+      const dayG = [], dayC = [];
+      for (let j = 0; j < 24; j++) { const i = doy * 24 + j; dayG.push(hrGain(hr, i) * e); dayC.push(condOf(hr, i, u)); }
+      const sG = dayG.reduce((s, v) => s + v, 0) / 1000, sC = dayC.reduce((s, v) => s + v, 0) / 1000;
+      res.append(el('div', 'win-sum', `${mm}月${dd}日 日射で入る熱：この窓で ${kwh(sG * area)} kWh（窓1㎡あたり ${kwh(sG)} kWh/㎡）`));
+      if (tr == null) res.append(el('div', 'win-sum', `熱貫流：${mm}月は暖房期・冷房期ではないので数えていません`));
+      else res.append(el('div', 'win-sum', `熱貫流（室温${tr}℃）：この窓で ${sgn(sC * area, 'kWh')}　→ 差し引き ${sgn((sG + sC) * area, 'kWh')}`));
+      const dscale = Math.max(...dayG, ...dayC.map(Math.abs), 1);
+      const dInfo = el('div', 'heat-pick hint', '棒を押すと、その1時間の数字が出ます');
+      const ditems = [];
+      for (let j = 0; j < 24; j++) {
+        const i = doy * 24 + j;
+        ditems.push({ gain: dayG[j], cond: dayC[j], label: j % 3 === 0 ? String(j) : '', title: `${j}時〜${j + 1}時`, onPick: (c) => {
+          const lp = Math.round(hr.lit[i] * 100);
+          const cT = tr == null ? '熱貫流は数えていません' : `外気温 ${hr.temp[i].toFixed(1)}℃・熱貫流 この窓で ${sgn(dayC[j] * area, 'W')} → 差し引き ${sgn((dayG[j] + dayC[j]) * area, 'W')}`;
+          pick(dbar, c, dInfo, `${mm}月${dd}日 ${j}時〜${j + 1}時：斜面日射量 ${Math.round(hr.dir[i] + hr.dif[i])} W/㎡（直達 ${Math.round(hr.dir[i])}・散乱と照り返し ${Math.round(hr.dif[i])}）、直達が当たる割合 ${lp}％ → 日射で入る熱 この窓で ${Math.round(dayG[j] * area)} W（窓1㎡あたり ${Math.round(dayG[j])} W/㎡）／${cT}`);
+        } });
       }
-      res.append(dbar, dInfo);
-      // 選んでいる時刻に入る熱（W）：講座の冷房負荷の計算と同じ並び（12:00なら11時〜12時の1時間の値）
+      const dbar = bars('heat-day', ditems, dscale);
+      res.append(dbar, el('div', 'heat-sub', '上＝日射で入る熱、下＝熱貫流（赤＝外へ逃げる、緑＝外から入る）'), dInfo);
+      // ---- 選んでいる時刻（W）：講座の負荷計算と同じ並び（12:00なら11時〜12時の1時間の値） ----
       const tw = el('div', 'heat-w');
       const renderW = () => {
         const j = Math.min(23, Math.max(0, Math.ceil(S.minutes / 60) - 1)), i = doy * 24 + j;
         const slopeW = hr.dir[i] + hr.dif[i], litA = area * hr.lit[i], wNow = (hr.dir[i] * litA + hr.dif[i] * area) * e;
-        tw.replaceChildren(
-          el('div', 'win-sum', `${mm}月${dd}日 ${j}時〜${j + 1}時に入る熱：約 ${Math.round(wNow)} W`),
-          el('div', 'heat-sub', `斜面日射量 ${Math.round(slopeW)} W/㎡（直達 ${Math.round(hr.dir[i])}・散乱と照り返し ${Math.round(hr.dif[i])}）／直達が当たる面積 ${litA.toFixed(2)}㎡（窓${area.toFixed(2)}㎡の${Math.round(hr.lit[i] * 100)}％）／η ${e.toFixed(2)}`),
-          el('div', 'heat-sub', `計算：（直達 ${Math.round(hr.dir[i])} W/㎡ × ${litA.toFixed(2)}㎡ ＋ 散乱と照り返し ${Math.round(hr.dif[i])} W/㎡ × ${area.toFixed(2)}㎡）× ${e.toFixed(2)} ＝ ${Math.round(wNow)} W`),
-        );
+        const to = hr.temp[i], cW = tr == null ? 0 : u * area * (to - tr);
+        const lines = [
+          el('div', 'win-sum', `${mm}月${dd}日 ${j}時〜${j + 1}時：日射で入る熱 約 ${Math.round(wNow)} W${tr == null ? '' : `／熱貫流 ${sgn(cW, 'W')}／差し引き ${sgn(wNow + cW, 'W')}`}`),
+          el('div', 'heat-sub', `日射：（直達 ${Math.round(hr.dir[i])} W/㎡ × 日が当たる面積 ${litA.toFixed(2)}㎡ ＋ 散乱と照り返し ${Math.round(hr.dif[i])} W/㎡ × ${area.toFixed(2)}㎡）× η ${e.toFixed(2)} ＝ ${Math.round(wNow)} W（斜面日射量 ${Math.round(slopeW)} W/㎡）`),
+        ];
+        lines.push(el('div', 'heat-sub', tr == null ? `熱貫流：${mm}月は冷暖房しない月として数えていません（外気温 ${to.toFixed(1)}℃）` : `熱貫流：U値 ${u.toFixed(2)} × ${area.toFixed(2)}㎡ ×（外気温 ${to.toFixed(1)}℃ − 室温 ${tr}℃）＝ ${sgn(cW, 'W')}`));
+        tw.replaceChildren(...lines);
       };
       renderW(); box._renderW = renderW; // 時刻を動かしたら書き直す
       res.append(tw);
-      // 月別
-      const mon = new Array(12).fill(0);
-      for (let i = 0; i < 8760; i++) mon[DOY_MONTH[Math.floor(i / 24)] - 1] += hrGain(hr, i) * e;
-      const monK = mon.map((v) => v / 1000); // kWh/㎡
-      const mmax = Math.max(...monK, 0.001);
-      const mbar = el('div', 'heat-bars heat-mon');
-      monK.forEach((v, k) => {
-        const m = k + 1, c = el('div', `hb${inMonths(m, season.h1, season.h2) ? ' heat-h' : inMonths(m, season.c1, season.c2) ? ' heat-c' : ''}`);
-        const f = el('i'); f.style.height = `${(v / mmax) * 100}%`; c.title = `${m}月`;
-        c.append(f, el('span', null, String(m))); mbar.append(c);
-        c.addEventListener('click', (ev) => { ev.stopPropagation(); pick(mbar, c, mInfo, `${m}月：入る熱 窓1㎡あたり ${kwh(v)} kWh/㎡・この窓で ${kwh(v * area)} kWh（η値を掛ける前の日射量 窓1㎡あたり ${kwh(v / e)} kWh/㎡）`); });
-      });
+      // ---- 月別 ----
+      const monG = new Array(12).fill(0), monC = new Array(12).fill(0);
+      for (let i = 0; i < 8760; i++) { const k = DOY_MONTH[Math.floor(i / 24)] - 1; monG[k] += hrGain(hr, i) * e; monC[k] += condOf(hr, i, u); }
+      for (let k = 0; k < 12; k++) { monG[k] /= 1000; monC[k] /= 1000; } // kWh/㎡
+      const mscale = Math.max(...monG, ...monC.map(Math.abs), 0.001);
       const mInfo = el('div', 'heat-pick hint', '棒を押すと、その月の数字が出ます');
-      res.append(el('div', 'heat-sub', '月ごと（オレンジ＝暖房期、青＝冷房期）'), mbar, mInfo);
-      const sum = (a, b2) => monK.reduce((s, v, k) => s + (inMonths(k + 1, a, b2) ? v : 0), 0);
-      const hK = sum(season.h1, season.h2), cK = sum(season.c1, season.c2), yK = monK.reduce((s, v) => s + v, 0);
-      const mkLine = (t, v) => el('div', 'win-sum', `${t}：この窓で ${kwh(v * area)} kWh（窓1㎡あたり ${kwh(v)} kWh/㎡）`);
-      res.append(mkLine(`暖房期（${season.h1}〜${season.h2}月）の合計`, hK), mkLine(`冷房期（${season.c1}〜${season.c2}月）の合計`, cK), mkLine('1年の合計', yK));
+      const mitems = monG.map((v, k) => {
+        const m = k + 1, c2 = monC[k], trm = roomTemp(m);
+        return { gain: v, cond: c2, label: String(m), cls: inMonths(m, season.h1, season.h2) ? 'heat-h' : inMonths(m, season.c1, season.c2) ? 'heat-c' : '', title: `${m}月`, onPick: (c) => pick(mbar, c, mInfo, `${m}月：日射で入る熱 この窓で ${kwh(v * area)} kWh（窓1㎡あたり ${kwh(v)} kWh/㎡、η掛け前の日射量 ${kwh(v / e)} kWh/㎡）／${trm == null ? '熱貫流は数えていません（冷暖房しない月）' : `熱貫流（室温${trm}℃）この窓で ${sgn(c2 * area, 'kWh')} → 差し引き ${sgn((v + c2) * area, 'kWh')}`}`) };
+      });
+      const mbar = bars('heat-mon', mitems, mscale);
+      res.append(el('div', 'heat-sub', '月ごと（上の色：オレンジ＝暖房期、青＝冷房期、灰＝冷暖房なし／下：熱貫流）'), mbar, mInfo);
+      // ---- 期間の合計 ----
+      const sum = (arr, a, b2) => arr.reduce((s, v, k) => s + (inMonths(k + 1, a, b2) ? v : 0), 0);
+      const line = (t, gK, cK, troom) => {
+        const box2 = el('div', 'heat-tot');
+        box2.append(el('b', null, t));
+        box2.append(el('div', null, `日射で入る熱 ${kwh(gK * area)} kWh　熱貫流（室温${troom}℃）${sgn(cK * area, 'kWh')}`));
+        box2.append(el('div', 'heat-net', `差し引き ${sgn((gK + cK) * area, 'kWh')}（窓1㎡あたり ${sgn(gK + cK, 'kWh/㎡')}）`));
+        return box2;
+      };
+      res.append(line(`暖房期（${season.h1}〜${season.h2}月）`, sum(monG, season.h1, season.h2), sum(monC, season.h1, season.h2), season.tH),
+        line(`冷房期（${season.c1}〜${season.c2}月）`, sum(monG, season.c1, season.c2), sum(monC, season.c1, season.c2), season.tC));
+      res.append(el('div', 'heat-sub', `1年の日射で入る熱：この窓で ${kwh(monG.reduce((s, v) => s + v, 0) * area)} kWh`));
       const det = el('details', 'heat-note');
       det.append(el('summary', null, '計算のしかた'));
-      det.append(el('p', 'hint', `日射量：NEDO 日射量データベース METPV-20（平均年）「${st.name}」（物件から約${st.km.toFixed(1)}km）の1時間ごとの水平面の直達・散乱日射量（MJ/㎡）。NEDOの閲覧システムと同じ式で、傾斜角90°・窓の向きの「斜面日射量」（直達＋散乱＋地面の照り返し〈アルベド0.2〉）にし、×1000×1000÷3600でW/㎡に直しています。直達日射は、窓の40点（横5×縦8）のうち日が当たる点の割合（庇・バルコニー・まわりの建物の影を考えた、日が当たる面積）にだけ掛け、散乱と照り返しは窓全体に掛けます。これにη値（日射熱取得率）を掛けて部屋に入る熱とし、1時間ずつ足してkWhにしています（1kWh＝3.6MJ）。日付は平均年（代表的な天気の1年）の値です。ガラスに斜めに当たると入りにくくなる性質は入れていない目安の値です。`));
+      det.append(el('p', 'hint', `日射量・気温：NEDO 日射量データベース METPV-20（平均年）「${st.name}」（物件から約${st.km.toFixed(1)}km）の1時間ごとの値。日射は、NEDOの閲覧システムと同じ式で傾斜角90°・窓の向きの「斜面日射量」（直達＋散乱＋地面の照り返し〈アルベド0.2〉）にし、×1000×1000÷3600でW/㎡に直しています。直達日射は、窓の40点（横5×縦8）のうち日が当たる点の割合（庇・バルコニー・まわりの建物の影を考えた、日が当たる面積）にだけ掛け、散乱と照り返しは窓全体に掛けて、η値（日射熱取得率）を掛けます。熱貫流は「U値 × 窓の面積 ×（外気温 − 室温）」で、暖房期は室温${season.tH}℃、冷房期は室温${season.tC}℃として、冷暖房しない月は数えていません。プラスは部屋に入る熱、マイナスは逃げる熱です。1時間ずつ足してkWhにしています（1kWh＝3.6MJ）。ガラスに斜めに当たると入りにくくなる性質、窓枠と壁の間のすき間風は入れていない目安の値です。`));
       res.append(det);
     };
     const hr = heatGet(g, d, st);
@@ -2052,8 +2104,12 @@ export function initFeatures(C) {
   function seasonRow() {
     const row = el('div', 'row wrap heat-season');
     const mk = (k) => { const s = el('select'); for (let m = 1; m <= 12; m++) { const o = el('option', null, `${m}月`); o.value = String(m); s.append(o); } s.value = String(season[k]); s.addEventListener('change', () => { season[k] = Number(s.value); save(SEASON_KEY, season); renderWindows(); }); return s; };
-    row.append(el('span', null, '日射熱の暖房期'), mk('h1'), el('span', null, '〜'), mk('h2'), el('span', null, '　冷房期'), mk('c1'), el('span', null, '〜'), mk('c2'));
-    return row;
+    const tk = (k) => { const i = el('input'); i.type = 'number'; i.min = '5'; i.max = '35'; i.step = '0.5'; i.value = String(season[k]); i.className = 'heat-eta'; i.addEventListener('change', () => { const v = Number(i.value); if (v >= 5 && v <= 35) { season[k] = v; save(SEASON_KEY, season); renderWindows(); } else toast('室温は5〜35℃で入力してください'); }); return i; };
+    row.append(el('span', null, '暖房期'), mk('h1'), el('span', null, '〜'), mk('h2'), el('span', null, '室温'), tk('tH'), el('span', null, '℃'));
+    const row2 = el('div', 'row wrap heat-season');
+    row2.append(el('span', null, '冷房期'), mk('c1'), el('span', null, '〜'), mk('c2'), el('span', null, '室温'), tk('tC'), el('span', null, '℃'));
+    const wrap = el('div', 'heat-season-box'); wrap.append(row, row2);
+    return wrap;
   }
 
   function windowGeom(b, w) {

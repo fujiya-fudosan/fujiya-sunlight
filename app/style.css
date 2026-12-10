@@ -356,3 +356,24 @@ body.viewer .heat-box, body.viewer .heat-season { display: none !important; }
 .heat-bars .hb.sel i { filter: brightness(0.7); outline: 2px solid #333; }
 .heat-pick { font-size: 12px; margin-top: 3px; padding: 4px 6px; background: #f4f5f3; border-radius: 4px; }
 .heat-pick.hint { background: none; padding: 0 2px; color: #888; }
+/* 日射熱（上）と熱貫流（下）の棒グラフ */
+.heat-bars2 { display: flex; gap: 2px; height: 110px; margin-top: 4px; }
+.heat-bars2 .hb { flex: 1; display: flex; flex-direction: column; height: 100%; position: relative; padding-bottom: 14px; cursor: pointer; min-width: 0; }
+.heat-bars2 .up { flex: 1; display: flex; align-items: flex-end; border-bottom: 1px solid #888; }
+.heat-bars2 .dn { flex: 1; display: flex; align-items: flex-start; }
+.heat-bars2 .up i, .heat-bars2 .dn i { display: block; width: 100%; min-height: 0; }
+.heat-bars2 .up i { background: #e0a43a; border-radius: 2px 2px 0 0; }
+.heat-bars2 .dn i { background: #d9534f; border-radius: 0 0 2px 2px; }
+.heat-bars2 .dn i.in { background: #5cae6a; }
+.heat-mon .hb .up i { background: #b9bcba; }
+.heat-mon .hb.heat-h .up i { background: #ef8a3a; }
+.heat-mon .hb.heat-c .up i { background: #4f8fd6; }
+.heat-bars2 .hb > span { position: absolute; bottom: 0; left: 0; right: 0; text-align: center; font-size: 10px; color: #666; }
+.heat-bars2 .hb:hover i { filter: brightness(0.9); }
+.heat-bars2 .hb.sel { background: #eef0ee; border-radius: 3px; }
+.heat-bars2 .hb.sel i { filter: brightness(0.75); }
+.heat-unit { font-size: 11px; color: #666; margin-left: 2px; }
+.heat-tot { margin-top: 6px; font-size: 13px; padding: 4px 6px; border-left: 3px solid #e0a43a; }
+.heat-net { font-weight: 600; }
+.heat-season-box { margin-top: 8px; }
+body.viewer .heat-season-box { display: none !important; }
