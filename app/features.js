@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=154';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=154';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=155';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=155';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -174,7 +174,7 @@ export function initFeatures(C) {
       const r = { g: [it.ring], b: base, t: base + it.H, h: it.H, s: it.floors ?? null, u: 'added', y: null, c: it.created?.slice(0, 10) ?? null, ht: null, l2: 0, w: null };
       const nb = mkBuilding(it.id, r, { userItem: it, kind: 'extra' });
       nb.H = it.H; nb.top = base + it.H; nb.lod1H = it.H; nb.estimated = false; nb.deleted = false; nb.state = 'added';
-      return nb;
+      return it.levels?.length > 1 ? applyLevels(nb, it.levels, it.slope) : nb;
     });
   }
   /**
@@ -318,7 +318,7 @@ export function initFeatures(C) {
         const r = { g: [a.ring], b: base, t: base + a.H, h: a.H, s: a.floors ?? null, u: 'added', y: null, c: a.created?.slice(0, 10) ?? null, ht: null, l2: 0, w: null };
         const nb = mkBuilding(a.id, r, { userItem: a, kind: 'extra' });
         nb.H = a.H; nb.top = base + a.H; nb.lod1H = a.H; nb.estimated = false; nb.deleted = false; nb.state = 'added';
-        out.push(applyShape(nb, a.cuts, a.slope));
+        out.push(a.levels?.length > 1 ? applyLevels(nb, a.levels, a.slope) : applyShape(nb, a.cuts, a.slope));
         continue;
       }
       const base = S.groundZ ?? 0;
@@ -480,8 +480,13 @@ export function initFeatures(C) {
   /** 選択中の建物への変更（検討プラン中なら検討プランへ、現況ならデータ修正へ） */
   function editBuilding(b, patch) {
     if (b.userItem) { // 手で追加した建物（計画建物・地図にない既存建物）は、その建物自体を書き換える
-      if (Number.isFinite(patch.H)) { b.userItem.H = patch.H; b.userItem.floors = Math.max(1, Math.round(patch.H / 3)); }
-      if (patch.ring) { b.userItem.ring = patch.ring; delete b.userItem.rect; }
+      const ui = b.userItem;
+      if (patch.ring && ui.levels) { delete ui.levels; } // 外周を全部描き直したら、階ごとの形はやめて1つの形に戻す
+      if (Number.isFinite(patch.H)) {
+        if (ui.levels?.length > 1) { const f = patch.H / ui.H; ui.levels.forEach((l) => { l.h = Math.round(l.h * f * 100) / 100; }); syncLevelItem(ui); } // 階ごとの建物：各階の高さを同じ割合で変える
+        else { ui.H = patch.H; ui.floors = Math.max(1, Math.round(patch.H / 3)); }
+      }
+      if (patch.ring) { ui.ring = patch.ring; delete ui.rect; }
       if ('slope' in patch) { if (patch.slope) b.userItem.slope = patch.slope; else delete b.userItem.slope; }
       if ('demolish' in patch) b.userItem.demolish = patch.demolish;
       persist(b); C.applyHeights(); C.refreshAll();
@@ -553,7 +558,7 @@ export function initFeatures(C) {
     if (!S.scenario && !b.userItem) { toast('既存建物の形の変更は、検討プランを作成してから行ってください'); return; }
     const a = b.userItem;
     const nF = a?.levels?.length > 1 ? a.levels.length : Math.round(a?.floors || (a ? a.H / 3 : 0));
-    if (b.kind === 'plan' && nF >= 2) { floorPick(b, nF); return; } // 2階建て以上の計画建物：全体か、1つの階だけかを選ぶ
+    if (a && nF >= 2) { floorPick(b, nF); return; } // 2階建て以上の計画建物・地図にない建物：全体か、1つの階だけかを選ぶ
     shapeWhole(b);
   });
   function shapeWhole(b) {
@@ -1918,7 +1923,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=154`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=155`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -1931,7 +1936,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=154`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=155`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2417,7 +2422,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=154`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=155`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
