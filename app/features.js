@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=184';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=184';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=185';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=185';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -818,10 +818,12 @@ export function initFeatures(C) {
       { const o = el('option', null, 'なし（閉じたガレージ）'); o.value = '-1'; osel.append(o); }
       osel.value = G.gr.open === -1 ? '-1' : G.open ? String(G.open.i) : '-1';
       osel.addEventListener('change', () => { G.gr.open = Number(osel.value); persist(b); C.scheduleDraw(); });
+      const fix = el('button', 'mini', '形を直す'); fix.type = 'button';
+      fix.addEventListener('click', () => { const ring = G.gr.ring.map((q) => q.slice()); loadPC(); startDraw('garage', b.id, G.h, { gi: G.gi, ref: [outline1F(b).map(([x, y]) => S.proj.toLL(x, y))], pieces: [{ op: 'add', ring }], acc: ring, editShape: true }); });
       const del = el('button', 'mini', '削除'); del.type = 'button';
       del.addEventListener('click', () => { a.garages.splice(G.gi, 1); if (!a.garages.length) delete a.garages; persist(b); C.applyHeights(); C.refreshAll(); C.selectBuilding(b.id); });
       const inner = G.edges.filter((e) => !e.outer).reduce((t, e) => t + e.L, 0), outer = G.edges.filter((e) => e.outer).reduce((t, e) => t + e.L, 0);
-      const row = el('div', 'row wrap heat-row'); row.append(lab('天井高 ', hin, 'm'), lab(' シャッター（開口） ', osel), del);
+      const row = el('div', 'row wrap heat-row'); row.append(lab('天井高 ', hin, 'm'), lab(' シャッター（開口） ', osel), fix, del);
       li.append(row, el('div', 'heat-sub', `外側の壁（柱と外壁材のみ）${outer.toFixed(1)}m・室内との間の壁 ${inner.toFixed(1)}m`));
       ul.append(li);
     }
@@ -830,7 +832,7 @@ export function initFeatures(C) {
   $('garageDraw').addEventListener('click', () => {
     const b = S.selected; if (!b?.userItem) return;
     const h = Number($('garageH').value); if (!(h >= 1.8 && h <= 6)) { toast('天井高は1.8〜6mで入力してください'); return; }
-    startDraw('garage', b.id, h, { ref: [outline1F(b).map(([x, y]) => S.proj.toLL(x, y))] });
+    startDraw('garage', b.id, h, { ref: [outline1F(b).map(([x, y]) => S.proj.toLL(x, y))] }); // 新しく追加
   });
   /** 階ごとの値から、建物全体の外周（1階）・高さ・階数をそろえる */
   function syncLevelItem(a) { a.ring = a.levels[0].ring; a.H = Math.round(a.levels.reduce((t, l) => t + l.h, 0) * 100) / 100; a.floors = a.levels.length; delete a.rect; }
@@ -852,7 +854,7 @@ export function initFeatures(C) {
   S.drawRect = false;
   function drawGuide() {
     const dm = S.drawMode; if (!dm) return '';
-    if (dm.kind === 'garage') return 'ビルトインガレージ：' + drawGuide0(dm);
+    if (dm.kind === 'garage') return drawGuide0(dm);
     return drawGuide0(dm);
   }
   function drawGuide0(dm) {
@@ -1129,6 +1131,12 @@ export function initFeatures(C) {
   function startDraw(kind, bid, h, extra = {}) {
     S.drawMode = { kind, bid, pts: [], h, ...extra }; // extra：階ごとに描くときの情報（描いた階・階数など）
     $('drawBar').hidden = false;
+    { // いま何を描いているか（ガレージの追加・修正は青い枠と見出しで分かるように）
+      const gar = kind === 'garage';
+      $('drawBar').classList.toggle('garage', gar);
+      const md = $('drawMode'); md.hidden = !gar;
+      if (gar) md.textContent = extra.gi != null ? `ビルトインガレージ${extra.gi + 1}を修正中（天井高 ${h}m）` : `ビルトインガレージを追加中（天井高 ${h}m）`;
+    }
     $('drawRect').setAttribute('aria-pressed', String(S.drawRect));
     $('drawRect').classList.toggle('on', S.drawRect);
     $('drawAlign').hidden = !S.drawRect || kind === 'roofline';
@@ -1437,9 +1445,11 @@ export function initFeatures(C) {
     }
     if (dm.kind === 'garage') {
       const b = S.byId.get(dm.bid); const a = b?.userItem; if (!a) return;
-      a.garages = [...(a.garages || []), { ring: snapToOutline(b, ring), h: dm.h }];
+      const r2 = snapToOutline(b, ring);
+      if (dm.gi != null && a.garages?.[dm.gi]) { const gr = a.garages[dm.gi]; if (gr.ring.length !== r2.length) delete gr.open; gr.ring = r2; } // 形を直した（角の数が変わったらシャッターの辺は選び直し）
+      else a.garages = [...(a.garages || []), { ring: r2, h: dm.h }];
       persist(b); C.applyHeights(); C.refreshAll(); C.selectBuilding(b.id);
-      toast(`ビルトインガレージを追加しました（${a.garages.length}か所目）`);
+      toast(dm.gi != null ? `ビルトインガレージ${dm.gi + 1}の形を直しました` : `ビルトインガレージを追加しました（${a.garages.length}か所目）`);
       return;
     }
     if (dm.kind === 'plan') addPlan(ring, null, Number($('planH').value) || 9);
@@ -2089,7 +2099,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=184`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=185`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2102,7 +2112,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=184`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=185`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2623,7 +2633,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=184`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=185`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;

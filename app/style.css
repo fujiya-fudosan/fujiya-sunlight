@@ -456,3 +456,5 @@ body.viewer .u-man { display: none !important; }
 body:not(.viewer) .win-marker { cursor: pointer; pointer-events: auto; }
 .win-marker.sel { border-bottom-color: #1e7bd6 !important; filter: drop-shadow(0 0 2px #1e7bd6) drop-shadow(0 0 1px #fff); transform-origin: center; }
 .win-card.sel { border-color: #1e7bd6; box-shadow: 0 0 0 2px rgba(30,123,214,.35); }
+.draw-bar.garage { border-color: #1e7bd6; box-shadow: 0 0 0 3px rgba(30,123,214,.25), 0 2px 8px rgba(0,0,0,.2); }
+.draw-mode { flex-basis: 100%; text-align: center; font-weight: 700; color: #fff; background: #1e7bd6; border-radius: 6px; padding: 3px 8px; }
