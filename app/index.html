@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=188" rel="stylesheet">
+<link href="style.css?v=189" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -581,6 +581,8 @@
       <button id="drawSame" type="button" hidden>下の階と同じ</button>
       <button id="drawAddPiece" type="button" title="いま描いた形を足して、続けて次の形を描きます">＋この形を足す</button>
       <button id="drawSubPiece" type="button" title="いま描いた形を、それまでの形から引いて（切り欠いて）、続けて次の形を描きます">－この形を引く</button>
+      <button id="drawDim" type="button" hidden title="置いた点を角にして、横・縦の長さを数字で入れて長方形を描きます（Rキーでも開けます）">寸法で入力（R）</button>
+      <span id="dimBox" class="edge-move" hidden><span id="dimLabW">横</span> <input id="dimW" type="number" step="0.01" inputmode="decimal"> m　<span id="dimLabD">縦</span> <input id="dimD" type="number" step="0.01" inputmode="decimal"> m <button id="dimGo" type="button" class="primary">この寸法で描く</button> <button id="dimClose" type="button">閉じる</button><small id="dimHint"></small></span>
       <button id="drawUndo" type="button">1点戻す</button>
       <button id="drawCheck" type="button" title="数字やつまみを隠して、完了したときの形だけを表示します">確認</button>
       <button id="drawDone" type="button" class="primary">完了</button>
@@ -592,6 +594,6 @@
   </main>
 </div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script type="module" src="app.js?v=188"></script>
+<script type="module" src="app.js?v=189"></script>
 </body>
 </html>
