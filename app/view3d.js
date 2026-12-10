@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ } from './shadow.js?v=131';
-import { sunLight } from './sun.js?v=131';
+import { roofFacets, planeZ } from './shadow.js?v=132';
+import { sunLight } from './sun.js?v=132';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -195,12 +195,20 @@ export function createView3D(C) {
     const g0 = S.groundZ ?? 0;
     for (const w of list) {
       const a = (w.normalAz * Math.PI) / 180, nx = Math.sin(a), ny = Math.cos(a);
-      const m = new THREE.Mesh(winGeo, w.lit ? winLit : w.part ? winPart : winDark);
+      const W = w.ww || 1.69, H = w.wh || 2.03;
       const px = w.x - nx * 0.22, py = w.y - ny * 0.22, pz = w.z - g0; // 壁面のすぐ外側
-      m.position.set(px, py, pz);
-      m.up.set(0, 0, 1);
-      m.lookAt(px + nx, py + ny, pz);
-      m.scale.set(w.ww || 1.69, w.wh || 2.03, 1);
+      const place = (o, x, y, z, sx, sy) => { o.position.set(x, y, z); o.up.set(0, 0, 1); o.lookAt(x + nx, y + ny, z); o.scale.set(sx, sy, 1); return o; };
+      if (w.part && w.cells?.length === 9) {
+        // 一部に日が当たる窓：9マス（横3×縦3）ごとに、日が当たるマスは黄色、影のマスは暗くする
+        const tx = Math.cos(a), ty = -Math.sin(a); let k = 0;
+        for (const u of [-1 / 3, 0, 1 / 3]) for (const v of [-1 / 3, 0, 1 / 3]) {
+          const lit = w.cells[k++];
+          winGroup.add(place(new THREE.Mesh(winGeo, lit ? winLit : winDark), px + tx * u * W, py + ty * u * W, pz + v * H, W / 3 + 0.01, H / 3 + 0.01));
+        }
+        const f = place(new THREE.Object3D(), px, py, pz, W, H); f.add(new THREE.LineSegments(winEdge, winFrame)); winGroup.add(f); // 窓の枠
+        continue;
+      }
+      const m = place(new THREE.Mesh(winGeo, w.lit ? winLit : w.part ? winPart : winDark), px, py, pz, W, H);
       m.add(new THREE.LineSegments(winEdge, winFrame)); // 窓の枠
       winGroup.add(m);
     }

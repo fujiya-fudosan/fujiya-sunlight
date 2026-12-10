@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=131';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=131';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=132';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=132';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1764,7 +1764,8 @@ export function initFeatures(C) {
   const WIN_MAX_AZ = 80; // 太陽が壁の正面からこの角度以上ずれていたら、窓に日が当たらないとみなす
   const WIN_PART_MIN = 3; // 9点のうち、この数以上に日が当たれば「一部」
   /** 窓の日当たり：2＝窓全体に当たる、1＝一部に当たる（9点中3点以上）、0＝当たらない */
-  function winLight(g, pts, sun) {
+  function winLight(g, pts, sun, cells) {
+    if (cells) cells.length = 0;
     if (!sun || sun.altitude <= 0 || azDiff(sun.azimuth, g.normalAz) >= WIN_MAX_AZ) return 0; // 壁とほぼ平行な光は数えない
     // まず窓全体（判定点すべて）に影を落とす可能性のある建物だけに絞り、9点はその中で判定する（計算を軽くするため）
     let zmin = Infinity, r = 0;
@@ -1781,7 +1782,7 @@ export function initFeatures(C) {
       if (b.deleted || b.top <= zmin) continue;
       if (b.parts) { for (const p of b.parts) if (hit(p)) { cands.push(b); break; } } else if (hit(b)) cands.push(b);
     }
-    let n = 0; for (const p of pts) if (isSunlit(p.x, p.y, p.z, sun, cands, null)) n++;
+    let n = 0; for (const p of pts) { const on = isSunlit(p.x, p.y, p.z, sun, cands, null); if (on) n++; if (cells) cells.push(on); } // cells：9マスそれぞれに日が当たるか
     return n === pts.length ? 2 : n >= WIN_PART_MIN ? 1 : 0; // 角をかすめる程度（2点以下）は「当たらない」
   }
   /** 1日の窓の日当たり（5分刻み）。区間 { from, to, st } の並び */
@@ -2059,8 +2060,8 @@ export function initFeatures(C) {
       const b = S.byId.get(bid); if (!b || b.deleted) continue;
       for (const w of ws) {
         const g = windowGeom(b, w); if (!g) continue;
-        const d = winDims(w), st = winLight(g, winSamples(g, d), sun);
-        list.push({ id: w.id, x: g.x, y: g.y, z: g.z, normalAz: g.normalAz, ww: d.w, wh: d.h, lit: st === 2, part: st === 1 });
+        const d = winDims(w), cells = [], st = winLight(g, winSamples(g, d), sun, cells);
+        list.push({ id: w.id, x: g.x, y: g.y, z: g.z, normalAz: g.normalAz, ww: d.w, wh: d.h, lit: st === 2, part: st === 1, cells: st === 1 ? cells : null });
       }
     }
     for (const it of list) { const mk = document.querySelector(`.win-marker[data-wid="${it.id}"]`); mk?.classList.toggle('lit', it.lit); mk?.classList.toggle('part', it.part); }
