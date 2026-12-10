@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=176';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=176';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=177';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=177';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1504,6 +1504,11 @@ export function initFeatures(C) {
   }
   // 選択中の建物の追加情報・ツール
   function renderBuildingExtra(b) {
+    // 途中で止まっても、窓・バルコニー・日影の原因の欄は必ず作り直す（止まると窓の編集や冷暖房負荷が出なくなるため）
+    try { renderBuildingExtra0(b); } catch (e) { console.error(e); }
+    finally { for (const f of [renderWindows, renderAttach, renderCauses]) { try { f(); } catch (e) { console.error(e); } } }
+  }
+  function renderBuildingExtra0(b) {
     $('shapeTools').hidden = false;
     $('planTools').hidden = !b.userItem;
     $('bldgDelete').hidden = !!b.userItem;
@@ -1561,7 +1566,6 @@ export function initFeatures(C) {
     $('slopeNote').textContent = sl ? `反映中：${wallTxt || '斜線は効いていません'}。最も高い部分 ${(b.top - b.base).toFixed(1)}m（入力した高さ ${b.H.toFixed(1)}m）` : ([1, 2, 3].includes(dk) ? `この場所は建物データでは第${dk}種高度地区です。` : dk === 4 ? 'この場所は建物データでは斜線のない高度地区（最高限度・最低限度の指定のみ）です。' : '');
     $('editTarget').textContent = b.kind === 'plan' ? `計画建物（検討プラン「${S.scenario?.name}」）` : b.kind === 'extra' ? (b.userItem.ex ? `地図にない既存建物（検討プラン「${S.scenario?.name}」だけ）` : '地図にない既存建物（現況に追加、すべての検討プランに反映）') : S.scenario ? `検討プラン「${S.scenario.name}」だけに保存（ほかの検討プランには反映しません）` : '現況のデータ修正（すべての検討プランに反映されます）';
     renderLevels(b);
-    renderWindows(); renderAttach(); renderCauses();
   }
   // ---------- 一部の高さを変える（ポーチ・下屋など） ----------
   /** 既存建物の今の「一部の高さ」（検討プラン中はそのプランの値） */
@@ -2003,7 +2007,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=176`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=177`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2016,7 +2020,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=176`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=177`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2537,7 +2541,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=176`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=177`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;

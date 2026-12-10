@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=176';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=176';
-import { initFeatures, noteSaved } from './features.js?v=176';
-import { createView3D, RADIUS_3D } from './view3d.js?v=176';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=177';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=177';
+import { initFeatures, noteSaved } from './features.js?v=177';
+import { createView3D, RADIUS_3D } from './view3d.js?v=177';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -527,7 +527,7 @@ function refreshAll() {
   updateBuildingLayer();
   computeTimeline();
   scheduleDraw();
-  if (S.selected) renderBuilding();
+  if (S.selected) { try { renderBuilding(); } catch (e) { console.error(e); } } // 建物の欄で止まっても、窓などの欄は作り直す
   renderDataInfo();
   F.onRefresh();
   if (S.viewOnly) renderViewer();
@@ -569,7 +569,7 @@ function selectBuilding(id) {
   $('bldgSection').hidden = !S.selected;
   $('navBldg').hidden = !S.selected; // 見出しの「選択した建物」は建物を選んでいるときだけ
   placeBuildingSection();
-  if (S.selected) { renderBuilding(); openSheet(true); $('bldgSection').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+  if (S.selected) { try { renderBuilding(); } catch (e) { console.error(e); F.onRefresh(); } openSheet(true); $('bldgSection').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
   else F.onRefresh();
   scheduleDraw(); // 選んだ建物の影の強調を描き直す
 }
