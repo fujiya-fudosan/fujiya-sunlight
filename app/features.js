@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=141';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=141';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=142';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=142';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1854,7 +1854,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=141`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=142`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -1867,7 +1867,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=141`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=142`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2078,7 +2078,7 @@ export function initFeatures(C) {
         return { cool: inMonths(m, season.c1, season.c2), gain: v, cIn: monIn[k], cOut: monOut[k], label: String(m), cls: inMonths(m, season.h1, season.h2) ? 'heat-h' : inMonths(m, season.c1, season.c2) ? 'heat-c' : '', title: `${m}月`, onPick: (c) => pick(mbar, c, mInfo, `${m}月：日射で入る熱 この窓で ${kwh(v * area)} kWh（窓1㎡あたり ${kwh(v)} kWh/㎡、η掛け前の日射量 ${kwh(v / e)} kWh/㎡）／${trm == null ? '熱貫流は数えていません（冷暖房しない月）' : `熱貫流（室温${trm}℃）この窓で 入る ${kwh(monIn[k] * area)} kWh・逃げる ${kwh(-monOut[k] * area)} kWh（合計 ${sgn(c2 * area, 'kWh')}）→ 差し引き ${sgn((v + c2) * area, 'kWh')}`}`) };
       });
       const mbar = bars('heat-mon', mitems, mscale);
-      res.append(el('div', 'heat-sub', '月ごと（上＝部屋に入る熱：日射〈オレンジ＝暖房期、青＝冷房期、灰＝冷暖房なし〉＋熱貫流で入る分〈薄い色〉／下＝熱貫流で逃げる熱。熱貫流は冷房期がオレンジ系、それ以外は青系）'), mbar, mInfo);
+      res.append(el('div', 'heat-sub', '月ごと（上＝部屋に入る熱：日射〈オレンジ、冷暖房しない月は灰〉＋熱貫流で入る分〈薄い色〉／下＝熱貫流で逃げる熱。熱貫流は冷房期がオレンジ系、それ以外は青系）'), mbar, mInfo);
       // ---- 期間の合計 ----
       const sum = (arr, a, b2) => arr.reduce((s, v, k) => s + (inMonths(k + 1, a, b2) ? v : 0), 0);
       const line = (t, gK, cK, troom) => {
