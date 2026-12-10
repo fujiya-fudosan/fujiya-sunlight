@@ -383,3 +383,12 @@ details.heat-box:not([open]) { padding-bottom: 0; }
 .heat-bars2 .dn i.warm.in { background: #9cc1ea; }
 .heat-bars2 .dn i.cool { background: #e07b1f; }
 .heat-bars2 .dn i.cool.in { background: #f5c08c; }
+.heat-bars2 .stk { display: flex; flex-direction: column; justify-content: flex-end; width: 100%; height: 100%; }
+.heat-bars2 .up .stk i { border-radius: 0; }
+.heat-bars2 .up .stk i:first-child { border-radius: 2px 2px 0 0; }
+.heat-bars2 .up i.g { background: #e0a43a; }
+.heat-mon .hb .up i.g { background: #b9bcba; }
+.heat-mon .hb.heat-h .up i.g { background: #ef8a3a; }
+.heat-mon .hb.heat-c .up i.g { background: #4f8fd6; }
+.heat-bars2 .up i.warm.in { background: #9cc1ea; }
+.heat-bars2 .up i.cool.in { background: #f5c08c; }
