@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=164';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=164';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=165';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=165';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1992,7 +1992,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=164`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=165`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2005,7 +2005,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=164`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=165`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2474,7 +2474,7 @@ export function initFeatures(C) {
       card.append(causeList((m) => { const sun = sunPosition(jstDate(S.ymd, m), lat, lng); if (azDiff(sun.azimuth, g.normalAz) >= WIN_MAX_AZ) return 'back'; return sunBlocker(g.x, g.y, g.z, sun, S.buildings, null); }));
       if (!S.viewOnly) card.append(heatPanel(b, w, g)); // 日射熱は社内用（お客様用の画面には出さない）
       card.dataset.wid = w.id;
-      edit.addEventListener('click', () => { if (!card.querySelector('.win-edit')) card.insertBefore(windowEditor(w), head.nextSibling); });
+      edit.addEventListener('click', () => { if (card.querySelector('.win-edit')) return; const ed = windowEditor(w); card.insertBefore(ed, head.nextSibling); card.append(ed._btns); });
       // カードを押すと、地図上でその窓を目立たせる（ボタン・入力欄を押したときは除く）
       card.addEventListener('click', (e) => { if (e.target.closest('button, input, select, textarea, .win-edit')) return; focusWindow(w, g, card); });
       card.classList.add('clickable');
@@ -2492,7 +2492,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=164`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=165`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -2887,7 +2887,8 @@ export function initFeatures(C) {
     });
     cancel.addEventListener('click', () => { Object.assign(w, orig); for (const k of ['t', 'ww', 'wh', 'edge']) if (orig[k] === undefined) delete w[k]; saveWin(); renderWindows(); C.scheduleDraw(); });
     row.append(ok, cancel);
-    box.append(lab('名前', name), lab('設置する壁', wall), lab('窓の種類', type), lab('幅（m）', ww), lab('高さ（m）', wh), floors, lab('中心の高さ（地面から・m）', h), lab('壁の上の位置（外から見て左端0〜右端100）', posRow(pos, posV)), row);
+    box.append(lab('名前', name), lab('設置する壁', wall), lab('窓の種類', type), lab('幅（m）', ww), lab('高さ（m）', wh), floors, lab('中心の高さ（地面から・m）', h), lab('壁の上の位置（外から見て左端0〜右端100）', posRow(pos, posV)));
+    row.classList.add('win-edit-btns'); box._btns = row; // 完了・やめるは、カードのいちばん下（窓の熱の出入りの欄の下）に置く
     return box;
   }
   // すべての窓の「いま日が当たっているか」を3D表示と地図の印に反映する
