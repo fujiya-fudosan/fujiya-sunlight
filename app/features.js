@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=162';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=162';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=163';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=163';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -434,10 +434,22 @@ export function initFeatures(C) {
     renderScenList();
     if (S.scenario === sc) focusScenario(sc);
   });
+  // 新規作成するプランの断熱性能の選択欄（初期値：等級5・窓 Low-E複層 2.33・ドア ジエスタ2 k4）
+  const fillPerfSel = () => {
+    const opt = (sel, items, cur) => { for (const [k, t] of items) { const o = el('option', null, t); o.value = k; sel.append(o); } sel.value = cur; };
+    opt($('scenGrade'), [['g4', '等級4（UA 0.87）'], ['g5', '等級5（UA 0.60）'], ['g6', '等級6（UA 0.46）']], 'g5');
+    opt($('scenWin'), Object.entries(WIN_U).map(([k, v]) => [k, `${v.name}（U ${v.u.toFixed(2)}）`]), 'std');
+    opt($('scenDoor'), Object.entries(DOOR_U).map(([k, v]) => [k, `${v.name}（U ${v.u.toFixed(2)}）`]), 'k4');
+    $('scenGrade').addEventListener('change', () => { // 等級6は窓・ドアも高断熱のものに。等級4・5は今までの初期値に戻す
+      const g6 = $('scenGrade').value === 'g6';
+      $('scenWin').value = g6 ? 'tw2' : 'std'; $('scenDoor').value = g6 ? 'st1' : 'k4';
+    });
+  };
   $('scenNew').addEventListener('click', () => {
     if (!S.target) { toast('先に対象物件を指定してください'); return; }
     const name = ($('scenName').value || '').trim().slice(0, 40) || `建て替え想定${S.scenarios.length + 1}`;
-    const sc = { id: uid('sc'), name, created: new Date().toISOString(), target: { lat: S.target.lat, lng: S.target.lng, name: S.target.name, address: S.target.address || '' }, changes: {}, added: [] };
+    const perf = { grade: $('scenGrade').value, winU: WIN_U[$('scenWin').value]?.u ?? U_DEF, doorU: DOOR_U[$('scenDoor').value]?.u ?? DOOR_U.k4.u, win: $('scenWin').value, door: $('scenDoor').value };
+    const sc = { id: uid('sc'), name, created: new Date().toISOString(), target: { lat: S.target.lat, lng: S.target.lng, name: S.target.name, address: S.target.address || '' }, changes: {}, added: [], perf };
     S.scenarios.push(sc); saveScen(); $('scenName').value = '';
     setScenario(sc.id); toast(`検討プラン「${name}」を作成しました`);
   });
@@ -1838,8 +1850,8 @@ export function initFeatures(C) {
   /** お客様用URLに入れる窓：対象建物・計画建物と、物件から30m以内の建物に付いた窓だけ（以前の別の物件の窓は入れない） */
   const VIEW_WIN_RANGE = 30;
   /** お客様用URLに入れる冷暖房負荷の設定（窓のある建物の分と、期間・室温） */
-  const viewLoad = () => { const h = viewHost(); return { c: h && loadStore[h.id] ? { [h.id]: loadStore[h.id] } : {}, s: { h1: season.h1, h2: season.h2, c1: season.c1, c2: season.c2, tH: season.tH, tC: season.tC } }; };
-  const setViewLoad = (v) => { if (v && typeof v === 'object') { if (v.c && typeof v.c === 'object') for (const [k, c] of Object.entries(v.c)) if (c && typeof c === 'object') loadStore[k] = c; if (v.s && typeof v.s === 'object') for (const k of ['h1', 'h2', 'c1', 'c2', 'tH', 'tC']) if (Number.isFinite(v.s[k])) season[k] = v.s[k]; } };
+  const viewLoad = () => { const h = viewHost(); return { pf: perfNow(), c: h ? { [h.id]: loadCfg(h) } : {}, s: { h1: season.h1, h2: season.h2, c1: season.c1, c2: season.c2, tH: season.tH, tC: season.tC } }; };
+  const setViewLoad = (v) => { if (v && typeof v === 'object') { viewPerf = v.pf && typeof v.pf === 'object' ? { grade: String(v.pf.grade || ''), winU: Number(v.pf.winU) || undefined, doorU: Number(v.pf.doorU) || undefined } : null; if (v.c && typeof v.c === 'object') for (const [k, c] of Object.entries(v.c)) if (c && typeof c === 'object') loadStore[k] = c; if (v.s && typeof v.s === 'object') for (const k of ['h1', 'h2', 'c1', 'c2', 'tH', 'tC']) if (Number.isFinite(v.s[k])) season[k] = v.s[k]; } };
   const viewWindows = () => {
     const out = {};
     for (const [id, list] of Object.entries(S.windows || {})) {
@@ -1933,16 +1945,27 @@ export function initFeatures(C) {
   const SEASON_KEY = 'fujiya-sunlight-heat-season-v1';
   const season = Object.assign({ h1: 11, h2: 4, c1: 6, c2: 9, tH: 22, tC: 25 }, load(SEASON_KEY, {}));
   const U_DEF = 2.33; // 窓の熱貫流率 W/(㎡・K) の初期値
-  // 玄関ドアのU値：LIXIL ジエスタ2 k4仕様 2.04・k2仕様 1.79 W/(㎡・K)〜（LIXIL商品ページ）
-  const DOOR_U = { k4: { name: 'ジエスタ2 k4仕様', u: 2.04 }, k2: { name: 'ジエスタ2 k2仕様', u: 1.79 } };
-  const winU = (w) => (Number.isFinite(w.uv) && w.uv > 0 && w.uv <= 10 ? w.uv : isDoor(w) ? DOOR_U.k4.u : U_DEF);
+  // 窓のU値（LIXILビジネス情報「木造用 開口部（平成28年省エネ基準対応）」単体引違い窓の開口部の熱貫流率）
+  const WIN_U = {
+    std: { name: 'Low-E複層', u: 2.33 },
+    s2h: { name: 'サーモスII-H Low-E複層・アルゴン', u: 1.78 }, // ブリッジ枠、ガラス中央部1.2以下（RWG154）
+    tw2: { name: 'TW Low-E複層・アルゴン', u: 1.62 }, // ガラス中央部1.1以下（RWG236）
+    tw3: { name: 'TW トリプル・アルゴン', u: 1.29 }, // ガラス中央部0.78以下（RWG235）
+  };
+  // 玄関ドアのU値：LIXIL ジエスタ2 k4仕様 2.04・k2仕様 1.79、グランデル2 ST1 1.11・HG1 0.79（採光なし、自己適合宣言書 DWG039）
+  const DOOR_U = { k4: { name: 'ジエスタ2 k4仕様', u: 2.04 }, k2: { name: 'ジエスタ2 k2仕様', u: 1.79 }, st1: { name: 'グランデル2 ST1（採光なし）', u: 1.11 }, hg1: { name: 'グランデル2 HG1（採光なし）', u: 0.79 } };
+  // 検討プランの断熱性能（新規作成のときに選ぶ）。お客様用の画面では送られてきた値を使う
+  let viewPerf = null;
+  const perfNow = () => S.scenario?.perf || viewPerf || null;
+  const winU = (w) => (Number.isFinite(w.uv) && w.uv > 0 && w.uv <= 10 ? w.uv : isDoor(w) ? (perfNow()?.doorU ?? DOOR_U.k4.u) : (perfNow()?.winU ?? U_DEF));
+  fillPerfSel();
   const inMonths = (m, a, b) => (a <= b ? m >= a && m <= b : m >= a || m <= b);
   const nearestMetpv = (lat, lng) => METPV_PTS.map((p) => ({ ...p, km: Math.hypot((p.lat - lat) * 111.0, (p.lng - lng) * 111.0 * Math.cos((lat * Math.PI) / 180)) })).sort((p, q) => p.km - q.km)[0];
   const metpvData = new Map(); // code → Promise<Uint16Array(17520)>（前半8760＝直達、後半8760＝散乱）
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=162`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=163`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -1955,7 +1978,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=162`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=163`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2442,7 +2465,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=162`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=163`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -2455,7 +2478,12 @@ export function initFeatures(C) {
   const LOAD_KEY = 'fujiya-sunlight-load-v1';
   const loadStore = load(LOAD_KEY, {});
   const UA_PRESET = { g4: { name: '等級4（0.87）', ua: 0.87 }, g5: { name: '等級5・ZEH（0.60）', ua: 0.60 }, g6: { name: '等級6（0.46）', ua: 0.46 } };
-  const loadCfg = (b) => Object.assign({ ua: 0.60, ins: 'ceil', n: 4, app: 500, ach: 0.5, rhH: 40, rhC: 60, areaOv: null, copH: 3, copC: 3, price: 31 }, loadStore[b.id] || {});
+  const loadCfg = (b) => {
+    const g = UA_PRESET[perfNow()?.grade] ? perfNow().grade : 'g5'; // UA値の初期値は検討プランの断熱等級
+    const c = Object.assign({ ua: UA_PRESET[g].ua, ins: 'ceil', n: 4, app: 500, ach: 0.5, rhH: 40, rhC: 60, areaOv: null, copH: 3, copC: 3, price: 31 }, loadStore[b.id] || {});
+    if (!('uaMode' in c)) c.uaMode = Object.keys(UA_PRESET).find((k) => Math.abs(UA_PRESET[k].ua - c.ua) < 1e-6) ?? '';
+    return c;
+  };
   const saveLoadCfg = (b, c) => { loadStore[b.id] = c; save(LOAD_KEY, loadStore); };
   const PSN_S = 60, PSN_L = 60; // 1人あたりの発熱（座って軽い作業：合計約120W）W
   const ringArea = (r) => { let a = 0; for (let i = 0; i < r.length; i++) { const [x1, y1] = r[i], [x2, y2] = r[(i + 1) % r.length]; a += x1 * y2 - x2 * y1; } return Math.abs(a) / 2; };

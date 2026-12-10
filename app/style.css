@@ -435,3 +435,5 @@ body.viewer #navLoad { display: none; }
 .pos-row .win-posv { min-width: 2.5em; text-align: right; }
 .edit-btns { display: flex; gap: 8px; margin-top: 4px; padding-top: 8px; border-top: 1px solid #cfdcd6; }
 .edit-btns > button { flex: 1; min-height: 40px; }
+.scen-perf { gap: 6px 10px; margin-top: 6px; font-size: 12.5px; }
+.scen-perf select { max-width: 100%; }
