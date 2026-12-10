@@ -379,3 +379,7 @@ body.viewer .heat-box, body.viewer .heat-season { display: none !important; }
 body.viewer .heat-season-box { display: none !important; }
 details.heat-box > summary.heat-title { cursor: pointer; padding: 2px 0; }
 details.heat-box:not([open]) { padding-bottom: 0; }
+.heat-bars2 .dn i.warm { background: #2f6db5; }
+.heat-bars2 .dn i.warm.in { background: #9cc1ea; }
+.heat-bars2 .dn i.cool { background: #e07b1f; }
+.heat-bars2 .dn i.cool.in { background: #f5c08c; }
