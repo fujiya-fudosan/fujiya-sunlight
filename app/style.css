@@ -395,3 +395,13 @@ details.heat-box:not([open]) { padding-bottom: 0; }
 .heat-mon .hb.heat-c .up i.g { background: #ef8a3a; }
 .heat-use { gap: 2px; }
 .heat-row.off select, .heat-row.off .heat-eta { opacity: 0.45; }
+/* 建物全体の冷暖房負荷 */
+.load-box { margin-top: 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; border-top-style: solid; }
+.heat-bars2 .dn .dstk { display: flex; flex-direction: column; justify-content: flex-start; width: 100%; height: 100%; }
+.load-mon .up i.cs { background: #ef8a3a; }
+.load-mon .up i.cl { background: #f5c08c; }
+.load-mon .dn i.hh { background: #2f6db5; border-radius: 0; }
+.load-mon .dn i.hu { background: #9cc1ea; border-radius: 0 0 2px 2px; }
+.heat-tot.cool { border-left-color: #ef8a3a; }
+.heat-tot:not(.cool) { border-left-color: #2f6db5; }
+body.viewer .load-box { display: none !important; }
