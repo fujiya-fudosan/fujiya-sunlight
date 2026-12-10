@@ -446,3 +446,11 @@ body.viewer .win-edit-btns { display: none !important; }
 .u-man { display: inline-flex; align-items: center; gap: 6px; }
 .u-man-tag { font-size: 11px; font-weight: 700; color: #b45309; background: #fff3db; border: 1px solid #f0c36d; border-radius: 8px; padding: 0 6px; }
 body.viewer .u-man { display: none !important; }
+/* 窓のカード：名前だけにたたむ */
+.win-card.folded > :not(.win-head) { display: none !important; }
+.win-card.folded .win-head { margin-bottom: 0; }
+.win-card.folded .win-desc { display: none; }
+.win-tg { display: inline-block; width: 1em; color: #2f5d50; transition: transform .15s; }
+.win-card:not(.folded) .win-tg { transform: rotate(90deg); }
+.win-head { cursor: pointer; }
+.win-marker { cursor: pointer; }

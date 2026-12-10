@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ } from './shadow.js?v=167';
-import { sunLight } from './sun.js?v=167';
+import { roofFacets, planeZ } from './shadow.js?v=168';
+import { sunLight } from './sun.js?v=168';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -10,7 +10,7 @@ export const RADIUS_3D = 300; // 立体にする範囲（対象地点からの�
 
 export function createView3D(C) {
   const { S, map } = C;
-  let renderer, scene, camera, sun, amb, ground, mesh, winGroup, hlGroup, enabled = false, quality = 2048;
+  let renderer, scene, camera, sun, amb, ground, mesh, winGroup, hlGroup, enabled = false, quality = 2048, lastMat = null, lastWins = [];
   const hlMat = new THREE.MeshBasicMaterial({ color: 0x1e7bd6, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
   const hlLine = new THREE.LineBasicMaterial({ color: 0x0b4f99 });
   const sunDir = new THREE.Vector3(0, 0, 1); // 太陽の方向（単位ベクトル）
@@ -55,6 +55,7 @@ export function createView3D(C) {
       const m = new THREE.Matrix4().fromArray(matrix);
       const l = new THREE.Matrix4().makeTranslation(mc.x, mc.y, mc.z).scale(new THREE.Vector3(s, -s, s));
       camera.projectionMatrix = m.multiply(l);
+      lastMat = camera.projectionMatrix.clone(); // 窓を押したときの判定に使う
       renderer.resetState();
       // 地図の描画バッファ（高解像度画面の倍率込み）と同じ範囲に描く
       const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
@@ -192,6 +193,7 @@ export function createView3D(C) {
   function setWindows(list) {
     if (!winGroup) return;
     winGroup.clear();
+    lastWins = list;
     const g0 = S.groundZ ?? 0;
     for (const w of list) {
       const a = (w.normalAz * Math.PI) / 180, nx = Math.sin(a), ny = Math.cos(a);
@@ -233,8 +235,29 @@ export function createView3D(C) {
     if (enabled) map.triggerRepaint();
   }
 
+  /** 画面の点（地図の左上からのpx）にある窓のIDを返す（いちばん手前の窓。なければ null） */
+  function pickWindow(pt) {
+    if (!enabled || !lastMat || !lastWins.length) return null;
+    const cv = map.getCanvas(), cw = cv.clientWidth, ch = cv.clientHeight, g0 = S.groundZ ?? 0;
+    const v = new THREE.Vector3();
+    const scr = (x, y, z) => { v.set(x, y, z).applyMatrix4(lastMat); return [(v.x + 1) / 2 * cw, (1 - v.y) / 2 * ch, v.z]; };
+    const inside = (q, x, y) => { let c = false; for (let i = 0, j = q.length - 1; i < q.length; j = i++) { const [xi, yi] = q[i], [xj, yj] = q[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; };
+    let best = null, bz = Infinity;
+    for (const w of lastWins) {
+      const a = (w.normalAz * Math.PI) / 180, nx = Math.sin(a), ny = Math.cos(a), tx = Math.cos(a), ty = -Math.sin(a);
+      const W = (w.ww || 1.69) / 2 + 0.15, H = (w.wh || 2.03) / 2 + 0.15; // 少し大きめに（押しやすく）
+      const px = w.x - nx * 0.22, py = w.y - ny * 0.22, pz = w.z - g0;
+      const q = [[-W, -H], [W, -H], [W, H], [-W, H]].map(([u, h]) => scr(px + tx * u, py + ty * u, pz + h));
+      if (q.some((c) => !(c[2] > -1 && c[2] < 1))) continue; // カメラの後ろ
+      if (!inside(q, pt.x, pt.y)) continue;
+      const z = q.reduce((t, c) => t + c[2], 0) / 4;
+      if (z < bz) { bz = z; best = w.id; }
+    }
+    return best;
+  }
+
   return {
-    setWindows, setWallHighlight,
+    setWindows, setWallHighlight, pickWindow,
     setEnabled(on) { enabled = on; if (on) update(); map.triggerRepaint(); },
     get enabled() { return enabled; },
     update() { if (enabled) update(); },
