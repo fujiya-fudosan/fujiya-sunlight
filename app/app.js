@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=179';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=179';
-import { initFeatures, noteSaved } from './features.js?v=179';
-import { createView3D, RADIUS_3D } from './view3d.js?v=179';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=180';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=180';
+import { initFeatures, noteSaved } from './features.js?v=180';
+import { createView3D, RADIUS_3D } from './view3d.js?v=180';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -593,6 +593,24 @@ function slopeRows(b, row) {
   row('斜線の反映', `${KODO[sl.kind]}・北側境界線まで ${sl.north}m${sl.road ? '（北側は道路のため斜線なし）' : sl.roadAz?.length ? `（道路に面する壁 ${sl.roadAz.length}面は斜線なし）` : ''}${ABS_TXT(sl.abs)}（最も高い部分 ${top.toFixed(1)}m）`, ['scen', '斜線カット']);
 }
 
+// 「選択した建物」の欄：各階の床面積と外皮面積（計算に少し時間がかかるので、あとから入れる）
+function envRows(b, dl) {
+  const add = (k) => { const dt = el('dt', null, k), dd = el('dd', null, '計算中…'); dl.append(dt, dd); return dd; };
+  const dF = add('各階の床面積'), dE = add('外皮面積');
+  F.envInfo(b).then((r) => {
+    if (S.selected !== b) return;
+    const f1 = (v) => v.toFixed(1);
+    dF.textContent = r.floors.map((a, i) => `${i + 1}階 ${f1(a)}㎡`).join('・') + `・延床 ${f1(r.floors.reduce((t, a) => t + a, 0))}㎡`;
+    const e = r.env;
+    dE.textContent = [
+      `外壁 ${f1(e.walls)}㎡（${r.wd.map(([k, v]) => `${k} ${f1(v)}`).join('・')}${r.gable > 0.05 ? `・妻壁 ${f1(r.gable)}` : ''}。うち窓 ${f1(r.aWin)}・ドア ${f1(r.aDoor)}）`,
+      `${e.roofIns ? '屋根（勾配面）' : '天井'} ${f1(e.top)}㎡`,
+      e.lowerRoof > 0.05 ? `下の階の屋上の天井 ${f1(e.lowerRoof)}㎡` : '',
+      `床 ${f1(e.floor)}㎡`,
+      `合計 ${f1(e.total)}㎡`,
+    ].filter(Boolean).join('／');
+  }).catch((err) => { console.error(err); dF.textContent = dE.textContent = '計算できませんでした'; });
+}
 function renderBuilding() {
   const b = S.selected; if (!b) return;
   $('bldgTargetRow').hidden = !!(S.targetBldg && S.targetBldg.id === b.id); // すでに対象物件の建物なら出さない
@@ -628,6 +646,7 @@ function renderBuilding() {
     row('地盤の標高', `${b.base.toFixed(2)} m（${b.kind === 'extra' && Number.isFinite(it.base) ? '国土地理院の標高' : '対象地点の地盤'}）`);
     if (S.groundZ != null && b.kind === 'extra') row('対象地点との地盤差', `${(b.base - S.groundZ >= 0 ? '+' : '') + (b.base - S.groundZ).toFixed(2)} m`);
     slopeRows(b, row);
+    envRows(b, dl);
     $('bldgH').value = b.H.toFixed(1);
     F.renderBuildingExtra(b);
     return;
@@ -648,6 +667,7 @@ function renderBuilding() {
   row('所在区', CITY[r.w] || r.w || '不明');
   row('高度地区', KODO[r.k] || (r.k != null ? `コード ${r.k}` : '未取得'));
   slopeRows(b, row);
+  envRows(b, dl);
   row('建物ID', b.id);
   if (b.deleted) row('状態', '計算から除外中', ['edit', '手動']);
   $('bldgH').value = b.H.toFixed(1);

@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=179';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=179';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=180';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=180';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2007,7 +2007,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=179`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=180`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2020,7 +2020,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=179`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=180`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2541,7 +2541,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=179`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=180`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -2622,6 +2622,23 @@ export function initFeatures(C) {
     const top = roofIns ? sloped : ceilFlat;
     const walls = wall + (roofIns ? gable : 0);
     return { walls, top, lowerRoof, floor, total: walls + top + lowerRoof + floor, vol: vol + (roofIns ? attic : 0), roofIns, hasRoof: sloped != null, fa, fa1 };
+  }
+  /** 「選択した建物」の欄に出す各階の床面積と外皮面積（冷暖房負荷の計算と同じ面積） */
+  async function envInfo(b) {
+    const cfg = loadCfg(b), env = await envelopeOf(b, cfg.ins);
+    const lv = (b.levelParts || [{ xy: b.xy, base: b.base, top: b.roof ? b.base + b.roof.eave : b.top }]).map((p) => ({ xy: p.xy, base: p.base, top: p.top })).sort((p, q) => p.base - q.base);
+    const floors = []; // 各階の床面積
+    for (const p of lv) { const A = ringArea(p.xy), n = Math.max(1, Math.round((p.top - p.base) / 3)); for (let k = 0; k < n; k++) floors.push(A); }
+    const DIR8 = ['北', '北東', '東', '南東', '南', '南西', '西', '北西'], wd = {};
+    for (const p of lv) { // 向きごとの外壁の面積
+      const xy = p.xy, h = p.top - p.base; let ar = 0; for (let i = 0; i < xy.length; i++) { const a = xy[i], c = xy[(i + 1) % xy.length]; ar += a[0] * c[1] - c[0] * a[1]; }
+      const sg = ar > 0 ? 1 : -1;
+      for (let i = 0; i < xy.length; i++) { const a = xy[i], c = xy[(i + 1) % xy.length], ex = c[0] - a[0], ey = c[1] - a[1], L = Math.hypot(ex, ey); if (L < 0.05) continue; const az = ((Math.atan2(sg * ey, -sg * ex) * 180) / Math.PI + 360) % 360, k = DIR8[Math.round(az / 45) % 8]; wd[k] = (wd[k] || 0) + L * h; }
+    }
+    let aWin = 0, aDoor = 0;
+    for (const w of S.windows[b.id] || []) { if (!windowGeom(b, w)) continue; const d = winDims(w); if (isDoor(w)) aDoor += d.w * d.h; else aWin += d.w * d.h; }
+    if (cfg.winAOv) aWin = cfg.winAOv;
+    return { env, floors, wd: DIR8.filter((k) => wd[k]).map((k) => [k, wd[k]]), aWin, aDoor, gable: env.walls - Object.values(wd).reduce((t, v) => t + v, 0) };
   }
   const xSat = (T, rh) => { const es = 6.1078 * Math.pow(10, (7.5 * T) / (T + 237.3)); const e = (es * rh) / 100; return (622 * e) / (1013.25 - e); }; // g/kg
   function loadPanel(b, list) {
@@ -3551,7 +3568,7 @@ export function initFeatures(C) {
 
   return {
     saveScenarios: () => saveScen(),
-    compose, onMapClick, renderBuildingExtra, winHost, openWindow, ensureLoadHost, viewWindows, viewLoad, setViewLoad, editBuilding, resetBuilding, paintExtra,
+    compose, onMapClick, renderBuildingExtra, winHost, openWindow, ensureLoadHost, envInfo, viewWindows, viewLoad, setViewLoad, editBuilding, resetBuilding, paintExtra,
     onRefresh() { renderWindows(); renderAttach(); renderCompare(); renderScenList(); renderCauses(); renderElevation(); renderChanges(); },
     onDraw(sun) { windowsNow(sun); },
   };
