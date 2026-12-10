@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=166" rel="stylesheet">
+<link href="style.css?v=167" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -112,6 +112,7 @@
         <div class="row wrap scen-perf">
           <label class="inline">断熱等級<select id="scenGrade"></select></label>
           <label class="inline">窓<select id="scenWin"></select></label>
+          <label class="inline" id="scenWinURow" hidden>U値<input id="scenWinU" type="number" min="0.3" max="7" step="0.01" class="heat-eta" value="2.33">W/㎡K</label>
           <label class="inline">玄関ドア<select id="scenDoor"></select></label>
         </div>
         <p class="hint">新規作成するプランの断熱性能です。そのプランで付けた窓・玄関ドアのU値と、冷暖房負荷のUA値の初期値になります（あとから窓ごと・建物ごとに変えられます）。</p>
@@ -119,6 +120,7 @@
           <span class="scen-perf-h">このプランの断熱</span>
           <label class="inline">断熱等級<select id="curGrade"></select></label>
           <label class="inline">窓<select id="curWin"></select></label>
+          <label class="inline" id="curWinURow" hidden>U値<input id="curWinU" type="number" min="0.3" max="7" step="0.01" class="heat-eta" value="2.33">W/㎡K</label>
           <label class="inline">玄関ドア<select id="curDoor"></select></label>
         </div>
         <div id="scenTools" class="row wrap" hidden>
@@ -575,6 +577,6 @@
   </main>
 </div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script type="module" src="app.js?v=166"></script>
+<script type="module" src="app.js?v=167"></script>
 </body>
 </html>

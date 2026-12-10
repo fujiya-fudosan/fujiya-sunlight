@@ -443,3 +443,6 @@ body.viewer #navLoad { display: none; }
 .cmp-table td:first-child { font-weight: 600; }
 .win-card > .win-edit-btns { margin-top: 8px; padding: 8px; background: #f3f7f5; border: 1.5px solid #2f5d50; border-radius: 6px; }
 body.viewer .win-edit-btns { display: none !important; }
+.u-man { display: inline-flex; align-items: center; gap: 6px; }
+.u-man-tag { font-size: 11px; font-weight: 700; color: #b45309; background: #fff3db; border: 1px solid #f0c36d; border-radius: 8px; padding: 0 6px; }
+body.viewer .u-man { display: none !important; }

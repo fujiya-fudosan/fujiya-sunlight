@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=166';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=166';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=167';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=167';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -437,45 +437,56 @@ export function initFeatures(C) {
     if (S.scenario === sc) focusScenario(sc);
   });
   // 新規作成するプランの断熱性能の選択欄（初期値：等級5・窓 Low-E複層 2.33・ドア ジエスタ2 k4）
+  /** 選択欄の窓のU値（「手入力」なら入力欄の数字） */
+  const planWinU = (pre) => ($(pre + 'Win').value === 'man' ? Number($(pre + 'WinU').value) : WIN_U[$(pre + 'Win').value]?.u ?? U_DEF);
   const fillPerfSel = () => {
     const opt = (sel, items, cur) => { for (const [k, t] of items) { const o = el('option', null, t); o.value = k; sel.append(o); } sel.value = cur; };
     for (const [g, w, d] of [['scenGrade', 'scenWin', 'scenDoor'], ['curGrade', 'curWin', 'curDoor']]) {
       opt($(g), [['g4', '等級4（UA 0.87）'], ['g5', '等級5（UA 0.60）'], ['g6', '等級6（UA 0.46）']], 'g5');
-      opt($(w), Object.entries(WIN_U).map(([k, v]) => [k, `${v.name}（U ${v.u.toFixed(2)}）`]), 'std');
+      opt($(w), [...Object.entries(WIN_U).map(([k, v]) => [k, `${v.name}（U ${v.u.toFixed(2)}）`]), ['man', '手入力']], 'std');
+      $(w).addEventListener('change', () => { $(w + 'URow').hidden = $(w).value !== 'man'; });
       opt($(d), Object.entries(DOOR_U).map(([k, v]) => [k, `${v.name}（U ${v.u.toFixed(2)}）`]), 'k4');
       $(g).addEventListener('change', () => { // 等級6は窓・ドアも高断熱のものに。等級4・5は今までの初期値に戻す
         const g6 = $(g).value === 'g6';
-        $(w).value = g6 ? 'tw2' : 'std'; $(d).value = g6 ? 'st1' : 'k4';
+        $(w).value = g6 ? 'tw2' : 'std'; $(d).value = g6 ? 'st1' : 'k4'; $(w + 'URow').hidden = true;
       });
     }
     // 選んでいる検討プランの断熱（既存のプランもここで変えられる）
-    const applyCur = () => {
+    const applyCur = (ev) => {
       const sc = S.scenario; if (!sc) return;
-      const grade = $('curGrade').value, old = sc.perf?.grade || 'g5';
-      sc.perf = { grade, winU: WIN_U[$('curWin').value]?.u ?? U_DEF, doorU: DOOR_U[$('curDoor').value]?.u ?? DOOR_U.k4.u, win: $('curWin').value, door: $('curDoor').value };
+      const grade = $('curGrade').value, old = sc.perf?.grade || 'g5', oldWinU = sc.perf?.winU ?? U_DEF;
+      if ($('curWin').value === 'man' && !(Number($('curWinU').value) >= 0.3 && Number($('curWinU').value) <= 7)) { toast('窓のU値は0.3〜7で入力してください'); return; }
+      sc.perf = { grade, winU: planWinU('cur'), doorU: DOOR_U[$('curDoor').value]?.u ?? DOOR_U.k4.u, win: $('curWin').value, door: $('curDoor').value };
       saveScen();
       if (grade !== old) { // このプランの建物の冷暖房負荷の断熱仕様も、等級に合わせる（手入力にしている建物はそのまま）
         const G = GRADE_SPEC[grade];
         for (const a of sc.added || []) { const c = loadStore[a.id]; if (c && c.spec) { c.spec = grade; c.uW = G.wall; c.uC = G.ceil; c.uR = G.ceil; c.uF = G.floor; } }
         save(LOAD_KEY, loadStore);
       }
-      renderWindows();
+      // 窓のU値が変わったら、手で入れた窓も含めてすべての窓（玄関ドアを除く）をその値にそろえる
+      if (Math.abs(sc.perf.winU - oldWinU) > 1e-9) {
+        const man = Object.values(S.windows || {}).flat().filter((x) => !isDoor(x) && Number.isFinite(x.uv));
+        if (man.length && confirm(`窓ごとにU値を手で入れた窓が${man.length}か所あります。これらも ${sc.perf.winU.toFixed(2)} にそろえますか？\n（キャンセルすると、その窓は手で入れた値のままです）`)) { for (const x of man) delete x.uv; saveWin(); }
+      }
+      renderWindows(); C.scheduleDraw();
       toast(`検討プラン「${sc.name}」の断熱を変更しました`);
     };
-    for (const id of ['curGrade', 'curWin', 'curDoor']) $(id).addEventListener('change', () => setTimeout(applyCur, 0)); // 等級を変えたときの窓・ドアの切り替えのあとで
+    for (const id of ['curGrade', 'curWin', 'curDoor', 'curWinU']) $(id).addEventListener('change', () => setTimeout(applyCur, 0)); // 等級を変えたときの窓・ドアの切り替えのあとで
   };
   /** 選んでいる検討プランの断熱の欄を出す（記録のない既存のプランは等級5・窓2.33・ドア2.04） */
   const showCurPerf = () => {
     const sc = S.scenario; $('scenPerfEdit').hidden = !sc || !!S.viewOnly; if (!sc) return;
     const p = sc.perf || {};
     $('curGrade').value = p.grade || 'g5';
-    $('curWin').value = p.win || Object.keys(WIN_U).find((k) => Math.abs(WIN_U[k].u - (p.winU ?? U_DEF)) < 1e-6) || 'std';
+    $('curWin').value = p.win || Object.keys(WIN_U).find((k) => Math.abs(WIN_U[k].u - (p.winU ?? U_DEF)) < 1e-6) || 'man';
+    $('curWinU').value = String(p.winU ?? U_DEF); $('curWinURow').hidden = $('curWin').value !== 'man';
     $('curDoor').value = p.door || Object.keys(DOOR_U).find((k) => Math.abs(DOOR_U[k].u - (p.doorU ?? 2.04)) < 1e-6) || 'k4';
   };
   $('scenNew').addEventListener('click', () => {
     if (!S.target) { toast('先に対象物件を指定してください'); return; }
+    if (!(planWinU('scen') >= 0.3 && planWinU('scen') <= 7)) { toast('窓のU値は0.3〜7で入力してください'); return; }
     const name = ($('scenName').value || '').trim().slice(0, 40) || `建て替え想定${S.scenarios.length + 1}`;
-    const perf = { grade: $('scenGrade').value, winU: WIN_U[$('scenWin').value]?.u ?? U_DEF, doorU: DOOR_U[$('scenDoor').value]?.u ?? DOOR_U.k4.u, win: $('scenWin').value, door: $('scenDoor').value };
+    const perf = { grade: $('scenGrade').value, winU: planWinU('scen'), doorU: DOOR_U[$('scenDoor').value]?.u ?? DOOR_U.k4.u, win: $('scenWin').value, door: $('scenDoor').value };
     const sc = { id: uid('sc'), name, created: new Date().toISOString(), target: { lat: S.target.lat, lng: S.target.lng, name: S.target.name, address: S.target.address || '' }, changes: {}, added: [], perf };
     S.scenarios.push(sc); saveScen(); $('scenName').value = '';
     setScenario(sc.id); toast(`検討プラン「${name}」を作成しました`);
@@ -1992,7 +2003,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=166`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=167`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2005,7 +2016,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=166`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=167`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2195,17 +2206,28 @@ export function initFeatures(C) {
     gsel.addEventListener('change', () => { w.gl = gsel.value; delete w.eta; rebuild(); });
     live(eta, (v) => v > 0 && v <= 1, (v) => { w.eta = v; }, 'η値は0.01〜1で入力してください');
     live(uin, (v) => v > 0 && v <= 10, (v) => { w.uv = v; }, 'U値は0.1〜10で入力してください');
+    uin.addEventListener('change', () => { if (Number(uin.value) > 0 && Number(uin.value) <= 10 && !box.querySelector('.u-man-tag')) setTimeout(rebuild, 0); }); // 「手入力」の表示を出す
     const row = el('div', 'row wrap heat-row');
     const lab = (t, x, u) => { const l = el('label', 'inline', t); l.append(x); if (u) l.append(el('span', 'heat-unit', u)); return l; };
+    // 手で入れたU値の表示と「プランの値に戻す」
+    const uMan = () => {
+      const f = el('span', 'u-man');
+      if (!(Number.isFinite(w.uv) && w.uv > 0)) return f;
+      const plan = isDoor(w) ? (perfNow()?.doorU ?? DOOR_U.k4.u) : (perfNow()?.winU ?? U_DEF);
+      const rb = el('button', 'mini', `プランの値（${plan.toFixed(2)}）に戻す`); rb.type = 'button';
+      rb.addEventListener('click', (ev) => { ev.stopPropagation(); delete w.uv; rebuild(); C.scheduleDraw(); });
+      f.append(el('span', 'u-man-tag', '手入力'), rb);
+      return f;
+    };
     if (isDoor(w)) {
       const dsel = el('select'); for (const [k, v] of Object.entries(DOOR_U)) { const o = el('option', null, `${v.name}（U値${v.u.toFixed(2)}）`); o.value = k; dsel.append(o); }
       const o2 = el('option', null, '手入力'); o2.value = ''; dsel.append(o2);
       dsel.value = Object.keys(DOOR_U).find((k) => Math.abs(DOOR_U[k].u - winU(w)) < 1e-6) ?? '';
       dsel.addEventListener('change', () => { if (dsel.value) w.uv = DOOR_U[dsel.value].u; rebuild(); });
-      row.append(lab('ドア ', dsel), lab('U値 ', uin, 'W/㎡K'));
+      row.append(lab('ドア ', dsel), lab('U値 ', uin, 'W/㎡K'), uMan());
       box.append(row, el('div', 'heat-sub', '玄関ドアはガラス部分がほとんどないので、日射熱は0として熱貫流だけを計算します。'));
     } else {
-    row.append(lab('ガラス ', gsel), lab('η値 ', eta), lab('U値 ', uin, 'W/㎡K'));
+    row.append(lab('ガラス ', gsel), lab('η値 ', eta), lab('U値 ', uin, 'W/㎡K'), uMan());
     box.append(row);
     // 付属部材（内側・外側）
     const acc0 = accOf(w, g.normalAz);
@@ -2493,7 +2515,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=166`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=167`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
