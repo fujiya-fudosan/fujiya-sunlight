@@ -414,3 +414,15 @@ body.viewer .heat-box.load-box { display: block !important; }
 .load-ro .load-big { font-size: 15px; }
 #panelNav .nav-load { background: #fff1e3; border-color: #ef8a3a; color: #b45309; font-weight: 700; }
 body.viewer #navLoad { display: none; }
+.ua-row .ua-in { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.ua-row select { max-width: 150px; }
+.heat-eta.ua-off { background: #f0f0f0; color: #888; }
+.load-table-wrap { overflow-x: auto; margin: 4px 0 6px; }
+.load-table { border-collapse: collapse; font-size: 12px; width: 100%; }
+.load-table th, .load-table td { border-bottom: 1px solid #e3e3e3; padding: 3px 6px; text-align: right; white-space: nowrap; }
+.load-table th { background: #f5f5f5; font-weight: 600; }
+.load-table td:nth-child(-n+2), .load-table th:nth-child(-n+2) { text-align: left; }
+.load-table tr.h td:nth-child(2) { color: #2b6cb0; }
+.load-table tr.c td:nth-child(2) { color: #c05621; }
+.load-table tr.sum td { font-weight: 700; border-top: 2px solid #ccc; }
+.floor-pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; padding: 6px 8px; background: #fff7e6; border: 1px solid #f0c36d; border-radius: 6px; font-size: 12px; }
