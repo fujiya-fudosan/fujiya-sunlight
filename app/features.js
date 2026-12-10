@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=171';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=171';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=172';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=172';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2003,7 +2003,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=171`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=172`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2016,7 +2016,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=171`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=172`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2176,6 +2176,15 @@ export function initFeatures(C) {
     return inner * outer;
   };
   const winOpen = new Set(); // 開いている窓のカード（窓のID）
+  let selWin = null, lastWinSun = null; // 選んでいる窓（3D表示で青く囲む）・最後に描いたときの太陽
+  /** 窓を選ぶ（null で外す）。3D表示と地図の印に反映する */
+  function setSelWin(id) {
+    if (selWin === id) return;
+    selWin = id;
+    document.querySelectorAll('.win-marker').forEach((m) => m.classList.toggle('sel', m.dataset.wid === id));
+    document.querySelectorAll('#winList .win-card').forEach((c) => c.classList.toggle('sel', c.dataset.wid === id));
+    if (lastWinSun) allWindowsNow(lastWinSun);
+  }
   const heatOpen = new Set(); // 熱の欄を開いている窓
   /** 窓カードの「窓の熱の出入り」欄 */
   function heatPanel(b, w, g) {
@@ -2459,6 +2468,7 @@ export function initFeatures(C) {
 
   function renderWindows() {
     const b = winHost(); const box = $('winList'); box.replaceChildren(); $('loadWrap').replaceChildren();
+    if (selWin && !(b && (S.windows[b.id] || []).some((x) => x.id === selWin))) selWin = null; // ほかの建物を選んだら、窓の選択は外す
     $('winHost').textContent = b ? (b.userItem ? b.userItem.name : b === S.targetBldg ? '対象建物' : C.describe(b)) : '建物が選ばれていません（対象建物か計画建物をクリック）';
     if (WS.resolve()) { saveWin(); C.scheduleDraw(); } // 以前の形式の既存建物の窓を、この検討プランへ振り分け
     if (AS.resolve()) { saveAtt(); setTimeout(() => C.applyHeights(), 0); }
@@ -2489,7 +2499,7 @@ export function initFeatures(C) {
       if (fold && !winOpen.has(w.id)) card.classList.add('folded');
       const tg = el('span', 'win-tg', '▶');
       head.append(...(fold ? [tg] : []), el('b', null, winLabel(w)), el('span', 'win-desc', `${winDesc(w)}・壁の向き ${dirName(g.normalAz)}（${g.normalAz.toFixed(0)}°）・中心の高さ${w.h}m`));
-      if (fold) head.addEventListener('click', (e) => { if (e.target.closest('button, input, select')) return; e.stopPropagation(); const op = card.classList.toggle('folded') === false; if (op) winOpen.add(w.id); else winOpen.delete(w.id); });
+      if (fold) head.addEventListener('click', (e) => { if (e.target.closest('button, input, select')) return; e.stopPropagation(); const op = card.classList.toggle('folded') === false; if (op) { winOpen.add(w.id); setSelWin(w.id); } else { winOpen.delete(w.id); if (selWin === w.id) setSelWin(null); } });
       const edit = el('button', 'mini', '変更'); edit.type = 'button';
       const del = el('button', 'mini', '削除'); del.type = 'button';
       del.addEventListener('click', () => { S.windows[b.id] = list.filter((x) => x !== w); saveWin(); renderWindows(); });
@@ -2503,14 +2513,16 @@ export function initFeatures(C) {
       card.append(causeList((m) => { const sun = sunPosition(jstDate(S.ymd, m), lat, lng); if (azDiff(sun.azimuth, g.normalAz) >= WIN_MAX_AZ) return 'back'; return sunBlocker(g.x, g.y, g.z, sun, S.buildings, null); }));
       if (!S.viewOnly) card.append(heatPanel(b, w, g)); // 日射熱は社内用（お客様用の画面には出さない）
       card.dataset.wid = w.id;
-      edit.addEventListener('click', () => { card.classList.remove('folded'); winOpen.add(w.id); if (card.querySelector('.win-edit')) return; const ed = windowEditor(w); card.insertBefore(ed, head.nextSibling); card.append(ed._btns); });
+      edit.addEventListener('click', () => { card.classList.remove('folded'); winOpen.add(w.id); setSelWin(w.id); if (card.querySelector('.win-edit')) return; const ed = windowEditor(w); card.insertBefore(ed, head.nextSibling); card.append(ed._btns); });
       // カードを押すと、地図上でその窓を目立たせる（ボタン・入力欄を押したときは除く）
-      card.addEventListener('click', (e) => { if (e.target.closest('button, input, select, textarea, .win-edit')) return; focusWindow(w, g, card); });
+      card.addEventListener('click', (e) => { if (e.target.closest('button, input, select, textarea, .win-edit')) return; setSelWin(w.id); focusWindow(w, g, card); });
+      if (w.id === selWin) card.classList.add('sel');
       card.classList.add('clickable');
       box.append(card);
       // 地図上の窓の印（壁の向きの矢印）
       const mk = el('div', 'win-marker'); mk.title = winLabel(w); mk.dataset.wid = w.id;
       if (!S.viewOnly) mk.addEventListener('click', (e) => { e.stopPropagation(); openWindow(w.id); });
+      if (w.id === selWin) mk.classList.add('sel');
       winMarkers.push(new maplibregl.Marker({ element: mk, rotation: g.normalAz, rotationAlignment: 'map' }).setLngLat(S.proj.toLL(g.x, g.y)).addTo(map));
     }
     if (loadBox) $('loadWrap').append(loadBox); // 冷暖房負荷は「バルコニー・庇を付ける」の下
@@ -2522,7 +2534,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=171`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=172`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -2926,7 +2938,7 @@ export function initFeatures(C) {
   function openWindow(wid) {
     const bid = Object.keys(S.windows || {}).find((k) => (S.windows[k] || []).some((x) => x.id === wid)); if (!bid) return false;
     if (winHost()?.id !== bid) C.selectBuilding(bid);
-    winOpen.add(wid);
+    winOpen.add(wid); setSelWin(wid);
     C.openSheet?.(true);
     const wd = $('winDetails'); if (wd) wd.open = true;
     requestAnimationFrame(() => {
@@ -2939,13 +2951,14 @@ export function initFeatures(C) {
   }
   // すべての窓の「いま日が当たっているか」を3D表示と地図の印に反映する
   function allWindowsNow(sun) {
+    lastWinSun = sun;
     const list = [];
     for (const [bid, ws] of Object.entries(S.windows)) {
       const b = S.byId.get(bid); if (!b || b.deleted) continue;
       for (const w of ws) {
         const g = windowGeom(b, w); if (!g) continue;
         const d = winDims(w), cells = [], st = winLight(g, winSamples(g, d), sun, cells);
-        list.push({ id: w.id, x: g.x, y: g.y, z: g.z, normalAz: g.normalAz, ww: d.w, wh: d.h, lit: st === 2, part: st === 1, cells: st === 1 ? cells : null });
+        list.push({ id: w.id, x: g.x, y: g.y, z: g.z, normalAz: g.normalAz, ww: d.w, wh: d.h, lit: st === 2, part: st === 1, cells: st === 1 ? cells : null, sel: w.id === selWin });
       }
     }
     for (const it of list) { const mk = document.querySelector(`.win-marker[data-wid="${it.id}"]`); mk?.classList.toggle('lit', it.lit); mk?.classList.toggle('part', it.part); }

@@ -454,3 +454,5 @@ body.viewer .u-man { display: none !important; }
 .win-card:not(.folded) .win-tg { transform: rotate(90deg); }
 .win-head { cursor: pointer; }
 body:not(.viewer) .win-marker { cursor: pointer; pointer-events: auto; }
+.win-marker.sel { border-bottom-color: #1e7bd6 !important; filter: drop-shadow(0 0 2px #1e7bd6) drop-shadow(0 0 1px #fff); transform-origin: center; }
+.win-card.sel { border-color: #1e7bd6; box-shadow: 0 0 0 2px rgba(30,123,214,.35); }
