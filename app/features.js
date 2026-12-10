@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=126';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=126';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=127';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=127';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1814,7 +1814,7 @@ export function initFeatures(C) {
     const b = winHost();
     let seg = null;
     const attOpen = $('attDetails')?.open;
-    if (b && !S.viewOnly && attOpen && (hlFrom === 'att' || !winDetails?.open) && b.xy?.length >= 3) { // バルコニー・庇を付ける壁
+    if (b && !S.viewOnly && attOpen && hlFrom === 'att' && b.xy?.length >= 3) { // バルコニー・庇を付ける壁（バルコニーの欄を操作したときだけ）
       const z = Number($('attZ').value) || 0;
       const ring = ringAt(b, z), v = $('attWall').value;
       const i = v !== '' ? Number(v) : placeWindow(ring, Number($('attAz').value), 0.5, null)?.edge;
@@ -1841,7 +1841,7 @@ export function initFeatures(C) {
   }
   $('winWall').addEventListener('change', () => { hlFrom = 'win'; showWallHl(); });
   $('winH').addEventListener('input', () => { hlFrom = 'win'; fillWallSelect(); showWallHl(); });
-  winDetails?.addEventListener('toggle', () => { if (winDetails.open) hlFrom = 'win'; showWallHl(); });
+  winDetails?.addEventListener('toggle', () => { hlFrom = 'win'; showWallHl(); }); // 窓の欄を開いても閉じても、バルコニーの壁は光らせない
   // 最後に使った窓の設定（向き・種類・階・高さ・位置）。次に開いたときの初期値にする
   const WIN_LAST_KEY = 'fujiya-sunlight-win-last-v1';
   const winLast = load(WIN_LAST_KEY, null);
