@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=180';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=180';
-import { initFeatures, noteSaved } from './features.js?v=180';
-import { createView3D, RADIUS_3D } from './view3d.js?v=180';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=181';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=181';
+import { initFeatures, noteSaved } from './features.js?v=181';
+import { createView3D, RADIUS_3D } from './view3d.js?v=181';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -144,7 +144,10 @@ map.on('load', async () => {
 map.on('click', (e) => {
   if (S.viewOnly) return; // お客様用（見るだけ）の画面では、地図をタップしても何も変えない
   if (F.onMapClick(e)) return; // 外周の描画中
-  if (S.view3d && !S.pickTarget) { const wid = V.pickWindow(e.point); if (wid && F.openWindow(wid)) return; } // 3D表示で窓を押したら、その窓を直す
+  if (S.view3d && !S.pickTarget) {
+    const wid = V.pickWindow(e.point); if (wid && F.openWindow(wid)) return; // 3D表示で窓を押したら、その窓を直す
+    const bid = V.pickBuilding(e.point); if (bid && S.byId.get(bid)) { selectBuilding(bid); return; } // 3D表示の建物の箱を押して選ぶ
+  }
   if (!map.getLayer('bldg-fill')) return;
   // 「地図で位置を指定し直す」を押したあと、またはまだ対象物件がないときだけ、クリックした地点を対象物件にする
   const pick = S.pickTarget || !S.target;
