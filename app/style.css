@@ -330,3 +330,5 @@ body.viewer .panel-nav { display: none !important; }
 .edge-move small { color: #666; }
 .v-datepick { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; font-weight: 600; }
 .v-datepick input { flex: 1; min-height: 44px; font-size: 16px; }
+.slope-road { margin: 6px 0; display: grid; gap: 4px; }
+.slope-road .sub-h { margin: 0; }

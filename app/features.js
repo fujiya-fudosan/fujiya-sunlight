@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=129';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=129';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=130';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=130';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -207,12 +207,14 @@ export function initFeatures(C) {
     if (sl?.abs) pieces = pieces.map((p) => ({ ...p, h: Math.min(p.h, sl.abs) }));
     if (useSlope || rPlanes.length) {
       // 北を向いた壁（建物全体の外形）ごとに、壁と平行な境界線からの上限の面を作り、屋根をその下に収める
-      const slopeOn = useSlope && !sl.road; // 北側が道路なら高度地区の斜線はかけない
-      const planes = (slopeOn ? slopePlanes(nb.xy, sl.kind, sl.north) : []).concat(rPlanes);
+      // 道路に面する北向きの壁（sl.roadAz：壁の向き）からは高度地区の斜線をかけない（以前の sl.road は北向きの壁すべて）
+      const isRoadWall = (az) => sl?.road === true || (sl?.roadAz || []).some((r) => azDiff(r, az) < 12);
+      const slopeOn = useSlope;
+      const planes = (slopeOn ? slopePlanes(nb.xy, sl.kind, sl.north).filter((pl) => !isRoadWall(pl.wall.az)) : []).concat(rPlanes);
       nb.roofPieces = pieces.filter((p) => p.h > 0).map((p) => ({ xy: p.xy, h: p.h, planes }));
       if (slopeOn) {
-        const sp = slopePlanes(nb.xy, sl.kind, sl.north);
-        nb.slopeWalls = northWalls(nb.xy).map((w) => {
+        const sp = slopePlanes(nb.xy, sl.kind, sl.north).filter((pl) => !isRoadWall(pl.wall.az));
+        nb.slopeWalls = northWalls(nb.xy).filter((w) => !isRoadWall(w.az)).map((w) => {
           const mx = (w.p0[0] + w.p1[0]) / 2, my = (w.p0[1] + w.p1[1]) / 2;
           return { az: w.az, deg: Math.acos(Math.min(1, w.cos)) * 180 / Math.PI, eave: roofZ(sp, mx, my, nb.H), len: w.len };
         }).filter((w) => w.eave < nb.H - 0.005);
@@ -1386,7 +1388,19 @@ export function initFeatures(C) {
     renderRoof(b);
     $('slopeKind').value = String(sl?.kind ?? ([1, 2, 3].includes(dk) ? dk : 2));
     $('slopeNorth').value = sl ? sl.north : 0.5;
-    $('slopeRoad').checked = !!sl?.road;
+    // 北を向いた壁ごとに「道路に面する（斜線なし）」のチェック
+    const rb = $('slopeRoadBox'); rb.replaceChildren();
+    const nws = b.xy?.length >= 3 ? northWalls(b.xy) : [];
+    if (nws.length) {
+      rb.append(el('div', 'sub-h', '道路に面する北向きの壁（その壁からは斜線をかけない）'));
+      const DIRN = ['北', '北東', '東', '南東', '南', '南西', '西', '北西'];
+      for (const w of nws) {
+        const lab = el('label', 'check'), cb = el('input'); cb.type = 'checkbox'; cb.dataset.az = String(Math.round(w.az));
+        cb.checked = sl?.road === true || (sl?.roadAz || []).some((r) => azDiff(r, w.az) < 12);
+        lab.append(cb, ` ${DIRN[Math.round(w.az / 45) % 8]}向きの壁（${Math.round(w.az)}°・長さ${w.len.toFixed(1)}m）は道路に面する`);
+        rb.append(lab);
+      }
+    }
     $('slopeAbs').value = sl?.abs ? String(sl.abs) : '';
     $('slopeClear').hidden = !sl;
     const DIR8 = ['北', '北東', '東', '南東', '南', '南西', '西', '北西'];
@@ -1435,8 +1449,8 @@ export function initFeatures(C) {
     const north = Number($('slopeNorth').value);
     if (!(north >= 0 && north <= 50)) { toast('北側の壁から境界線までの距離は0〜50mで入力してください'); return; }
     const abs = Number($('slopeAbs').value) || null;
-    const road = $('slopeRoad').checked;
-    setSlopeOf(b, { kind: Number($('slopeKind').value), north, abs, ...(road ? { road: true } : {}), ...(b.slope?.roof ? { roof: b.slope.roof } : {}) }); // 屋根の形は残す
+    const roadAz = [...$('slopeRoadBox').querySelectorAll('input[data-az]')].filter((x) => x.checked).map((x) => Number(x.dataset.az));
+    setSlopeOf(b, { kind: Number($('slopeKind').value), north, abs, ...(roadAz.length ? { roadAz } : {}), ...(b.slope?.roof ? { roof: b.slope.roof } : {}) }); // 屋根の形は残す
     const nb = S.byId.get(b.id);
     if (nb) toast(`斜線を反映しました（最も高い部分 ${(nb.top - nb.base).toFixed(1)}m）`);
   });
@@ -1510,13 +1524,13 @@ export function initFeatures(C) {
     } else line = autoRoofLine(b, dir, type);
     const roof = { type, dir, p: line.p, q: line.q, eave: Math.round(eave * 100) / 100, ridge: Math.round(ridge * 100) / 100 };
     const sl = b.slope;
-    setSlopeOf(b, { ...(isSlope(sl) ? { kind: sl.kind, north: sl.north, abs: sl.abs, ...(sl.road ? { road: sl.road } : {}) } : {}), roof });
+    setSlopeOf(b, { ...(isSlope(sl) ? { kind: sl.kind, north: sl.north, abs: sl.abs, ...(sl.road ? { road: sl.road } : {}), ...(sl.roadAz ? { roadAz: sl.roadAz } : {}) } : {}), roof });
     toast(`${ROOF_NAME[type]}の屋根を反映しました`);
   }
   $('roofClear').addEventListener('click', () => {
     const b = S.selected; if (!b) return;
     const sl = b.slope;
-    setSlopeOf(b, isSlope(sl) ? { kind: sl.kind, north: sl.north, abs: sl.abs, ...(sl.road ? { road: sl.road } : {}) } : null);
+    setSlopeOf(b, isSlope(sl) ? { kind: sl.kind, north: sl.north, abs: sl.abs, ...(sl.road ? { road: sl.road } : {}), ...(sl.roadAz ? { roadAz: sl.roadAz } : {}) } : null);
     roofLine = null;
   });
   /** 屋根の斜線の保存先：追加した建物はその建物、検討プラン中の既存建物はそのプランだけ、現況なら現況のデータ修正（全検討プランに反映） */
