@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=132';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=132';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=133';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=133';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -238,7 +238,7 @@ export function initFeatures(C) {
    * 階ごとに外周を描いた建物：各階を、その階の床から天井までの部分にする（上の階が張り出す部分は宙に浮いた形で計算）
    * levels：[{ ring（[経度,緯度]）, h：階の高さ }]（1階から順）
    */
-  function applyLevels(nb, levels) {
+  function applyLevels(nb, levels, slope) {
     let z = 0;
     const parts = [];
     for (const lv of levels) {
@@ -248,8 +248,29 @@ export function initFeatures(C) {
       parts.push({ xy, base: nb.base + z, top: nb.base + z + lv.h, bbox: [a, b, c, d] });
       z += lv.h;
     }
-    nb.parts = parts; nb.levelParts = parts;
+    nb.parts = parts; nb.levelParts = parts.map((p) => ({ ...p }));
     nb.H = z; nb.top = nb.base + z; nb.lod1H = z;
+    // 屋根の形：最上階の外周に沿って屋根をかける（下の階はそのまま）
+    const roof = slope?.roof;
+    if (roof && roof.ridge > roof.eave) {
+      const top = parts[parts.length - 1];
+      const P = (ll) => S.proj.toXY(ll[0], ll[1]);
+      const rPlanes = roofPlanes(top.xy, roof.type === 'hip' ? roof : { ...roof, p: P(roof.p), q: P(roof.q) });
+      if (rPlanes.length) {
+        const topBase = top.base - nb.base;
+        const layers = slopeLayers(top.xy, roof.ridge, rPlanes).filter((l) => l.h > topBase + 0.01);
+        nb.parts = parts.slice(0, -1).concat(layers.map((l) => {
+          let a = Infinity, b2 = Infinity, c = -Infinity, d = -Infinity;
+          for (const [x, y] of l.xy) { a = Math.min(a, x); b2 = Math.min(b2, y); c = Math.max(c, x); d = Math.max(d, y); }
+          return { xy: l.xy, base: top.base, top: nb.base + l.h, bbox: [a, b2, c, d] };
+        }));
+        // 3D表示：下の階は平らな箱、最上階は屋根の面で描く
+        nb.roofPieces = parts.slice(0, -1).map((p) => ({ xy: p.xy, h: p.top - nb.base, planes: [], base: p.base }))
+          .concat([{ xy: top.xy, h: roof.ridge, planes: rPlanes, base: top.base }]);
+        nb.roof = roof; nb.slope = slope;
+        nb.top = Math.max(...nb.parts.map((p) => p.top));
+      }
+    }
     // 外接矩形は全部の階を含める（張り出した階の影や選択の判定のため）
     nb.bbox = [Math.min(...parts.map((p) => p.bbox[0])), Math.min(...parts.map((p) => p.bbox[1])), Math.max(...parts.map((p) => p.bbox[2])), Math.max(...parts.map((p) => p.bbox[3]))];
     return nb;
@@ -316,7 +337,7 @@ export function initFeatures(C) {
           nb.demolished.push(o.id);
         }
       }
-      out.push(Array.isArray(a.levels) && a.levels.length > 1 ? applyLevels(nb, a.levels) : applyShape(nb, a.cuts, a.slope));
+      out.push(Array.isArray(a.levels) && a.levels.length > 1 ? applyLevels(nb, a.levels, a.slope) : applyShape(nb, a.cuts, a.slope));
     }
     return out.concat(attachBuildings(out));
   }
@@ -1471,7 +1492,7 @@ export function initFeatures(C) {
   $('roofType').addEventListener('change', roofLabels);
   function renderRoof(b) {
     const box = $('roofBox');
-    box.hidden = !!b.levelParts || b.kind === 'attach';
+    box.hidden = b.kind === 'attach'; // 階ごとの建物は最上階に屋根をかける
     if (box.hidden) return;
     const rf = b.slope?.roof;
     if (roofLine && roofLine.bid !== b.id) roofLine = null;
@@ -1482,8 +1503,9 @@ export function initFeatures(C) {
     } else {
       // 初期値：棟は実測高さ（最も高い部分）、軒はLOD1の高さ（屋根の中央値）が軒と棟の中ほどになるように
       const H = b.userItem ? b.H : b.lod1H;
-      const ridge = b.r?.h != null && b.r.h > H + 0.3 ? b.r.h : H + 1.0; // 実測高さが中央値とほぼ同じなら、棟を1m高く見込む
-      const eave = Math.max(2.5, Math.min(H, 2 * H - ridge));
+      let ridge = b.r?.h != null && b.r.h > H + 0.3 ? b.r.h : H + 1.0; // 実測高さが中央値とほぼ同じなら、棟を1m高く見込む
+      let eave = Math.max(2.5, Math.min(H, 2 * H - ridge));
+      if (b.levelParts) { eave = b.levelParts[b.levelParts.length - 1].top - b.base; ridge = eave + 1.5; } // 階ごとの建物：最上階の天井が軒
       $('roofEave').value = eave.toFixed(1); $('roofRidge').value = ridge.toFixed(1);
       if (!roofLine) $('roofDir').value = 'long';
     }
@@ -1493,7 +1515,7 @@ export function initFeatures(C) {
   }
   /** 自動の線：建物を囲む最小の長方形の、長い辺（短い辺）に平行な中心線。片流れは、その線と平行ないちばん北側の辺 */
   function autoRoofLine(b, dir, type) {
-    const mr = minRect(b.xy);
+    const mr = minRect(b.levelParts ? b.levelParts[b.levelParts.length - 1].xy : b.xy); // 階ごとの建物は最上階の外周
     const th = (-mr.rot * Math.PI) / 180; // 長い辺の向き
     const ang = dir === 'short' ? th + Math.PI / 2 : th;
     const ux = Math.cos(ang), uy = Math.sin(ang), half = (dir === 'short' ? mr.d : mr.w) / 2;
