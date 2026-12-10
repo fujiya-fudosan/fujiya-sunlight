@@ -393,3 +393,5 @@ details.heat-box:not([open]) { padding-bottom: 0; }
 .heat-bars2 .up i.warm.in { background: #9cc1ea; }
 .heat-bars2 .up i.cool.in { background: #f5c08c; }
 .heat-mon .hb.heat-c .up i.g { background: #ef8a3a; }
+.heat-use { gap: 2px; }
+.heat-row.off select, .heat-row.off .heat-eta { opacity: 0.45; }
