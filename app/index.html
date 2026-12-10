@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=152" rel="stylesheet">
+<link href="style.css?v=153" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -27,6 +27,7 @@
       <button type="button" data-go="scenSection">検討プラン</button>
       <button type="button" data-go="timeSection">日付・時刻・再生</button>
       <button type="button" data-go="winDetails" data-open="1">窓・面ごとの日照</button>
+      <button type="button" id="navLoad" class="nav-load">冷暖房負荷</button>
       <button type="button" data-go="attDetails" data-open="1">バルコニー・庇</button>
       <button type="button" data-go="bldgSection" id="navBldg" hidden>選択した建物</button>
       <button type="button" data-go="addSection">建物の追加</button>
@@ -558,6 +559,6 @@
   </main>
 </div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script type="module" src="app.js?v=152"></script>
+<script type="module" src="app.js?v=153"></script>
 </body>
 </html>

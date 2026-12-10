@@ -412,3 +412,5 @@ details.heat-box:not([open]) { padding-bottom: 0; }
 .load-tot { background: #fff; }
 body.viewer .heat-box.load-box { display: block !important; }
 .load-ro .load-big { font-size: 15px; }
+#panelNav .nav-load { background: #fff1e3; border-color: #ef8a3a; color: #b45309; font-weight: 700; }
+body.viewer #navLoad { display: none; }
