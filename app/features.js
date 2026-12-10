@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=161';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=161';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=162';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=162';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1942,7 +1942,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=161`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=162`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -1955,7 +1955,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=161`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=162`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2442,7 +2442,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=161`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=162`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -2658,6 +2658,8 @@ export function initFeatures(C) {
     if (box.open) { started = true; run(); }
     return box;
   }
+  /** スライダーと数字を横に並べる */
+  const posRow = (pos, posV) => { const r = el('span', 'pos-row'); r.append(pos, posV); return r; };
   // ---------- 窓を地図上で目立たせる（5秒） ----------
   let winFocusTimer = null;
   function focusWindow(w, g, card) {
@@ -2757,7 +2759,7 @@ export function initFeatures(C) {
     h.addEventListener('input', () => { const v = Number(h.value); if (v >= 0 && v <= 300) { w.h = v; live(); } });
     pos.addEventListener('input', () => { w.pos = Number(pos.value); posV.textContent = pos.value; live(); });
     const lab = (t, ...c) => { const l = el('label', 'inline', t); l.append(...c); return l; };
-    const row = el('div', 'row wrap');
+    const row = el('div', 'row edit-btns');
     const ok = el('button', 'primary', '完了'); ok.type = 'button';
     const cancel = el('button', null, 'やめる'); cancel.type = 'button';
     ok.addEventListener('click', () => {
@@ -2768,7 +2770,7 @@ export function initFeatures(C) {
     });
     cancel.addEventListener('click', () => { Object.assign(w, orig); for (const k of ['t', 'ww', 'wh', 'edge']) if (orig[k] === undefined) delete w[k]; saveWin(); renderWindows(); C.scheduleDraw(); });
     row.append(ok, cancel);
-    box.append(lab('名前', name), lab('設置する壁', wall), lab('窓の種類', type), lab('幅（m）', ww), lab('高さ（m）', wh), floors, lab('中心の高さ（地面から・m）', h), lab('壁の上の位置（外から見て左端0〜右端100）', pos, posV), row);
+    box.append(lab('名前', name), lab('設置する壁', wall), lab('窓の種類', type), lab('幅（m）', ww), lab('高さ（m）', wh), floors, lab('中心の高さ（地面から・m）', h), lab('壁の上の位置（外から見て左端0〜右端100）', posRow(pos, posV)), row);
     return box;
   }
   // すべての窓の「いま日が当たっているか」を3D表示と地図の印に反映する
@@ -2942,8 +2944,8 @@ export function initFeatures(C) {
       toast(`${attName(a)}（${attFloor(a)}階）を変更しました`);
     });
     cancel.addEventListener('click', () => { Object.keys(a).forEach((k) => delete a[k]); Object.assign(a, orig); saveAtt(); C.applyHeights(); C.refreshAll(); });
-    const row = el('div', 'row wrap'); row.append(ok, cancel);
-    box.append(lab('壁', wall), floors, lab(a.kind === 'eave' ? '庇の高さ（地面から、板の上面・m）' : '床の高さ（地面から・m）', z), lab('幅（m）', w), lab('出幅（m）', d), lab('壁の上の位置（外から見て左端0〜右端100、中心の位置）', pos, posV));
+    const row = el('div', 'row edit-btns'); row.append(ok, cancel);
+    box.append(lab('壁', wall), floors, lab(a.kind === 'eave' ? '庇の高さ（地面から、板の上面・m）' : '床の高さ（地面から・m）', z), lab('幅（m）', w), lab('出幅（m）', d), lab('壁の上の位置（外から見て左端0〜右端100、中心の位置）', posRow(pos, posV)));
     if (rail) { const rr = el('div', 'row wrap'); const hl = lab('高さ', railH); hl.append('m'); rr.append(lab('手すり', rail), hl); box.append(rr); }
     box.append(row);
     return box;

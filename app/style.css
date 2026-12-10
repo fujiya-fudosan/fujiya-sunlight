@@ -428,3 +428,10 @@ body.viewer #navLoad { display: none; }
 .floor-pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; padding: 6px 8px; background: #fff7e6; border: 1px solid #f0c36d; border-radius: 6px; font-size: 12px; }
 .rail-h { width: 64px; }
 .rail-h:disabled { background: #f0f0f0; color: #999; }
+/* 窓・バルコニーの変更欄：枠で囲み、完了・やめるを下に横いっぱいで並べる */
+.win-edit, .att-edit { border: 1.5px solid #2f5d50; background: #f3f7f5; }
+.pos-row { display: flex; align-items: center; gap: 8px; width: 100%; }
+.pos-row input[type=range] { flex: 1; min-width: 0; }
+.pos-row .win-posv { min-width: 2.5em; text-align: right; }
+.edit-btns { display: flex; gap: 8px; margin-top: 4px; padding-top: 8px; border-top: 1px solid #cfdcd6; }
+.edit-btns > button { flex: 1; min-height: 40px; }
