@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ } from './shadow.js?v=170';
-import { sunLight } from './sun.js?v=170';
+import { roofFacets, planeZ } from './shadow.js?v=171';
+import { sunLight } from './sun.js?v=171';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -249,7 +249,8 @@ export function createView3D(C) {
       const px = w.x - nx * 0.22, py = w.y - ny * 0.22, pz = w.z - g0;
       const q = [[-W, -H], [W, -H], [W, H], [-W, H]].map(([u, h]) => scr(px + tx * u, py + ty * u, pz + h));
       if (q.some((c) => !(c[2] > -1 && c[2] < 1))) continue; // カメラの後ろ
-      if (!inside(q, pt.x, pt.y)) continue;
+      const c0 = scr(px, py, pz);
+      if (!inside(q, pt.x, pt.y) && Math.hypot(c0[0] - pt.x, c0[1] - pt.y) > 10) continue; // 小さく見える窓は、中心から10px以内も当たりにする
       const z = q.reduce((t, c) => t + c[2], 0) / 4;
       if (z < bz) { bz = z; best = w.id; }
     }
