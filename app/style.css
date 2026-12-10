@@ -332,3 +332,4 @@ body.viewer .panel-nav { display: none !important; }
 .v-datepick input { flex: 1; min-height: 44px; font-size: 16px; }
 .slope-road { margin: 6px 0; display: grid; gap: 4px; }
 .slope-road .sub-h { margin: 0; }
+body:not(.show-pin) .target-marker { display: none; } /* 赤い印はふだん隠す（日当たりを見るのにじゃまなため） */

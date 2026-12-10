@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=130';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=130';
-import { initFeatures, noteSaved } from './features.js?v=130';
-import { createView3D, RADIUS_3D } from './view3d.js?v=130';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=131';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=131';
+import { initFeatures, noteSaved } from './features.js?v=131';
+import { createView3D, RADIUS_3D } from './view3d.js?v=131';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -64,6 +64,11 @@ const OUTER_PX = 2000;
 const outerCanvas = Object.assign(document.createElement('canvas'), { width: OUTER_PX, height: OUTER_PX });
 const gctx = outerCanvas.getContext('2d');
 let outerKey = '';
+// 対象地点の赤い印：ふだんは隠し、「表示」欄のチェックで出す（この端末に覚えておく）
+const PIN_KEY = 'fujiya-sunlight-showpin';
+const setPin = (on) => { document.body.classList.toggle('show-pin', on); $('showPin').checked = on; };
+setPin((() => { try { return localStorage.getItem(PIN_KEY) === '1'; } catch { return false; } })());
+$('showPin').addEventListener('change', (e) => { setPin(e.target.checked); try { localStorage.setItem(PIN_KEY, e.target.checked ? '1' : '0'); } catch { /* 保存できない環境 */ } });
 const targetMarker = new maplibregl.Marker({ element: Object.assign(document.createElement('div'), { className: 'target-marker' }) });
 
 // 第3段階の機能（検討プラン・新築・窓・累積日影図・画像保存）
