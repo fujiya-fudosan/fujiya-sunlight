@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=138';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=138';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=139';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=139';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1854,7 +1854,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=138`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=139`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -1867,7 +1867,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=138`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=139`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -1981,10 +1981,16 @@ export function initFeatures(C) {
   /** 窓の熱貫流（W/㎡）。プラス＝外から入る、マイナス＝外へ逃げる */
   const condOf = (hr, i, u) => { const tr = roomTemp(DOY_MONTH[Math.floor(i / 24)]); return tr == null ? 0 : u * (hr.temp[i] - tr); };
   const sgn = (v, unit) => `${v >= 0 ? '＋' : '−'}${Math.abs(v) >= 100 ? Math.abs(v).toFixed(0) : Math.abs(v).toFixed(Math.abs(v) >= 10 ? 1 : 2)} ${unit}`;
+  const heatOpen = new Set(); // 熱の欄を開いている窓
   /** 窓カードの「窓の熱の出入り」欄 */
   function heatPanel(b, w, g) {
-    const box = el('div', 'heat-box');
-    box.append(el('div', 'heat-title', '窓の熱の出入り（日射熱と熱貫流・目安）'));
+    const box = el('details', 'heat-box');
+    box.append(el('summary', 'heat-title', '窓の熱の出入り（日射熱と熱貫流・目安）'));
+    box.open = heatOpen.has(w.id); // 最初は閉じておく。開いた窓は描き直しても開いたまま
+    let started = false;
+    const start = () => { if (started || !box.open) return; started = true; init(); };
+    box.addEventListener('toggle', () => { if (box.open) heatOpen.add(w.id); else heatOpen.delete(w.id); start(); });
+    box.addEventListener('click', (ev) => ev.stopPropagation()); // 欄の中を押しても、窓の位置へ地図を動かさない
     const d = winDims(w), area = d.w * d.h;
     const st = nearestMetpv(S.target.lat, S.target.lng);
     // ガラスの種類・η・U値
@@ -2087,6 +2093,7 @@ export function initFeatures(C) {
       det.append(el('p', 'hint', `日射量・気温：NEDO 日射量データベース METPV-20（平均年）「${st.name}」（物件から約${st.km.toFixed(1)}km）の1時間ごとの値。日射は、NEDOの閲覧システムと同じ式で傾斜角90°・窓の向きの「斜面日射量」（直達＋散乱＋地面の照り返し〈アルベド0.2〉）にし、×1000×1000÷3600でW/㎡に直しています。直達日射は、窓の40点（横5×縦8）のうち日が当たる点の割合（庇・バルコニー・まわりの建物の影を考えた、日が当たる面積）にだけ掛け、散乱と照り返しは窓全体に掛けて、η値（日射熱取得率）を掛けます。熱貫流は「U値 × 窓の面積 ×（外気温 − 室温）」で、暖房期は室温${season.tH}℃、冷房期は室温${season.tC}℃として、冷暖房しない月は数えていません。プラスは部屋に入る熱、マイナスは逃げる熱です。1時間ずつ足してkWhにしています（1kWh＝3.6MJ）。ガラスに斜めに当たると入りにくくなる性質、窓枠と壁の間のすき間風は入れていない目安の値です。`));
       res.append(det);
     };
+    const init = () => {
     const hr = heatGet(g, d, st);
     if (hr) show(hr);
     else {
@@ -2099,6 +2106,8 @@ export function initFeatures(C) {
       res.append(go);
       if (w.heat) run(); // 一度計算した窓は、建物や窓が変わったら自動で計算し直す
     }
+    };
+    start();
     return box;
   }
   function seasonRow() {
