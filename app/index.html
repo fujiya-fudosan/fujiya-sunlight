@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=163" rel="stylesheet">
+<link href="style.css?v=164" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -115,6 +115,12 @@
           <label class="inline">玄関ドア<select id="scenDoor"></select></label>
         </div>
         <p class="hint">新規作成するプランの断熱性能です。そのプランで付けた窓・玄関ドアのU値と、冷暖房負荷のUA値の初期値になります（あとから窓ごと・建物ごとに変えられます）。</p>
+        <div id="scenPerfEdit" class="row wrap scen-perf cur" hidden>
+          <span class="scen-perf-h">このプランの断熱</span>
+          <label class="inline">断熱等級<select id="curGrade"></select></label>
+          <label class="inline">窓<select id="curWin"></select></label>
+          <label class="inline">玄関ドア<select id="curDoor"></select></label>
+        </div>
         <div id="scenTools" class="row wrap" hidden>
           <button id="scenCopy" type="button">複製</button>
           <button id="scenRename" type="button">名前を変更</button>
@@ -569,6 +575,6 @@
   </main>
 </div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script type="module" src="app.js?v=163"></script>
+<script type="module" src="app.js?v=164"></script>
 </body>
 </html>

@@ -437,3 +437,7 @@ body.viewer #navLoad { display: none; }
 .edit-btns > button { flex: 1; min-height: 40px; }
 .scen-perf { gap: 6px 10px; margin-top: 6px; font-size: 12.5px; }
 .scen-perf select { max-width: 100%; }
+.scen-perf.cur { background: #f3f7f5; border: 1px solid #cfdcd6; border-radius: 6px; padding: 6px 8px; }
+.scen-perf-h { flex-basis: 100%; font-weight: 700; font-size: 12.5px; color: #2f5d50; }
+.cmp-table tr.cur td { background: #fff7e6; }
+.cmp-table td:first-child { font-weight: 600; }
