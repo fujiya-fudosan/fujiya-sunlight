@@ -453,4 +453,4 @@ body.viewer .u-man { display: none !important; }
 .win-tg { display: inline-block; width: 1em; color: #2f5d50; transition: transform .15s; }
 .win-card:not(.folded) .win-tg { transform: rotate(90deg); }
 .win-head { cursor: pointer; }
-.win-marker { cursor: pointer; }
+body:not(.viewer) .win-marker { cursor: pointer; pointer-events: auto; }
