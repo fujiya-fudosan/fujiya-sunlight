@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=155';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=155';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=156';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=156';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -740,7 +740,7 @@ export function initFeatures(C) {
       : dm.kind === 'roofline' ? (dm.h === 'shed' ? '片流れの高い側の辺' : '切妻の棟の線')
       : addKind() === 'extra' ? '地図にない建物' : '計画建物';
     if (dm.kind === 'roofline') return `${what}の両端を、地図で2回タップしてください`;
-    if (dm.editShape && dm.pts.length === 0) return '形を直す：緑の外周の辺（丸）や角（四角）を引っぱるか、長方形を描いて「＋この形を足す」「－この形を引く」。終わったら「完了」';
+    if (dm.editShape && dm.pts.length === 0) return (dm.kind === 'relevel' ? `${(dm.li ?? 0) + 1}階だけ` : '') + '形を直す：緑の外周の辺（丸）や角（四角）を引っぱるか、長方形を描いて「＋この形を足す」「－この形を引く」。終わったら「完了」';
     if (!S.drawRect) return (dm.kind === 'part' ? `${what}の角を順にクリックしてください（建物からはみ出してもかまいません）` : `${what}の角を順にクリックしてください`);
     const n = dm.pts.length;
     return (n === 0 ? `${what}：角から対角の角まで引っぱってください（または1辺の端の角をクリック）` : n === 1 ? '同じ辺のもう一方の角をクリックしてください（長方形）' : n === 2 ? '奥行きの位置をクリックしてください（長方形）' : '長方形ができました。角・辺のつまみを引っぱると直せます。よければ「完了」か「＋この形を足す」「－この形を引く」');
@@ -1911,8 +1911,8 @@ export function initFeatures(C) {
   };
   const GLASS_DEF = 'loweS';
   const winEta = (w) => (isDoor(w) ? 0 : Number.isFinite(w.eta) && w.eta > 0 && w.eta <= 1 ? w.eta : (GLASS[w.gl] || GLASS[GLASS_DEF]).eta); // 玄関ドアは日射熱0
-  const SEASON_KEY = 'fujiya-sunlight-heat-season-v2'; // v2：初期値を暖房11〜3月・冷房5〜9月に（4月・10月は冷暖房しない）
-  const season = Object.assign({ h1: 11, h2: 3, c1: 5, c2: 9, tH: 22, tC: 25 }, load(SEASON_KEY, {}));
+  const SEASON_KEY = 'fujiya-sunlight-heat-season-v1';
+  const season = Object.assign({ h1: 11, h2: 4, c1: 6, c2: 9, tH: 22, tC: 25 }, load(SEASON_KEY, {}));
   const U_DEF = 2.33; // 窓の熱貫流率 W/(㎡・K) の初期値
   // 玄関ドアのU値：LIXIL ジエスタ2 k4仕様 2.04・k2仕様 1.79 W/(㎡・K)〜（LIXIL商品ページ）
   const DOOR_U = { k4: { name: 'ジエスタ2 k4仕様', u: 2.04 }, k2: { name: 'ジエスタ2 k2仕様', u: 1.79 } };
@@ -1923,7 +1923,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=155`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=156`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -1936,7 +1936,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=155`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=156`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2422,7 +2422,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=155`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=156`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
