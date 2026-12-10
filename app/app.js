@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=160';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=160';
-import { initFeatures, noteSaved } from './features.js?v=160';
-import { createView3D, RADIUS_3D } from './view3d.js?v=160';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=161';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=161';
+import { initFeatures, noteSaved } from './features.js?v=161';
+import { createView3D, RADIUS_3D } from './view3d.js?v=161';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -971,6 +971,7 @@ function renderViewer() {
   const vw = $('vWin');
   vw.hidden = !list?.length;
   if (list?.length && $('winList').parentElement !== vw) vw.append($('winList'));
+  if (list?.length && $('loadWrap').parentElement !== vw) vw.append($('loadWrap')); // 冷暖房負荷の欄も、お客様用の画面では窓の一覧の下に
   const ve = $('vElev');
   ve.hidden = !host;
   if (host && $('elevBox').parentElement !== ve) ve.append($('elevBox'));
