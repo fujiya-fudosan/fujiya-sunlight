@@ -351,3 +351,8 @@ body:not(.show-pin) .target-marker { display: none; } /* 赤い印はふだん�
 .heat-note summary { font-size: 12px; cursor: pointer; margin-top: 4px; }
 body.viewer .heat-box, body.viewer .heat-season { display: none !important; }
 .heat-w { margin-top: 6px; padding: 6px 8px; background: #fbf6ec; border-radius: 6px; }
+.heat-bars .hb { cursor: pointer; }
+.heat-bars .hb:hover i { filter: brightness(0.9); }
+.heat-bars .hb.sel i { filter: brightness(0.7); outline: 2px solid #333; }
+.heat-pick { font-size: 12px; margin-top: 3px; padding: 4px 6px; background: #f4f5f3; border-radius: 4px; }
+.heat-pick.hint { background: none; padding: 0 2px; color: #888; }

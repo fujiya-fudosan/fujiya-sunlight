@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=136';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=136';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=137';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=137';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1852,7 +1852,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=136`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=137`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -1987,8 +1987,18 @@ export function initFeatures(C) {
       res.append(el('div', 'win-sum', `${mm}月${dd}日に入る熱：窓1㎡あたり ${kwh(dayKwh)} kWh/㎡・この窓（${area.toFixed(2)}㎡）で ${kwh(dayKwh * area)} kWh`));
       const dmax = Math.max(...day, 1);
       const dbar = el('div', 'heat-bars heat-day');
-      for (let j = 5; j < 19; j++) { const c = el('div', 'hb'); const f = el('i'); f.style.height = `${(day[j] / dmax) * 100}%`; c.title = `${j}時〜${j + 1}時：${Math.round(day[j])} W/㎡`; c.append(f, el('span', null, j % 3 === 0 ? String(j) : '')); dbar.append(c); }
-      res.append(dbar);
+      const dInfo = el('div', 'heat-pick hint', '棒を押すと、その1時間の数字が出ます');
+      const pick = (bar, c, info, text) => { bar.querySelectorAll('.hb.sel').forEach((x) => x.classList.remove('sel')); c.classList.add('sel'); info.className = 'heat-pick'; info.textContent = text; };
+      for (let j = 5; j < 19; j++) {
+        const c = el('div', 'hb'); const f = el('i'); f.style.height = `${(day[j] / dmax) * 100}%`; c.title = `${j}時〜${j + 1}時`;
+        c.append(f, el('span', null, j % 3 === 0 ? String(j) : '')); dbar.append(c);
+        c.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          const i = doy * 24 + j, lp = Math.round(hr.lit[i] * 100);
+          pick(dbar, c, dInfo, `${mm}月${dd}日 ${j}時〜${j + 1}時：斜面日射量 ${Math.round(hr.dir[i] + hr.dif[i])} W/㎡（直達 ${Math.round(hr.dir[i])}・散乱と照り返し ${Math.round(hr.dif[i])}）、直達が当たる割合 ${lp}％ → 入る熱 窓1㎡あたり ${Math.round(day[j])} W/㎡・この窓で ${Math.round(day[j] * area)} W（${(day[j] * area / 1000).toFixed(2)} kWh）`);
+        });
+      }
+      res.append(dbar, dInfo);
       // 選んでいる時刻に入る熱（W）：講座の冷房負荷の計算と同じ並び（12:00なら11時〜12時の1時間の値）
       const tw = el('div', 'heat-w');
       const renderW = () => {
@@ -2010,10 +2020,12 @@ export function initFeatures(C) {
       const mbar = el('div', 'heat-bars heat-mon');
       monK.forEach((v, k) => {
         const m = k + 1, c = el('div', `hb${inMonths(m, season.h1, season.h2) ? ' heat-h' : inMonths(m, season.c1, season.c2) ? ' heat-c' : ''}`);
-        const f = el('i'); f.style.height = `${(v / mmax) * 100}%`; c.title = `${m}月：窓1㎡あたり ${kwh(v)} kWh/㎡・この窓で ${kwh(v * area)} kWh`;
+        const f = el('i'); f.style.height = `${(v / mmax) * 100}%`; c.title = `${m}月`;
         c.append(f, el('span', null, String(m))); mbar.append(c);
+        c.addEventListener('click', (ev) => { ev.stopPropagation(); pick(mbar, c, mInfo, `${m}月：入る熱 窓1㎡あたり ${kwh(v)} kWh/㎡・この窓で ${kwh(v * area)} kWh（η値を掛ける前の日射量 窓1㎡あたり ${kwh(v / e)} kWh/㎡）`); });
       });
-      res.append(el('div', 'heat-sub', '月ごと（オレンジ＝暖房期、青＝冷房期）'), mbar);
+      const mInfo = el('div', 'heat-pick hint', '棒を押すと、その月の数字が出ます');
+      res.append(el('div', 'heat-sub', '月ごと（オレンジ＝暖房期、青＝冷房期）'), mbar, mInfo);
       const sum = (a, b2) => monK.reduce((s, v, k) => s + (inMonths(k + 1, a, b2) ? v : 0), 0);
       const hK = sum(season.h1, season.h2), cK = sum(season.c1, season.c2), yK = monK.reduce((s, v) => s + v, 0);
       const mkLine = (t, v) => el('div', 'win-sum', `${t}：この窓で ${kwh(v * area)} kWh（窓1㎡あたり ${kwh(v)} kWh/㎡）`);
