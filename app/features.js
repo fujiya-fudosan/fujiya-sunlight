@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=158';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=158';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=159';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=159';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1923,7 +1923,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=158`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=159`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -1936,7 +1936,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=158`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=159`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2365,7 +2365,7 @@ export function initFeatures(C) {
   setWinDims();
 
   function renderWindows() {
-    const b = winHost(); const box = $('winList'); box.replaceChildren();
+    const b = winHost(); const box = $('winList'); box.replaceChildren(); $('loadWrap').replaceChildren();
     $('winHost').textContent = b ? (b.userItem ? b.userItem.name : b === S.targetBldg ? '対象建物' : C.describe(b)) : '建物が選ばれていません（対象建物か計画建物をクリック）';
     if (WS.resolve()) { saveWin(); C.scheduleDraw(); } // 以前の形式の既存建物の窓を、この検討プランへ振り分け
     if (AS.resolve()) { saveAtt(); setTimeout(() => C.applyHeights(), 0); }
@@ -2414,7 +2414,7 @@ export function initFeatures(C) {
       const mk = el('div', 'win-marker'); mk.title = winLabel(w); mk.dataset.wid = w.id;
       winMarkers.push(new maplibregl.Marker({ element: mk, rotation: g.normalAz, rotationAlignment: 'map' }).setLngLat(S.proj.toLL(g.x, g.y)).addTo(map));
     }
-    if (loadBox) box.append(loadBox);
+    if (loadBox) $('loadWrap').append(loadBox); // 冷暖房負荷は「バルコニー・庇を付ける」の下
   }
   // ---------- 建物全体の冷暖房負荷（概算） ----------
   // 外皮：UA値×外皮面積、換気：三種換気（熱交換なし）、日射：この建物の全部の窓、内部発熱：人＋家電
@@ -2423,7 +2423,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=158`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=159`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -2780,7 +2780,7 @@ export function initFeatures(C) {
       now.textContent = t;
       card.querySelector('.heat-box')?._renderW?.();
     }
-    document.querySelector('#winList .load-box')?._renderW?.();
+    document.querySelector('#loadWrap .load-box')?._renderW?.();
   }
 
 

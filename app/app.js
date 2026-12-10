@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=158';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=158';
-import { initFeatures, noteSaved } from './features.js?v=158';
-import { createView3D, RADIUS_3D } from './view3d.js?v=158';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=159';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=159';
+import { initFeatures, noteSaved } from './features.js?v=159';
+import { createView3D, RADIUS_3D } from './view3d.js?v=159';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -884,7 +884,7 @@ $('navLoad').addEventListener('click', () => {
   const wd = $('winAdd').closest('details'); if (wd) wd.open = true;
   setNavH();
   requestAnimationFrame(() => {
-    const lb = document.querySelector('#winList .load-box');
+    const lb = document.querySelector('#loadWrap .load-box');
     if (lb) { if (!lb.open) lb.querySelector('summary')?.click(); lb.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
     else { wd?.scrollIntoView({ block: 'start', behavior: 'smooth' }); toast('建物を選んで窓を1か所以上付けると、冷暖房負荷が出ます'); }
   });
