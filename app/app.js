@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=174';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=174';
-import { initFeatures, noteSaved } from './features.js?v=174';
-import { createView3D, RADIUS_3D } from './view3d.js?v=174';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=175';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=175';
+import { initFeatures, noteSaved } from './features.js?v=175';
+import { createView3D, RADIUS_3D } from './view3d.js?v=175';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -130,7 +130,7 @@ map.on('load', async () => {
     'fill-extrusion-color': ['match', ['get', 'st'], 'edit', '#f8cf8f', 'est', '#e8e8e4', 'scen', '#bcd5f0', 'plan', '#f6c9cf', 'added', '#f3cc9c', ['interpolate', ['linear'], ['get', 'H'], 3, '#f6f2e8', 20, '#d3dacb', 90, '#7f9a8c']],
     'fill-extrusion-base': ['get', 'B'], 'fill-extrusion-height': ['+', ['get', 'B'], ['get', 'H']], 'fill-extrusion-opacity': 0.95,
     'fill-extrusion-vertical-gradient': false } });
-  map.addLayer({ id: 'bldg-sel', type: 'line', source: 'bldg', filter: ['==', ['get', 'id'], ''], paint: { 'line-color': '#2f5d50', 'line-width': 3 } });
+  map.addLayer({ id: 'bldg-sel', type: 'line', source: 'bldg', filter: ['==', ['get', 'id'], ''], paint: { 'line-color': '#1e7bd6', 'line-width': 7, 'line-opacity': 0.85 } });
   map.addLayer({ id: 'bldg-plan', type: 'line', source: 'bldg', filter: ['==', ['get', 'st'], 'plan'], paint: { 'line-color': '#c8102e', 'line-width': 2, 'line-dasharray': [3, 2] } });
   map.addLayer({ id: 'bldg-target', type: 'line', source: 'bldg', filter: ['==', ['get', 'id'], ''], paint: { 'line-color': '#c8102e', 'line-width': 3.5 } });
 
