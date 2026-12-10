@@ -35,6 +35,7 @@ jobs:
       - name: 変換結果を data ブランチに保存
         run: |
           cp app/index.html app/style.css app/app.js app/sun.js app/shadow.js app/features.js app/view3d.js out/
+          mkdir -p out/metpv && cp app/metpv/*.b64 out/metpv/
           cd out
           touch .nojekyll
           git init -q -b data
