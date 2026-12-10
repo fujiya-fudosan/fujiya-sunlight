@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=127';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=127';
+import { sunPosition, jstDate, fmtTime, seasonalPoints } from './sun.js?v=128';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=128';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -207,10 +207,10 @@ export function initFeatures(C) {
     if (sl?.abs) pieces = pieces.map((p) => ({ ...p, h: Math.min(p.h, sl.abs) }));
     if (useSlope || rPlanes.length) {
       // 北を向いた壁（建物全体の外形）ごとに、壁と平行な境界線からの上限の面を作り、屋根をその下に収める
-      const planes = (useSlope ? slopePlanes(nb.xy, sl.kind, sl.north) : []).concat(rPlanes);
+      const planes = (useSlope ? slopePlanes(nb.xy, sl.kind, sl.north + (sl.road || 0)) : []).concat(rPlanes);
       nb.roofPieces = pieces.filter((p) => p.h > 0).map((p) => ({ xy: p.xy, h: p.h, planes }));
       if (useSlope) {
-        const sp = slopePlanes(nb.xy, sl.kind, sl.north);
+        const sp = slopePlanes(nb.xy, sl.kind, sl.north + (sl.road || 0));
         nb.slopeWalls = northWalls(nb.xy).map((w) => {
           const mx = (w.p0[0] + w.p1[0]) / 2, my = (w.p0[1] + w.p1[1]) / 2;
           return { az: w.az, deg: Math.acos(Math.min(1, w.cos)) * 180 / Math.PI, eave: roofZ(sp, mx, my, nb.H), len: w.len };
@@ -1385,6 +1385,7 @@ export function initFeatures(C) {
     renderRoof(b);
     $('slopeKind').value = String(sl?.kind ?? ([1, 2, 3].includes(dk) ? dk : 2));
     $('slopeNorth').value = sl ? sl.north : 0.5;
+    $('slopeRoad').value = sl?.road ? String(sl.road) : '0';
     $('slopeAbs').value = sl?.abs ? String(sl.abs) : '';
     $('slopeClear').hidden = !sl;
     const DIR8 = ['北', '北東', '東', '南東', '南', '南西', '西', '北西'];
@@ -1433,7 +1434,9 @@ export function initFeatures(C) {
     const north = Number($('slopeNorth').value);
     if (!(north >= 0 && north <= 50)) { toast('北側の壁から境界線までの距離は0〜50mで入力してください'); return; }
     const abs = Number($('slopeAbs').value) || null;
-    setSlopeOf(b, { kind: Number($('slopeKind').value), north, abs, ...(b.slope?.roof ? { roof: b.slope.roof } : {}) }); // 屋根の形は残す
+    const road = Number($('slopeRoad').value) || 0;
+    if (!(road >= 0 && road <= 50)) { toast('北側の道路の幅は0〜50mで入力してください'); return; }
+    setSlopeOf(b, { kind: Number($('slopeKind').value), north, abs, ...(road > 0 ? { road } : {}), ...(b.slope?.roof ? { roof: b.slope.roof } : {}) }); // 屋根の形は残す
     const nb = S.byId.get(b.id);
     if (nb) toast(`斜線を反映しました（最も高い部分 ${(nb.top - nb.base).toFixed(1)}m）`);
   });
@@ -1507,13 +1510,13 @@ export function initFeatures(C) {
     } else line = autoRoofLine(b, dir, type);
     const roof = { type, dir, p: line.p, q: line.q, eave: Math.round(eave * 100) / 100, ridge: Math.round(ridge * 100) / 100 };
     const sl = b.slope;
-    setSlopeOf(b, { ...(isSlope(sl) ? { kind: sl.kind, north: sl.north, abs: sl.abs } : {}), roof });
+    setSlopeOf(b, { ...(isSlope(sl) ? { kind: sl.kind, north: sl.north, abs: sl.abs, ...(sl.road ? { road: sl.road } : {}) } : {}), roof });
     toast(`${ROOF_NAME[type]}の屋根を反映しました`);
   }
   $('roofClear').addEventListener('click', () => {
     const b = S.selected; if (!b) return;
     const sl = b.slope;
-    setSlopeOf(b, isSlope(sl) ? { kind: sl.kind, north: sl.north, abs: sl.abs } : null);
+    setSlopeOf(b, isSlope(sl) ? { kind: sl.kind, north: sl.north, abs: sl.abs, ...(sl.road ? { road: sl.road } : {}) } : null);
     roofLine = null;
   });
   /** 屋根の斜線の保存先：追加した建物はその建物、検討プラン中の既存建物はそのプランだけ、現況なら現況のデータ修正（全検討プランに反映） */
