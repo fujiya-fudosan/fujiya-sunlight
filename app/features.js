@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=186';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=186';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=187';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=187';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2099,7 +2099,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=186`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=187`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2112,7 +2112,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=186`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=187`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2633,7 +2633,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=186`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=187`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -2679,7 +2679,7 @@ export function initFeatures(C) {
     const PCm = await loadPC();
     const lv = (b.levelParts || [{ xy: b.xy, base: b.base, top: b.roof ? b.base + b.roof.eave : b.top }]).map((p) => ({ xy: p.xy, base: p.base, top: p.top })).sort((p, q) => p.base - q.base);
     const inter = (r1, r2) => { try { return mpArea(PCm.intersection([closeR(r1)], [closeR(r2)])); } catch { return 0; } };
-    let wall = 0, ceilFlat = 0, lowerRoof = 0, roofTop = 0, gable = 0, floor = 0, vol = 0, attic = 0, fa = 0, fa1 = 0;
+    let wall = 0, ceilFlat = 0, lowerRoof = 0, roofTop = 0, gable = 0, floor = 0, ovh = 0, vol = 0, attic = 0, fa = 0, fa1 = 0;
     lv.forEach((p, i) => {
       const A = ringArea(p.xy), h = p.top - p.base;
       wall += ringPerim(p.xy) * h; vol += A * h;
@@ -2687,7 +2687,8 @@ export function initFeatures(C) {
       const up = lv[i + 1], dn = lv[i - 1];
       const topExp = up && Math.abs(up.base - p.top) < 0.2 ? A - inter(p.xy, up.xy) : A; // 上の階が乗っていない部分＝天井（下の階の屋上・パラペットの内側を含む）
       if (up) lowerRoof += Math.max(0, topExp); else roofTop = A;
-      floor += i === 0 ? A : (dn && Math.abs(dn.top - p.base) < 0.2 ? Math.max(0, A - inter(p.xy, dn.xy)) : A); // 1階の床＋張り出した部分の床
+      if (i === 0) floor += A; // 1階の床
+      else ovh += dn && Math.abs(dn.top - p.base) < 0.2 ? Math.max(0, A - inter(p.xy, dn.xy)) : A; // 下の階より張り出した部分の床（ポーチの上など。天井断熱・温度差係数1.0）
     });
     ceilFlat = roofTop;
     // 屋根の面（勾配）
@@ -2719,7 +2720,7 @@ export function initFeatures(C) {
     const gCeil = gs.reduce((t, G) => t + G.area, 0), gVol = gs.reduce((t, G) => t + G.area * G.h, 0);
     const walls = Math.max(0, wall + (roofIns ? gable : 0) - gOut);
     floor = Math.max(0, floor - gCeil);
-    return { walls, top, lowerRoof, floor, gWall, gCeil, gOut, total: walls + top + lowerRoof + floor + gWall + gCeil, vol: Math.max(1, vol + (roofIns ? attic : 0) - gVol), roofIns, hasRoof: sloped != null, fa: Math.max(1, fa - gCeil), fa1: Math.max(0, fa1 - gCeil) };
+    return { walls, top, lowerRoof, floor, ovh, gWall, gCeil, gOut, total: walls + top + lowerRoof + floor + ovh + gWall + gCeil, vol: Math.max(1, vol + (roofIns ? attic : 0) - gVol), roofIns, hasRoof: sloped != null, fa: Math.max(1, fa - gCeil), fa1: Math.max(0, fa1 - gCeil) };
   }
   /** 「選択した建物」の欄に出す各階の床面積と外皮面積（冷暖房負荷の計算と同じ面積） */
   async function envInfo(b) {
@@ -2836,6 +2837,7 @@ export function initFeatures(C) {
         const parts = {
           wall: uW * wallNet, top: (env.roofIns ? uR : uC) * env.top, lower: uC * env.lowerRoof, floor: uF * FLOOR_H * env.floor,
           gWall: uW * env.gWall, gCeil: uC * env.gCeil, // ガレージとの間の壁・ガレージの上の床（温度差係数1.0）
+          ovh: uC * env.ovh, // 張り出した床（ポーチの上など）：天井断熱の扱い・温度差係数1.0
           win: data.wins.reduce((t, x) => t + (sp ? sp.win : winU(x.w)) * x.area, 0) * kWin,
           door: data.doors.reduce((t, x) => t + (sp ? sp.door : winU(x.w)) * x.area, 0),
         };
@@ -2843,7 +2845,7 @@ export function initFeatures(C) {
         return { parts, tot, ua: tot / env.total };
       };
       const LS = lossOf(null);
-      envLine.textContent = `外皮面積 ${env.total.toFixed(1)}㎡（壁${env.roofIns ? '・妻壁' : ''} ${env.walls.toFixed(1)}〔うち窓 ${aWin.toFixed(1)}${cfg.winAOv ? '（手入力）' : ''}・ドア ${aDoor.toFixed(1)}〕・${env.roofIns ? '屋根（勾配）' : '天井'} ${env.top.toFixed(1)}・下の階の屋上の天井 ${env.lowerRoof.toFixed(1)}・床 ${env.floor.toFixed(1)}${env.gCeil ? `・ガレージとの間の壁 ${env.gWall.toFixed(1)}・ガレージの上の床 ${env.gCeil.toFixed(1)}` : ''}）→ 計算したUA値 ${LS.ua.toFixed(2)}／気積 ${V.toFixed(0)}㎥ → 換気 ${Q.toFixed(0)}㎥/h${!env.hasRoof && cfg.ins === 'roof' ? '（この建物は屋根の形がないので平らな天井で計算）' : ''}`;
+      envLine.textContent = `外皮面積 ${env.total.toFixed(1)}㎡（壁${env.roofIns ? '・妻壁' : ''} ${env.walls.toFixed(1)}〔うち窓 ${aWin.toFixed(1)}${cfg.winAOv ? '（手入力）' : ''}・ドア ${aDoor.toFixed(1)}〕・${env.roofIns ? '屋根（勾配）' : '天井'} ${env.top.toFixed(1)}・下の階の屋上の天井 ${env.lowerRoof.toFixed(1)}・床 ${env.floor.toFixed(1)}${env.ovh > 0.05 ? `・張り出した床（ポーチの上など） ${env.ovh.toFixed(1)}` : ''}${env.gCeil ? `・ガレージとの間の壁 ${env.gWall.toFixed(1)}・ガレージの上の床 ${env.gCeil.toFixed(1)}` : ''}）→ 計算したUA値 ${LS.ua.toFixed(2)}／気積 ${V.toFixed(0)}㎥ → 換気 ${Q.toFixed(0)}㎥/h${!env.hasRoof && cfg.ins === 'roof' ? '（この建物は屋根の形がないので平らな天井で計算）' : ''}`;
       const xiH = xSat(season.tH, cfg.rhH), xiC = xSat(season.tC, cfg.rhC);
       // 窓の日射は等級で変わらないので、先に1時間ごとに出しておく
       const solArr = new Float32Array(8760);
@@ -2864,7 +2866,7 @@ export function initFeatures(C) {
       // 熱容量 kJ/K（cW：外壁の部位の熱容量）
       const capOf = (cW) => {
         if (!cfg.cap) return cfg.capV * env.fa;
-        const body = CAP_CEIL * (env.top + env.lowerRoof + env.gCeil) + cW * (wallNet + env.gWall) + CAP_FLOOR * env.floor + CAP_IN * env.fa + (cfg.cap === 'mass' ? CAP_DOMA * env.fa1 : 0);
+        const body = CAP_CEIL * (env.top + env.lowerRoof + env.gCeil + env.ovh) + cW * (wallNet + env.gWall) + CAP_FLOOR * env.floor + CAP_IN * env.fa + (cfg.cap === 'mass' ? CAP_DOMA * env.fa1 : 0);
         return body * (1 + CAP_FURN);
       };
       const capNow = capOf(GRADE_SPEC[cfg.spec]?.cW ?? 10.375);

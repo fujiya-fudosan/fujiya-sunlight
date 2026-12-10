@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=186';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=186';
-import { initFeatures, noteSaved } from './features.js?v=186';
-import { createView3D, RADIUS_3D } from './view3d.js?v=186';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=187';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=187';
+import { initFeatures, noteSaved } from './features.js?v=187';
+import { createView3D, RADIUS_3D } from './view3d.js?v=187';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -611,6 +611,7 @@ function envRows(b, dl) {
       e.lowerRoof > 0.05 ? `下の階の屋上の天井 ${f1(e.lowerRoof)}㎡` : '',
       e.gCeil > 0.05 ? `ガレージとの間の壁 ${f1(e.gWall)}㎡／ガレージの上の床（天井断熱） ${f1(e.gCeil)}㎡` : '',
       `床 ${f1(e.floor)}㎡`,
+      e.ovh > 0.05 ? `張り出した床（ポーチの上など・天井断熱） ${f1(e.ovh)}㎡` : '',
       `合計 ${f1(e.total)}㎡`,
     ].filter(Boolean).join('／');
   }).catch((err) => { console.error(err); dF.textContent = dE.textContent = '計算できませんでした'; });
