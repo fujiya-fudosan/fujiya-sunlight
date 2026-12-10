@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=151';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=151';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=152';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=152';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1755,6 +1755,9 @@ export function initFeatures(C) {
   };
   /** お客様用URLに入れる窓：対象建物・計画建物と、物件から30m以内の建物に付いた窓だけ（以前の別の物件の窓は入れない） */
   const VIEW_WIN_RANGE = 30;
+  /** お客様用URLに入れる冷暖房負荷の設定（窓のある建物の分と、期間・室温） */
+  const viewLoad = () => { const h = viewHost(); return { c: h && loadStore[h.id] ? { [h.id]: loadStore[h.id] } : {}, s: { h1: season.h1, h2: season.h2, c1: season.c1, c2: season.c2, tH: season.tH, tC: season.tC } }; };
+  const setViewLoad = (v) => { if (v && typeof v === 'object') { if (v.c && typeof v.c === 'object') for (const [k, c] of Object.entries(v.c)) if (c && typeof c === 'object') loadStore[k] = c; if (v.s && typeof v.s === 'object') for (const k of ['h1', 'h2', 'c1', 'c2', 'tH', 'tC']) if (Number.isFinite(v.s[k])) season[k] = v.s[k]; } };
   const viewWindows = () => {
     const out = {};
     for (const [id, list] of Object.entries(S.windows || {})) {
@@ -1857,7 +1860,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=151`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=152`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -1870,7 +1873,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=151`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=152`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -1995,28 +1998,37 @@ export function initFeatures(C) {
   //   レースカーテンの日射熱は、当社ブログに合わせて0.5（半減）。外付けブラインドはLIXILのη値の比（0.40→0.11）、雨戸はLIXILのU値の比（2.33→2.11）
   const INNER = { none: { name: 'なし', f: 1, u: 1 }, lace: { name: 'レースカーテン', f: 0.5, u: 2.3 / 2.9 }, thick: { name: '厚手カーテン（レースと併用）', f: 0.40 / 0.71, u: 2.4 / 2.9 }, blind: { name: '内付けブラインド（45度）', f: 0.45 / 0.71, u: 2.5 / 2.9 } };
   const OUTER = { none: { name: 'なし', f: 1, u: 1 }, sudare: { name: 'すだれ・オーニング', f: 0.23 / 0.71, u: 2.8 / 2.9 }, eblind: { name: '外付けブラインド', f: 0.28, u: 1 }, shutter: { name: 'シャッター・雨戸（夜だけ）', f: 1, u: 2.11 / 2.33 } };
-  const accOf = (w) => {
-    const ik = !isDoor(w) && INNER[w.inn] ? w.inn : 'none', ok = !isDoor(w) && OUTER[w.out] ? w.out : 'none';
+  /** 窓の向きで決める初期値：南東〜南〜南西向きは昼は開けて夜だけ厚手カーテン、それ以外は昼もレースカーテン、夜は厚手カーテン。
+   *  シャッターは掃き出し窓・腰窓で幅1.69m以上のときだけ（夜だけ閉める） */
+  const southish = (az) => az != null && ((az % 360) + 360) % 360 >= 112.5 && ((az % 360) + 360) % 360 <= 247.5;
+  const accOf = (w, az) => {
+    const door = isDoor(w);
+    const defDay = southish(az) ? 'none' : 'lace', defNight = 'thick';
+    const t = winType(w), dims = winDims(w);
+    const defOut = !door && (t === 'haki' || t === 'koshi') && dims.w >= 1.69 - 1e-6 ? 'shutter' : 'none';
+    const dk = door ? 'none' : INNER[w.innDay] ? w.innDay : defDay;
+    const nk = door ? 'none' : INNER[w.innNight] ? w.innNight : defNight;
+    let ok = door ? 'none' : OUTER[w.out] ? w.out : defOut;
+    if (ok === 'shutter' && !((t === 'haki' || t === 'koshi') && dims.w >= 1.69 - 1e-6)) ok = 'none'; // シャッターは幅1.69m以上の掃き出し窓・腰窓だけ
     const okF = (v) => Number.isFinite(v) && v > 0 && v <= 1;
-    const iOn = ik !== 'none' && !w.innOff, oOn = ok !== 'none' && !w.outOff; // 「使う」のチェックを外すと、選んだ種類と倍率は残したまま計算から外す
-    const iF = okF(w.innF) ? w.innF : INNER[ik].f, oF = ok === 'shutter' ? 1 : okF(w.outF) ? w.outF : OUTER[ok].f;
-    const iWin = typeof w.innWinDay === 'boolean' ? w.innWinDay : ik === 'lace'; // 冬（暖房期）の昼も内側を閉めるか。レースカーテンは最初から閉める
-    return { ik, ok, iOn, oOn, iWin, iFv: iF, oFv: oF, iF: iOn ? iF : 1, oF: oOn ? oF : 1, iU: iOn ? INNER[ik].u : 1, oU: oOn ? OUTER[ok].u : 1 };
+    const iOn = !w.innOff && (dk !== 'none' || nk !== 'none'), oOn = ok !== 'none' && !w.outOff; // 「使う」のチェックを外すと、選んだ種類と倍率は残したまま計算から外す
+    const dF = okF(w.innF) ? w.innF : INNER[dk].f, oF = ok === 'shutter' ? 1 : okF(w.outF) ? w.outF : OUTER[ok].f;
+    return { dk, nk, ok, iOn, oOn, dFv: dF, oFv: oF, dF: iOn ? dF : 1, oF: oOn ? oF : 1, dU: iOn ? INNER[dk].u : 1, nU: iOn ? INNER[nk].u : 1, oU: oOn ? OUTER[ok].u : 1, iU: iOn ? Math.min(INNER[dk].u, INNER[nk].u) : 1 };
   };
   const isCoolM = (m) => inMonths(m, season.c1, season.c2) && !inMonths(m, season.h1, season.h2);
   const isNight = (hr, i) => hr.dir[i] + hr.dif[i] <= 0;
-  /** その時間に日射熱に掛ける倍率：冷房期の昼は内側・外側とも閉める。暖房期は昼は開ける */
+  /** その時間に日射熱に掛ける倍率：昼の内側（1年中）、外側のすだれ・外付けブラインドは冷房期の昼だけ */
   const solarF = (hr, i, a) => {
     if (isNight(hr, i)) return 1;
     const m = DOY_MONTH[Math.floor(i / 24)];
-    if (isCoolM(m)) return a.iF * a.oF;
-    if (inMonths(m, season.h1, season.h2) && a.iWin) return a.iF; // 暖房期の昼も内側を閉めるとき（外側は冬は開ける）
-    return 1;
+    let f = a.dF;
+    if (isCoolM(m) && a.ok !== 'shutter') f *= a.oF;
+    return f;
   };
-  /** その時間のU値の倍率：内側は夜と冷房期の昼に閉める。外側は雨戸が夜だけ、すだれ等は冷房期の昼だけ */
+  /** その時間のU値の倍率：昼は昼の内側、夜は夜の内側。外側はシャッターが夜だけ、すだれ等は冷房期の昼だけ */
   const uF = (hr, i, a) => {
-    const m = DOY_MONTH[Math.floor(i / 24)], night = isNight(hr, i), coolDay = !night && isCoolM(m), heatDay = !night && inMonths(m, season.h1, season.h2) && a.iWin;
-    const inner = night || coolDay || heatDay ? a.iU : 1;
+    const m = DOY_MONTH[Math.floor(i / 24)], night = isNight(hr, i), coolDay = !night && isCoolM(m);
+    const inner = night ? a.nU : a.dU;
     const outer = (a.ok === 'shutter' ? night : coolDay) ? a.oU : 1;
     return inner * outer;
   };
@@ -2063,33 +2075,32 @@ export function initFeatures(C) {
     row.append(lab('ガラス ', gsel), lab('η値 ', eta), lab('U値 ', uin, 'W/㎡K'));
     box.append(row);
     // 付属部材（内側・外側）
-    const acc0 = accOf(w);
-    const accSel = (tbl, cur) => { const sl = el('select'); for (const [k, v] of Object.entries(tbl)) { const o = el('option', null, v.name); o.value = k; sl.append(o); } sl.value = cur; return sl; };
-    const isel = accSel(INNER, acc0.ik), osel = accSel(OUTER, acc0.ok);
-    const iF = num(acc0.iFv.toFixed(2), '0.05', '1', '0.05'), oF = num(acc0.oFv.toFixed(2), '0.05', '1', '0.05');
+    const acc0 = accOf(w, g.normalAz);
+    const accSel = (tbl, cur, skip) => { const sl = el('select'); for (const [k, v] of Object.entries(tbl)) { if (skip?.(k)) continue; const o = el('option', null, v.name); o.value = k; sl.append(o); } sl.value = cur; return sl; };
+    const canShutter = (winType(w) === 'haki' || winType(w) === 'koshi') && winDims(w).w >= 1.69 - 1e-6;
+    const dsel = accSel(INNER, acc0.dk), nsel = accSel(INNER, acc0.nk), osel = accSel(OUTER, acc0.ok, (k) => k === 'shutter' && !canShutter);
+    const iF = num(acc0.dFv.toFixed(2), '0.05', '1', '0.05'), oF = num(acc0.oFv.toFixed(2), '0.05', '1', '0.05');
     const chk = (on, dis, key) => { const c = el('input'); c.type = 'checkbox'; c.checked = on; c.disabled = dis; c.title = '使う（外しても種類と倍率は残ります）'; c.addEventListener('change', () => { if (c.checked) delete w[key]; else w[key] = true; rebuild(); }); return c; };
-    const ic = chk(!w.innOff, acc0.ik === 'none', 'innOff'), oc = chk(!w.outOff, acc0.ok === 'none', 'outOff');
-    oF.disabled = acc0.ok === 'shutter' || acc0.ok === 'none'; iF.disabled = acc0.ik === 'none';
-    isel.addEventListener('change', () => { w.inn = isel.value; delete w.innF; delete w.innOff; delete w.innWinDay; rebuild(); });
+    const ic = chk(!w.innOff, acc0.dk === 'none' && acc0.nk === 'none', 'innOff'), oc = chk(!w.outOff, acc0.ok === 'none', 'outOff');
+    oF.disabled = acc0.ok === 'shutter' || acc0.ok === 'none'; iF.disabled = acc0.dk === 'none';
+    dsel.addEventListener('change', () => { w.innDay = dsel.value; delete w.innF; delete w.innOff; rebuild(); });
+    nsel.addEventListener('change', () => { w.innNight = nsel.value; delete w.innOff; rebuild(); });
     osel.addEventListener('change', () => { w.out = osel.value; delete w.outF; delete w.outOff; rebuild(); });
     live(iF, (v) => v > 0 && v <= 1, (v) => { w.innF = v; }, '倍率は0.05〜1で入力してください');
     live(oF, (v) => v > 0 && v <= 1, (v) => { w.outF = v; }, '倍率は0.05〜1で入力してください');
     const row2 = el('div', 'row wrap heat-row');
     const useLab = (c) => { const l = el('label', 'inline heat-use'); l.append(c, el('span', null, '使う')); return l; };
     const r2a = el('div', 'row wrap heat-row'), r2b = el('div', 'row wrap heat-row');
-    const wd = el('input'); wd.type = 'checkbox'; wd.checked = acc0.iWin; wd.disabled = acc0.ik === 'none';
-    wd.addEventListener('change', () => { w.innWinDay = wd.checked; rebuild(); });
-    const wdl = el('label', 'inline heat-use'); wdl.append(wd, el('span', null, '冬の昼も閉める'));
-    r2a.append(useLab(ic), lab('内側 ', isel), lab('日射×', iF), wdl);
+    r2a.append(useLab(ic), lab('内側 昼 ', dsel), lab('日射×', iF), lab(' 夜 ', nsel));
     r2b.append(useLab(oc), lab('外側 ', osel), lab('日射×', oF));
     if (w.innOff) r2a.classList.add('off'); if (w.outOff) r2b.classList.add('off');
     row2.append(r2a, r2b);
-    box.append(row2, el('div', 'heat-sub', '冷房期の昼は内側・外側とも閉め、暖房期は昼に開けて夜だけ閉めるとして計算します（「冬の昼も閉める」にすると、暖房期の昼も内側を閉めます）。閉めている間はU値も下がります（雨戸は夜だけ）。倍率は国総研の実験値の比（レースカーテンの日射熱は0.5）です。'));
+    box.append(row2, el('div', 'heat-sub', `初期値：南東〜南西向きの窓は昼はカーテンを開け、夜は厚手カーテン。それ以外の向きは昼もレースカーテン、夜は厚手カーテン。シャッターは幅1.69m以上の掃き出し窓・腰窓だけで夜に閉めます。すだれ・外付けブラインドは冷房期の昼だけ閉めます。閉めている間はU値も下がります。倍率は国総研の実験値の比（レースカーテンの日射熱は0.5）です。`));
     }
     const res = el('div', 'heat-res'); box.append(res);
     const show = (hr) => {
       res.replaceChildren();
-      const e = winEta(w), u = winU(w), acc = accOf(w);
+      const e = winEta(w), u = winU(w), acc = accOf(w, g.normalAz);
       const doy = ymdDoy(S.ymd), [, mm, dd] = S.ymd.split('-').map(Number), tr = roomTemp(mm);
       const pick = (bar, c, info, text) => { bar.querySelectorAll('.hb.sel').forEach((x) => x.classList.remove('sel')); c.classList.add('sel'); info.className = 'heat-pick'; info.textContent = text; };
       /** 上向き（日射で入る）と下向き（熱貫流）の棒 */
@@ -2141,7 +2152,7 @@ export function initFeatures(C) {
           el('div', 'win-sum', `${mm}月${dd}日 ${j}時〜${j + 1}時：日射で入る熱 約 ${Math.round(wNow)} W${tr == null ? '' : `／熱貫流 ${sgn(cW, 'W')}／差し引き ${sgn(wNow + cW, 'W')}`}`),
           el('div', 'heat-sub', `日射：（直達 ${Math.round(hr.dir[i])} W/㎡ × 日が当たる面積 ${litA.toFixed(2)}㎡ ＋ 散乱と照り返し ${Math.round(hr.dif[i])} W/㎡ × ${area.toFixed(2)}㎡）× η ${e.toFixed(2)}${sf < 1 ? ` × 付属部材 ${sf.toFixed(2)}` : ''} ＝ ${Math.round(wNow)} W（斜面日射量 ${Math.round(slopeW)} W/㎡）`),
         ];
-        lines.push(el('div', 'heat-sub', tr == null ? `熱貫流：${mm}月は冷暖房しない月として数えていません（外気温 ${to.toFixed(1)}℃）` : (coolSkip ? `熱貫流：外気温 ${to.toFixed(1)}℃が室温 ${tr}℃より低いので、冷房を止める時間として数えていません（0 W）` : `熱貫流：U値 ${uu.toFixed(2)}${uu < u ? `（付属部材を閉めて ${u.toFixed(2)}→${uu.toFixed(2)}）` : ''} × ${area.toFixed(2)}㎡ ×（外気温 ${to.toFixed(1)}℃ − 室温 ${tr}℃）＝ ${sgn(cW, 'W')}`)));
+        lines.push(el('div', 'heat-sub', tr == null ? `熱貫流：${mm}月は冷暖房しない月として数えていません（外気温 ${to.toFixed(1)}℃）` : (coolSkip ? `熱貫流：外気温 ${to.toFixed(1)}℃が室温 ${tr}℃より低いので、冷房を止める時間として数えていません（0 W）` : `熱貫流：U値 ${uu.toFixed(2)}${uu < u ? `（カーテン・シャッターを閉めて ${u.toFixed(2)}→${uu.toFixed(2)}）` : ''} × ${area.toFixed(2)}㎡ ×（外気温 ${to.toFixed(1)}℃ − 室温 ${tr}℃）＝ ${sgn(cW, 'W')}`)));
         tw.replaceChildren(...lines);
       };
       renderW(); box._renderW = renderW; // 時刻を動かしたら書き直す
@@ -2172,7 +2183,7 @@ export function initFeatures(C) {
       res.append(el('div', 'heat-sub', `1年の日射で入る熱：この窓で ${kwh(monG.reduce((s, v) => s + v, 0) * area)} kWh`));
       const det = el('details', 'heat-note');
       det.append(el('summary', null, '計算のしかた'));
-      det.append(el('p', 'hint', `日射量・気温：NEDO 日射量データベース METPV-20（平均年）「${st.name}」（物件から約${st.km.toFixed(1)}km）の1時間ごとの値。日射は、NEDOの閲覧システムと同じ式で傾斜角90°・窓の向きの「斜面日射量」（直達＋散乱＋地面の照り返し〈アルベド0.2〉）にし、×1000×1000÷3600でW/㎡に直しています。直達日射は、窓の40点（横5×縦8）のうち日が当たる点の割合（庇・バルコニー・まわりの建物の影を考えた、日が当たる面積）にだけ掛け、散乱と照り返しは窓全体に掛けて、η値（日射熱取得率）を掛けます。熱貫流は「U値 × 窓の面積 ×（外気温 − 室温）」で、暖房期は室温${season.tH}℃、冷房期は室温${season.tC}℃とします。冷房期は外気温が室温より高い時間だけ数え（涼しい時間は冷房を止める・窓を開けるとみなす）、冷暖房しない月は数えていません。付属部材は、冷房期の昼は内側・外側とも閉めて日射熱に倍率を掛け、内側は夜も閉めます。暖房期の昼は開けて日射を取り入れますが、「冬の昼も閉める」にした内側（レースカーテンは最初から）は暖房期の昼も閉めて倍率を掛けます。閉めている間はU値にも倍率を掛けます（雨戸は夜だけ）。倍率は国総研「自立循環型住宅への設計ガイドライン」の実験値（遮蔽物なしη0.71・U2.9との比）で、レースカーテンの日射熱は0.5、外付けブラインドはLIXILのη値の比、雨戸はLIXILのU値の比（2.33→2.11）です。プラスは部屋に入る熱、マイナスは逃げる熱です。1時間ずつ足してkWhにしています（1kWh＝3.6MJ）。ガラスに斜めに当たると入りにくくなる性質、窓枠と壁の間のすき間風は入れていない目安の値です。`));
+      det.append(el('p', 'hint', `日射量・気温：NEDO 日射量データベース METPV-20（平均年）「${st.name}」（物件から約${st.km.toFixed(1)}km）の1時間ごとの値。日射は、NEDOの閲覧システムと同じ式で傾斜角90°・窓の向きの「斜面日射量」（直達＋散乱＋地面の照り返し〈アルベド0.2〉）にし、×1000×1000÷3600でW/㎡に直しています。直達日射は、窓の40点（横5×縦8）のうち日が当たる点の割合（庇・バルコニー・まわりの建物の影を考えた、日が当たる面積）にだけ掛け、散乱と照り返しは窓全体に掛けて、η値（日射熱取得率）を掛けます。熱貫流は「U値 × 窓の面積 ×（外気温 − 室温）」で、暖房期は室温${season.tH}℃、冷房期は室温${season.tC}℃とします。冷房期は外気温が室温より高い時間だけ数え（涼しい時間は冷房を止める・窓を開けるとみなす）、冷暖房しない月は数えていません。付属部材は、内側は昼と夜で別々に選べます（初期値：南東〜南西向きは昼は開けて夜は厚手カーテン、それ以外の向きは昼もレースカーテン、夜は厚手カーテン）。昼に閉めている内側は1年中日射熱に倍率を掛け、外側のすだれ・外付けブラインドは冷房期の昼だけ閉めます。シャッターは幅1.69m以上の掃き出し窓・腰窓だけで、夜に閉めます。閉めている間はU値にも倍率を掛けます。倍率は国総研「自立循環型住宅への設計ガイドライン」の実験値（遮蔽物なしη0.71・U2.9との比）で、レースカーテンの日射熱は0.5、外付けブラインドはLIXILのη値の比、雨戸はLIXILのU値の比（2.33→2.11）です。プラスは部屋に入る熱、マイナスは逃げる熱です。1時間ずつ足してkWhにしています（1kWh＝3.6MJ）。ガラスに斜めに当たると入りにくくなる性質、窓枠と壁の間のすき間風は入れていない目安の値です。`));
       res.append(det);
     };
     const init = () => {
@@ -2301,7 +2312,8 @@ export function initFeatures(C) {
     const list = S.windows[b.id] || [];
     if (!list.length) box.append(el('p', 'hint', 'まだ窓がありません。向きと高さを選んで「窓を追加」を押してください。'));
     const { lat, lng } = S.target;
-    if (list.length && !S.viewOnly) box.append(loadPanel(b, list), seasonRow()); // 建物全体の冷暖房負荷（社内用）を一覧のいちばん上に
+    if (list.length) box.append(loadPanel(b, list)); // 建物全体の冷暖房負荷を一覧のいちばん上に（お客様用の画面は結果だけ）
+    if (list.length && !S.viewOnly) box.append(seasonRow());
     for (const w of list) {
       const g = windowGeom(b, w);
       if (!g) { // 壁の位置を求められない窓も、抜けたことがわかるように表示する
@@ -2347,7 +2359,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=151`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=152`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -2412,7 +2424,8 @@ export function initFeatures(C) {
     const box = el('details', 'heat-box load-box');
     const sumEl = el('summary', 'heat-title load-title'); const sumMain = el('span', null, '建物全体の冷暖房負荷と電気代（概算）'), sumVal = el('span', 'load-sumval', '開くと計算します'); sumEl.append(sumMain, sumVal);
     box.append(sumEl);
-    box.open = heatOpen.has('load:' + b.id);
+    const ro = !!S.viewOnly; // お客様用の画面：入力欄は出さず、結果だけ
+    box.open = ro || heatOpen.has('load:' + b.id);
     const cfg = loadCfg(b), st = nearestMetpv(S.target.lat, S.target.lng);
     const res = el('div', 'heat-res');
     let started = false;
@@ -2447,7 +2460,7 @@ export function initFeatures(C) {
     const cH = num(String(cfg.copH), '0.5', '10', '0.1'), cC = num(String(cfg.copC), '0.5', '10', '0.1'), pr = num(String(cfg.price), '1', '200', '1');
     liveIn(cH, (v) => v > 0 && v <= 10, (v) => { cfg.copH = v; }); liveIn(cC, (v) => v > 0 && v <= 10, (v) => { cfg.copC = v; }); liveIn(pr, (v) => v > 0 && v <= 200, (v) => { cfg.price = v; });
     const r5 = el('div', 'row wrap heat-row'); r5.append(lab('エアコン 暖房COP ', cH), lab(' 冷房COP ', cC), lab(' 電気代 ', pr, '円/kWh'));
-    box.append(res, r1, envLine, r2, r3, r4, r5);
+    if (ro) { box.classList.add('load-ro'); sumMain.textContent = '冷暖房の電気代の目安'; box.append(res); } else box.append(res, r1, envLine, r2, r3, r4, r5);
     let data = null, env = null;
     const run = async () => {
       res.replaceChildren(el('div', 'heat-sub', '計算中…'));
@@ -2461,7 +2474,7 @@ export function initFeatures(C) {
         const d = winDims(w);
         let hr = heatGet(g, d, st);
         if (!hr) { res.replaceChildren(el('div', 'heat-sub', `窓の日射を計算中…（${k}/${list.length}）`)); hr = await heatRun(g, d, st); w.heat = 1; }
-        wins.push({ w, hr, area: d.w * d.h });
+        wins.push({ w, hr, area: d.w * d.h, acc: accOf(w, g.normalAz) });
       }
       saveWin();
       data = { temp, hum, wins };
@@ -2476,7 +2489,7 @@ export function initFeatures(C) {
         const mo = DOY_MONTH[Math.floor(i / 24)], tr = roomTemp(mo); if (tr == null) return null;
         const cool = isCoolM(mo), to = data.temp[i], xo = data.hum[i], xi = cool ? xiC : xiH;
         const cond = cfg.ua * A * (to - tr), vent = (m * 1.006 * (to - tr)) / 3.6;
-        let sol = 0; for (const x of data.wins) sol += hrGain(x.hr, i) * winEta(x.w) * solarF(x.hr, i, accOf(x.w)) * x.area;
+        let sol = 0; for (const x of data.wins) sol += hrGain(x.hr, i) * winEta(x.w) * solarF(x.hr, i, x.acc) * x.area;
         const inS = cfg.n * PSN_S + cfg.app, inL = cfg.n * PSN_L;
         const sens = cond + vent + sol + inS;
         const ventL = (m * 2501 * (xo - xi)) / 1000 / 3.6; // W（＋は外から湿気が入る）
@@ -2523,6 +2536,12 @@ export function initFeatures(C) {
         );
       };
       renderW(); box._renderW = renderW;
+      if (ro) {
+        const v1 = el('div', 'heat-tot load-tot'); v1.append(el('b', null, `冬（暖房期 ${season.h1}〜${season.h2}月）`), el('div', 'load-big', `電気代 約${yen(eH * cfg.price)}（1日あたり 約${yen((eH / dH) * cfg.price)}）`));
+        const v2 = el('div', 'heat-tot load-tot cool'); v2.append(el('b', null, `夏（冷房期 ${season.c1}〜${season.c2}月）`), el('div', 'load-big', `電気代 約${yen(eC * cfg.price)}（1日あたり 約${yen((eC / dC) * cfg.price)}）`));
+        res.append(t3, v1, v2, el('div', 'heat-sub', '月ごとの冷暖房の量（上＝冷房、下＝暖房）'), bar, info, el('p', 'hint', `24時間ずっと冷暖房した場合の目安です（室温 冬${season.tH}℃・夏${season.tC}℃、エアコンの効率COP ${cfg.copH}、電気代${cfg.price}円/kWh）。実際の電気代は、使う時間・人数・設定温度・建物の性能などで大きく変わります。`));
+        return;
+      }
       res.append(t3, t1, t2, el('div', 'heat-sub', '月ごと（上＝冷房負荷：濃い色＝顕熱、薄い色＝潜熱／下＝暖房負荷：濃い色＝顕熱、薄い色＝加湿）'), bar, info, tw);
       const det = el('details', 'heat-note'); det.append(el('summary', null, '計算のしかた'));
       det.append(el('p', 'hint', `1時間ごとに「外皮（UA値×外皮面積×温度差）＋換気（三種換気、${cfg.ach}回/h×気積、比容積0.83）＋窓の日射（この建物の${data.wins.length}か所の窓。影・付属部材込み）＋人（1人 顕熱${PSN_S}W・潜熱${PSN_L}W）＋家電」を足し、暖房期は足りない熱を暖房負荷、冷房期は余る熱を冷房負荷（冷房する時間は湿気の潜熱も）として合計します。エアコンの電気量は負荷÷COP（暖房${cfg.copH}・冷房${cfg.copC}）、電気代は電気量×${cfg.price}円/kWhです（31円/kWhは家電の電気代表示に使われる目安単価）。暖房期・冷房期とも24時間ずっと室温を保つ前提なので、実際の使い方より大きめに出ます。UA値は窓・玄関ドアの熱貫流も含む値なので、窓のU値は別に足しません。外壁・屋根に当たる日射、建物の熱容量（蓄熱）は入れていない概算です。気温・日射はNEDO METPV-20（平均年）「${st.name}」、湿度は気象庁「東京」の1時間ごとの蒸気圧（平均年と同じ年・月）から出した絶対湿度です。外皮面積は、天井断熱では最上階の天井と下の階の屋上の天井を平らな面積で、屋根断熱では最上階を屋根の勾配どおりの面積（妻壁を含む）で数え、パラペット・バルコニーは外皮に入れていません。`));
@@ -3168,7 +3187,7 @@ export function initFeatures(C) {
 
   return {
     saveScenarios: () => saveScen(),
-    compose, onMapClick, renderBuildingExtra, winHost, viewWindows, editBuilding, resetBuilding, paintExtra,
+    compose, onMapClick, renderBuildingExtra, winHost, viewWindows, viewLoad, setViewLoad, editBuilding, resetBuilding, paintExtra,
     onRefresh() { renderWindows(); renderAttach(); renderCompare(); renderScenList(); renderCauses(); renderElevation(); renderChanges(); },
     onDraw(sun) { windowsNow(sun); },
   };

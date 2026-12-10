@@ -404,10 +404,11 @@ details.heat-box:not([open]) { padding-bottom: 0; }
 .load-mon .dn i.hu { background: #9cc1ea; border-radius: 0 0 2px 2px; }
 .heat-tot.cool { border-left-color: #ef8a3a; }
 .heat-tot:not(.cool) { border-left-color: #2f6db5; }
-body.viewer .load-box { display: none !important; }
 .load-box { border: 2px solid #ef8a3a; background: #fff8f0; padding: 10px 12px; margin: 8px 0 12px; }
 .load-title { display: flex; flex-direction: column; gap: 2px; font-size: 15px; font-weight: 700; color: #b45309; }
 .load-sumval { font-size: 13px; font-weight: 600; color: #333; }
 .load-year { margin-top: 8px; font-size: 16px; font-weight: 700; color: #b45309; }
 .load-big { font-size: 14px; font-weight: 700; margin: 2px 0; }
 .load-tot { background: #fff; }
+body.viewer .heat-box.load-box { display: block !important; }
+.load-ro .load-big { font-size: 15px; }
