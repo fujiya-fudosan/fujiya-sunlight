@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=175';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=175';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=176';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=176';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2003,7 +2003,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=175`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=176`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2016,7 +2016,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=175`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=176`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2478,54 +2478,57 @@ export function initFeatures(C) {
     const list = S.windows[b.id] || [];
     if (!list.length) box.append(el('p', 'hint', 'まだ窓がありません。向きと高さを選んで「窓を追加」を押してください。'));
     const { lat, lng } = S.target;
-    const loadBox = list.length ? loadPanel(b, list) : null; // 建物全体の冷暖房負荷は窓の一覧のいちばん下に（お客様用の画面は結果だけ）
+    const loadBox = list.length ? loadPanel(b, list) : null; // 建物全体の冷暖房負荷（「バルコニー・庇を付ける」の下の欄。お客様用の画面は結果だけ）
+    if (loadBox) $('loadWrap').append(loadBox); // 窓のカードを作る途中で止まっても、冷暖房負荷の欄は出るように先に置く
     if (list.length && !S.viewOnly) box.append(seasonRow());
     for (const w of list) {
-      const g = windowGeom(b, w);
-      if (!g) { // 壁の位置を求められない窓も、抜けたことがわかるように表示する
-        const card = el('div', 'win-card'); const head = el('div', 'win-head');
-        head.append(el('b', null, winLabel(w)), el('span', null, `${winDesc(w)}・中心の高さ${w.h}m`));
-        if (!S.viewOnly) { const del = el('button', 'mini', '削除'); del.type = 'button'; del.addEventListener('click', () => { S.windows[b.id] = list.filter((x) => x !== w); saveWin(); renderWindows(); }); head.append(del); }
-        card.append(head, el('div', 'win-sum', 'この窓は位置を計算できませんでした（向きに合う壁が見つかりません）'));
-        box.append(card); continue;
-      }
-      const tl = winTimeline(g, winSamples(g, winDims(w)), lat, lng);
-      const sumOf = (st) => tl.filter((x) => x.st === st).reduce((s, x) => s + x.to - x.from, 0);
-      const fullMin = sumOf(2), partMin = sumOf(1), sunMin = fullMin + partMin;
-      const card = el('div', 'win-card');
-      const head = el('div', 'win-head');
-      // 社内用の画面では、窓のカードは名前だけにたたんでおき、名前の行を押すと開く（お客様用は開いたまま）
-      const fold = !S.viewOnly;
-      if (fold && !winOpen.has(w.id)) card.classList.add('folded');
-      const tg = el('span', 'win-tg', '▶');
-      head.append(...(fold ? [tg] : []), el('b', null, winLabel(w)), el('span', 'win-desc', `${winDesc(w)}・壁の向き ${dirName(g.normalAz)}（${g.normalAz.toFixed(0)}°）・中心の高さ${w.h}m`));
-      if (fold) head.addEventListener('click', (e) => { if (e.target.closest('button, input, select')) return; e.stopPropagation(); const op = card.classList.toggle('folded') === false; if (op) { winOpen.add(w.id); setSelWin(w.id); } else { winOpen.delete(w.id); if (selWin === w.id) setSelWin(null); } });
-      const edit = el('button', 'mini', '変更'); edit.type = 'button';
-      const del = el('button', 'mini', '削除'); del.type = 'button';
-      del.addEventListener('click', () => { S.windows[b.id] = list.filter((x) => x !== w); saveWin(); renderWindows(); });
-      head.append(edit, del);
-      const bar = el('div', 'timeline-bar');
-      const span = S.times.sunset - S.times.sunrise;
-      for (const seg of tl) { const s = el('span', seg.st === 2 ? 'sun' : seg.st === 1 ? 'part' : 'shade'); s.style.width = `${((seg.to - seg.from) / span) * 100}%`; bar.append(s); }
-      const segs = tl.filter((x) => x.st).map((x) => `${fmtTime(x.from)}〜${fmtTime(x.to)}（${x.st === 2 ? '全体' : '一部'}）`).join('、');
-      card.append(head, bar, el('div', 'win-sum', sunMin ? `窓に日が当たる時間 ${hm(sunMin)}（窓全体 ${hm(fullMin)}・一部 ${hm(partMin)}）` : '終日、窓に直射日光は当たりません'));
-      if (sunMin) card.append(el('div', 'win-sum', segs));
-      card.append(causeList((m) => { const sun = sunPosition(jstDate(S.ymd, m), lat, lng); if (azDiff(sun.azimuth, g.normalAz) >= WIN_MAX_AZ) return 'back'; return sunBlocker(g.x, g.y, g.z, sun, S.buildings, null); }));
-      if (!S.viewOnly) card.append(heatPanel(b, w, g)); // 日射熱は社内用（お客様用の画面には出さない）
-      card.dataset.wid = w.id;
-      edit.addEventListener('click', () => { card.classList.remove('folded'); winOpen.add(w.id); setSelWin(w.id); if (card.querySelector('.win-edit')) return; const ed = windowEditor(w); card.insertBefore(ed, head.nextSibling); card.append(ed._btns); });
-      // カードを押すと、地図上でその窓を目立たせる（ボタン・入力欄を押したときは除く）
-      card.addEventListener('click', (e) => { if (e.target.closest('button, input, select, textarea, .win-edit')) return; setSelWin(w.id); focusWindow(w, g, card); });
-      if (w.id === selWin) card.classList.add('sel');
-      card.classList.add('clickable');
-      box.append(card);
-      // 地図上の窓の印（壁の向きの矢印）
-      const mk = el('div', 'win-marker'); mk.title = winLabel(w); mk.dataset.wid = w.id;
-      if (!S.viewOnly) mk.addEventListener('click', (e) => { e.stopPropagation(); openWindow(w.id); });
-      if (w.id === selWin) mk.classList.add('sel');
-      winMarkers.push(new maplibregl.Marker({ element: mk, rotation: g.normalAz, rotationAlignment: 'map' }).setLngLat(S.proj.toLL(g.x, g.y)).addTo(map));
+      try {
+        const g = windowGeom(b, w);
+        if (!g) { // 壁の位置を求められない窓も、抜けたことがわかるように表示する
+          const card = el('div', 'win-card'); const head = el('div', 'win-head');
+          head.append(el('b', null, winLabel(w)), el('span', null, `${winDesc(w)}・中心の高さ${w.h}m`));
+          if (!S.viewOnly) { const del = el('button', 'mini', '削除'); del.type = 'button'; del.addEventListener('click', () => { S.windows[b.id] = list.filter((x) => x !== w); saveWin(); renderWindows(); }); head.append(del); }
+          card.append(head, el('div', 'win-sum', 'この窓は位置を計算できませんでした（向きに合う壁が見つかりません）'));
+          box.append(card); continue;
+        }
+        const tl = winTimeline(g, winSamples(g, winDims(w)), lat, lng);
+        const sumOf = (st) => tl.filter((x) => x.st === st).reduce((s, x) => s + x.to - x.from, 0);
+        const fullMin = sumOf(2), partMin = sumOf(1), sunMin = fullMin + partMin;
+        const card = el('div', 'win-card');
+        const head = el('div', 'win-head');
+        // 社内用の画面では、窓のカードは名前だけにたたんでおき、名前の行を押すと開く（お客様用は開いたまま）
+        const fold = !S.viewOnly;
+        if (fold && !winOpen.has(w.id)) card.classList.add('folded');
+        const tg = el('span', 'win-tg', '▶');
+        head.append(...(fold ? [tg] : []), el('b', null, winLabel(w)), el('span', 'win-desc', `${winDesc(w)}・壁の向き ${dirName(g.normalAz)}（${g.normalAz.toFixed(0)}°）・中心の高さ${w.h}m`));
+        if (fold) head.addEventListener('click', (e) => { if (e.target.closest('button, input, select')) return; e.stopPropagation(); const op = card.classList.toggle('folded') === false; if (op) { winOpen.add(w.id); setSelWin(w.id); } else { winOpen.delete(w.id); if (selWin === w.id) setSelWin(null); } });
+        const edit = el('button', 'mini', '変更'); edit.type = 'button';
+        const del = el('button', 'mini', '削除'); del.type = 'button';
+        del.addEventListener('click', () => { S.windows[b.id] = list.filter((x) => x !== w); saveWin(); renderWindows(); });
+        head.append(edit, del);
+        const bar = el('div', 'timeline-bar');
+        const span = S.times.sunset - S.times.sunrise;
+        for (const seg of tl) { const s = el('span', seg.st === 2 ? 'sun' : seg.st === 1 ? 'part' : 'shade'); s.style.width = `${((seg.to - seg.from) / span) * 100}%`; bar.append(s); }
+        const segs = tl.filter((x) => x.st).map((x) => `${fmtTime(x.from)}〜${fmtTime(x.to)}（${x.st === 2 ? '全体' : '一部'}）`).join('、');
+        card.append(head, bar, el('div', 'win-sum', sunMin ? `窓に日が当たる時間 ${hm(sunMin)}（窓全体 ${hm(fullMin)}・一部 ${hm(partMin)}）` : '終日、窓に直射日光は当たりません'));
+        if (sunMin) card.append(el('div', 'win-sum', segs));
+        card.append(causeList((m) => { const sun = sunPosition(jstDate(S.ymd, m), lat, lng); if (azDiff(sun.azimuth, g.normalAz) >= WIN_MAX_AZ) return 'back'; return sunBlocker(g.x, g.y, g.z, sun, S.buildings, null); }));
+        if (!S.viewOnly) card.append(heatPanel(b, w, g)); // 日射熱は社内用（お客様用の画面には出さない）
+        card.dataset.wid = w.id;
+        edit.addEventListener('click', () => { card.classList.remove('folded'); winOpen.add(w.id); setSelWin(w.id); if (card.querySelector('.win-edit')) return; const ed = windowEditor(w); card.insertBefore(ed, head.nextSibling); card.append(ed._btns); });
+        // カードを押すと、地図上でその窓を目立たせる（ボタン・入力欄を押したときは除く）
+        card.addEventListener('click', (e) => { if (e.target.closest('button, input, select, textarea, .win-edit')) return; setSelWin(w.id); focusWindow(w, g, card); });
+        if (w.id === selWin) card.classList.add('sel');
+        card.classList.add('clickable');
+        box.append(card);
+        // 地図上の窓の印（壁の向きの矢印）
+        const mk = el('div', 'win-marker'); mk.title = winLabel(w); mk.dataset.wid = w.id;
+        if (!S.viewOnly) mk.addEventListener('click', (e) => { e.stopPropagation(); openWindow(w.id); });
+        if (w.id === selWin) mk.classList.add('sel');
+        winMarkers.push(new maplibregl.Marker({ element: mk, rotation: g.normalAz, rotationAlignment: 'map' }).setLngLat(S.proj.toLL(g.x, g.y)).addTo(map));
+      } catch (e) { console.error(e); const card = el('div', 'win-card'); card.append(el('div', 'win-sum', `${winLabel(w)}：表示できませんでした（${e.message}）`)); box.append(card); } // 1つの窓で止まっても、ほかの窓は出す
     }
-    if (loadBox) $('loadWrap').append(loadBox); // 冷暖房負荷は「バルコニー・庇を付ける」の下
+
   }
   // ---------- 建物全体の冷暖房負荷（概算） ----------
   // 外皮：部位ごとのU値×面積、換気：三種換気（熱交換なし）、日射：この建物の全部の窓、内部発熱：人＋家電
@@ -2534,7 +2537,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=175`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=176`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
