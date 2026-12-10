@@ -333,3 +333,20 @@ body.viewer .panel-nav { display: none !important; }
 .slope-road { margin: 6px 0; display: grid; gap: 4px; }
 .slope-road .sub-h { margin: 0; }
 body:not(.show-pin) .target-marker { display: none; } /* 赤い印はふだん隠す（日当たりを見るのにじゃまなため） */
+/* 窓から入る日射熱 */
+.heat-box { margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--line); }
+.heat-title { font-weight: 600; font-size: 13px; }
+.heat-row { gap: 8px; margin-top: 4px; font-size: 12px; }
+.heat-row select { max-width: 230px; }
+.heat-eta { width: 64px; }
+.heat-season { gap: 4px; font-size: 12px; margin-top: 8px; align-items: center; }
+.heat-sub { font-size: 11px; color: #666; margin-top: 6px; }
+.heat-bars { display: flex; align-items: flex-end; gap: 2px; height: 64px; margin-top: 4px; }
+.heat-bars .hb { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; height: 100%; position: relative; padding-bottom: 14px; }
+.heat-bars .hb i { display: block; background: #e0a43a; border-radius: 2px 2px 0 0; min-height: 1px; }
+.heat-bars .hb span { position: absolute; bottom: 0; left: 0; right: 0; text-align: center; font-size: 10px; color: #666; }
+.heat-mon .hb i { background: #b9bcba; }
+.heat-mon .hb.heat-h i { background: #ef8a3a; }
+.heat-mon .hb.heat-c i { background: #4f8fd6; }
+.heat-note summary { font-size: 12px; cursor: pointer; margin-top: 4px; }
+body.viewer .heat-box, body.viewer .heat-season { display: none !important; }
