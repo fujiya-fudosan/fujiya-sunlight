@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=165';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=165';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=166';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=166';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1992,7 +1992,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=165`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=166`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2005,7 +2005,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=165`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=166`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2177,8 +2177,9 @@ export function initFeatures(C) {
     const d = winDims(w), area = d.w * d.h;
     const st = nearestMetpv(S.target.lat, S.target.lng);
     // 設定を変えたら、この窓の欄だけを計算し直す（一覧全体は描き直さない）
-    const recalc = () => { saveWin(); const hr0 = heatGet(g, d, st); if (hr0 && typeof show === 'function') show(hr0); };
-    const rebuild = () => { saveWin(); heatOpen.add(w.id); const nb = heatPanel(b, w, g); box.replaceWith(nb); };
+    const loadRe = () => document.querySelector('#loadWrap .load-box')?._recalc?.(); // 窓の設定を変えたら、建物全体の冷暖房負荷も計算し直す
+    const recalc = () => { saveWin(); const hr0 = heatGet(g, d, st); if (hr0 && typeof show === 'function') show(hr0); loadRe(); };
+    const rebuild = () => { saveWin(); heatOpen.add(w.id); const nb = heatPanel(b, w, g); box.replaceWith(nb); loadRe(); };
     const live = (inp, ok, set, msg) => {
       let tm = null;
       inp.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(() => { const v = Number(inp.value); if (inp.value !== '' && ok(v)) { set(v); recalc(); } }, 400); });
@@ -2287,7 +2288,7 @@ export function initFeatures(C) {
         lines.push(el('div', 'heat-sub', tr == null ? `熱貫流：${mm}月は冷暖房しない月として数えていません（外気温 ${to.toFixed(1)}℃）` : (coolSkip ? `熱貫流：外気温 ${to.toFixed(1)}℃が室温 ${tr}℃より低いので、冷房を止める時間として数えていません（0 W）` : `熱貫流：U値 ${uu.toFixed(2)}${uu < u ? `（カーテン・シャッターを閉めて ${u.toFixed(2)}→${uu.toFixed(2)}）` : ''} × ${area.toFixed(2)}㎡ ×（外気温 ${to.toFixed(1)}℃ − 室温 ${tr}℃）＝ ${sgn(cW, 'W')}`)));
         tw.replaceChildren(...lines);
       };
-      renderW(); box._renderW = renderW; // 時刻を動かしたら書き直す
+      renderW(); box._renderW = renderW; box._recalc = calc; // 時刻を動かしたら書き直す
       res.append(tw);
       // ---- 月別 ----
       const monG = new Array(12).fill(0), monC = new Array(12).fill(0), monIn = new Array(12).fill(0), monOut = new Array(12).fill(0);
@@ -2492,7 +2493,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=165`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=166`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -2635,7 +2636,7 @@ export function initFeatures(C) {
         const d = winDims(w);
         let hr = heatGet(g, d, st);
         if (!hr) { res.replaceChildren(el('div', 'heat-sub', `窓の日射を計算中…（${k}/${list.length}）`)); hr = await heatRun(g, d, st); w.heat = 1; }
-        wins.push({ w, hr, area: d.w * d.h, acc: accOf(w, g.normalAz) });
+        wins.push({ w, hr, g, area: d.w * d.h, acc: accOf(w, g.normalAz) });
       }
       saveWin();
       data = { temp, hum, wins, doors };
@@ -2644,6 +2645,7 @@ export function initFeatures(C) {
     const calc = () => {
       if (!data || !env) return;
       const V = env.vol, Q = cfg.ach * V, m = Q / 0.83; // 換気量 ㎥/h、空気 kg/h（比容積0.83）
+      for (const x of data.wins) x.acc = accOf(x.w, x.g.normalAz); // カーテン・すだれなどは、いまの設定で
       // 窓・ドアの面積（窓面積を手で直したときは、付けた窓の割合で増減する）
       const aWin0 = data.wins.reduce((t, x) => t + x.area, 0), kWin = cfg.winAOv && aWin0 > 0 ? cfg.winAOv / aWin0 : 1;
       const aWin = aWin0 * kWin, aDoor = data.doors.reduce((t, x) => t + x.area, 0);
@@ -2760,7 +2762,7 @@ export function initFeatures(C) {
           el('div', 'heat-sub', `潜熱：換気 ${m.toFixed(0)}kg/h × 2501 × 絶対湿度の差 ÷ 3.6 ＝ ${f(r.ventL)}／人 ${f(r.inL)}`),
         );
       };
-      renderW(); box._renderW = renderW;
+      renderW(); box._renderW = renderW; box._recalc = calc;
       if (ro) {
         const v1 = el('div', 'heat-tot load-tot'); v1.append(el('b', null, `冬（暖房期 ${season.h1}〜${season.h2}月）`), el('div', 'load-big', `電気代 約${yen(eH * cfg.price)}（1日あたり 約${yen((eH / dH) * cfg.price)}）`));
         const v2 = el('div', 'heat-tot load-tot cool'); v2.append(el('b', null, `夏（冷房期 ${season.c1}〜${season.c2}月）`), el('div', 'load-big', `電気代 約${yen(eC * cfg.price)}（1日あたり 約${yen((eC / dC) * cfg.price)}）`));
