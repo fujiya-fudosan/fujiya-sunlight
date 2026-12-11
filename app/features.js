@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=224';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=224';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=225';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=225';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2294,7 +2294,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=224`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=225`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2307,7 +2307,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=224`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=225`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2816,7 +2816,11 @@ export function initFeatures(C) {
       if (!tg.length) { toast(`${DIRS[tsel.value]}の窓がありません`); return; }
       const who = DIRS[tsel.value] === 'すべての窓' ? '玄関ドア以外のすべての窓' : `${DIRS[tsel.value]}の窓`;
       const manN = tg.filter((w) => (dsel.value && w.manAcc?.day) || (nsel.value && w.manAcc?.night) || (osel.value && w.manAcc?.out)).length;
-      if (!confirm(`${who}（${tg.length}か所）を、選んだ付属部材に戻します。${manN ? `個別に変えていた${manN}か所の窓も、一括の設定に戻ります。` : ''}よろしいですか。`)) return;
+      // シャッターは幅1.69m以上の掃き出し窓・腰窓だけに付く
+      const canSh = (w) => (winType(w) === 'haki' || winType(w) === 'koshi') && winDims(w).w >= 1.69 - 1e-6;
+      const shOn = osel.value === 'shutter' ? tg.filter(canSh).length : null, shOff = shOn == null ? 0 : tg.length - shOn;
+      const shMsg = shOff ? `うち${shOff}か所は幅1.69m未満の窓（または掃き出し窓・腰窓以外）のため、シャッターは付きません（外側なしになります）。` : '';
+      if (!confirm(`${who}（${tg.length}か所）を、選んだ付属部材に戻します。${shMsg}${manN ? `個別に変えていた${manN}か所の窓も、一括の設定に戻ります。` : ''}よろしいですか。`)) return;
       const put = (w, key, v) => { if (v === 'def') delete w[key]; else w[key] = v; };
       const done = (w, k) => { if (w.manAcc) { delete w.manAcc[k]; if (!Object.keys(w.manAcc).length) delete w.manAcc; } };
       for (const w of tg) { // 一括で選んだ項目は、個別に変えていた窓も含めて全部その設定に戻す
@@ -2825,7 +2829,7 @@ export function initFeatures(C) {
         if (osel.value) { put(w, 'out', osel.value); delete w.outF; delete w.outOff; done(w, 'out'); }
       }
       saveWin(); renderWindows(); C.scheduleDraw();
-      toast(`${tg.length}か所の窓に設定しました（窓ごとの欄で個別に直せます）`);
+      toast(`${tg.length}か所の窓に設定しました${shOn == null ? '' : `（シャッターが付いたのは${shOn}か所）`}。窓ごとの欄で個別に直せます`);
     });
     const r1 = el('div', 'row wrap heat-row'); r1.append(lab('対象 ', tsel));
     const r2 = el('div', 'row wrap heat-row'); r2.append(lab('内側 昼 ', dsel), lab(' 夜 ', nsel));
@@ -3004,7 +3008,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=224`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=225`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
