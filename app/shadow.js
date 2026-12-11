@@ -362,6 +362,36 @@ export function splitByConvex(ring, cut) {
   return { inside: keep(cur) ? cur : null, outside };
 }
 
+/**
+ * 下屋（下の階のはみ出した部分の片流れ屋根）：上の階の外周（凸包）の各辺から外へ、勾配 k で下がる面。壁の位置の高さが hi（地盤面から）
+ * 返り値は slopePlanes と同じ形 { a, bx, by }（屋根は各面の低いほう）
+ */
+export function shedFromWalls(upperXY, hi, k) {
+  const hull = convexHull(upperXY), out = [];
+  for (let i = 0; i < hull.length; i++) {
+    const p = hull[i], q = hull[(i + 1) % hull.length], ex = q[0] - p[0], ey = q[1] - p[1], L = Math.hypot(ex, ey);
+    if (L < 0.05) continue;
+    const nx = ey / L, ny = -ex / L, n0 = nx * p[0] + ny * p[1]; // 反時計回りの外向き法線
+    out.push({ a: hi + k * n0, bx: -k * nx, by: -k * ny });
+  }
+  return out;
+}
+/** 外周 xy のうち、上の階の外周（凸包）からいちばん離れた点までの距離（下屋の奥行） */
+export function depthFromWalls(xy, upperXY) {
+  const hull = convexHull(upperXY);
+  let D = 0;
+  for (const [x, y] of xy) {
+    let d = -Infinity;
+    for (let i = 0; i < hull.length; i++) {
+      const p = hull[i], q = hull[(i + 1) % hull.length], ex = q[0] - p[0], ey = q[1] - p[1], L = Math.hypot(ex, ey);
+      if (L < 0.05) continue;
+      d = Math.max(d, ((x - p[0]) * ey - (y - p[1]) * ex) / L);
+    }
+    D = Math.max(D, d);
+  }
+  return D;
+}
+
 // ---------- 高度地区の北側斜線：北を向いた壁ごとに、壁と平行な境界線から上限の面を作る ----------
 // 上限は「真北方向の水平距離 d」で決まる。北側の境界線が壁と平行（壁の外向きの向きが真北から θ）なら、
 // 壁から直角に t 入った地点の d は (境界線まで g ＋ t) ÷ cosθ。よって壁の線上で軒の高さが一定、勾配は k÷cosθ になる。
@@ -460,7 +490,7 @@ export function roofFacets(xy, H, planes) {
  * kind：'balcony'（床板15cm＋手すり）または 'eave'（厚さ10cmの板）、rail：手すりの高さ（0なら影を作らない手すり）
  * 返り値：[{ xy, z0, z1 }]
  */
-export function attachPieces(ringXY, edge, pos, w, d, kind, z, rail = 0) {
+export function attachPieces(ringXY, edge, pos, w, d, kind, z, rail = 0, wing = null) {
   const n = ringXY.length;
   if (!(edge >= 0 && edge < n) || !(w > 0) || !(d > 0)) return [];
   let area = 0;
@@ -477,14 +507,40 @@ export function attachPieces(ringXY, edge, pos, w, d, kind, z, rail = 0) {
   const box = (sa, sb, oa, ob) => [pt(sa, oa), pt(sb, oa), pt(sb, ob), pt(sa, ob)];
   const s1 = s0 + ww;
   if (kind === 'eave') return [{ xy: box(s0, s1, 0, d), z0: z - 0.1, z1: z }];
+  if (kind === 'wing') return wing?.h > 0 ? [{ xy: box(s0, s1, 0, d), z0: z, z1: z + wing.h }] : []; // 袖壁：幅 w が壁の厚さ、z が下端、wing.h が高さ
   const out = [{ xy: box(s0, s1, 0, d), z0: z - 0.15, z1: z }];
-  if (rail > 0) {
-    const th = Math.min(0.1, d / 2);
-    out.push({ xy: box(s0, s1, d - th, d), z0: z, z1: z + rail }); // 前の手すり
-    out.push({ xy: box(s0, s0 + th, 0, d - th), z0: z, z1: z + rail }); // 左右の手すり
-    out.push({ xy: box(s1 - th, s1, 0, d - th), z0: z, z1: z + rail });
-  }
+  // 袖壁（バルコニーの左右の一面を高い壁にする）：外から見て左は s0 側（外周が時計回りなら s1 側）
+  const th = Math.min(0.1, d / 2), tw = Math.min(0.15, d / 2);
+  const leftIsS0 = sign > 0;
+  const wl = wing?.h > 0 && (wing.side === 'both' || wing.side === (leftIsS0 ? 'l' : 'r'));
+  const wr = wing?.h > 0 && (wing.side === 'both' || wing.side === (leftIsS0 ? 'r' : 'l'));
+  if (rail > 0) out.push({ xy: box(s0, s1, d - th, d), z0: z, z1: z + rail }); // 前の手すり
+  if (wl) out.push({ xy: box(s0, s0 + tw, 0, d), z0: z, z1: z + wing.h }); // s0 側の袖壁
+  else if (rail > 0) out.push({ xy: box(s0, s0 + th, 0, d - th), z0: z, z1: z + rail }); // 左右の手すり
+  if (wr) out.push({ xy: box(s1 - tw, s1, 0, d), z0: z, z1: z + wing.h }); // s1 側の袖壁
+  else if (rail > 0) out.push({ xy: box(s1 - th, s1, 0, d - th), z0: z, z1: z + rail });
   return out;
+}
+
+/**
+ * 下屋：外周の辺 edge の壁に接して外へ出る長方形（平面座標）。pos：壁の上の位置（外から見て左端0〜右端1、中心の位置）、w：幅、d：奥行（壁から外へ）
+ * 返り値：{ xy, p, q }（p・q は壁側の辺の両端。片流れの高い側の辺）
+ */
+export function annexRect(ringXY, edge, pos, w, d) {
+  const n = ringXY.length;
+  if (!(edge >= 0 && edge < n) || !(w > 0) || !(d > 0)) return null;
+  let area = 0;
+  for (let i = 0; i < n; i++) { const p = ringXY[i], q = ringXY[(i + 1) % n]; area += p[0] * q[1] - q[0] * p[1]; }
+  const sign = area > 0 ? 1 : -1;
+  const p = ringXY[edge], q = ringXY[(edge + 1) % n];
+  const ex = q[0] - p[0], ey = q[1] - p[1], len = Math.hypot(ex, ey);
+  if (len < 0.3) return null;
+  const ux = ex / len, uy = ey / len, nx = (sign * ey) / len, ny = (-sign * ex) / len;
+  const ww = Math.min(w, len);
+  const t = sign > 0 ? pos : 1 - pos;
+  const s0 = Math.max(0, Math.min(len - ww, t * len - ww / 2)), s1 = s0 + ww;
+  const pt = (s, o) => [p[0] + ux * s + nx * o, p[1] + uy * s + ny * o];
+  return { xy: [pt(s0, 0), pt(s1, 0), pt(s1, d), pt(s0, d)], p: pt(s0, 0), q: pt(s1, 0), w: ww };
 }
 
 // ---------- 屋根の形（切妻・片流れ） ----------

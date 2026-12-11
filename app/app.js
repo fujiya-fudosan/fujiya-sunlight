@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=272';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=272';
-import { initFeatures, noteSaved } from './features.js?v=272';
-import { createView3D, RADIUS_3D } from './view3d.js?v=272';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=273';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=273';
+import { initFeatures, noteSaved } from './features.js?v=273';
+import { createView3D, RADIUS_3D } from './view3d.js?v=273';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -314,8 +314,8 @@ function applyHeights() {
 
 function updateBuildingLayer() {
   const g0 = S.targetBldg ? S.targetBldg.base : 0;
-  const fc = { type: 'FeatureCollection', features: S.buildings.filter((b) => !b.deleted && b.kind !== 'attach').map((b) => ({
-    type: 'Feature', properties: { id: b.id, H: b.H, B: Math.max(0, Math.round((b.base - (S.groundZ ?? g0)) * 10) / 10), st: b.state, d: Math.round(Math.hypot(b.cx, b.cy)) },
+  const fc = { type: 'FeatureCollection', features: S.buildings.filter((b) => !b.deleted && (b.kind !== 'attach' || b.item?.kind === 'annex')).map((b) => ({ // 下屋は地図にも出す
+    type: 'Feature', properties: { id: b.id, H: b.H, B: Math.max(0, Math.round((b.base - (S.groundZ ?? g0)) * 10) / 10), st: b.item?.kind === 'annex' ? S.byId?.get(b.host)?.state || 'plateau' : b.state, d: Math.round(Math.hypot(b.cx, b.cy)) },
     geometry: { type: 'Polygon', coordinates: b.r.g.map((ring) => ring.concat([ring[0]])) },
   })) };
   if (!map.getLayer('bldg-target')) return;
@@ -476,7 +476,7 @@ function paintOverlay() {
   octx.globalCompositeOperation = 'destination-out';
   octx.beginPath();
   for (const bd of S.buildings) {
-    if (bd.deleted || bd.kind === 'attach' || !hit(bd.bbox, view)) continue; // バルコニー・庇の下は影をくり抜かない
+    if (bd.deleted || (bd.kind === 'attach' && bd.item?.kind !== 'annex') || !hit(bd.bbox, view)) continue; // バルコニー・庇の下は影をくり抜かない（下屋はくり抜く）
     octx.moveTo(bd.xy[0][0], bd.xy[0][1]); for (let i = 1; i < bd.xy.length; i++) octx.lineTo(bd.xy[i][0], bd.xy[i][1]); octx.lineTo(bd.xy[0][0], bd.xy[0][1]);
   }
   octx.fill('nonzero');
@@ -580,13 +580,14 @@ function syncInputs() {
 // ---------- 建物情報・編集 ----------
 // 建物の短い説明（影の原因の一覧などで使う）
 function describe(b) {
-  if (b.kind === 'attach') { const h = S.byId?.get(b.host); return `${!b.item ? 'ルーフバルコニーの手すり壁' : b.item.kind === 'eave' ? '庇' : 'バルコニー'}（${h ? describe(h) : '建物'}）`; } // 手すり壁（ルーフバルコニー）は item がない
+  if (b.kind === 'attach') { const h = S.byId?.get(b.host); return `${!b.item ? 'ルーフバルコニーの手すり壁' : b.item.kind === 'annex' ? '下屋' : b.item.kind === 'eave' ? '庇' : 'バルコニー'}（${h ? describe(h) : '建物'}）`; } // 手すり壁（ルーフバルコニー）は item がない
   if (b.kind === 'extra') return `地図にない既存建物「${b.userItem.name}」（${b.H.toFixed(1)}m）`;
   if (b.kind === 'plan') return S.viewOnly ? `建て替え後の建物（${b.H.toFixed(1)}m）` : `計画建物「${b.userItem.name}」（${b.H.toFixed(1)}m）`;
   const u = USAGE[b.r.u] || '建物';
   return `${u}${b.r.s ? `・${b.r.s}階` : ''}（${b.H.toFixed(1)}m${b.state === 'scen' ? (S.viewOnly ? '・建て替え後の想定' : '・検討プランで変更') : ''}）`;
 }
 function selectBuilding(id) {
+  { const ab = id ? S.byId.get(id) : null; if (ab?.kind === 'attach' && ab.item?.kind === 'annex' && S.byId.get(ab.host)) id = ab.host; } // 下屋を押したら付いている建物を選ぶ
   S.selected = id ? S.byId.get(id) : null;
   disarmBldgTarget();
   map.setFilter('bldg-sel', ['==', ['get', 'id'], id || '']);

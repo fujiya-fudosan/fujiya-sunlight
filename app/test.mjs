@@ -1,7 +1,7 @@
 // 計算の自動検証（依頼書「17．動作確認」と国立天文台の暦要項との照合）
 // 実行: node app/test.mjs
 import { sunPosition, sunTimes, seasonalPoints, jstDate, fmtTime, sunLight } from './sun.js';
-import { makeProjector, shadowExtent, isSunlit, shadowPolygons, pointInRing, pointInShadow, placeWindow, windowSunlit, rectRing, attachPieces, azDiff, sunBlocker, minRect, heightLimit, slopeParts, buildingShadow, splitByConvex, ringArea, northWalls, slopePlanes, slopeLayers, roofFacets, roofZ, planeZ, roofPlanes } from './shadow.js';
+import { makeProjector, shadowExtent, isSunlit, shadowPolygons, pointInRing, pointInShadow, placeWindow, windowSunlit, rectRing, attachPieces, azDiff, sunBlocker, minRect, heightLimit, slopeParts, buildingShadow, splitByConvex, ringArea, northWalls, slopePlanes, slopeLayers, roofFacets, roofZ, planeZ, roofPlanes, annexRect, shedFromWalls, depthFromWalls } from './shadow.js';
 import { parseCityGml } from '../converter/parse.mjs';
 
 let ok = 0, ng = 0;
@@ -344,6 +344,31 @@ function convexHullRef(pts) {
   const z = (x, y) => roofZ(h, x, y, 9);
   check('寄棟 面は4枚', h.length === 4);
   check('寄棟 棟は中央の2m・軒はすべて6m', near(z(0, 0), 9, 1e-9) && near(z(1, 0), 9, 1e-9) && near(z(3, 0), 7.5, 1e-9) && near(z(5, 0), 6, 1e-9) && near(z(0, 4), 6, 1e-9) && near(z(0, -4), 6, 1e-9));
+}
+// 下屋：南の壁（反時計回りの外周 (0,0)→(8,0)）に幅4m×奥行2mの長方形、片流れは壁側が高い
+{
+  const R = [[0, 0], [8, 0], [8, 6], [0, 6]];
+  const g = annexRect(R, 0, 0.5, 4, 2);
+  check('下屋の形（壁の外へ2m・幅4m）', g && near(Math.min(...g.xy.map((p) => p[1])), -2, 1e-9) && near(g.w, 4, 1e-9) && near(Math.abs(ringArea(g.xy)), 8, 1e-9), JSON.stringify(g?.xy));
+  const pl = roofPlanes(g.xy, { type: 'shed', p: g.p, q: g.q, eave: 2.7, ridge: 3.3 });
+  check('下屋の片流れ：壁側3.3m・軒2.7m', pl.length === 1 && near(planeZ(pl[0], 4, 0), 3.3, 1e-9) && near(planeZ(pl[0], 4, -2), 2.7, 1e-9));
+}
+// 階ごとの建物のはみ出した部分の下屋：上の階の壁で水上5m・勾配4寸、奥行2mの軒は4.2m
+{
+  const up = [[0, 0], [6, 0], [6, 8], [0, 8]], low = [[0, -2], [6, -2], [6, 8], [0, 8]];
+  const pl = shedFromWalls(up, 5, 0.4);
+  check('はみ出した部分の下屋の高さ', near(roofZ(pl, 3, 0, 5), 5, 1e-9) && near(roofZ(pl, 3, -2, 5), 4.2, 1e-9) && near(roofZ(pl, 3, 4, 5), 5, 1e-9));
+  check('はみ出した部分の奥行', near(depthFromWalls(low, up), 2, 1e-9));
+}
+// 袖壁：単独の袖壁（厚さ15cm・出幅0.6m・高さ2.7m）と、バルコニーの片側だけ高い壁
+{
+  const R = [[0, 0], [8, 0], [8, 6], [0, 6]];
+  const w = attachPieces(R, 0, 0.5, 0.15, 0.6, 'wing', 0, 0, { h: 2.7 });
+  check('袖壁', w.length === 1 && near(w[0].z1 - w[0].z0, 2.7, 1e-9) && near(Math.abs(ringArea(w[0].xy)), 0.09, 1e-9));
+  const bl = attachPieces(R, 0, 0.5, 3, 1, 'balcony', 3, 1.1, { side: 'l', h: 2.4 });
+  const tall = bl.filter((p) => near(p.z1 - p.z0, 2.4, 1e-9)), rails = bl.filter((p) => near(p.z1 - p.z0, 1.1, 1e-9));
+  // 外から（南から）見て左＝西側（x の小さい側）
+  check('バルコニーの左の袖壁', tall.length === 1 && rails.length === 2 && Math.max(...tall[0].xy.map((p) => p[0])) < 4);
 }
 console.log(`\n結果: OK ${ok} / NG ${ng}`);
 process.exit(ng ? 1 : 0);

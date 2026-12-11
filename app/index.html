@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=272" rel="stylesheet">
+<link href="style.css?v=273" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -226,11 +226,11 @@
         <label class="inline" id="planHRow">高さ（m）<input id="planH" type="number" min="0.5" max="300" step="0.1" value="9"></label>
         <label class="check"><input id="planLevels" type="checkbox"> 階ごとに外周を描く（上の階が小さい・張り出している建物）</label>
         <div id="planLevelRow" class="grid2" hidden>
-          <label>階数<select id="planLevelN"><option value="2">2階建て</option><option value="3" selected>3階建て</option><option value="4">4階建て</option><option value="5">5階建て</option></select></label>
+          <label>階数<select id="planLevelN"><option value="1">平屋</option><option value="2">2階建て</option><option value="3" selected>3階建て</option><option value="4">4階建て</option><option value="5">5階建て</option></select></label>
           <label>1階の床（地面から・m）<input id="planFl1" type="number" min="0" max="2" step="0.01" value="0.45"></label>
           <label>天井高（m）<input id="planCeil" type="number" min="1.8" max="5" step="0.01" value="2.3"></label>
           <label>ふところ（m）<input id="planFuk" type="number" min="0" max="2" step="0.01" value="0.4"></label>
-          <p class="hint" style="grid-column:1/-1">1階部分は地面から2階の床まで（1階の床＋天井高＋ふところ、初期値3.15m）、2階より上は天井高＋ふところ（初期値2.7m）の高さで作ります。各階の床の高さは窓・バルコニーの位置にも使います。</p>
+          <p class="hint" style="grid-column:1/-1">建物の高さは入力せず、この階数と高さから作ります。1階部分は地面から2階の床まで（1階の床＋天井高＋ふところ、初期値3.15m）、2階より上は天井高＋ふところ（初期値2.7m）です。「階ごとに外周を描く」を外すと、全部の階を同じ外周で作ります（あとで「選択した建物」の「階ごとの形」で階ごとに直せます）。屋根は「屋根の形」で軒と棟の高さ、または勾配で入れます。各階の床の高さは窓・バルコニーの位置にも使います。</p>
         </div>
         <label id="demolishNewRow" class="check"><input id="demolishNew" type="checkbox" checked> 計画地の既存建物を取り壊す（計画建物と重なる建物）</label>
         <div class="row wrap">
@@ -286,6 +286,29 @@
             <button id="garageDraw" type="button" class="primary">ガレージを描く</button>
             <button id="porchDraw" type="button" class="primary">ポーチを描く</button></label>
           <p class="hint">1階の中のガレージ部分の角を順にクリックして描きます（建物の外周の近く50cm以内の角は外周に合わせます）。ガレージの外側の壁（建物の外周と重なる壁）は柱と外壁材だけの壁として外皮から外し、室内とガレージの間の壁とガレージの上の床（天井断熱）を外皮に加えます（温度差係数1.0）。ガレージの床・広さは延床面積・気積から外します。ポーチも同じ扱いで、袖壁は外側の壁になります。ポーチの奥・横の壁には「窓を追加」の「壁」で玄関ドアや窓を付けられます。</p>
+        </div>
+        <div id="annexBox" class="rebuild" hidden>
+          <h3 class="sub-h">下屋</h3>
+          <ul id="annexList" class="att-list"></ul>
+          <label class="inline">付ける壁（1階）<select id="anxWall" class="full"></select></label>
+          <div class="grid2">
+            <label>幅（m）<input id="anxW" type="number" min="0.5" max="50" step="0.01" value="3.64"></label>
+            <label>奥行（壁から・m）<input id="anxD" type="number" min="0.5" max="20" step="0.01" value="1.82"></label>
+            <label>屋根<select id="anxRoof"><option value="shed">片流れ（壁側が高い）</option><option value="flat">陸屋根（平ら）</option></select></label>
+            <label>使い方<select id="anxRoom"><option value="1">居室（冷暖房負荷に入れる）</option><option value="0">物置・ポーチなど（入れない）</option></select></label>
+            <label id="anxModeRow">入力のしかた<select id="anxMode"><option value="eave">軒の高さ＋勾配</option><option value="ridge">水上の高さ＋勾配</option><option value="h">軒と水上の高さ</option></select></label>
+            <label id="anxPitchRow">勾配（寸）<input id="anxPitch" type="number" min="0.5" max="20" step="0.1" value="3"></label>
+            <label><span id="anxEaveLabel">軒の高さ（地面から・m）</span><input id="anxEave" type="number" min="1" max="20" step="0.01" value="2.7"></label>
+            <label id="anxHiRow">水上の高さ（地面から・m）<input id="anxHi" type="number" min="1" max="20" step="0.01" value="3.25"></label>
+          </div>
+          <label class="inline">壁の上の位置（外から見て左端0〜右端100、中心の位置）<input id="anxPos" type="range" min="0" max="100" value="50"></label>
+          <p id="anxCalc" class="hint"></p>
+          <div class="row wrap">
+            <button id="anxAdd" type="button" class="primary">下屋を追加</button>
+            <button id="anxSave" type="button" class="primary" hidden>変更を保存</button>
+            <button id="anxCancel" type="button" hidden>やめる</button>
+          </div>
+          <p class="hint">1階の外壁に接して外へ出る長方形の下屋を付けます。片流れは、母屋の壁側が水上（高い側）、外側が軒です。勾配は寸（水平10に対する立ち上がり、4寸＝約21.8°）で入れます。「居室」は、下屋の床・外壁3面・天井（屋根断熱は屋根）・気積・延床面積を冷暖房負荷に入れ、母屋と接する壁は室内どうしとして外皮から外します。下屋の壁に付ける窓は、まだ入れられません。階ごとに描いた建物で、上の階からはみ出した下の階の屋根は、「階ごとの形」で下屋かルーフバルコニーかを選べます。</p>
         </div>
         <div id="bldgTargetRow" class="row">
           <button id="bldgTarget" type="button">この建物を対象物件にする</button>
@@ -346,6 +369,12 @@
                 <option value="short">短い辺に平行（自動）</option>
                 <option value="map">地図で指定した線</option>
               </select></label>
+              <label id="roofModeRow">入力のしかた<select id="roofMode">
+                <option value="h">軒と棟の高さ</option>
+                <option value="eave">軒の高さ＋勾配</option>
+                <option value="ridge">棟（水上）の高さ＋勾配</option>
+              </select></label>
+              <label id="roofPitchRow">勾配（寸）<input id="roofPitch" type="number" min="0.5" max="20" step="0.1" value="4"></label>
               <label id="roofEaveRow">軒の高さ（m）<input id="roofEave" type="number" min="1" max="300" step="0.1"></label>
               <label id="roofRidgeRow"><span id="roofRidgeLabel">棟の高さ（m）</span><input id="roofRidge" type="number" min="1" max="300" step="0.1"></label>
             </div>
@@ -355,6 +384,7 @@
               <label class="inline">種類<select id="roofRailT"><option value="1">壁（影を作る）</option><option value="0">格子・ガラス（影を作らない）</option></select></label>
             </div>
             <p class="hint">手すり壁は、陸屋根の屋上の外周と、上の階が乗っていない下の階の屋上（一部がルーフバルコニーの場合）の外周に立てます。チェック・高さ・種類を変えるとすぐ反映します。一部だけルーフバルコニーにするときは、「形を直す」で上の階からその部分を「−この形を引く」で抜いてください。</p>
+            <p id="roofCalc" class="hint"></p>
             <p id="roofNote" class="hint"></p>
             <div class="row wrap">
               <button id="roofPick" type="button">地図で線を指定（2点）</button>
@@ -456,12 +486,13 @@
         <div id="winOthers" class="win-others"></div>
         </details>
         <details id="attDetails" class="sub att-details">
-          <summary>バルコニー・庇を付ける</summary>
+          <summary>バルコニー・庇・袖壁を付ける</summary>
           <div class="grid2">
             <label>種類
               <select id="attKind">
                 <option value="balcony">バルコニー</option>
                 <option value="eave">庇</option>
+                <option value="wing">袖壁</option>
               </select>
             </label>
             <label>向き
@@ -488,10 +519,21 @@
             </label>
             <label class="inline">高さ<input id="attRailH" class="rail-h" type="number" min="0.3" max="3" step="0.05" value="1.1">m</label>
           </div>
+          <div class="row wrap" id="attWingRow">
+            <label class="inline" id="attWingSideRow">袖壁
+              <select id="attWing">
+                <option value="">なし</option>
+                <option value="l">左（外から見て）</option>
+                <option value="r">右（外から見て）</option>
+                <option value="both">両側</option>
+              </select>
+            </label>
+            <label class="inline"><span id="attWingHLabel">袖壁の高さ（床から）</span><input id="attWingH" class="rail-h" type="number" min="0.3" max="10" step="0.05" value="2.4">m</label>
+          </div>
           <label class="inline">壁の上の位置（外から見て左端0〜右端100、中心の位置）<input id="attPos" type="range" min="0" max="100" value="50"></label>
-          <button id="attAdd" type="button" class="primary full">バルコニー・庇を追加</button>
+          <button id="attAdd" type="button" class="primary full">バルコニー・庇・袖壁を追加</button>
           <ul id="attList" class="att-list"></ul>
-          <p class="hint">階のボタンを押すと高さの目安が入ります（バルコニーの床：2階3.5m・3階6.5m、庇：窓の上で1階2.7m・2階5.7m・3階8.7m）。バルコニーは床板（厚さ15cm）と手すり、庇は厚さ10cmの板として、宙に浮いた形で日影を計算します。窓ごとの日当たり、面ごと・階ごとの表、地図の影、3D表示に反映されます。</p>
+          <p class="hint">階のボタンを押すと高さの目安が入ります（バルコニーの床：2階3.5m・3階6.5m、庇：窓の上で1階2.7m・2階5.7m・3階8.7m）。バルコニーは床板（厚さ15cm）と手すり、庇は厚さ10cmの板として、宙に浮いた形で日影を計算します。袖壁は、壁から直角に出る厚さ15cmの壁です（玄関ポーチの横など。下端の高さは1階の床からで、地面からにするときは1階の床の高さ分マイナスにします）。バルコニーの「袖壁」を選ぶと、手すり壁の左右の一面を、床から入れた高さの壁にします。窓ごとの日当たり、面ごと・階ごとの表、地図の影、3D表示に反映されます。</p>
         </details>
         <div id="loadWrap"></div>
         <p class="hint">窓の判定は、窓の中の9点（横3×縦3）それぞれについて、太陽の方向が周辺建物にもその建物自身にも遮られないかを調べます。9点すべてに当たれば「窓全体」、3点以上なら「一部」、2点以下（角をかすめる程度）は「当たらない」とします。太陽が壁の正面から80°以上ずれているとき（壁とほぼ平行な光）も「当たらない」とします。庇・バルコニー・軒の出による影は含みません。</p>
@@ -618,6 +660,6 @@
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=272"></script>
+<script type="module" src="app.js?v=273"></script>
 </body>
 </html>

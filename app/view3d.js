@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ } from './shadow.js?v=272';
-import { sunLight } from './sun.js?v=272';
+import { roofFacets, planeZ } from './shadow.js?v=273';
+import { sunLight } from './sun.js?v=273';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -130,7 +130,7 @@ export function createView3D(C) {
     }
     pickTris = { pos: Float32Array.from(pos), owners };
     function build1(b) {
-      c.set(b === S.targetBldg ? COLORS.target : COLORS[b.state] || COLORS.plateau);
+      { const h = b.kind === 'attach' && b.item?.kind === 'annex' ? S.byId?.get(b.host) : null; const cb = h || b; c.set(cb === S.targetBldg ? COLORS.target : COLORS[cb.state] || COLORS.plateau); } // 下屋は付いている建物と同じ色
       const push = (x, y, z, nx, ny, nz) => { pos.push(x, y, z); nor.push(nx, ny, nz); col.push(c.r, c.g, c.b); };
       // 高さの違う部分ごとに立体にする。斜線をかけた建物は、上限の面どおりの斜めの屋根で描く
       let pieces;
