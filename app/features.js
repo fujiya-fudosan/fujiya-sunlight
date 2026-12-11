@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=257';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=257';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=258';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=258';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2298,6 +2298,7 @@ export function initFeatures(C) {
   };
   const winHost = () => S.selected || (S.viewOnly ? viewHost() : S.targetBldg);
   // 窓の種類と大きさ（サッシの規格寸法。掃き出し窓16520、腰窓16511）。1階の中心の高さは地面から
+  const SHUTTER_MIN_W = 1.2; // シャッターを付けられる窓の幅（m）
   const WIN_TYPES = { haki: { name: '掃き出し窓', w: 1.69, h: 2.03, z1: 1.5 }, koshi: { name: '腰窓', w: 1.69, h: 1.17, z1: 2.0 }, door: { name: '玄関ドア', w: 0.92, h: 2.33, z1: 1.67, door: true } }; // 玄関ドアはLIXILジエスタ2の片開き（幅924×高さ2330）程度
   const isDoor = (w) => !!WIN_TYPES[w?.t]?.door;
   // 種類を選ぶ前に登録した窓は、高さが 1.5m＋3m の倍数なら掃き出し窓、それ以外は腰窓とみなす
@@ -2477,7 +2478,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=257`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=258`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2490,7 +2491,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=257`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=258`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2617,17 +2618,17 @@ export function initFeatures(C) {
   const INNER = { none: { name: 'なし', f: 1, u: 1 }, lace: { name: 'レースカーテン', f: 0.5, u: 2.3 / 2.9 }, thick: { name: '厚手カーテン（レースと併用）', f: 0.40 / 0.71, u: 2.4 / 2.9 }, blind: { name: '内付けブラインド（45度）', f: 0.45 / 0.71, u: 2.5 / 2.9 } };
   const OUTER = { none: { name: 'なし', f: 1, u: 1 }, sudare: { name: 'すだれ・オーニング', f: 0.23 / 0.71, u: 2.8 / 2.9 }, eblind: { name: '外付けブラインド', f: 0.28, u: 1 }, shutter: { name: 'シャッター・雨戸（夜だけ）', f: 1, u: 1, dR: 0.10 } };
   /** 窓の向きで決める初期値：南東〜南〜南西向きは昼は開けて夜だけ厚手カーテン、それ以外は昼もレースカーテン、夜は厚手カーテン。
-   *  シャッターは掃き出し窓・腰窓で幅1.69m以上のときだけ（夜だけ閉める） */
+   *  シャッターは掃き出し窓・腰窓で幅1.2m以上のときだけ（夜だけ閉める） */
   const southish = (az) => az != null && ((az % 360) + 360) % 360 >= 112.5 && ((az % 360) + 360) % 360 <= 247.5;
   const accOf = (w, az) => {
     const door = isDoor(w);
     const defDay = southish(az) ? 'none' : 'lace', defNight = 'thick';
     const t = winType(w), dims = winDims(w);
-    const defOut = !door && (t === 'haki' || t === 'koshi') && dims.w >= 1.69 - 1e-6 ? 'shutter' : 'none';
+    const defOut = !door && (t === 'haki' || t === 'koshi') && dims.w >= SHUTTER_MIN_W - 1e-6 ? 'shutter' : 'none';
     const dk = door ? 'none' : INNER[w.innDay] ? w.innDay : defDay;
     const nk = door ? 'none' : INNER[w.innNight] ? w.innNight : defNight;
     let ok = door ? 'none' : OUTER[w.out] ? w.out : defOut;
-    if (ok === 'shutter' && !((t === 'haki' || t === 'koshi') && dims.w >= 1.69 - 1e-6)) ok = 'none'; // シャッターは幅1.69m以上の掃き出し窓・腰窓だけ
+    if (ok === 'shutter' && !((t === 'haki' || t === 'koshi') && dims.w >= SHUTTER_MIN_W - 1e-6)) ok = 'none'; // シャッターは幅1.2m以上の掃き出し窓・腰窓だけ
     const okF = (v) => Number.isFinite(v) && v > 0 && v <= 1;
     const iOn = !w.innOff && (dk !== 'none' || nk !== 'none'), oOn = ok !== 'none' && !w.outOff; // 「使う」のチェックを外すと、選んだ種類と倍率は残したまま計算から外す
     const dF = okF(w.innF) ? w.innF : INNER[dk].f, oF = ok === 'shutter' ? 1 : okF(w.outF) ? w.outF : OUTER[ok].f;
@@ -2717,7 +2718,7 @@ export function initFeatures(C) {
     // 付属部材（内側・外側）
     const acc0 = accOf(w, g.normalAz);
     const accSel = (tbl, cur, skip) => { const sl = el('select'); for (const [k, v] of Object.entries(tbl)) { if (skip?.(k)) continue; const o = el('option', null, v.name); o.value = k; sl.append(o); } sl.value = cur; return sl; };
-    const canShutter = (winType(w) === 'haki' || winType(w) === 'koshi') && winDims(w).w >= 1.69 - 1e-6;
+    const canShutter = (winType(w) === 'haki' || winType(w) === 'koshi') && winDims(w).w >= SHUTTER_MIN_W - 1e-6;
     const dsel = accSel(INNER, acc0.dk), nsel = accSel(INNER, acc0.nk), osel = accSel(OUTER, acc0.ok, (k) => k === 'shutter' && !canShutter);
     const iF = num(acc0.dFv.toFixed(2), '0.05', '1', '0.05'), oF = num(acc0.oFv.toFixed(2), '0.05', '1', '0.05');
     // 窓ごとに直した項目は記録しておき、一括設定で上書きしないようにする（day：内側・昼、night：内側・夜、out：外側）
@@ -2738,7 +2739,7 @@ export function initFeatures(C) {
     r2b.append(useLab(oc), lab('外側 ', osel), ...manTag('out'), lab('日射×', oF));
     if (w.innOff) r2a.classList.add('off'); if (w.outOff) r2b.classList.add('off');
     row2.append(r2a, r2b);
-    box.append(row2, el('div', 'heat-sub', `初期値：南東〜南西向きの窓は昼はカーテンを開け、夜は厚手カーテン。それ以外の向きは昼もレースカーテン、夜は厚手カーテン。シャッターは幅1.69m以上の掃き出し窓・腰窓だけで夜に閉めます。すだれ・外付けブラインドは冷房期の昼だけ閉めます。閉めている間はU値も下がります。倍率は国総研の実験値の比（レースカーテンの日射熱は0.5）です。`));
+    box.append(row2, el('div', 'heat-sub', `初期値：南東〜南西向きの窓は昼はカーテンを開け、夜は厚手カーテン。それ以外の向きは昼もレースカーテン、夜は厚手カーテン。シャッターは幅1.2m以上の掃き出し窓・腰窓だけで夜に閉めます。すだれ・外付けブラインドは冷房期の昼だけ閉めます。閉めている間はU値も下がります。倍率は国総研の実験値の比（レースカーテンの日射熱は0.5）です。`));
     }
     const res = el('div', 'heat-res'); box.append(res);
     const show = (hr) => {
@@ -2826,7 +2827,7 @@ export function initFeatures(C) {
       res.append(el('div', 'heat-sub', `1年の日射で入る熱：この窓で ${kwh(monG.reduce((s, v) => s + v, 0) * area)} kWh`));
       const det = el('details', 'heat-note');
       det.append(el('summary', null, '計算のしかた'));
-      det.append(el('p', 'hint', `日射量・気温：NEDO 日射量データベース METPV-20（平均年）「${st.name}」（物件から約${st.km.toFixed(1)}km）の1時間ごとの値。日射は、NEDOの閲覧システムと同じ式で傾斜角90°・窓の向きの「斜面日射量」（直達＋散乱＋地面の照り返し〈アルベド0.2〉）にし、×1000×1000÷3600でW/㎡に直しています。直達日射は、窓の40点（横5×縦8）のうち日が当たる点の割合（庇・バルコニー・まわりの建物の影を考えた、日が当たる面積）にだけ掛け、散乱と照り返しは窓全体に掛けて、η値（日射熱取得率）を掛けます。熱貫流は「U値 × 窓の面積 ×（外気温 − 室温）」で、暖房期は室温${season.tH}℃、冷房期は室温${season.tC}℃とします。冷房期は外気温が室温より高い時間だけ数え（涼しい時間は冷房を止める・窓を開けるとみなす）、冷暖房しない月は数えていません。付属部材は、内側は昼と夜で別々に選べます（初期値：南東〜南西向きは昼は開けて夜は厚手カーテン、それ以外の向きは昼もレースカーテン、夜は厚手カーテン）。昼に閉めている内側は1年中日射熱に倍率を掛け、外側のすだれ・外付けブラインドは冷房期の昼だけ閉めます。シャッターは幅1.69m以上の掃き出し窓・腰窓だけで、夜に閉めます。閉めている間はU値にも倍率を掛けます。倍率は国総研「自立循環型住宅への設計ガイドライン」の実験値（遮蔽物なしη0.71・U2.9との比）で、レースカーテンの日射熱は0.5、外付けブラインドはLIXILのη値の比、シャッター・雨戸は省エネ基準の付属部材の熱抵抗ΔR＝0.10㎡K/Wを閉めている夜に足します（U2.33の窓なら閉めたときU1.89、約0.81倍）。プラスは部屋に入る熱、マイナスは逃げる熱です。1時間ずつ足してkWhにしています（1kWh＝3.6MJ）。ガラスに斜めに当たると入りにくくなる性質、窓枠と壁の間のすき間風は入れていない目安の値です。`));
+      det.append(el('p', 'hint', `日射量・気温：NEDO 日射量データベース METPV-20（平均年）「${st.name}」（物件から約${st.km.toFixed(1)}km）の1時間ごとの値。日射は、NEDOの閲覧システムと同じ式で傾斜角90°・窓の向きの「斜面日射量」（直達＋散乱＋地面の照り返し〈アルベド0.2〉）にし、×1000×1000÷3600でW/㎡に直しています。直達日射は、窓の40点（横5×縦8）のうち日が当たる点の割合（庇・バルコニー・まわりの建物の影を考えた、日が当たる面積）にだけ掛け、散乱と照り返しは窓全体に掛けて、η値（日射熱取得率）を掛けます。熱貫流は「U値 × 窓の面積 ×（外気温 − 室温）」で、暖房期は室温${season.tH}℃、冷房期は室温${season.tC}℃とします。冷房期は外気温が室温より高い時間だけ数え（涼しい時間は冷房を止める・窓を開けるとみなす）、冷暖房しない月は数えていません。付属部材は、内側は昼と夜で別々に選べます（初期値：南東〜南西向きは昼は開けて夜は厚手カーテン、それ以外の向きは昼もレースカーテン、夜は厚手カーテン）。昼に閉めている内側は1年中日射熱に倍率を掛け、外側のすだれ・外付けブラインドは冷房期の昼だけ閉めます。シャッターは幅1.2m以上の掃き出し窓・腰窓だけで、夜に閉めます。閉めている間はU値にも倍率を掛けます。倍率は国総研「自立循環型住宅への設計ガイドライン」の実験値（遮蔽物なしη0.71・U2.9との比）で、レースカーテンの日射熱は0.5、外付けブラインドはLIXILのη値の比、シャッター・雨戸は省エネ基準の付属部材の熱抵抗ΔR＝0.10㎡K/Wを閉めている夜に足します（U2.33の窓なら閉めたときU1.89、約0.81倍）。プラスは部屋に入る熱、マイナスは逃げる熱です。1時間ずつ足してkWhにしています（1kWh＝3.6MJ）。ガラスに斜めに当たると入りにくくなる性質、窓枠と壁の間のすき間風は入れていない目安の値です。`));
       res.append(det);
     };
     const init = () => {
@@ -3046,10 +3047,10 @@ export function initFeatures(C) {
       if (!tg.length) { toast(`${DIRS[tsel.value]}の窓がありません`); return; }
       const who = DIRS[tsel.value] === 'すべての窓' ? '玄関ドア以外のすべての窓' : `${DIRS[tsel.value]}の窓`;
       const manN = tg.filter((w) => (dsel.value && w.manAcc?.day) || (nsel.value && w.manAcc?.night) || (osel.value && w.manAcc?.out)).length;
-      // シャッターは幅1.69m以上の掃き出し窓・腰窓だけに付く
-      const canSh = (w) => (winType(w) === 'haki' || winType(w) === 'koshi') && winDims(w).w >= 1.69 - 1e-6;
+      // シャッターは幅1.2m以上の掃き出し窓・腰窓だけに付く
+      const canSh = (w) => (winType(w) === 'haki' || winType(w) === 'koshi') && winDims(w).w >= SHUTTER_MIN_W - 1e-6;
       const shOn = osel.value === 'shutter' ? tg.filter(canSh).length : null, shOff = shOn == null ? 0 : tg.length - shOn;
-      const shMsg = shOff ? `うち${shOff}か所は幅1.69m未満の窓（または掃き出し窓・腰窓以外）のため、シャッターは付きません（外側なしになります）。` : '';
+      const shMsg = shOff ? `うち${shOff}か所は幅1.2m未満の窓（または掃き出し窓・腰窓以外）のため、シャッターは付きません（外側なしになります）。` : '';
       if (!confirm(`${who}（${tg.length}か所）を、選んだ付属部材に戻します。${shMsg}${manN ? `個別に変えていた${manN}か所の窓も、一括の設定に戻ります。` : ''}よろしいですか。`)) return;
       const put = (w, key, v) => { if (v === 'def') delete w[key]; else w[key] = v; };
       const done = (w, k) => { if (w.manAcc) { delete w.manAcc[k]; if (!Object.keys(w.manAcc).length) delete w.manAcc; } };
@@ -3065,7 +3066,7 @@ export function initFeatures(C) {
     const r2 = el('div', 'row wrap heat-row'); r2.append(lab('内側 昼 ', dsel), lab(' 夜 ', nsel));
     const r3 = el('div', 'row wrap heat-row'); r3.append(lab('外側 ', osel), go);
     const r4 = el('div', 'heat-sub bulk-legend'); r4.append('一括のあとに窓ごとの欄で変えた項目には「個別」の印が付きます。3D表示では窓の上に印を出します：', el('span', 'acc-dot in'), '内側を個別に設定　', el('span', 'acc-dot out'), '外側を個別に設定');
-    det.append(r1, r2, r3, r4, el('div', 'heat-sub', 'シャッターは幅1.69m以上の掃き出し窓・腰窓だけに付きます。すだれ・外付けブラインドは冷房期の昼だけ閉めた扱いです。'));
+    det.append(r1, r2, r3, r4, el('div', 'heat-sub', 'シャッターは幅1.2m以上の掃き出し窓・腰窓だけに付きます。すだれ・外付けブラインドは冷房期の昼だけ閉めた扱いです。'));
     return det;
   }
 
@@ -3268,7 +3269,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=257`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=258`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
