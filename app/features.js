@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=233';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=233';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=234';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=234';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2300,7 +2300,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=233`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=234`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2313,7 +2313,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=233`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=234`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2749,11 +2749,13 @@ export function initFeatures(C) {
     const fold = el('button', 'mini look-fold'); fold.type = 'button'; fold.id = 'lookFold';
     fold.addEventListener('click', () => { bar.classList.toggle('folded'); lookFoldTxt(); });
     bar.prepend(fold);
-    const mk = (t, title, fn) => { const b = el('button', 'mini', t); b.type = 'button'; b.title = title; b.addEventListener('click', () => { if (!LK) return; fn(); lookApply(); }); return b; };
+    const two = (node, t, sh) => { node.append(el('span', 't-long', t), el('span', 't-short', sh)); return node; }; // スマホは短い文字
+    const mk = (t, title, fn) => { const [lg, sh] = Array.isArray(t) ? t : [t, t]; const b = two(el('button', 'mini'), lg, sh); b.type = 'button'; b.title = title; b.addEventListener('click', () => { if (!LK) return; fn(); lookApply(); }); return b; };
+    const lab0 = (lg, sh) => two(el('span', 'look-lab'), lg, sh);
     const turn = (d) => { LK.az = (LK.az + d + 360) % 360; }, tilt = (d) => { LK.p = Math.min(110, Math.max(5, LK.p + d)); };
     const move = (d, side = 0) => { const g = ((LK.az + side) * Math.PI) / 180; LK.x += Math.sin(g) * d; LK.y += Math.cos(g) * d; }; // side：90＝右、−90＝左
-    const g1 = el('span', 'look-grp'); g1.append(el('span', 'look-lab', '向きを変える（その場で）'), mk('◀ 左', '左へ15°', () => turn(-15)), mk('右 ▶', '右へ15°', () => turn(15)), mk('▲ 上', '10°見上げる', () => tilt(10)), mk('▼ 下', '10°見下ろす', () => tilt(-10)), mk('正面', '最初の向き・水平に戻す', () => { LK.az = LK.az0; LK.p = 90; }));
-    const g2 = el('span', 'look-grp'); g2.append(el('span', 'look-lab', '立つ位置を動かす'), mk('前へ', '向いている方へ0.5m', () => move(0.5)), mk('後ろへ', '向いている方と反対へ0.5m', () => move(-0.5)), mk('左へ', '向いている方から見て左へ0.5m', () => move(0.5, -90)), mk('右へ', '向いている方から見て右へ0.5m', () => move(0.5, 90)), mk('高く', '目の高さ＋0.3m', () => { LK.z = Math.min(LK.floor + 10, LK.z + 0.3); }), mk('低く', '目の高さ−0.3m', () => { LK.z = Math.max(LK.floor + 0.3, LK.z - 0.3); }));
+    const g1 = el('span', 'look-grp'); g1.append(lab0('向きを変える（その場で）', '向き'), mk(['◀ 左', '◀'], '左へ15°', () => turn(-15)), mk(['右 ▶', '▶'], '右へ15°', () => turn(15)), mk(['▲ 上', '▲'], '10°見上げる', () => tilt(10)), mk(['▼ 下', '▼'], '10°見下ろす', () => tilt(-10)), mk('正面', '最初の向き・水平に戻す', () => { LK.az = LK.az0; LK.p = 90; }));
+    const g2 = el('span', 'look-grp'); g2.append(lab0('立つ位置を動かす', '位置'), mk(['前へ', '前'], '向いている方へ0.5m', () => move(0.5)), mk(['後ろへ', '後'], '向いている方と反対へ0.5m', () => move(-0.5)), mk(['左へ', '左'], '向いている方から見て左へ0.5m', () => move(0.5, -90)), mk(['右へ', '右'], '向いている方から見て右へ0.5m', () => move(0.5, 90)), mk(['高く', '高'], '目の高さ＋0.3m', () => { LK.z = Math.min(LK.floor + 10, LK.z + 0.3); }), mk(['低く', '低'], '目の高さ−0.3m', () => { LK.z = Math.max(LK.floor + 0.3, LK.z - 0.3); }));
     { // 床からの目の高さ（数字で入れる）
       const hi = el('input'); hi.id = 'lookH'; hi.type = 'number'; hi.min = '0.3'; hi.max = '10'; hi.step = '0.1'; hi.className = 'look-h';
       hi.addEventListener('change', () => { const v = Number(hi.value); if (!LK) return; if (v >= 0.3 && v <= 10) { LK.z = LK.floor + v; lookApply(); } else toast('床からの高さは0.3〜10mで入力してください'); });
@@ -2764,11 +2766,12 @@ export function initFeatures(C) {
       const sel = el('select'); sel.id = 'lookFov';
       for (const [v, t] of [[37, '標準 37°'], [60, '広角 60°'], [80, '超広角 80°']]) { const o = el('option', null, t); o.value = String(v); sel.append(o); }
       sel.addEventListener('change', () => { lookFov = Number(sel.value); if (LK && map.setVerticalFieldOfView) { map.setVerticalFieldOfView(lookFov); lookApply(); } });
-      const lab = el('label', 'look-grp'); lab.append(el('span', 'look-lab', '画角'), sel); g1.append(lab);
+      const lab = el('label', 'look-grp'); lab.append(lab0('画角', '画角'), sel); g1.append(lab);
       if (!map.setVerticalFieldOfView) lab.hidden = true;
     }
     rows.append(g1, g2);
     $('lookBack').before(rows);
+    two($('lookBack'), '元の視点に戻る', '戻る'); $('lookBack').firstChild.nodeType === 3 && $('lookBack').firstChild.remove(); // スマホは「戻る」
     $('lookBack').addEventListener('click', () => lookEnd(true));
     bar.addEventListener('mousedown', (e) => e.stopPropagation()); bar.addEventListener('wheel', (e) => e.stopPropagation());
     // 矢印キーで見回す（地図の矢印キーの移動より先に受け取る）。Escで元の視点に戻る
@@ -3042,7 +3045,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=233`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=234`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;

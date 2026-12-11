@@ -509,3 +509,21 @@ body.viewer .win-card .mini.look-btn { display: inline-block !important; }
 .look-bar.folded .look-fold { position: static; order: 2; }
 .look-bar.folded #lookMsg { padding-right: 0; order: 1; }
 .look-bar.folded #lookBack { order: 3; }
+.look-bar .t-short { display: none; }
+@media (max-width: 600px) {
+  /* スマホ：開いても3行ほど（案内・向き・位置）に詰める */
+  .look-bar .t-long, .look-bar .lm-full { display: none; }
+  .look-bar .t-short { display: inline; }
+  .look-bar .lm-short { display: inline; }
+  .look-bar { padding: 4px 6px; gap: 3px 4px; }
+  .look-bar #lookMsg { flex: 1 1 auto; flex-basis: auto; padding-right: 0; text-align: left; order: 1; font-size: 11.5px; }
+  .look-bar .look-fold { position: static; order: 2; }
+  .look-bar #lookBack { order: 3; padding: 3px 10px; font-size: 12px; }
+  .look-bar .look-btns { order: 4; flex-basis: 100%; gap: 3px; }
+  .look-grp { flex-wrap: nowrap; gap: 3px; width: 100%; justify-content: flex-start; }
+  .look-bar .look-lab { display: inline; flex-basis: auto; font-size: 11px; margin: 0 2px 0 0; min-width: 2.2em; }
+  .look-bar button.mini { padding: 3px 0; min-width: 30px !important; flex: 1 1 0; font-size: 12px; }
+  .look-bar label.look-grp { width: auto; flex: 0 0 auto; }
+  .look-bar select { font-size: 11px; max-width: 86px; }
+  .look-h { width: 40px; }
+}
