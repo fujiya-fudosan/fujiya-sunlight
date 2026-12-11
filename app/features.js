@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=228';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=228';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=229';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=229';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -475,14 +475,20 @@ export function initFeatures(C) {
     if (!far) {
       setScenario(scenSelect.value);
       if (sc && !focusScenario(sc) && S.target) map.easeTo({ center: [S.target.lng, S.target.lat], duration: 600, padding: C.mapPadding() });
+      selPlan(sc);
       return;
     }
     S.scenario = sc; renderScenList();
     toast(`検討プラン「${sc.name}」の物件（${t.name || '対象物件'}）へ移動します`);
     await C.setTarget(t.lat, t.lng, { name: t.name, address: t.address });
     renderScenList();
-    if (S.scenario === sc) focusScenario(sc);
+    if (S.scenario === sc) { focusScenario(sc); selPlan(sc); }
   });
+  /** 検討プランを選んだら、そのプランの計画建物（1棟目）を選ぶ（青枠・窓の一覧・冷暖房負荷がその建物になる） */
+  function selPlan(sc) {
+    const a = sc?.added?.find((x) => !x.ex) || sc?.added?.[0];
+    if (a && S.byId.get(a.id)) C.selectBuilding(a.id);
+  }
   // 新規作成するプランの断熱性能の選択欄（初期値：等級5・窓 Low-E複層 2.33・ドア ジエスタ2 k4）
   /** 選択欄の窓のU値（「手入力」なら入力欄の数字） */
   const planWinU = (pre) => ($(pre + 'Win').value === 'man' ? Number($(pre + 'WinU').value) : WIN_U[$(pre + 'Win').value]?.u ?? U_DEF);
@@ -2294,7 +2300,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=228`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=229`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2307,7 +2313,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=228`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=229`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3023,7 +3029,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=228`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=229`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
