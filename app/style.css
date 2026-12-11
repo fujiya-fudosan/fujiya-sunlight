@@ -557,3 +557,9 @@ body.viewer .win-card .mini.look-btn { display: inline-block !important; }
   body.looking .look-bar { gap: 4px; }
   body.looking .look-btns { gap: 4px; }
 }
+/* スマホの縦向き：眺めている間は日当たりの欄を隠し、操作盤を画面のいちばん下に置く */
+@media (max-width: 899px) and (orientation: portrait) {
+  body.looking #panel { display: none !important; }
+  body.looking .look-bar { bottom: calc(8px + env(safe-area-inset-bottom)) !important; }
+}
+.look-bar .look-fold { flex: none; white-space: nowrap; }
