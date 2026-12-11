@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=250" rel="stylesheet">
+<link href="style.css?v=251" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -225,7 +225,10 @@
         <label class="check"><input id="planLevels" type="checkbox"> 階ごとに外周を描く（上の階が小さい・張り出している建物）</label>
         <div id="planLevelRow" class="grid2" hidden>
           <label>階数<select id="planLevelN"><option value="2">2階建て</option><option value="3" selected>3階建て</option><option value="4">4階建て</option><option value="5">5階建て</option></select></label>
-          <label>1階あたりの高さ（m）<input id="planLevelH" type="number" min="2" max="6" step="0.1" value="3"></label>
+          <label>1階の床（地面から・m）<input id="planFl1" type="number" min="0" max="2" step="0.01" value="0.45"></label>
+          <label>天井高（m）<input id="planCeil" type="number" min="1.8" max="5" step="0.01" value="2.3"></label>
+          <label>ふところ（m）<input id="planFuk" type="number" min="0" max="2" step="0.01" value="0.4"></label>
+          <p class="hint" style="grid-column:1/-1">1階部分は地面から2階の床まで（1階の床＋天井高＋ふところ、初期値3.15m）、2階より上は天井高＋ふところ（初期値2.7m）の高さで作ります。各階の床の高さは窓・バルコニーの位置にも使います。</p>
         </div>
         <label id="demolishNewRow" class="check"><input id="demolishNew" type="checkbox" checked> 計画地の既存建物を取り壊す（計画建物と重なる建物）</label>
         <div class="row wrap">
@@ -605,6 +608,6 @@
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=250"></script>
+<script type="module" src="app.js?v=251"></script>
 </body>
 </html>
