@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=204';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=204';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=205';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=205';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2289,7 +2289,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=204`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=205`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2302,7 +2302,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=204`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=205`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2669,6 +2669,19 @@ export function initFeatures(C) {
     return wrap;
   }
 
+  /** その場所（平面座標 x,y と対象地点の地面からの高さ z）に立って、az の向きを水平に見る。3D表示でなければ3D表示にする */
+  function lookFrom(x, y, z, az, what) {
+    if (!S.view3d) $('view3d').click();
+    const a = (az * Math.PI) / 180, D = 12; // 12m先の同じ高さを見る（そこを中心に回る）
+    const from = S.proj.toLL(x, y), to = S.proj.toLL(x + Math.sin(a) * D, y + Math.cos(a) * D);
+    setTimeout(() => {
+      try {
+        const o = map.calculateCameraOptionsFromTo(from, z, to, z);
+        map.easeTo({ ...o, pitch: Math.min(o.pitch ?? 90, 110), duration: 900 });
+        toast(`${what}から眺めています（ドラッグで見回せます）`);
+      } catch (e) { console.error(e); toast('この版の地図では視点を移せませんでした'); }
+    }, S.view3d ? 0 : 750);
+  }
   /** 窓の名前の下に、今の付属部材（昼・夜の内側、外側）を出す。一括のあとに窓ごとに変えた項目は色付き（紫＝内側、緑＝外側）。
    *  card を省くと画面の窓のカードを探して付け直す */
   const ACC_SHORT = { none: 'なし', lace: 'レース', thick: '厚手カーテン', blind: 'ブラインド', sudare: 'すだれ', eblind: '外付けブラインド', shutter: 'シャッター' };
@@ -2855,6 +2868,8 @@ export function initFeatures(C) {
         const edit = el('button', 'mini', '変更'); edit.type = 'button';
         const del = el('button', 'mini', '削除'); del.type = 'button';
         del.addEventListener('click', () => { S.windows[b.id] = list.filter((x) => x !== w); saveWin(); renderWindows(); });
+        const look = el('button', 'mini', 'この窓から眺める'); look.type = 'button';
+        look.addEventListener('click', () => { const g0 = S.groundZ ?? 0, a = (g.normalAz * Math.PI) / 180; lookFrom(g.x + Math.sin(a) * 0.3, g.y + Math.cos(a) * 0.3, Math.max(1.2, g.z - g0), g.normalAz, winLabel(w)); }); // 窓の中心の高さ・壁から60cm外
         head.append(edit, del);
         const bar = el('div', 'timeline-bar');
         const span = S.times.sunset - S.times.sunrise;
@@ -2863,6 +2878,7 @@ export function initFeatures(C) {
         card.append(head, bar, el('div', 'win-sum', sunMin ? `窓に日が当たる時間 ${hm(sunMin)}（窓全体 ${hm(fullMin)}・一部 ${hm(partMin)}）` : '終日、窓に直射日光は当たりません'));
         card.dataset.wid = w.id; card.dataset.az = String(g.normalAz); accTags(w, card); // 名前の下に今の付属部材
         if (sunMin) card.append(el('div', 'win-sum', segs));
+        { const r = el('div', 'row look-row'); r.append(look); card.append(r); } // この窓からの眺め（3D）
         card.append(causeList((m) => { const sun = sunPosition(jstDate(S.ymd, m), lat, lng); if (azDiff(sun.azimuth, g.normalAz) >= WIN_MAX_AZ) return 'back'; return sunBlocker(g.x, g.y, g.z, sun, S.buildings, null); }));
         if (!S.viewOnly) card.append(heatPanel(b, w, g)); // 日射熱は社内用（お客様用の画面には出さない）
         card.dataset.wid = w.id;
@@ -2888,7 +2904,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=204`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=205`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -3522,7 +3538,17 @@ export function initFeatures(C) {
       const del = el('button', 'mini', '削除'); del.type = 'button';
       edit.addEventListener('click', () => { if (!li.querySelector('.att-edit')) li.append(attEditor(b, a)); });
       del.addEventListener('click', () => { S.attach[b.id] = list.filter((x) => x !== a); if (!S.attach[b.id].length) delete S.attach[b.id]; saveAtt(); C.applyHeights(); C.refreshAll(); });
-      li.append(' ', edit, ' ', del); ul.append(li);
+      li.append(' ', edit, ' ', del);
+      if (a.kind === 'balcony' && e >= 0) { // バルコニーの真ん中・床から1.5mの高さに立って、外を水平に見る
+        const look = el('button', 'mini', 'ここから眺める'); look.type = 'button';
+        look.addEventListener('click', () => {
+          const pw = placeWindow(ringAt(b, a.z), a.az ?? 180, (a.pos ?? 50) / 100, e); if (!pw) return;
+          const t = (pw.normalAz * Math.PI) / 180, k = Math.max(0, a.d / 2 - 0.3), g0 = S.groundZ ?? 0;
+          lookFrom(pw.x + Math.sin(t) * k, pw.y + Math.cos(t) * k, b.base - g0 + a.z + 1.5, pw.normalAz, `${attName(a)}（${attFloor(a)}階）`);
+        });
+        li.append(' ', look);
+      }
+      ul.append(li);
     }
   }
   /** バルコニー・庇だけを作り直して、3D表示と地図の影にすぐ反映する（日照時間の計算は「完了」で） */
