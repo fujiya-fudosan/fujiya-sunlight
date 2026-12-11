@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=247';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=247';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=248';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=248';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2209,24 +2209,28 @@ export function initFeatures(C) {
   // 各階の床の高さ（建物の地面から）。全体で1つの設定。4階より上は3階と2階の差ずつ
   const FLV_KEY = 'fujiya-sunlight-floors', FLV_DEF = [0.45, 3.15, 5.85];
   const okFlv = (a) => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite) && a[0] >= 0 && a[0] < a[1] && a[1] < a[2] && a[2] - a[1] >= 1.5 && a[2] <= 14;
-  let FLV = (() => { const v = load(FLV_KEY, null); return okFlv(v) ? v : FLV_DEF.slice(); })();
+  // 建物ごとの設定 { g: 設定していない建物の値, b: { 建物ID: [1階,2階,3階] } }。以前の全体の値（配列）は g に引き継ぐ
+  let FLS = (() => { const v = load(FLV_KEY, null); if (okFlv(v)) return { g: v, b: {} }; const g = okFlv(v?.g) ? v.g : FLV_DEF.slice(), b = {}; for (const [k, a] of Object.entries(v?.b || {})) if (okFlv(a)) b[k] = a; return { g, b }; })();
+  const lvOf = (b) => (b && FLS.b[b.id]) || FLS.g;
   const flvAt = (L, k) => (k < 3 ? L[k] : L[2] + (k - 2) * (L[2] - L[1]));
   const flIdx = (L, hc) => { let k = 0; for (let i = 0; i < 60; i++) { if (hc >= flvAt(L, i) - 0.05) k = i; else break; } return k; };
   function floorLevels(b) {
-    const n = Math.max(3, Math.min(60, Math.ceil(((b ? b.top - b.base : 9) - FLV[0]) / (FLV[2] - FLV[1])) || 3));
-    return Array.from({ length: n }, (_, i) => Math.round(flvAt(FLV, i) * 1000) / 1000);
+    const L = lvOf(b), n = Math.max(3, Math.min(60, Math.ceil(((b ? b.top - b.base : 9) - L[0]) / (L[2] - L[1])) || 3));
+    return Array.from({ length: n }, (_, i) => Math.round(flvAt(L, i) * 1000) / 1000);
   }
-  /** 床の高さを変えたとき：すべての検討プランの窓を、階と窓上の高さ（床から）を変えずに付き直す */
-  function setFloors(a, { persist = true } = {}) {
-    if (!okFlv(a)) return false;
-    const old = FLV.slice(); FLV = a.slice();
-    const move = (w) => { if (w.flv !== 2 || !Number.isFinite(w.h)) return; const d = winDims(w), k = flIdx(old, w.h); w.h = Math.round((flvAt(FLV, k) + (w.h - flvAt(old, k))) * 1000) / 1000; void d; };
-    if (S.viewOnly) { for (const ws of Object.values(S.windows || {})) (ws || []).forEach(move); }
+  /** 建物の床の高さを変える：その建物の窓（すべての検討プラン）を、階と窓上の高さ（床から）を変えずに付き直す。a が null なら初期値に戻す */
+  function setFloors(b, a) {
+    if (!b || (a && !okFlv(a))) return false;
+    const old = lvOf(b).slice();
+    if (a) FLS.b[b.id] = a.slice(); else delete FLS.b[b.id];
+    const L = lvOf(b);
+    const move = (w) => { if (w.flv !== 2 || !Number.isFinite(w.h)) return; const k = flIdx(old, w.h); w.h = Math.round((flvAt(L, k) + (w.h - flvAt(old, k))) * 1000) / 1000; };
+    if (S.viewOnly) (S.windows?.[b.id] || []).forEach(move);
     else {
       const st = WS.all();
-      for (const sc of Object.values(st.scopes || {})) for (const ws of Object.values(sc || {})) (Array.isArray(ws) ? ws : []).forEach(move);
-      for (const ws of Object.values(st.legacy || {})) (Array.isArray(ws) ? ws : []).forEach(move);
-      if (persist) { save(FLV_KEY, FLV); saveWin(); }
+      for (const sc of Object.values(st.scopes || {})) { const ws = sc?.[b.id]; if (Array.isArray(ws)) ws.forEach(move); }
+      const lg = st.legacy?.[b.id]; if (Array.isArray(lg)) lg.forEach(move);
+      save(FLV_KEY, FLS); saveWin();
     }
     return true;
   }
@@ -2251,9 +2255,9 @@ export function initFeatures(C) {
     if (n && !S.viewOnly) saveWin();
     return n;
   }
-  const flAt = (b, k) => flvAt(FLV, k);
+  const flAt = (b, k) => flvAt(lvOf(b), k);
   /** 窓の中心の高さ（建物の地面から）がある階（0＝1階） */
-  const floorIdxOf = (b, hc) => flIdx(FLV, hc);
+  const floorIdxOf = (b, hc) => flIdx(lvOf(b), hc);
   const topDefault = (t) => (WIN_TYPES[t]?.door ? WIN_TYPES[t].h : 2.0); // 窓上の初期値（床から）：窓は2.0m、ドアはドアの高さ
   /** 窓上の高さ（その階の床から） */
   const winTopOf = (b, w) => { const k = floorIdxOf(b, w.h); return w.h + winDims(w).h / 2 - flAt(b, k); };
@@ -2353,7 +2357,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=247`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=248`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2366,7 +2370,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=247`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=248`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3036,6 +3040,17 @@ export function initFeatures(C) {
   });
   // 階のボタン：窓の種類に合った中心の高さを入れる。種類を変えたときも、今の階のまま高さを合わせる
   let winFloor = winLast && Number.isInteger(winLast.f) && winLast.f >= 0 ? winLast.f : 0;
+  // 床の高さ（建物ごと）の欄：窓の欄で選んでいる建物の値を出す
+  function showFlv() {
+    const b = winHost(), L = lvOf(b);
+    L.forEach((v, i) => { const e = $('flv' + i); if (e && document.activeElement !== e) { e.value = v.toFixed(2); e.disabled = !b; } });
+    const t = $('flvWho'); if (t) t.textContent = !b ? '（建物を選んでください）' : FLS.b[b.id] ? '（この建物の設定）' : '（初期値）';
+  }
+  function applyFlv(a) {
+    const b = winHost(); if (!b) { toast('先に建物を選んでください'); return; }
+    if (!setFloors(b, a)) { toast('床の高さは、1階＜2階＜3階で、階の間を1.5m以上にしてください'); showFlv(); return; }
+    const L = lvOf(b); showFlv(); syncWinH(); renderWindows(); C.scheduleDraw(); toast(`この建物の床の高さ：1階${L[0]}m・2階${L[1]}m・3階${L[2]}m`);
+  }
   // 窓の中心の高さ（計算に使う、建物の地面から）＝その階の床＋窓上（床から）−窓の高さの半分
   function syncWinH() {
     const b = winHost(), top = Number($('winTop').value), wh = Number($('winHt').value);
@@ -3050,23 +3065,19 @@ export function initFeatures(C) {
   for (const id of ['winTop', 'winHt']) $(id).addEventListener('input', setWinH);
   setWinDims(); syncWinH();
   // 床の高さ（全体の設定）
-  const showFlv = () => FLV.forEach((v, i) => { const e = $('flv' + i); if (e && document.activeElement !== e) e.value = v.toFixed(2); });
-  const applyFlv = (a) => {
-    if (!setFloors(a)) { toast('床の高さは、1階＜2階＜3階で、階の間を1.5m以上にしてください'); showFlv(); return; }
-    showFlv(); syncWinH(); renderWindows(); C.scheduleDraw(); toast(`床の高さ：1階${FLV[0]}m・2階${FLV[1]}m・3階${FLV[2]}m`);
-  };
+  $('flvReset')?.addEventListener('click', () => applyFlv(null));
   for (let i = 0; i < 3; i++) $('flv' + i)?.addEventListener('change', () => applyFlv([0, 1, 2].map((k) => Number($('flv' + k).value))));
-  $('flvReset')?.addEventListener('click', () => applyFlv(FLV_DEF));
   showFlv();
 
   function renderWindows() {
     migrateWinFloors(); // 床の高さを変える前の窓は、一覧を出す前に付け直す
+    showFlv();
     const b = winHost(); const box = $('winList'); box.replaceChildren(); $('loadWrap').replaceChildren();
     if (selWin && !(b && (S.windows[b.id] || []).some((x) => x.id === selWin))) selWin = null; // ほかの建物を選んだら、窓の選択は外す
     $('winHost').textContent = b ? (b.userItem ? b.userItem.name : b === S.targetBldg ? '対象建物' : C.describe(b)) : '建物が選ばれていません（対象建物か計画建物をクリック）';
     if (WS.resolve()) { saveWin(); C.scheduleDraw(); } // 以前の形式の既存建物の窓を、この検討プランへ振り分け
     if (AS.resolve()) { saveAtt(); setTimeout(() => C.applyHeights(), 0); }
-    try { syncWinH(); } catch { /* 起動直後 */ } // 建物が変わったら、その建物の床の高さで窓の中心を求め直す
+    try { syncWinH(); showFlv(); } catch { /* 起動直後 */ } // 建物が変わったら、その建物の床の高さで窓の中心を求め直す
     fillWallSelect(); showWallHl(); renderOtherWindows(b);
     for (const m of winMarkers.splice(0)) m.remove();
     if (!b || !S.times || S.times.sunrise == null) return;
@@ -3136,7 +3147,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=247`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=248`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -4215,7 +4226,7 @@ export function initFeatures(C) {
 
   return {
     saveScenarios: () => saveScen(),
-    compose, onMapClick, renderBuildingExtra, winHost, openWindow, pickWin, lookWindow, lookEnd, isLooking: () => !!LK, ensureLoadHost, envInfo, garagesOf, viewWindows, viewLoad, setViewLoad, floorSet: () => FLV.slice(), setViewFloors: (a) => { FLV = okFlv(a) ? a.slice() : FLV_DEF.slice(); }, /* お客様用：窓はURLの位置のまま、床の高さだけ合わせる */ editBuilding, resetBuilding, paintExtra,
+    compose, onMapClick, renderBuildingExtra, winHost, openWindow, pickWin, lookWindow, lookEnd, isLooking: () => !!LK, ensureLoadHost, envInfo, garagesOf, viewWindows, viewLoad, setViewLoad, floorSet: (ids) => { const b = {}; for (const id of ids || []) if (FLS.b[id]) b[id] = FLS.b[id]; return { g: FLS.g, b }; }, setViewFloors: (v) => { const g = okFlv(v?.g) ? v.g : okFlv(v) ? v : FLV_DEF.slice(), b = {}; for (const [k, a] of Object.entries(v?.b || {})) if (okFlv(a)) b[k] = a; FLS = { g, b }; }, editBuilding, resetBuilding, paintExtra,
     onRefresh() { renderWindows(); renderAttach(); renderCompare(); renderScenList(); renderCauses(); renderElevation(); renderChanges(); },
     onDraw(sun) { windowsNow(sun); },
   };
