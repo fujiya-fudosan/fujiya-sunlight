@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=234';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=234';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=235';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=235';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2300,7 +2300,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=234`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=235`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2313,7 +2313,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=234`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=235`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2709,7 +2709,11 @@ export function initFeatures(C) {
   }
   function lookFoldTxt() { const f = $('lookBar').classList.contains('folded'); const b = $('lookFold'); if (b) { b.textContent = f ? '▼ 操作' : '▲ たたむ'; b.title = f ? '操作ボタンを出す' : '操作ボタンをしまう'; } }
   /** 小窓の位置：スマホは下から出る欄の上に出す */
-  function lookPos() { const bar = $('lookBar'); if (bar.hidden) return; const pb = C.mapPadding?.().bottom || 0; bar.style.bottom = `${Math.round(pb + 10)}px`; }
+  function lookPos() {
+    const bar = $('lookBar'); if (bar.hidden) return;
+    const pb = C.mapPadding?.().bottom || 0, H = bar.parentElement.clientHeight;
+    bar.style.bottom = `${Math.round(Math.max(10, Math.min(pb + 10, H - bar.offsetHeight - 70)))}px`; // 上にはみ出さないように
+  }
   window.addEventListener('resize', lookPos);
   function lookInfo() {
     if (!LK) return;
@@ -2735,6 +2739,7 @@ export function initFeatures(C) {
     if (o.stuck) toast('目の位置がほかの建物の中にあります。「前へ」で外へ出してください（重なっている既存建物は「この建物を除外」で外せます）');
     else if (o.moved) toast(`ほかの建物の中だったので、${o.moved.toFixed(2)}m前に出ました`);
     if (!LK.again) $('lookBar').classList.toggle('folded', matchMedia('(max-width: 600px)').matches); // スマホは最初はたたんで出す
+    if (matchMedia('(max-width: 899px)').matches) { C.openSheet?.(false); setTimeout(lookPos, 350); } // スマホ：下の欄を小さくして景色を広く
     $('lookBar').hidden = false; lookFoldTxt();
     const open = () => {
       map.setMaxZoom(24); map.setMaxPitch(map.setCenterElevation ? 110 : 85); // 眺める間だけ水平より上・近くまで
@@ -2747,7 +2752,7 @@ export function initFeatures(C) {
   {
     const bar = $('lookBar'), rows = el('div', 'look-btns');
     const fold = el('button', 'mini look-fold'); fold.type = 'button'; fold.id = 'lookFold';
-    fold.addEventListener('click', () => { bar.classList.toggle('folded'); lookFoldTxt(); });
+    fold.addEventListener('click', () => { bar.classList.toggle('folded'); lookFoldTxt(); lookPos(); });
     bar.prepend(fold);
     const two = (node, t, sh) => { node.append(el('span', 't-long', t), el('span', 't-short', sh)); return node; }; // スマホは短い文字
     const mk = (t, title, fn) => { const [lg, sh] = Array.isArray(t) ? t : [t, t]; const b = two(el('button', 'mini'), lg, sh); b.type = 'button'; b.title = title; b.addEventListener('click', () => { if (!LK) return; fn(); lookApply(); }); return b; };
@@ -3045,7 +3050,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=234`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=235`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
