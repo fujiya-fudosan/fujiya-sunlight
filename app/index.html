@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=273" rel="stylesheet">
+<link href="style.css?v=274" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -308,7 +308,7 @@
             <button id="anxSave" type="button" class="primary" hidden>変更を保存</button>
             <button id="anxCancel" type="button" hidden>やめる</button>
           </div>
-          <p class="hint">1階の外壁に接して外へ出る長方形の下屋を付けます。片流れは、母屋の壁側が水上（高い側）、外側が軒です。勾配は寸（水平10に対する立ち上がり、4寸＝約21.8°）で入れます。「居室」は、下屋の床・外壁3面・天井（屋根断熱は屋根）・気積・延床面積を冷暖房負荷に入れ、母屋と接する壁は室内どうしとして外皮から外します。下屋の壁に付ける窓は、まだ入れられません。階ごとに描いた建物で、上の階からはみ出した下の階の屋根は、「階ごとの形」で下屋かルーフバルコニーかを選べます。</p>
+          <p class="hint">1階の外壁に接して外へ出る長方形の下屋を付けます。片流れは、母屋の壁側が水上（高い側）、外側が軒です。勾配は寸（水平10に対する立ち上がり、4寸＝約21.8°）で入れます。「居室」は、下屋の床・外壁3面・天井（屋根断熱は屋根）・気積・延床面積を冷暖房負荷に入れ、母屋と接する壁は室内どうしとして外皮から外します。下屋の壁に付ける窓は、まだ入れられません。階ごとに描いた建物で、上の階からはみ出した下の階の屋根は、「階ごとの形」で下屋かルーフバルコニーかを選べます（上の階が凸字・L字で、凹みの中に下屋がかかる場合も使えます。流れる向きは「自動」か8方位から選びます）。</p>
         </div>
         <div id="bldgTargetRow" class="row">
           <button id="bldgTarget" type="button">この建物を対象物件にする</button>
@@ -660,6 +660,6 @@
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=273"></script>
+<script type="module" src="app.js?v=274"></script>
 </body>
 </html>

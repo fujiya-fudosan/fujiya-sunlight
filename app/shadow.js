@@ -376,6 +376,78 @@ export function shedFromWalls(upperXY, hi, k) {
   }
   return out;
 }
+/** 外周がへこみのない形か */
+export function isConvex(xy) {
+  let sg = 0;
+  for (let i = 0; i < xy.length; i++) {
+    const a = xy[i], b = xy[(i + 1) % xy.length], c = xy[(i + 2) % xy.length];
+    const cr = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+    if (Math.abs(cr) < 1e-6) continue;
+    if (sg && Math.sign(cr) !== sg) return false;
+    sg = Math.sign(cr);
+  }
+  return true;
+}
+/**
+ * 下の階のはみ出した部分を下屋の屋根の部分に分ける：{ inside: 上の階の下の部分の外周の配列, pieces: [{ xy, planes }], D: いちばん奥の距離 }。
+ * dirAz（屋根が下がる向き、真北から時計回りの度）を指定すると、部分ごとに、いちばん奥（向きの反対側）を水上にしてその向きへ下がる1枚の面にする。
+ * 指定しない（自動）ときは、上の階がへこみのない形なら上の階の各辺から外へ下がる面（角は隅棟のように）。
+ * へこみのある形（L字・凸字など）は diff（{ outside: 下の階−上の階, inside: 重なる部分 } の外周の配列を返す関数）で切り出し、
+ * 部分ごとに、接している上の階の壁のうち、軒までの距離がいちばん短い壁（短い方向に流す）から外へ下がる面にする
+ */
+export function shedPieces(lowerXY, upperXY, hi, k, diff, dirAz = null) {
+  const conv = isConvex(upperXY);
+  const dd = conv || !diff ? null : diff(lowerXY, upperXY);
+  let inside, raw;
+  if (dd) { inside = dd.inside; raw = dd.outside; }
+  else { const sp = splitByConvex(lowerXY, upperXY); inside = sp.inside ? [sp.inside] : []; raw = sp.outside; }
+  inside = inside.filter((xy) => xy.length >= 3 && Math.abs(ringArea(xy)) >= 0.01);
+  raw = raw.filter((xy) => xy.length >= 3 && Math.abs(ringArea(xy)) >= 0.05);
+  const pieces = [];
+  let D = 0;
+  if (Number.isFinite(dirAz)) { // 向きを指定：部分ごとに、向きの反対側のいちばん奥を水上に
+    const dx = Math.sin((dirAz * Math.PI) / 180), dy = Math.cos((dirAz * Math.PI) / 180);
+    for (const xy of raw) {
+      const ds = xy.map(([x, y]) => dx * x + dy * y), d0 = Math.min(...ds);
+      D = Math.max(D, Math.max(...ds) - d0);
+      pieces.push({ xy, planes: [{ a: hi + k * d0, bx: -k * dx, by: -k * dy }] });
+    }
+    return { inside, pieces, D };
+  }
+  if (!dd) {
+    const planes = shedFromWalls(upperXY, hi, k);
+    return { inside, pieces: raw.map((xy) => ({ xy, planes })), D: depthFromWalls(lowerXY, upperXY) };
+  }
+  let ar = 0; for (let i = 0; i < upperXY.length; i++) { const p = upperXY[i], q = upperXY[(i + 1) % upperXY.length]; ar += p[0] * q[1] - q[0] * p[1]; }
+  const sg = ar > 0 ? 1 : -1;
+  const edges = upperXY.map((p, i) => {
+    const q = upperXY[(i + 1) % upperXY.length], ex = q[0] - p[0], ey = q[1] - p[1], L = Math.hypot(ex, ey);
+    const nx = (sg * ey) / L, ny = (-sg * ex) / L; // 外向き
+    return { p, q, L, ux: ex / L, uy: ey / L, nx, ny, n0: nx * p[0] + ny * p[1] };
+  }).filter((e) => e.L > 0.05);
+  const plane = (e) => ({ a: hi + k * e.n0, bx: -k * e.nx, by: -k * e.ny });
+  for (const xy of raw) {
+    // 部分の辺のうち上の階の壁の線上（5cm以内）にある長さを壁ごとに足し、接している壁の中から、軒までの距離が短い壁を選ぶ（同じなら接している長さが長い壁）
+    let best = null, bestRun = Infinity, bestL = 0;
+    for (const e of edges) {
+      let len = 0;
+      for (let i = 0; i < xy.length; i++) {
+        const a = xy[i], b = xy[(i + 1) % xy.length];
+        const da = Math.abs(e.nx * a[0] + e.ny * a[1] - e.n0), db = Math.abs(e.nx * b[0] + e.ny * b[1] - e.n0);
+        if (da > 0.05 || db > 0.05) continue;
+        const ta = (a[0] - e.p[0]) * e.ux + (a[1] - e.p[1]) * e.uy, tb = (b[0] - e.p[0]) * e.ux + (b[1] - e.p[1]) * e.uy;
+        len += Math.max(0, Math.min(e.L, Math.max(ta, tb)) - Math.max(0, Math.min(ta, tb)));
+      }
+      if (len < 0.1) continue;
+      const run = Math.max(...xy.map(([x, y]) => e.nx * x + e.ny * y - e.n0));
+      if (run < bestRun - 0.01 || (Math.abs(run - bestRun) <= 0.01 && len > bestL)) { best = e; bestRun = run; bestL = len; }
+    }
+    const use = best ? [best] : edges;
+    for (const [x, y] of xy) D = Math.max(D, Math.min(...use.map((e) => Math.max(0, e.nx * x + e.ny * y - e.n0))));
+    pieces.push({ xy, planes: use.map(plane) });
+  }
+  return { inside, pieces, D };
+}
 /** 外周 xy のうち、上の階の外周（凸包）からいちばん離れた点までの距離（下屋の奥行） */
 export function depthFromWalls(xy, upperXY) {
   const hull = convexHull(upperXY);

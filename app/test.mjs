@@ -1,7 +1,7 @@
 // 計算の自動検証（依頼書「17．動作確認」と国立天文台の暦要項との照合）
 // 実行: node app/test.mjs
 import { sunPosition, sunTimes, seasonalPoints, jstDate, fmtTime, sunLight } from './sun.js';
-import { makeProjector, shadowExtent, isSunlit, shadowPolygons, pointInRing, pointInShadow, placeWindow, windowSunlit, rectRing, attachPieces, azDiff, sunBlocker, minRect, heightLimit, slopeParts, buildingShadow, splitByConvex, ringArea, northWalls, slopePlanes, slopeLayers, roofFacets, roofZ, planeZ, roofPlanes, annexRect, shedFromWalls, depthFromWalls } from './shadow.js';
+import { makeProjector, shadowExtent, isSunlit, shadowPolygons, pointInRing, pointInShadow, placeWindow, windowSunlit, rectRing, attachPieces, azDiff, sunBlocker, minRect, heightLimit, slopeParts, buildingShadow, splitByConvex, ringArea, northWalls, slopePlanes, slopeLayers, roofFacets, roofZ, planeZ, roofPlanes, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js';
 import { parseCityGml } from '../converter/parse.mjs';
 
 let ok = 0, ng = 0;
@@ -359,6 +359,12 @@ function convexHullRef(pts) {
   const pl = shedFromWalls(up, 5, 0.4);
   check('はみ出した部分の下屋の高さ', near(roofZ(pl, 3, 0, 5), 5, 1e-9) && near(roofZ(pl, 3, -2, 5), 4.2, 1e-9) && near(roofZ(pl, 3, 4, 5), 5, 1e-9));
   check('はみ出した部分の奥行', near(depthFromWalls(low, up), 2, 1e-9));
+}
+// 下屋の向きを指定（南へ下がる）：はみ出した部分の奥（上の階の壁側）が水上
+{
+  const up = [[0, 0], [6, 0], [6, 8], [0, 8]], low = [[0, -2], [6, -2], [6, 8], [0, 8]];
+  const r = shedPieces(low, up, 5, 0.3, null, 180);
+  check('下屋の向き指定', r.pieces.length === 1 && near(roofZ(r.pieces[0].planes, 3, 0, 9), 5, 1e-9) && near(roofZ(r.pieces[0].planes, 3, -2, 9), 4.4, 1e-9) && near(r.D, 2, 1e-9));
 }
 // 袖壁：単独の袖壁（厚さ15cm・出幅0.6m・高さ2.7m）と、バルコニーの片側だけ高い壁
 {
