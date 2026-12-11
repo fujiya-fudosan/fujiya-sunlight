@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=227';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=227';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=228';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=228';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2294,7 +2294,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=227`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=228`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2307,7 +2307,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=227`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=228`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2701,11 +2701,14 @@ export function initFeatures(C) {
     } catch (e) { console.error(e); toast('この版の地図では視点を移せませんでした'); }
     lookInfo();
   }
+  function lookFoldTxt() { const f = $('lookBar').classList.contains('folded'); const b = $('lookFold'); if (b) { b.textContent = f ? '▼ 操作' : '▲ たたむ'; b.title = f ? '操作ボタンを出す' : '操作ボタンをしまう'; } }
   function lookInfo() {
     if (!LK) return;
     const az = ((LK.az % 360) + 360) % 360, tilt = Math.round(LK.p - 90);
-    const hf = LK.z - LK.floor;
-    $('lookMsg').textContent = `${LK.what}から眺めています　向き ${dirName(az)}（${az.toFixed(0)}°）・${tilt === 0 ? '水平' : tilt > 0 ? `${tilt}°見上げ` : `${-tilt}°見下ろし`}・目の高さ 床から${hf.toFixed(1)}m（地面から${LK.z.toFixed(1)}m）`;
+    const hf = LK.z - LK.floor, tl = tilt === 0 ? '水平' : tilt > 0 ? `${tilt}°見上げ` : `${-tilt}°見下ろし`;
+    $('lookMsg').replaceChildren(
+      el('span', 'lm-full', `${LK.what}から眺めています　向き ${dirName(az)}（${az.toFixed(0)}°）・${tl}・目の高さ 床から${hf.toFixed(1)}m（地面から${LK.z.toFixed(1)}m）`),
+      el('span', 'lm-short', `${LK.what}　${dirName(az)}${az.toFixed(0)}°・${tl}・床から${hf.toFixed(1)}m`)); // たたんだときの1行
     const hi = $('lookH'); if (hi && document.activeElement !== hi) hi.value = hf.toFixed(1);
   }
   /** 目の位置がほかの建物の中なら、外に出るまで向いている方へずらす（最大3m） */
@@ -2721,7 +2724,8 @@ export function initFeatures(C) {
     LK = { x: o.x, y: o.y, z, az, p: 90, az0: az, what, floor };
     if (o.stuck) toast('目の位置がほかの建物の中にあります。「前へ」で外へ出してください（重なっている既存建物は「この建物を除外」で外せます）');
     else if (o.moved) toast(`ほかの建物の中だったので、${o.moved.toFixed(2)}m前に出ました`);
-    $('lookBar').hidden = false;
+    if (!LK.again) $('lookBar').classList.toggle('folded', matchMedia('(max-width: 600px)').matches); // スマホは最初はたたんで出す
+    $('lookBar').hidden = false; lookFoldTxt();
     const open = () => {
       map.setMaxZoom(24); map.setMaxPitch(map.setCenterElevation ? 110 : 85); // 眺める間だけ水平より上・近くまで
       if (map.setVerticalFieldOfView) { if (lookFov0 == null) lookFov0 = map.getVerticalFieldOfView(); map.setVerticalFieldOfView(lookFov); $('lookFov').value = String(lookFov); } // 眺める間だけ広角
@@ -2732,6 +2736,9 @@ export function initFeatures(C) {
   // 小窓のボタン
   {
     const bar = $('lookBar'), rows = el('div', 'look-btns');
+    const fold = el('button', 'mini look-fold'); fold.type = 'button'; fold.id = 'lookFold';
+    fold.addEventListener('click', () => { bar.classList.toggle('folded'); lookFoldTxt(); });
+    bar.prepend(fold);
     const mk = (t, title, fn) => { const b = el('button', 'mini', t); b.type = 'button'; b.title = title; b.addEventListener('click', () => { if (!LK) return; fn(); lookApply(); }); return b; };
     const turn = (d) => { LK.az = (LK.az + d + 360) % 360; }, tilt = (d) => { LK.p = Math.min(110, Math.max(5, LK.p + d)); };
     const move = (d, side = 0) => { const g = ((LK.az + side) * Math.PI) / 180; LK.x += Math.sin(g) * d; LK.y += Math.cos(g) * d; }; // side：90＝右、−90＝左
@@ -3016,7 +3023,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=227`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=228`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
