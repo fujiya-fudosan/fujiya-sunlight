@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=203';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=203';
-import { initFeatures, noteSaved } from './features.js?v=203';
-import { createView3D, RADIUS_3D } from './view3d.js?v=203';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=204';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=204';
+import { initFeatures, noteSaved } from './features.js?v=204';
+import { createView3D, RADIUS_3D } from './view3d.js?v=204';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -559,7 +559,7 @@ function syncInputs() {
 // ---------- 建物情報・編集 ----------
 // 建物の短い説明（影の原因の一覧などで使う）
 function describe(b) {
-  if (b.kind === 'attach') { const h = S.byId?.get(b.host); return `${b.item.kind === 'eave' ? '庇' : 'バルコニー'}（${h ? describe(h) : '建物'}）`; }
+  if (b.kind === 'attach') { const h = S.byId?.get(b.host); return `${!b.item ? 'ルーフバルコニーの手すり壁' : b.item.kind === 'eave' ? '庇' : 'バルコニー'}（${h ? describe(h) : '建物'}）`; } // 手すり壁（ルーフバルコニー）は item がない
   if (b.kind === 'extra') return `地図にない既存建物「${b.userItem.name}」（${b.H.toFixed(1)}m）`;
   if (b.kind === 'plan') return S.viewOnly ? `建て替え後の建物（${b.H.toFixed(1)}m）` : `計画建物「${b.userItem.name}」（${b.H.toFixed(1)}m）`;
   const u = USAGE[b.r.u] || '建物';
