@@ -552,3 +552,8 @@ body.viewer .win-card .mini.look-btn { display: inline-block !important; }
   body.looking .look-bar select { flex: 1; font-size: 12px; }
   body.looking .look-bar input.look-h { width: 56px !important; flex: 0 0 56px; }
 }
+@media (orientation: landscape) and (max-height: 500px) {
+  body.looking .look-bar button.mini { flex: 1 1 14%; padding: 4px 0; } /* 向き・位置は1行ずつに収める */
+  body.looking .look-bar { gap: 4px; }
+  body.looking .look-btns { gap: 4px; }
+}
