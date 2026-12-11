@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=196';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=196';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=197';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=197';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2236,7 +2236,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=196`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=197`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2249,7 +2249,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=196`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=197`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2612,6 +2612,40 @@ export function initFeatures(C) {
     return wrap;
   }
 
+  /** 窓の付属部材をまとめて設定する欄（玄関ドア以外。対象は向きで絞れる）。窓ごとの設定はあとから個別に直せる */
+  let bulkOpen = false;
+  function bulkAccBox(b, list) {
+    const det = el('details', 'heat-box bulk-acc'); det.open = bulkOpen;
+    det.addEventListener('toggle', () => { bulkOpen = det.open; });
+    det.append(el('summary', 'heat-title', '窓の付属部材をまとめて設定（玄関ドア以外）'));
+    const DIRS = { all: 'すべての窓', S: '南向き', E: '東向き', W: '西向き', N: '北向き' };
+    const dirOf = (az) => { const a = ((az % 360) + 360) % 360; return a >= 315 || a < 45 ? 'N' : a < 135 ? 'E' : a < 225 ? 'S' : 'W'; };
+    const mk = (tbl) => { const sl = el('select'); sl.append(Object.assign(el('option', null, '変えない'), { value: '' }), Object.assign(el('option', null, '初期値（向きで決める）'), { value: 'def' })); for (const [k, v] of Object.entries(tbl)) sl.append(Object.assign(el('option', null, v.name), { value: k })); return sl; };
+    const tsel = el('select'); for (const [k, v] of Object.entries(DIRS)) tsel.append(Object.assign(el('option', null, v), { value: k }));
+    const dsel = mk(INNER), nsel = mk(INNER), osel = mk(OUTER);
+    const lab = (t, x) => { const l = el('label', 'inline', t); l.append(x); return l; };
+    const go = el('button', 'primary', 'まとめて設定'); go.type = 'button';
+    go.addEventListener('click', () => {
+      if (!dsel.value && !nsel.value && !osel.value) { toast('変える付属部材を選んでください'); return; }
+      const tg = list.filter((w) => { if (isDoor(w)) return false; if (tsel.value === 'all') return true; const g = windowGeom(b, w); return g && dirOf(g.normalAz) === tsel.value; });
+      if (!tg.length) { toast(`${DIRS[tsel.value]}の窓がありません`); return; }
+      if (!confirm(`${DIRS[tsel.value] === 'すべての窓' ? '玄関ドア以外のすべての窓' : `${DIRS[tsel.value]}の窓`}（${tg.length}か所）に設定します。窓ごとに直した倍率は、選んだ部材の値に戻ります。よろしいですか。`)) return;
+      const put = (w, key, v) => { if (v === 'def') delete w[key]; else w[key] = v; };
+      for (const w of tg) {
+        if (dsel.value) { put(w, 'innDay', dsel.value); delete w.innF; delete w.innOff; }
+        if (nsel.value) { put(w, 'innNight', nsel.value); delete w.innOff; }
+        if (osel.value) { put(w, 'out', osel.value); delete w.outF; delete w.outOff; }
+      }
+      saveWin(); renderWindows(); C.scheduleDraw();
+      toast(`${tg.length}か所の窓に設定しました（窓ごとの欄で個別に直せます）`);
+    });
+    const r1 = el('div', 'row wrap heat-row'); r1.append(lab('対象 ', tsel));
+    const r2 = el('div', 'row wrap heat-row'); r2.append(lab('内側 昼 ', dsel), lab(' 夜 ', nsel));
+    const r3 = el('div', 'row wrap heat-row'); r3.append(lab('外側 ', osel), go);
+    det.append(r1, r2, r3, el('div', 'heat-sub', 'シャッターは幅1.69m以上の掃き出し窓・腰窓だけに付きます。すだれ・外付けブラインドは冷房期の昼だけ閉めた扱いです。'));
+    return det;
+  }
+
   function windowGeom(b, w) {
     if (w.gar) { const g = porchGeom(b, w); if (g) return { ...g, z: b.base + w.h }; } // ポーチの奥・横の壁（ポーチがなくなったら、向きで外周の壁に付ける）
     const ring = ringAt(b, w.h);
@@ -2720,7 +2754,7 @@ export function initFeatures(C) {
     const { lat, lng } = S.target;
     const loadBox = list.length ? loadPanel(b, list) : null; // 建物全体の冷暖房負荷（「バルコニー・庇を付ける」の下の欄。お客様用の画面は結果だけ）
     if (loadBox) $('loadWrap').append(loadBox); // 窓のカードを作る途中で止まっても、冷暖房負荷の欄は出るように先に置く
-    if (list.length && !S.viewOnly) box.append(seasonRow());
+    if (list.length && !S.viewOnly) box.append(seasonRow(), bulkAccBox(b, list));
     for (const w of list) {
       try {
         const g = windowGeom(b, w);
@@ -2777,7 +2811,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=196`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=197`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;

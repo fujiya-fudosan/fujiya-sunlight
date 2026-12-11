@@ -377,6 +377,9 @@ body.viewer .heat-box, body.viewer .heat-season { display: none !important; }
 .heat-net { font-weight: 600; }
 .heat-season-box { margin-top: 8px; }
 body.viewer .heat-season-box { display: none !important; }
+.bulk-acc { margin: 8px 0; }
+.bulk-acc select { max-width: 100%; }
+body.viewer .bulk-acc { display: none !important; }
 details.heat-box > summary.heat-title { cursor: pointer; padding: 2px 0; }
 details.heat-box:not([open]) { padding-bottom: 0; }
 .heat-bars2 .dn i.warm { background: #2f6db5; }
