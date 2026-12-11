@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=274" rel="stylesheet">
+<link href="style.css?v=275" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -288,27 +288,17 @@
           <p class="hint">1階の中のガレージ部分の角を順にクリックして描きます（建物の外周の近く50cm以内の角は外周に合わせます）。ガレージの外側の壁（建物の外周と重なる壁）は柱と外壁材だけの壁として外皮から外し、室内とガレージの間の壁とガレージの上の床（天井断熱）を外皮に加えます（温度差係数1.0）。ガレージの床・広さは延床面積・気積から外します。ポーチも同じ扱いで、袖壁は外側の壁になります。ポーチの奥・横の壁には「窓を追加」の「壁」で玄関ドアや窓を付けられます。</p>
         </div>
         <div id="annexBox" class="rebuild" hidden>
-          <h3 class="sub-h">下屋</h3>
+          <h3 class="sub-h">下屋・パラペット（低い部分の上に載せる）</h3>
           <ul id="annexList" class="att-list"></ul>
-          <label class="inline">付ける壁（1階）<select id="anxWall" class="full"></select></label>
           <div class="grid2">
-            <label>幅（m）<input id="anxW" type="number" min="0.5" max="50" step="0.01" value="3.64"></label>
-            <label>奥行（壁から・m）<input id="anxD" type="number" min="0.5" max="20" step="0.01" value="1.82"></label>
-            <label>屋根<select id="anxRoof"><option value="shed">片流れ（壁側が高い）</option><option value="flat">陸屋根（平ら）</option></select></label>
-            <label>使い方<select id="anxRoom"><option value="1">居室（冷暖房負荷に入れる）</option><option value="0">物置・ポーチなど（入れない）</option></select></label>
-            <label id="anxModeRow">入力のしかた<select id="anxMode"><option value="eave">軒の高さ＋勾配</option><option value="ridge">水上の高さ＋勾配</option><option value="h">軒と水上の高さ</option></select></label>
-            <label id="anxPitchRow">勾配（寸）<input id="anxPitch" type="number" min="0.5" max="20" step="0.1" value="3"></label>
-            <label><span id="anxEaveLabel">軒の高さ（地面から・m）</span><input id="anxEave" type="number" min="1" max="20" step="0.01" value="2.7"></label>
-            <label id="anxHiRow">水上の高さ（地面から・m）<input id="anxHi" type="number" min="1" max="20" step="0.01" value="3.25"></label>
+            <label>種類<select id="lrType"><option value="shed">下屋（片流れの屋根）</option><option value="parapet">パラペット（立ち上がりの壁）</option></select></label>
+            <label>水下（下がる向き）<select id="lrDir"><option value="0">北</option><option value="45">北東</option><option value="90">東</option><option value="135">南東</option><option value="180" selected>南</option><option value="225">南西</option><option value="270">西</option><option value="315">北西</option></select></label>
+            <label>勾配（寸）<input id="lrPitch" type="number" min="0.5" max="20" step="0.1" value="3"></label>
+            <label>軒の高さ（屋上から・m）<input id="lrOfs" type="number" min="0" max="3" step="0.01" value="0"></label>
+            <label>パラペットの高さ（m）<input id="lrH" type="number" min="0.1" max="3" step="0.05" value="0.6"></label>
           </div>
-          <label class="inline">壁の上の位置（外から見て左端0〜右端100、中心の位置）<input id="anxPos" type="range" min="0" max="100" value="50"></label>
-          <p id="anxCalc" class="hint"></p>
-          <div class="row wrap">
-            <button id="anxAdd" type="button" class="primary">下屋を追加</button>
-            <button id="anxSave" type="button" class="primary" hidden>変更を保存</button>
-            <button id="anxCancel" type="button" hidden>やめる</button>
-          </div>
-          <p class="hint">1階の外壁に接して外へ出る長方形の下屋を付けます。片流れは、母屋の壁側が水上（高い側）、外側が軒です。勾配は寸（水平10に対する立ち上がり、4寸＝約21.8°）で入れます。「居室」は、下屋の床・外壁3面・天井（屋根断熱は屋根）・気積・延床面積を冷暖房負荷に入れ、母屋と接する壁は室内どうしとして外皮から外します。下屋の壁に付ける窓は、まだ入れられません。階ごとに描いた建物で、上の階からはみ出した下の階の屋根は、「階ごとの形」で下屋かルーフバルコニーかを選べます（上の階が凸字・L字で、凹みの中に下屋がかかる場合も使えます。流れる向きは「自動」か8方位から選びます）。</p>
+          <button id="lrDraw" type="button" class="primary full">範囲を描く</button>
+          <p class="hint">1階の屋上（2階より外に出た部分）など、建物の低い部分の上に、下屋の屋根かパラペットを載せます。「範囲を描く」を押して、載せる場所の角を順にクリックして囲みます（長方形は「長方形（3点）」、Ctrl＋クリックで建物の角・辺に合わせられます）。載せる高さは、囲んだ範囲の中心の下にある部分の上端に自動で合わせます。下屋は、水下（下がる向き）の側が軒、反対側のいちばん奥が水上になる片流れで、勾配は寸（4寸＝約21.8°）です。パラペットは、囲んだ範囲の外周に厚さ15cmの壁を立てます。3D表示と影の計算に反映します（冷暖房負荷の外皮は変わりません）。</p>
         </div>
         <div id="bldgTargetRow" class="row">
           <button id="bldgTarget" type="button">この建物を対象物件にする</button>
@@ -660,6 +650,6 @@
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=274"></script>
+<script type="module" src="app.js?v=275"></script>
 </body>
 </html>
