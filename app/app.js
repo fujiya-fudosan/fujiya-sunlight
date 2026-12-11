@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=195';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=195';
-import { initFeatures, noteSaved } from './features.js?v=195';
-import { createView3D, RADIUS_3D } from './view3d.js?v=195';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=196';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=196';
+import { initFeatures, noteSaved } from './features.js?v=196';
+import { createView3D, RADIUS_3D } from './view3d.js?v=196';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -613,7 +613,7 @@ function envRows(b, dl) {
       e.gCeil > 0.05 ? `${r.gName}との間の壁 ${f1(e.gWall)}㎡${r.aWinP + r.aDoorP > 0.05 ? `（うち窓 ${f1(r.aWinP)}・ドア ${f1(r.aDoorP)}）` : ''}／${r.gName}の上の床（天井断熱） ${f1(e.gCeil)}㎡` : '',
       `床 ${f1(e.floor)}㎡`,
       e.ovh > 0.05 ? `張り出した床（ポーチの上など・天井断熱） ${f1(e.ovh)}㎡` : '',
-      `合計 ${f1(e.total)}㎡`,
+      `合計 ${f1(e.total)}㎡` + (r.aWinP + r.aDoorP > 0.05 ? `（窓・ドアの合計：窓 ${f1(r.aWin + r.aWinP)}㎡・ドア ${f1(r.aDoor + r.aDoorP)}㎡）` : ''), // ポーチの壁にも窓・ドアがあるときは合計も出す
     ].filter(Boolean).join('／');
   }).catch((err) => { console.error(err); dF.textContent = dE.textContent = '計算できませんでした'; });
 }
