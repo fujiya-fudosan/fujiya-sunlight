@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=263';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=263';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=264';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=264';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2511,7 +2511,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=263`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=264`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2524,7 +2524,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=263`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=264`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3332,7 +3332,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=263`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=264`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -3463,21 +3463,23 @@ export function initFeatures(C) {
     const ssel = el('select'); for (const [k, v] of Object.entries(GRADE_SPEC)) { const o = el('option', null, v.name); o.value = k; ssel.append(o); }
     { const o = el('option', null, '手入力'); o.value = ''; ssel.append(o); }
     ssel.value = cfg.spec;
-    const uWi = num(cfg.uW.toFixed(2), '0.05', '5', '0.01'), uCi = num(cfg.uC.toFixed(2), '0.05', '5', '0.01'), uRi = num(cfg.uR.toFixed(2), '0.05', '5', '0.01'), uFi = num(cfg.uF.toFixed(2), '0.05', '5', '0.01');
+    // 壁・天井・屋根・床は部位全体の熱抵抗 R（＝1÷U、㎡K/W）で表示・入力する（計算はU値）
+    const rTxt = (u) => (1 / u).toFixed(2);
+    const uWi = num(rTxt(cfg.uW), '0.2', '20', '0.01'), uCi = num(rTxt(cfg.uC), '0.2', '20', '0.01'), uRi = num(rTxt(cfg.uR), '0.2', '20', '0.01'), uFi = num(rTxt(cfg.uF), '0.2', '20', '0.01');
     const uIns = [uWi, uCi, uRi, uFi];
     const syncU = () => { const man = !ssel.value; for (const i of uIns) { i.disabled = !man; i.classList.toggle('ua-off', !man); } };
     syncU();
     ssel.addEventListener('change', () => {
       cfg.spec = ssel.value;
-      if (ssel.value) { const G = GRADE_SPEC[ssel.value]; cfg.uW = G.wall; cfg.uC = G.ceil; cfg.uR = G.ceil; cfg.uF = G.floor; uWi.value = G.wall.toFixed(2); uCi.value = G.ceil.toFixed(2); uRi.value = G.ceil.toFixed(2); uFi.value = G.floor.toFixed(2); }
+      if (ssel.value) { const G = GRADE_SPEC[ssel.value]; cfg.uW = G.wall; cfg.uC = G.ceil; cfg.uR = G.ceil; cfg.uF = G.floor; uWi.value = rTxt(G.wall); uCi.value = rTxt(G.ceil); uRi.value = rTxt(G.ceil); uFi.value = rTxt(G.floor); }
       syncU(); saveLoadCfg(b, cfg); calc(); if (!ssel.value) uWi.focus();
     });
-    const okU = (v) => v > 0 && v <= 5;
-    liveIn(uWi, okU, (v) => { cfg.uW = v; }); liveIn(uCi, okU, (v) => { cfg.uC = v; }); liveIn(uRi, okU, (v) => { cfg.uR = v; }); liveIn(uFi, okU, (v) => { cfg.uF = v; });
+    const okR = (v) => v >= 0.2 && v <= 20;
+    liveIn(uWi, okR, (v) => { cfg.uW = 1 / v; }); liveIn(uCi, okR, (v) => { cfg.uC = 1 / v; }); liveIn(uRi, okR, (v) => { cfg.uR = 1 / v; }); liveIn(uFi, okR, (v) => { cfg.uF = 1 / v; });
     const isel = el('select'); for (const [k, t] of [['ceil', '天井断熱'], ['roof', '屋根断熱']]) { const o = el('option', null, t); o.value = k; isel.append(o); }
     isel.value = cfg.ins; isel.addEventListener('change', () => { cfg.ins = isel.value; reopen(); });
     const r1 = el('div', 'row wrap heat-row ua-row'); r1.append(lab('断熱仕様 ', ssel), lab('断熱 ', isel));
-    const r1b = el('div', 'row wrap heat-row'); r1b.append(lab('U値 壁 ', uWi), lab(cfg.ins === 'roof' ? '屋根 ' : '天井 ', cfg.ins === 'roof' ? uRi : uCi), lab('床 ', uFi, 'W/㎡K'));
+    const r1b = el('div', 'row wrap heat-row'); r1b.append(lab('熱抵抗R 壁 ', uWi), lab(cfg.ins === 'roof' ? '屋根 ' : '天井 ', cfg.ins === 'roof' ? uRi : uCi), lab('床 ', uFi, '㎡K/W（部位全体＝1÷U）'));
     const envLine = el('div', 'heat-sub', '外皮面積を計算中…');
     const ain = num('', '0.1', '10000', '0.1', '80px'); ain.placeholder = '自動';
     liveIn(ain, (v) => v > 0, (v) => { cfg.winAOv = v; });
