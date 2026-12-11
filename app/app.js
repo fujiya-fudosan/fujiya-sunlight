@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=218';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=218';
-import { initFeatures, noteSaved } from './features.js?v=218';
-import { createView3D, RADIUS_3D } from './view3d.js?v=218';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=219';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=219';
+import { initFeatures, noteSaved } from './features.js?v=219';
+import { createView3D, RADIUS_3D } from './view3d.js?v=219';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -873,28 +873,7 @@ $('basemap').addEventListener('change', (e) => {
   S.base = e.target.value;
   for (const id of ['pale', 'std', 'photo']) map.setLayoutProperty(id, 'visibility', id === S.base ? 'visible' : 'none');
 });
-// ---------- 3D表示：Ctrl＋ドラッグで、目の位置を動かさずに向きだけ変える（見回す） ----------
-{
-  const box = map.getCanvasContainer();
-  let look = null;
-  box.addEventListener('mousedown', (e) => {
-    if (!e.ctrlKey || e.button !== 0 || !S.view3d || !F.isLooking?.() || !map.transform?.getCameraLngLat || !map.calculateCameraOptionsFromTo) return; // その場で見回すのは眺める小窓が出ているときだけ
-    e.preventDefault(); e.stopImmediatePropagation(); // 地図のCtrl＋ドラッグ（中心のまわりを回る）を止める
-    const tr = map.transform, cam = tr.getCameraLngLat(), alt = tr.getCameraAltitude();
-    const c = map.getCenter(), cx = S.proj.toXY(c.lng, c.lat), kx = S.proj.toXY(cam.lng, cam.lat);
-    const D = Math.min(2000, Math.max(5, Math.hypot(cx[0] - kx[0], cx[1] - kx[1], (map.getCenterElevation?.() ?? 0) - alt))); // 今の中心までの距離のまま（見た目の大きさを変えない）
-    look = { x: e.clientX, y: e.clientY, cam, k: kx, alt, D, b0: map.getBearing(), p0: map.getPitch() };
-  }, true);
-  window.addEventListener('mousemove', (e) => {
-    if (!look) return;
-    const b = look.b0 + (e.clientX - look.x) * 0.25, p = Math.min(110, Math.max(5, look.p0 - (e.clientY - look.y) * 0.25));
-    const el = ((p - 90) * Math.PI) / 180, az = (b * Math.PI) / 180, h = Math.cos(el) * look.D;
-    const to = S.proj.toLL(look.k[0] + Math.sin(az) * h, look.k[1] + Math.cos(az) * h);
-    try { map.jumpTo(map.calculateCameraOptionsFromTo(look.cam, look.alt, to, look.alt + Math.sin(el) * look.D)); } catch (err) { console.warn(err); }
-  });
-  window.addEventListener('mouseup', () => { look = null; });
-  box.addEventListener('contextmenu', (e) => { if (e.ctrlKey && S.view3d && F.isLooking?.()) e.preventDefault(); }, true); // Macで Ctrl＋クリックのメニューを出さない
-}
+// （Ctrl＋ドラッグは地図の部品の標準の動き：中心のまわりを回る。その場で見回すのは眺める小窓のボタン・矢印キー）
 $('view3d').addEventListener('click', () => {
   S.view3d = !S.view3d;
   $('view3d').setAttribute('aria-pressed', String(S.view3d));
