@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=256';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=256';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=257';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=257';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -967,7 +967,7 @@ export function initFeatures(C) {
       : dm.kind === 'garage' ? (dm.porch ? 'ポーチ部分' : 'ガレージ部分')
       : dm.kind === 'roofline' ? (dm.h === 'shed' ? '片流れの高い側の辺' : '切妻の棟の線')
       : addKind() === 'extra' ? '地図にない建物' : '計画建物';
-    if (dm.kind === 'roofline') return `${what}の両端を、地図で2回タップしてください（2点目は軒の辺と平行にそろいます。Shift＋クリックで自由な向き）`;
+    if (dm.kind === 'roofline') return `${what}の両端を、地図で2回タップして「完了」を押してください（2点目は軒の辺と平行にそろいます。Shift＋クリックで自由な向き）`;
     if (dm.editShape && dm.pts.length === 0) return (dm.kind === 'relevel' ? `${(dm.li ?? 0) + 1}階だけ` : '') + '形を直す：緑の外周の辺（丸）や角（四角）を引っぱるか、長方形を描いて「＋この形を足す」「－この形を引く」。' + (canDimEdit(dm) ? '4つ角の形は「寸法で直す（R）」で横・縦を数字で入れて長方形にそろえられます（角の□を押すとその角が基準）。' : '') + '終わったら「完了」';
     const dimTip = dm.pts.length <= 1 ? '。1点置いて「寸法で入力（R）」を押すと、横・縦の長さを数字で入れられます' : '';
     if (!S.drawRect) return (dm.kind === 'part' ? `${what}の角を順にクリックしてください（建物からはみ出してもかまいません）` : `${what}の角を順にクリックしてください`) + dimTip;
@@ -1460,7 +1460,7 @@ export function initFeatures(C) {
     let h = [e.lngLat.lng, e.lngLat.lat];
     const oe = e.originalEvent;
     if (S.drawMode.kind === 'roofline') { // 屋根の線：2点目を軒の辺と平行に合わせて仮表示
-      if (S.drawMode.pts.length === 1 && !S.drawMode.preview) updateDraft(wantsFree(oe) ? h : roofParallel(S.drawMode, h));
+      if (S.drawMode.pts.length === 1 && !S.drawMode.preview) updateDraft(wantsFree(oe) ? h : roofParallel(S.drawMode, h)); // 2点そろったら仮表示しない（置いた2点を見せる）
       return;
     }
     if (plainClick(oe)) h = gridSnap(S.drawMode, h); // 方眼・外周の辺に合わせた位置で仮表示
@@ -1631,6 +1631,7 @@ export function initFeatures(C) {
   });
   $('drawDone').addEventListener('click', async () => {
     const dm = S.drawMode; if (!dm) return;
+    if (dm.kind === 'roofline') { if (dm.pts.length === 2) finishRing(dm.pts.map((x) => x.slice())); else toast('線の両端を2点置いてください'); return; }
     if (dm.preview) { finishRing(dm.preview.map((p) => p.slice())); return; }
     const r = await finalRing(dm);
     if (r.err) { toast(r.err); return; }
@@ -1846,9 +1847,10 @@ export function initFeatures(C) {
     if (plainClick(oe) && dm.kind !== 'roofline') p = gridSnap(dm, p); // 方眼・外周の辺に合わせる
     if (orthKind(dm) && !wantsFree(oe) && !snapped) { p = orthPoint(dm, p); dm.orth = true; } // 原則は直角
     if (dm.kind === 'roofline') { // 屋根の線は2点で決まる
+      if (dm.pts.length === 2) dm.pts.pop(); // 2点そろった後のクリックは、2点目を置き直す
       if (!wantsFree(oe)) p = roofParallel(dm, p); // 2点目は軒の辺と平行に
       dm.pts.push(p); updateDraft();
-      if (dm.pts.length === 2) finishRing(dm.pts.map((x) => x.slice()));
+      if (dm.pts.length === 2) toast('2点目を置きました。よければ「完了」で屋根に反映します（やり直すときは「1点戻す」）');
       return true;
     }
     if (S.drawRect) {
@@ -2475,7 +2477,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=256`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=257`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2488,7 +2490,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=256`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=257`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3266,7 +3268,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=256`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=257`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
