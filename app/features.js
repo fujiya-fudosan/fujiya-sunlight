@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=254';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=254';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=255';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=255';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1638,6 +1638,44 @@ export function initFeatures(C) {
     for (const w of ws) w.edge = null;
     saveWin();
   }
+  /** 形を直す前に、窓・バルコニー・庇が付いている壁の上の位置（平面座標・向き）を覚える */
+  function snapPlacements(id) {
+    const b = S.byId.get(id); if (!b?.xy?.length) return null;
+    const rec = [];
+    const one = (o, z, kind) => {
+      const ring = ringAt(b, z), e = Number.isInteger(o.edge) && o.edge >= 0 && o.edge < ring.length ? o.edge : null;
+      const pw = placeWindow(ring, o.az ?? 180, (o.pos ?? 50) / 100, e); if (!pw) return;
+      const t = (pw.normalAz * Math.PI) / 180;
+      rec.push({ o, z, kind, x: pw.x - Math.sin(t) * 0.3, y: pw.y - Math.cos(t) * 0.3, az: pw.normalAz });
+    };
+    for (const w of S.windows?.[id] || []) if (!w.gar) one(w, w.h, 'w');
+    for (const a of S.attach?.[id] || []) one(a, a.z, 'a');
+    return { id, rec };
+  }
+  /** 形を直した後：同じ向きの壁のうち、覚えた位置に一番近い壁へ付け直す（壁の上の左右の位置もそのまま）。近くになければ向きで選び直す */
+  function restorePlacements(snap) {
+    if (!snap?.rec.length) return;
+    const b = S.byId.get(snap.id); if (!b?.xy?.length) return;
+    for (const r of snap.rec) {
+      const ring = ringAt(b, r.z), n = ring.length;
+      let ar = 0; for (let i = 0; i < n; i++) { const p = ring[i], q = ring[(i + 1) % n]; ar += p[0] * q[1] - q[0] * p[1]; }
+      const sg = ar > 0 ? 1 : -1;
+      let best = null;
+      for (let i = 0; i < n; i++) {
+        const p = ring[i], q = ring[(i + 1) % n], ex = q[0] - p[0], ey = q[1] - p[1], L = Math.hypot(ex, ey); if (L < 0.5) continue;
+        const nx = (sg * ey) / L, ny = (-sg * ex) / L, nAz = ((Math.atan2(nx, ny) * 180) / Math.PI + 360) % 360;
+        if (azDiff(nAz, r.az) > 30) continue;
+        const t = ((r.x - p[0]) * ex + (r.y - p[1]) * ey) / (L * L), tc = Math.max(0, Math.min(1, t));
+        const d = Math.hypot(p[0] + ex * tc - r.x, p[1] + ey * tc - r.y);
+        if (!best || d < best.d) best = { d, i, tc, nAz };
+      }
+      if (best && best.d <= 1.5) {
+        r.o.edge = best.i; r.o.az = Math.round(best.nAz * 10) / 10;
+        r.o.pos = Math.round((sg > 0 ? best.tc : 1 - best.tc) * 1000) / 10;
+      } else r.o.edge = null;
+    }
+    saveWin(); saveAtt();
+  }
   /** 描き終えた外周を、描いていたものに使う */
   function finishRing(ring) {
     const dm = S.drawMode; if (!dm) return;
@@ -1658,9 +1696,10 @@ export function initFeatures(C) {
     }
     if (dm.kind === 'relevel' || dm.kind === 'level-add') {
       const b = S.byId.get(dm.bid); const a = b?.userItem; if (!a?.levels) return;
-      if (dm.kind === 'relevel') { a.levels[dm.li].ring = ring; reattachWindows(b.id); }
+      const snap = snapPlacements(b.id); // 形を変えていない場所の窓・バルコニーは、同じ壁の同じ位置のまま
+      if (dm.kind === 'relevel') a.levels[dm.li].ring = ring;
       else a.levels.push({ ring, h: a.levels[a.levels.length - 1].h });
-      syncLevelItem(a); persist(b); C.applyHeights(); C.refreshAll(); C.selectBuilding(b.id);
+      syncLevelItem(a); persist(b); C.applyHeights(); C.refreshAll(); restorePlacements(snap); C.refreshAll(); C.selectBuilding(b.id);
       toast(dm.kind === 'relevel' ? `${dm.li + 1}階の外周を描き直しました` : `${a.levels.length}階を追加しました`);
       return;
     }
@@ -1676,7 +1715,7 @@ export function initFeatures(C) {
     }
     if (dm.kind === 'plan') addPlan(ring, null, Number($('planH').value) || 9);
     else if (dm.kind === 'part') { const b = S.byId.get(dm.bid); if (b) addCut(b, { ring, h: dm.h }); }
-    else { const b = S.byId.get(dm.bid); if (b) { reattachWindows(b.id); editBuilding(b, { ring }); } }
+    else { const b = S.byId.get(dm.bid); if (b) { const snap = snapPlacements(b.id); editBuilding(b, { ring }); restorePlacements(snap); C.refreshAll(); } }
   }
   /** 階ごとに描くときに合わせる、ほかの階（下の階など）の外周 */
   function snapRings(dm) {
@@ -2415,7 +2454,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=254`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=255`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2428,7 +2467,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=254`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=255`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3206,7 +3245,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=254`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=255`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
