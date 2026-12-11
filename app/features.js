@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=251';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=251';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=252';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=252';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2384,7 +2384,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=251`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=252`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2397,7 +2397,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=251`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=252`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3175,7 +3175,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=251`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=252`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -3803,6 +3803,22 @@ export function initFeatures(C) {
     C.applyHeights(); C.refreshAll();
     toast(`${attName(a)}（${attFloor(a)}階）を追加しました`);
   });
+  let selAtt = null; // 3Dでダブルクリックしたバルコニー・庇
+  /** 3Dでダブルクリックしたバルコニー・庇：付いている建物を選び、その変更欄を開く */
+  function openAttach(hostId, aid) {
+    const list = S.attach?.[hostId]; if (!list?.some((x) => x.id === aid)) return false;
+    selAtt = aid;
+    if (winHost()?.id !== hostId) C.selectBuilding(hostId); else renderAttach();
+    C.openSheet?.(true);
+    const d = $('attDetails'); if (d) d.open = true;
+    requestAnimationFrame(() => {
+      const li = document.querySelector(`#attList li[data-aid="${aid}"]`); if (!li) return;
+      document.querySelectorAll('#attList li.sel').forEach((x) => x.classList.toggle('sel', x === li)); li.classList.add('sel');
+      if (!li.querySelector('.att-edit')) [...li.querySelectorAll('button')].find((x) => x.textContent === '変更')?.click();
+      li.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    });
+    return true;
+  }
   function renderAttach() {
     fillAttWall();
     const ul = $('attList'); ul.replaceChildren();
@@ -3812,9 +3828,10 @@ export function initFeatures(C) {
     for (const a of list) {
       const e = b.xy.length ? attachEdge(b, a) : -1;
       const wl = e >= 0 ? wallList(ringAt(b, a.z)).find((w) => w.i === e) : null;
-      const li = el('li', null, `${attName(a)}（${attFloor(a)}階）：${wl ? `${dirName(wl.az)}向きの壁` : '壁'}・高さ${a.z}m・幅${a.w}m×出幅${a.d}m${a.kind === 'balcony' ? (a.rail ? `・手すり（壁）${a.rail}m` : '・手すり（格子・ガラス）') : ''}`);
+      const li = el('li', a.id === selAtt ? 'sel' : null, `${attName(a)}（${attFloor(a)}階）：${wl ? `${dirName(wl.az)}向きの壁` : '壁'}・高さ${a.z}m・幅${a.w}m×出幅${a.d}m${a.kind === 'balcony' ? (a.rail ? `・手すり（壁）${a.rail}m` : '・手すり（格子・ガラス）') : ''}`);
       const edit = el('button', 'mini', '変更'); edit.type = 'button';
       const del = el('button', 'mini', '削除'); del.type = 'button';
+      li.dataset.aid = a.id;
       edit.addEventListener('click', () => { if (!li.querySelector('.att-edit')) li.append(attEditor(b, a)); });
       del.addEventListener('click', () => { S.attach[b.id] = list.filter((x) => x !== a); if (!S.attach[b.id].length) delete S.attach[b.id]; saveAtt(); C.applyHeights(); C.refreshAll(); });
       li.append(' ', edit, ' ', del);
@@ -4277,7 +4294,7 @@ export function initFeatures(C) {
 
   return {
     saveScenarios: () => saveScen(),
-    compose, onMapClick, renderBuildingExtra, winHost, openWindow, pickWin, lookWindow, lookEnd, isLooking: () => !!LK, ensureLoadHost, envInfo, garagesOf, viewWindows, viewLoad, setViewLoad, floorSet: (ids) => { const b = {}; for (const id of ids || []) if (FLS.b[id]) b[id] = FLS.b[id]; return { g: FLS.g, b }; }, setViewFloors: (v) => { const g = okFlv(v?.g) ? v.g : okFlv(v) ? v : FLV_DEF.slice(), b = {}; for (const [k, a] of Object.entries(v?.b || {})) if (okFlv(a)) b[k] = a; FLS = { g, b }; }, editBuilding, resetBuilding, paintExtra,
+    compose, onMapClick, renderBuildingExtra, winHost, openWindow, openAttach, pickWin, lookWindow, lookEnd, isLooking: () => !!LK, ensureLoadHost, envInfo, garagesOf, viewWindows, viewLoad, setViewLoad, floorSet: (ids) => { const b = {}; for (const id of ids || []) if (FLS.b[id]) b[id] = FLS.b[id]; return { g: FLS.g, b }; }, setViewFloors: (v) => { const g = okFlv(v?.g) ? v.g : okFlv(v) ? v : FLV_DEF.slice(), b = {}; for (const [k, a] of Object.entries(v?.b || {})) if (okFlv(a)) b[k] = a; FLS = { g, b }; }, editBuilding, resetBuilding, paintExtra,
     onRefresh() { renderWindows(); renderAttach(); renderCompare(); renderScenList(); renderCauses(); renderElevation(); renderChanges(); },
     onDraw(sun) { windowsNow(sun); },
   };

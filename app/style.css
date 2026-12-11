@@ -572,3 +572,4 @@ html, body, button, a, label, select, input { touch-action: manipulation; }
 .floor-set { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 6px 0 2px; font-size: 13px; }
 .floor-set label { display: inline-flex; align-items: center; gap: 3px; margin: 0; }
 .floor-set input { width: 4.6em; }
+.att-list li.sel { background: #e6f0ff; outline: 2px solid #3b82f6; border-radius: 6px; padding: 2px 4px; }

@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=251';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=251';
-import { initFeatures, noteSaved } from './features.js?v=251';
-import { createView3D, RADIUS_3D } from './view3d.js?v=251';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=252';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=252';
+import { initFeatures, noteSaved } from './features.js?v=252';
+import { createView3D, RADIUS_3D } from './view3d.js?v=252';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -173,7 +173,13 @@ map.on('dblclick', (e) => {
   e.preventDefault();
   if (F.isLooking?.()) return; // 眺めている間は、選び直さない
   const wid = V.pickWindow(e.point); if (wid && F.openWindow(wid)) return; // 窓をダブルクリック：その窓の変更欄を開く（眺めるのは窓の欄の「この窓から眺める」）
-  const bid = V.pickBuilding(e.point); if (bid && S.byId.get(bid)) { selectBuilding(bid); return; }
+  const bid = V.pickBuilding(e.point);
+  const ab = bid && S.byId.get(bid);
+  if (ab?.kind === 'attach') { // バルコニー・庇はその変更欄を開く。ルーフバルコニーの手すり壁は付いている建物を選ぶ
+    if (ab.item && F.openAttach(ab.host, ab.item.id)) return;
+    if (ab.host && S.byId.get(ab.host)) { selectBuilding(ab.host); return; }
+  }
+  if (ab) { selectBuilding(bid); return; }
   const f = map.getLayer('bldg-fill') && map.queryRenderedFeatures(e.point, { layers: ['bldg-fill'] })[0];
   selectBuilding(f ? f.properties.id : null);
 });
