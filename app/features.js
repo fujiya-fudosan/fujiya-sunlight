@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=201';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=201';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=202';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=202';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2236,7 +2236,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=201`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=202`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2249,7 +2249,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=201`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=202`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2371,9 +2371,10 @@ export function initFeatures(C) {
   // 窓の付属部材。f＝閉めたときに日射熱に掛ける倍率、u＝閉めたときのU値の倍率
   // 出典：国総研「自立循環型住宅への設計ガイドライン」第6章の実験（アルミ熱遮断＋普通複層、遮蔽物なし η0.71・U2.9）の比
   //   厚手カーテン（レース＋ドレープ）η0.40・U2.4、内付けブラインド45度 η0.45・U2.5、すだれ η0.23・U2.8、レースカーテンのU2.3
-  //   レースカーテンの日射熱は、当社ブログに合わせて0.5（半減）。外付けブラインドはLIXILのη値の比（0.40→0.11）、雨戸はLIXILのU値の比（2.33→2.11）
+  //   レースカーテンの日射熱は、当社ブログに合わせて0.5（半減）。外付けブラインドはLIXILのη値の比（0.40→0.11）、雨戸・シャッターは省エネ基準の付属部材の熱抵抗ΔR＝0.10㎡K/W（閉めたときのU値＝1/(1/U＋0.10)。U2.33なら1.89で約0.81倍）。
+  //   ※LIXILの表の「シャッター・雨戸付 2.11」は、1日の半分だけ閉めるとして平均した値（U＝0.5Ud＋0.5Ud,r）なので、夜だけ掛ける倍率には使わない
   const INNER = { none: { name: 'なし', f: 1, u: 1 }, lace: { name: 'レースカーテン', f: 0.5, u: 2.3 / 2.9 }, thick: { name: '厚手カーテン（レースと併用）', f: 0.40 / 0.71, u: 2.4 / 2.9 }, blind: { name: '内付けブラインド（45度）', f: 0.45 / 0.71, u: 2.5 / 2.9 } };
-  const OUTER = { none: { name: 'なし', f: 1, u: 1 }, sudare: { name: 'すだれ・オーニング', f: 0.23 / 0.71, u: 2.8 / 2.9 }, eblind: { name: '外付けブラインド', f: 0.28, u: 1 }, shutter: { name: 'シャッター・雨戸（夜だけ）', f: 1, u: 2.11 / 2.33 } };
+  const OUTER = { none: { name: 'なし', f: 1, u: 1 }, sudare: { name: 'すだれ・オーニング', f: 0.23 / 0.71, u: 2.8 / 2.9 }, eblind: { name: '外付けブラインド', f: 0.28, u: 1 }, shutter: { name: 'シャッター・雨戸（夜だけ）', f: 1, u: 1, dR: 0.10 } };
   /** 窓の向きで決める初期値：南東〜南〜南西向きは昼は開けて夜だけ厚手カーテン、それ以外は昼もレースカーテン、夜は厚手カーテン。
    *  シャッターは掃き出し窓・腰窓で幅1.69m以上のときだけ（夜だけ閉める） */
   const southish = (az) => az != null && ((az % 360) + 360) % 360 >= 112.5 && ((az % 360) + 360) % 360 <= 247.5;
@@ -2389,7 +2390,7 @@ export function initFeatures(C) {
     const okF = (v) => Number.isFinite(v) && v > 0 && v <= 1;
     const iOn = !w.innOff && (dk !== 'none' || nk !== 'none'), oOn = ok !== 'none' && !w.outOff; // 「使う」のチェックを外すと、選んだ種類と倍率は残したまま計算から外す
     const dF = okF(w.innF) ? w.innF : INNER[dk].f, oF = ok === 'shutter' ? 1 : okF(w.outF) ? w.outF : OUTER[ok].f;
-    return { dk, nk, ok, iOn, oOn, dFv: dF, oFv: oF, dF: iOn ? dF : 1, oF: oOn ? oF : 1, dU: iOn ? INNER[dk].u : 1, nU: iOn ? INNER[nk].u : 1, oU: oOn ? OUTER[ok].u : 1, iU: iOn ? Math.min(INNER[dk].u, INNER[nk].u) : 1 };
+    return { dk, nk, ok, iOn, oOn, dFv: dF, oFv: oF, dF: iOn ? dF : 1, oF: oOn ? oF : 1, dU: iOn ? INNER[dk].u : 1, nU: iOn ? INNER[nk].u : 1, oU: oOn ? (OUTER[ok].dR ? 1 / (1 + winU(w) * OUTER[ok].dR) : OUTER[ok].u) : 1, iU: iOn ? Math.min(INNER[dk].u, INNER[nk].u) : 1 };
   };
   const isCoolM = (m) => inMonths(m, season.c1, season.c2) && !inMonths(m, season.h1, season.h2);
   const isNight = (hr, i) => hr.dir[i] + hr.dif[i] <= 0;
@@ -2584,7 +2585,7 @@ export function initFeatures(C) {
       res.append(el('div', 'heat-sub', `1年の日射で入る熱：この窓で ${kwh(monG.reduce((s, v) => s + v, 0) * area)} kWh`));
       const det = el('details', 'heat-note');
       det.append(el('summary', null, '計算のしかた'));
-      det.append(el('p', 'hint', `日射量・気温：NEDO 日射量データベース METPV-20（平均年）「${st.name}」（物件から約${st.km.toFixed(1)}km）の1時間ごとの値。日射は、NEDOの閲覧システムと同じ式で傾斜角90°・窓の向きの「斜面日射量」（直達＋散乱＋地面の照り返し〈アルベド0.2〉）にし、×1000×1000÷3600でW/㎡に直しています。直達日射は、窓の40点（横5×縦8）のうち日が当たる点の割合（庇・バルコニー・まわりの建物の影を考えた、日が当たる面積）にだけ掛け、散乱と照り返しは窓全体に掛けて、η値（日射熱取得率）を掛けます。熱貫流は「U値 × 窓の面積 ×（外気温 − 室温）」で、暖房期は室温${season.tH}℃、冷房期は室温${season.tC}℃とします。冷房期は外気温が室温より高い時間だけ数え（涼しい時間は冷房を止める・窓を開けるとみなす）、冷暖房しない月は数えていません。付属部材は、内側は昼と夜で別々に選べます（初期値：南東〜南西向きは昼は開けて夜は厚手カーテン、それ以外の向きは昼もレースカーテン、夜は厚手カーテン）。昼に閉めている内側は1年中日射熱に倍率を掛け、外側のすだれ・外付けブラインドは冷房期の昼だけ閉めます。シャッターは幅1.69m以上の掃き出し窓・腰窓だけで、夜に閉めます。閉めている間はU値にも倍率を掛けます。倍率は国総研「自立循環型住宅への設計ガイドライン」の実験値（遮蔽物なしη0.71・U2.9との比）で、レースカーテンの日射熱は0.5、外付けブラインドはLIXILのη値の比、雨戸はLIXILのU値の比（2.33→2.11）です。プラスは部屋に入る熱、マイナスは逃げる熱です。1時間ずつ足してkWhにしています（1kWh＝3.6MJ）。ガラスに斜めに当たると入りにくくなる性質、窓枠と壁の間のすき間風は入れていない目安の値です。`));
+      det.append(el('p', 'hint', `日射量・気温：NEDO 日射量データベース METPV-20（平均年）「${st.name}」（物件から約${st.km.toFixed(1)}km）の1時間ごとの値。日射は、NEDOの閲覧システムと同じ式で傾斜角90°・窓の向きの「斜面日射量」（直達＋散乱＋地面の照り返し〈アルベド0.2〉）にし、×1000×1000÷3600でW/㎡に直しています。直達日射は、窓の40点（横5×縦8）のうち日が当たる点の割合（庇・バルコニー・まわりの建物の影を考えた、日が当たる面積）にだけ掛け、散乱と照り返しは窓全体に掛けて、η値（日射熱取得率）を掛けます。熱貫流は「U値 × 窓の面積 ×（外気温 − 室温）」で、暖房期は室温${season.tH}℃、冷房期は室温${season.tC}℃とします。冷房期は外気温が室温より高い時間だけ数え（涼しい時間は冷房を止める・窓を開けるとみなす）、冷暖房しない月は数えていません。付属部材は、内側は昼と夜で別々に選べます（初期値：南東〜南西向きは昼は開けて夜は厚手カーテン、それ以外の向きは昼もレースカーテン、夜は厚手カーテン）。昼に閉めている内側は1年中日射熱に倍率を掛け、外側のすだれ・外付けブラインドは冷房期の昼だけ閉めます。シャッターは幅1.69m以上の掃き出し窓・腰窓だけで、夜に閉めます。閉めている間はU値にも倍率を掛けます。倍率は国総研「自立循環型住宅への設計ガイドライン」の実験値（遮蔽物なしη0.71・U2.9との比）で、レースカーテンの日射熱は0.5、外付けブラインドはLIXILのη値の比、シャッター・雨戸は省エネ基準の付属部材の熱抵抗ΔR＝0.10㎡K/Wを閉めている夜に足します（U2.33の窓なら閉めたときU1.89、約0.81倍）。プラスは部屋に入る熱、マイナスは逃げる熱です。1時間ずつ足してkWhにしています（1kWh＝3.6MJ）。ガラスに斜めに当たると入りにくくなる性質、窓枠と壁の間のすき間風は入れていない目安の値です。`));
       res.append(det);
     };
     const init = () => {
@@ -2834,7 +2835,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=201`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=202`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
