@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=269';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=269';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=270';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=270';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -88,7 +88,8 @@ export function initFeatures(C) {
 
   // ---------- 作業データの書き出し・読み込み（別の端末で使う・バックアップ） ----------
   $('exportData').addEventListener('click', () => {
-    const data = { app: 'fujiya-sunlight', format: 1, exported: new Date().toISOString(), edits: S.edits, scenarios: S.scenarios, extra: S.extra, windows: WS.all(), attach: AS.all(), trash: S.trash };
+    const data = { app: 'fujiya-sunlight', format: 1, exported: new Date().toISOString(), edits: S.edits, scenarios: S.scenarios, extra: S.extra, windows: WS.all(), attach: AS.all(), trash: S.trash,
+      load: loadStore, season: { ...season }, floors: FLS, wintypes: customTypes }; // 冷暖房負荷の設定・冷暖房の期間・床の高さ・追加した窓の種類
     const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const d = new Date(); const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -125,7 +126,23 @@ export function initFeatures(C) {
     const wins = cleanScoped(d.windows, cleanW), atts = cleanScoped(d.attach, cleanA);
     const countOf = (x) => (x._v === 2 ? [...Object.values(x.scopes), x.legacy] : [x]).reduce((t, m) => t + Object.values(m).reduce((u, v) => u + v.length, 0), 0);
     const nE = Object.keys(edits).length, nW = countOf(wins), nA = countOf(atts);
-    if (!nE && !scen.length && !extra.length && !nW && !nA) { toast('読み込める内容がありませんでした'); return; }
+    // 冷暖房負荷の設定（建物ごと）・冷暖房の期間・床の高さ・追加した窓の種類（以前のファイルには入っていない）
+    const loadIn = {}; if (isObj(d.load)) for (const [id, c] of Object.entries(d.load)) if (isObj(c) && /^[\w.#-]{1,80}$/.test(id)) loadIn[id] = c;
+    const nL = Object.keys(loadIn).length;
+    const wtIn = (Array.isArray(d.wintypes) ? d.wintypes : []).filter(okWT);
+    if (!nE && !scen.length && !extra.length && !nW && !nA && !nL && !wtIn.length) { toast('読み込める内容がありませんでした'); return; }
+    Object.assign(loadStore, loadIn); if (nL) save(LOAD_KEY, loadStore);
+    if (isObj(d.season)) { for (const k of ['h1', 'h2', 'c1', 'c2', 'tH', 'tC']) if (Number.isFinite(d.season[k])) season[k] = d.season[k]; save(SEASON_KEY, season); }
+    if (isObj(d.floors)) {
+      if (okFlv(d.floors.g)) FLS.g = d.floors.g.slice();
+      for (const [k, a] of Object.entries(isObj(d.floors.b) ? d.floors.b : {})) if (okFlv(a)) FLS.b[k] = a.slice();
+      for (const [k, a] of Object.entries(isObj(d.floors.last) ? d.floors.last : {})) if (Array.isArray(a) && a.length >= 2 && a.every(Number.isFinite)) (FLS.last ||= {})[k] = a.slice();
+      save(FLV_KEY, FLS);
+    }
+    if (wtIn.length) {
+      for (const t of wtIn) { const i = customTypes.findIndex((x) => x.id === t.id); if (i >= 0) customTypes[i] = t; else customTypes.push(t); addTypeDef(t); }
+      save(WT_KEY, customTypes); fillTypeSel();
+    }
     for (const sc of scen) { const i = S.scenarios.findIndex((x) => x.id === sc.id); if (i >= 0) S.scenarios[i] = sc; else S.scenarios.push(sc); }
     for (const a of extra) { const i = S.extra.findIndex((x) => x.id === a.id); if (i >= 0) S.extra[i] = a; else S.extra.push(a); }
     WS.merge(wins, S.scenarios);
@@ -136,7 +153,7 @@ export function initFeatures(C) {
     saveScen(); saveExtra(); saveWin(); C.importEdits(edits);
     renderScenList();
     if (S.target) { C.applyHeights(); C.refreshAll(); } // 対象物件を指定する前でも、保存だけは済ませる
-    toast(`読み込みました（検討プラン${scen.length}件・建物の修正${nE}棟・地図にない建物${extra.length}棟・窓${nW}か所）`);
+    toast(`読み込みました（検討プラン${scen.length}件・建物の修正${nE}棟・地図にない建物${extra.length}棟・窓${nW}か所・冷暖房負荷の設定${nL}棟${wtIn.length ? `・窓の種類${wtIn.length}件` : ''}）`);
   });
 
   // ---------- 地図の追加レイヤー ----------
@@ -2519,7 +2536,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=269`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=270`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2532,7 +2549,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=269`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=270`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3340,7 +3357,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=269`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=270`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
