@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=261';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=261';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=262';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=262';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2400,6 +2400,15 @@ export function initFeatures(C) {
     return n;
   }
   const flAt = (b, k) => flvAt(lvOf(b), k);
+  /** 建物の階数：階ごとに描いた建物はその数、計画建物は入れた階数、それ以外はその階の床から2mの天井が建物の高さに収まる階まで */
+  function nFloors(b) {
+    if (!b) return 3;
+    if (b.levelParts?.length) return b.levelParts.length;
+    const f = b.userItem?.floors; if (Number.isInteger(f) && f >= 1 && f <= 60) return f;
+    const H = (b.roof ? b.roof.eave : b.top - b.base) || 9, L = lvOf(b); let n = 0;
+    while (n < 60 && flvAt(L, n) + 2.0 <= H + 1e-6) n++;
+    return Math.max(1, n);
+  }
   /** 窓の中心の高さ（建物の地面から）がある階（0＝1階） */
   const floorIdxOf = (b, hc) => flIdx(lvOf(b), hc);
   const topDefault = (t) => (WIN_TYPES[t]?.door ? WIN_TYPES[t].h : 2.0); // 窓上の初期値（床から）：窓は2.0m、ドアはドアの高さ
@@ -2501,7 +2510,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=261`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=262`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2514,7 +2523,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=261`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=262`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3322,7 +3331,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=261`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=262`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -3793,7 +3802,7 @@ export function initFeatures(C) {
     const pos = el('input'); pos.type = 'range'; pos.min = '0'; pos.max = '100'; pos.value = String(w.pos ?? 50);
     const posV = el('span', 'win-posv', String(w.pos ?? 50));
     const live = () => { saveWin(); C.scheduleDraw(); };
-    const nF = Math.max(3, host ? floorLevels(host).length : 3);
+    const nF = host ? nFloors(host) : 3;
     const fBtns = [];
     for (let f = 0; f < nF; f++) {
       const bt = el('button', null, `${f + 1}階`); bt.type = 'button'; fBtns.push(bt);
@@ -3918,7 +3927,7 @@ export function initFeatures(C) {
   /** 階のボタン（選んでいる建物の階の数だけ） */
   function fillAttFloors() {
     const fl = $('attFloors'); fl.replaceChildren();
-    const n = Math.max(3, floorLevels(winHost()).length);
+    const n = winHost() ? nFloors(winHost()) : 3;
     for (let f = 0; f < n; f++) { const bt = el('button', f === attFk ? 'on' : null, `${f + 1}階`); bt.type = 'button'; bt.addEventListener('click', () => { attFk = f; fillAttFloors(); syncAttZ(); }); fl.append(bt); }
   }
   /** 地面からの高さ（計算に使う）＝その階の床＋床からの高さ */
@@ -4042,7 +4051,7 @@ export function initFeatures(C) {
       attachLive();
     };
     const fbs = [];
-    for (let f = 0; f < Math.max(3, floorLevels(b).length); f++) { const bt = el('button', f === fk ? 'on' : null, `${f + 1}階`); bt.type = 'button'; fbs.push(bt); bt.addEventListener('click', () => { fk = f; fbs.forEach((x, i) => x.classList.toggle('on', i === fk)); setZ(); live(); }); floors.append(bt); }
+    for (let f = 0; f < nFloors(b); f++) { const bt = el('button', f === fk ? 'on' : null, `${f + 1}階`); bt.type = 'button'; fbs.push(bt); bt.addEventListener('click', () => { fk = f; fbs.forEach((x, i) => x.classList.toggle('on', i === fk)); setZ(); live(); }); floors.append(bt); }
     rel.addEventListener('input', () => { setZ(); live(); });
     for (const i of [w, d, pos]) i.addEventListener('input', live);
     wall.addEventListener('change', live);
