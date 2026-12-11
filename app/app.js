@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=192';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=192';
-import { initFeatures, noteSaved } from './features.js?v=192';
-import { createView3D, RADIUS_3D } from './view3d.js?v=192';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=193';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=193';
+import { initFeatures, noteSaved } from './features.js?v=193';
+import { createView3D, RADIUS_3D } from './view3d.js?v=193';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -872,6 +872,7 @@ $('view3d').addEventListener('click', () => {
   map.setLayoutProperty('shadow3d', 'visibility', 'none');
   map.setLayoutProperty('shadowOuter', 'visibility', S.view3d ? 'visible' : 'none'); // 300mより外の建物の影
   V.setEnabled(S.view3d);
+  map.setMaxZoom(S.view3d ? 22 : 20); // 3Dは建物の近くまで寄れるようにする（2Dの地図はズーム20を超えるとぼやける）
   draw();
   map.easeTo({ pitch: S.view3d ? 55 : 0, duration: 700 });
 });
