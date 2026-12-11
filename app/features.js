@@ -539,8 +539,8 @@ export function initFeatures(C) {
       opt($(d), [...Object.entries(DOOR_U).map(([k, v]) => [k, `${v.name}（U ${v.u.toFixed(2)}）`]), ['man', '手入力']], 'k4');
       $(d).addEventListener('change', () => { $(d + 'URow').hidden = $(d).value !== 'man'; });
       $(g).addEventListener('change', () => { // 等級6は窓・ドアも高断熱のものに。等級4・5は今までの初期値に戻す
-        const gv = $(g).value; // 等級4未満はアルミ＋一般複層・アルミ製ドア
-        $(w).value = gv === 'g6' ? 'tw2' : gv === 'g3' ? 'al2' : 'std'; $(d).value = gv === 'g6' ? 'st1' : gv === 'g3' ? 'al' : 'k4'; $(w + 'URow').hidden = true; $(d + 'URow').hidden = true;
+        const gv = $(g).value; // 等級4未満はアルミ＋一般複層・アルミ製ドア、等級4はアルミ＋一般複層（仕様基準の窓 U4.7相当）
+        $(w).value = gv === 'g6' ? 'tw2' : gv === 'g3' || gv === 'g4' ? 'al2' : 'std'; $(d).value = gv === 'g6' ? 'st1' : gv === 'g3' ? 'al' : 'k4'; $(w + 'URow').hidden = true; $(d + 'URow').hidden = true;
       });
     }
     // 選んでいる検討プランの断熱（既存のプランもここで変えられる）
@@ -549,7 +549,7 @@ export function initFeatures(C) {
       const grade = $('curGrade').value, old = sc.perf?.grade || 'g5', oldWinU = sc.perf?.winU ?? U_DEF;
       if ($('curWin').value === 'man' && !(Number($('curWinU').value) >= 0.3 && Number($('curWinU').value) <= 7)) { toast('窓のU値は0.3〜7で入力してください'); return; }
       if ($('curDoor').value === 'man' && !(Number($('curDoorU').value) >= 0.3 && Number($('curDoorU').value) <= 7)) { toast('玄関ドアのU値は0.3〜7で入力してください'); return; }
-      sc.perf = { grade, winU: planWinU('cur'), doorU: planDoorU('cur'), win: $('curWin').value, door: $('curDoor').value, ...(grade === 'g3' ? { gl: 'double' } : {}) };
+      sc.perf = { grade, winU: planWinU('cur'), doorU: planDoorU('cur'), win: $('curWin').value, door: $('curDoor').value, ...(grade === 'g3' || grade === 'g4' ? { gl: 'double' } : {}) };
       saveScen();
       if (grade !== old) { // このプランの建物の冷暖房負荷の断熱仕様も、等級に合わせる（手入力にしている建物はそのまま）
         const G = GRADE_SPEC[grade];
@@ -582,7 +582,7 @@ export function initFeatures(C) {
     if (!(planWinU('scen') >= 0.3 && planWinU('scen') <= 7)) { toast('窓のU値は0.3〜7で入力してください'); return; }
     if (!(planDoorU('scen') >= 0.3 && planDoorU('scen') <= 7)) { toast('玄関ドアのU値は0.3〜7で入力してください'); return; }
     const name = ($('scenName').value || '').trim().slice(0, 40) || `建て替え想定${S.scenarios.length + 1}`;
-    const perf = { grade: $('scenGrade').value, winU: planWinU('scen'), doorU: planDoorU('scen'), win: $('scenWin').value, door: $('scenDoor').value, ...($('scenGrade').value === 'g3' ? { gl: 'double' } : {}) }; // 等級4未満はガラスの日射熱も一般複層
+    const perf = { grade: $('scenGrade').value, winU: planWinU('scen'), doorU: planDoorU('scen'), win: $('scenWin').value, door: $('scenDoor').value, ...(['g3', 'g4'].includes($('scenGrade').value) ? { gl: 'double' } : {}) }; // 等級4未満・等級4はガラスの日射熱も一般複層
     const sc = { id: uid('sc'), name, created: new Date().toISOString(), target: { lat: S.target.lat, lng: S.target.lng, name: S.target.name, address: S.target.address || '' }, changes: {}, added: [], perf };
     S.scenarios.push(sc); saveScen(); $('scenName').value = '';
     setScenario(sc.id); toast(`検討プラン「${name}」を作成しました`);
@@ -3371,18 +3371,19 @@ export function initFeatures(C) {
   const loadStore = load(LOAD_KEY, {});
   // 断熱等級ごとの部位のU値 W/(㎡・K)・外皮の部位の熱容量 kJ/(㎡K)（6地域・木造軸組・充填断熱）
   // 壁・天井・床：PASS環境デザインサポートの「等級○相当（6地域）」の仕様（高性能GW16K・XPSなど）
-  // 窓・ドア：等級4・5はLow-E複層2.33・ジエスタ2 k4 2.04、等級6はLIXIL TW 1.62・グランデル2 ST1 1.11
+  // 窓・ドア：等級4はアルミ＋一般複層4.65（仕様基準の窓 U4.7相当）・ジエスタ2 k4 2.04、等級5はLow-E複層2.33・ジエスタ2 k4 2.04、等級6はLIXIL TW 1.62・グランデル2 ST1 1.11
   const GRADE_SPEC = {
     // 等級4未満：大分県の省エネ改修資料「建設年代別既存住宅（6地域）」の1990年代（壁GW45mm U1.03・天井GW45mm U0.93）と2000年代（壁GW75mm U0.62・天井GW100mm U0.45）の間の仕様
     // （壁GW50〜55mm程度 U0.75・天井GW80mm程度 U0.55、床ポリスチレンフォーム1種40mm U0.85、アルミ枠複層A6 U4.65、アルミ製ドア U6.51）
     g3: { name: '等級4未満', ua: 1.0, wall: 0.75, ceil: 0.55, floor: 0.85, win: 4.65, door: 6.51, cW: 10.375 },
-    g4: { name: '等級4', ua: 0.87, wall: 0.50, ceil: 0.23, floor: 0.43, win: 2.33, door: 2.04, cW: 10.375 },
+    g4: { name: '等級4', ua: 0.87, wall: 0.50, ceil: 0.23, floor: 0.43, win: 4.65, door: 2.04, cW: 10.375 },
     g5: { name: '等級5', ua: 0.60, wall: 0.44, ceil: 0.23, floor: 0.43, win: 2.33, door: 2.04, cW: 10.375 },
     g6: { name: '等級6', ua: 0.46, wall: 0.29, ceil: 0.18, floor: 0.28, win: 1.62, door: 1.11, cW: 16.59 },
   };
   // 熱容量（PASS環境デザインサポートの熱容量の計算と同じ）：天井7.885・床25.08 kJ/(㎡K)、間仕切り・床組など床面積×40、家具など躯体の2割
   const CAP_CEIL = 7.885, CAP_FLOOR = 25.08, CAP_IN = 40, CAP_FURN = 0.2, CAP_DOMA = 200; // 土間コンクリート100mm：200 kJ/(㎡K)
   const FLOOR_H = 0.7; // 床下に面する床の温度差係数（省エネ基準の外皮計算と同じ）
+  const TB_DU = 0.05; // 熱橋（梁・柱・金物・土間まわりなど）の割増 W/(㎡K)：外皮面積×0.05を熱損失に足す（欧州の簡易計算でよく使われる目安）
   const loadCfg = (b) => {
     const g = GRADE_SPEC[perfNow()?.grade] ? perfNow().grade : 'g5'; // 部位のU値の初期値は検討プランの断熱等級
     const st = loadStore[b.id] || {};
@@ -3576,6 +3577,7 @@ export function initFeatures(C) {
           ovh: uC * env.ovh, // 張り出した床（ポーチの上など）：天井断熱の扱い・温度差係数1.0
           win: data.wins.reduce((t, x) => t + (sp ? sp.win : winU(x.w)) * x.area, 0) * kWin,
           door: data.doors.reduce((t, x) => t + (sp ? sp.door : winU(x.w)) * x.area, 0),
+          tb: TB_DU * env.total, // 熱橋の割増（外皮面積×0.05）
         };
         const tot = Object.values(parts).reduce((t, v) => t + v, 0);
         return { parts, tot, ua: tot / env.total };
@@ -3711,7 +3713,7 @@ export function initFeatures(C) {
         const f = (v) => sgn(v, 'W');
         tw.replaceChildren(
           el('div', 'win-sum', `${mm}月${dd}日 ${j}時〜${j + 1}時（外 ${r.to.toFixed(1)}℃・${r.xo.toFixed(1)}g/kg／室内 ${r.tr}℃・${r.xi.toFixed(1)}g/kg）：${r.cool ? `冷房負荷 顕熱 ${Math.round(r.coolS)} W・潜熱 ${Math.round(r.coolL)} W → エアコンの消費電力 約${Math.round((r.coolS + r.coolL) / cfg.copC)} W` : `暖房負荷 ${Math.round(r.heat)} W・加湿 ${Math.round(r.hum)} W → エアコンの消費電力 約${Math.round(r.heat / cfg.copH)} W`}`),
-          el('div', 'heat-sub', `外皮：Σ（U値×面積）${LS.tot.toFixed(1)} W/K ×（${r.to.toFixed(1)} − ${r.tr}）＝ ${f(r.cond)}／換気：${(m).toFixed(0)}kg/h × 1.006 × 温度差 ÷ 3.6 ＝ ${f(r.vent)}／窓の日射 ${f(r.sol)}／人・家電 ${f(r.inS)}`),
+          el('div', 'heat-sub', `外皮：Σ（U値×面積）＋熱橋 ${LS.tot.toFixed(1)} W/K ×（${r.to.toFixed(1)} − ${r.tr}）＝ ${f(r.cond)}／換気：${(m).toFixed(0)}kg/h × 1.006 × 温度差 ÷ 3.6 ＝ ${f(r.vent)}／窓の日射 ${f(r.sol)}／人・家電 ${f(r.inS)}`),
           el('div', 'heat-sub', `潜熱：換気 ${m.toFixed(0)}kg/h × 2501 × 絶対湿度の差 ÷ 3.6 ＝ ${f(r.ventL)}／人 ${f(r.inL)}`),
         );
       };
@@ -3726,7 +3728,7 @@ export function initFeatures(C) {
       }
       res.append(t3, t1, t2, el('div', 'heat-sub', '断熱等級（4未満・4・5・6）の比較（同じ建物・同じ窓の配置で、壁・天井・床・窓・ドアのU値だけその等級の値にしたとき）'), cmpTable(false), el('div', 'heat-sub', '月ごと（上＝冷房負荷：濃い色＝顕熱、薄い色＝潜熱／下＝暖房負荷：濃い色＝顕熱、薄い色＝加湿）'), bar, info, el('div', 'heat-sub', '月ごとの冷暖房負荷と電気代（エアコンの電気＝負荷÷COP）'), monTable(false), tw);
       const det = el('details', 'heat-note'); det.append(el('summary', null, '計算のしかた'));
-      det.append(el('p', 'hint', `1時間ごとに「外皮（部位ごとのU値×面積×温度差）＋換気（三種換気、${cfg.ach}回/h×気積、比容積0.83）＋窓の日射（この建物の${data.wins.length}か所の窓。影・付属部材込み）＋人（1人 顕熱${PSN_S}W・潜熱${PSN_L}W）＋家電」を足し、建物の熱容量で室温を1時間ずつ持ち越して計算します（室温＝（外気温＋発熱÷熱損失−前の室温）×（1−e^(−熱損失÷熱容量×時間)）＋前の室温、PASS環境デザインサポートの室温予測と同じ考え方）。暖房期は室温が${season.tH}℃を下回る分を暖房負荷とし、日射で上がった熱は${cfg.tUp}℃までためて夜に使います。冷房期は${season.tC}℃を上回る分を冷房負荷（冷房する時間は湿気の潜熱も）とします。熱容量は、天井7.9・外壁10.4（等級6は16.6）・床25.1 kJ/㎡K×各面積＋間仕切り・床組など延床面積×40 kJ/㎡K（蓄熱ありは1階に土間コンクリート100mm 200 kJ/㎡K）に、家具などの分として2割を足した値です。エアコンの電気量は負荷÷COP（暖房${cfg.copH}・冷房${cfg.copC}）、電気代は電気量×${cfg.price}円/kWhです（31円/kWhは家電の電気代表示に使われる目安単価）。暖房期・冷房期とも24時間ずっと室温を保つ前提なので、実際の使い方より大きめに出ます。外皮の熱損失は、壁（窓・ドアを除く）・天井または屋根・下の階の屋上の天井・床（温度差係数0.7）・各窓・玄関ドアの「U値×面積」の合計で、UA値はそれを外皮面積で割った値です（基礎・土間まわりの熱損失と熱橋の線熱貫流は入れていないので、公式の計算より少し小さく出ます）。部位のU値の初期値は、等級4が仕様基準（天井0.24・壁0.53・床0.48）、等級5がLIXILのモデル住宅（天井HG16-38 155mm・壁100mm・床XPS 60mm）、等級6がパラマウント硝子工業の等級6推奨仕様（天井200mm・壁105mm・床80mm）から計算した値です。外壁・屋根に当たる日射は入れていない概算です。気温・日射はNEDO METPV-20（平均年）「${st.name}」、湿度は気象庁「東京」の1時間ごとの蒸気圧（平均年と同じ年・月）から出した絶対湿度です。外皮面積は、天井断熱では最上階の天井と下の階の屋上の天井を平らな面積で、屋根断熱では最上階を屋根の勾配どおりの面積（妻壁を含む）で数え、パラペット・バルコニーは外皮に入れていません。`));
+      det.append(el('p', 'hint', `1時間ごとに「外皮（部位ごとのU値×面積×温度差）＋換気（三種換気、${cfg.ach}回/h×気積、比容積0.83）＋窓の日射（この建物の${data.wins.length}か所の窓。影・付属部材込み）＋人（1人 顕熱${PSN_S}W・潜熱${PSN_L}W）＋家電」を足し、建物の熱容量で室温を1時間ずつ持ち越して計算します（室温＝（外気温＋発熱÷熱損失−前の室温）×（1−e^(−熱損失÷熱容量×時間)）＋前の室温、PASS環境デザインサポートの室温予測と同じ考え方）。暖房期は室温が${season.tH}℃を下回る分を暖房負荷とし、日射で上がった熱は${cfg.tUp}℃までためて夜に使います。冷房期は${season.tC}℃を上回る分を冷房負荷（冷房する時間は湿気の潜熱も）とします。熱容量は、天井7.9・外壁10.4（等級6は16.6）・床25.1 kJ/㎡K×各面積＋間仕切り・床組など延床面積×40 kJ/㎡K（蓄熱ありは1階に土間コンクリート100mm 200 kJ/㎡K）に、家具などの分として2割を足した値です。エアコンの電気量は負荷÷COP（暖房${cfg.copH}・冷房${cfg.copC}）、電気代は電気量×${cfg.price}円/kWhです（31円/kWhは家電の電気代表示に使われる目安単価）。暖房期・冷房期とも24時間ずっと室温を保つ前提なので、実際の使い方より大きめに出ます。外皮の熱損失は、壁（窓・ドアを除く）・天井または屋根・下の階の屋上の天井・床（温度差係数0.7）・各窓・玄関ドアの「U値×面積」の合計に、熱橋（梁・柱・金物・土間まわりなど）の分として「外皮面積×${TB_DU}」を足したもので、UA値はそれを外皮面積で割った値です（熱橋は部位ごとに計算せず、外皮全体に一律で割増した概算です）。部位のU値の初期値は、等級4が仕様基準（天井0.24・壁0.53・床0.48、窓はアルミ＋一般複層 U4.65）、等級5がLIXILのモデル住宅（天井HG16-38 155mm・壁100mm・床XPS 60mm）、等級6がパラマウント硝子工業の等級6推奨仕様（天井200mm・壁105mm・床80mm）から計算した値です。外壁・屋根に当たる日射は入れていない概算です。気温・日射はNEDO METPV-20（平均年）「${st.name}」、湿度は気象庁「東京」の1時間ごとの蒸気圧（平均年と同じ年・月）から出した絶対湿度です。外皮面積は、天井断熱では最上階の天井と下の階の屋上の天井を平らな面積で、屋根断熱では最上階を屋根の勾配どおりの面積（妻壁を含む）で数え、パラペット・バルコニーは外皮に入れていません。`));
       res.append(det);
     };
     if (box.open) { started = true; run(); }
