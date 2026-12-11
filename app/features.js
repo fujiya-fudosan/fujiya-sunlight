@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=255';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=255';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=256';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=256';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -967,7 +967,7 @@ export function initFeatures(C) {
       : dm.kind === 'garage' ? (dm.porch ? 'ポーチ部分' : 'ガレージ部分')
       : dm.kind === 'roofline' ? (dm.h === 'shed' ? '片流れの高い側の辺' : '切妻の棟の線')
       : addKind() === 'extra' ? '地図にない建物' : '計画建物';
-    if (dm.kind === 'roofline') return `${what}の両端を、地図で2回タップしてください`;
+    if (dm.kind === 'roofline') return `${what}の両端を、地図で2回タップしてください（2点目は軒の辺と平行にそろいます。Shift＋クリックで自由な向き）`;
     if (dm.editShape && dm.pts.length === 0) return (dm.kind === 'relevel' ? `${(dm.li ?? 0) + 1}階だけ` : '') + '形を直す：緑の外周の辺（丸）や角（四角）を引っぱるか、長方形を描いて「＋この形を足す」「－この形を引く」。' + (canDimEdit(dm) ? '4つ角の形は「寸法で直す（R）」で横・縦を数字で入れて長方形にそろえられます（角の□を押すとその角が基準）。' : '') + '終わったら「完了」';
     const dimTip = dm.pts.length <= 1 ? '。1点置いて「寸法で入力（R）」を押すと、横・縦の長さを数字で入れられます' : '';
     if (!S.drawRect) return (dm.kind === 'part' ? `${what}の角を順にクリックしてください（建物からはみ出してもかまいません）` : `${what}の角を順にクリックしてください`) + dimTip;
@@ -1456,9 +1456,13 @@ export function initFeatures(C) {
   // 長方形の仮表示はマウスのある端末だけ。iPad・スマホは、指で触れたときに画面の文字が変わるとタップを受け付けないため
   const canHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
   map.on('mousemove', (e) => {
-    if (!canHover || !S.drawMode || S.drawMode.kind === 'roofline') return;
+    if (!canHover || !S.drawMode) return;
     let h = [e.lngLat.lng, e.lngLat.lat];
     const oe = e.originalEvent;
+    if (S.drawMode.kind === 'roofline') { // 屋根の線：2点目を軒の辺と平行に合わせて仮表示
+      if (S.drawMode.pts.length === 1 && !S.drawMode.preview) updateDraft(wantsFree(oe) ? h : roofParallel(S.drawMode, h));
+      return;
+    }
     if (plainClick(oe)) h = gridSnap(S.drawMode, h); // 方眼・外周の辺に合わせた位置で仮表示
     if (orthKind(S.drawMode) && !wantsFree(oe) && !(oe?.ctrlKey || oe?.metaKey)) h = orthPoint(S.drawMode, h); // 直角の位置で仮表示
     if (rectDrag) return; // 長方形を引っぱっている間は、引っぱる処理で描く
@@ -1816,6 +1820,22 @@ export function initFeatures(C) {
     }
     return false;
   }
+  /** 屋根の線の2点目：1点目から、建物の最上階の外周の辺のうち向きが一番近い辺と平行な線の上に置く */
+  function roofParallel(dm, p) {
+    if (dm.pts.length !== 1) return p;
+    const b = S.byId.get(dm.bid); if (!b) return p;
+    const ring = b.levelParts?.length ? [...b.levelParts].sort((x, y) => x.base - y.base).at(-1).xy : b.xy;
+    const a = S.proj.toXY(...dm.pts[0]), q = S.proj.toXY(...p), vx = q[0] - a[0], vy = q[1] - a[1], vl = Math.hypot(vx, vy); if (vl < 0.05) return p;
+    let best = null;
+    for (let i = 0; i < ring.length; i++) {
+      const s0 = ring[i], s1 = ring[(i + 1) % ring.length], ex = s1[0] - s0[0], ey = s1[1] - s0[1], L = Math.hypot(ex, ey); if (L < 0.5) continue;
+      const c = Math.abs((vx * ex + vy * ey) / (vl * L)); // 向きの近さ（平行で1）
+      if (!best || c > best.c + 1e-9 || (Math.abs(c - best.c) < 1e-9 && L > best.L)) best = { c, ux: ex / L, uy: ey / L, L };
+    }
+    if (!best) return p;
+    const t = vx * best.ux + vy * best.uy;
+    return S.proj.toLL(a[0] + best.ux * t, a[1] + best.uy * t);
+  }
   function onMapClick(e) {
     if (!S.drawMode) return false;
     if (skipClick) return true; // 長方形を引っぱり終えた直後のクリックは無視
@@ -1826,6 +1846,7 @@ export function initFeatures(C) {
     if (plainClick(oe) && dm.kind !== 'roofline') p = gridSnap(dm, p); // 方眼・外周の辺に合わせる
     if (orthKind(dm) && !wantsFree(oe) && !snapped) { p = orthPoint(dm, p); dm.orth = true; } // 原則は直角
     if (dm.kind === 'roofline') { // 屋根の線は2点で決まる
+      if (!wantsFree(oe)) p = roofParallel(dm, p); // 2点目は軒の辺と平行に
       dm.pts.push(p); updateDraft();
       if (dm.pts.length === 2) finishRing(dm.pts.map((x) => x.slice()));
       return true;
@@ -2454,7 +2475,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=255`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=256`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2467,7 +2488,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=255`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=256`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3245,7 +3266,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=255`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=256`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
