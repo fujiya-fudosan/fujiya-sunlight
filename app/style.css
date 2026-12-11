@@ -563,3 +563,9 @@ body.viewer .win-card .mini.look-btn { display: inline-block !important; }
   body.looking .look-bar { bottom: calc(8px + env(safe-area-inset-bottom)) !important; }
 }
 .look-bar .look-fold { flex: none; white-space: nowrap; }
+/* iPhoneのSafari：ボタンを素早く2回押したときのページ全体の拡大を止める（2本指の拡大はできる） */
+html, body, button, a, label, select, input { touch-action: manipulation; }
+/* iPhoneのSafariは16px未満の入力欄を押すと拡大するので、スマホでは入力欄・選択欄を16pxにする */
+@media (max-width: 899px) {
+  input, select, textarea, .look-bar select, .look-bar input.look-h { font-size: 16px !important; }
+}
