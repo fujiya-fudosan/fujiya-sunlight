@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=259" rel="stylesheet">
+<link href="style.css?v=260" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -471,7 +471,8 @@
           </div>
           <label class="inline">壁<select id="attWall" class="full"></select></label>
           <div class="chips" id="attFloors"></div>
-          <label class="inline"><span id="attZLabel">床の高さ（地面から）</span><input id="attZ" type="number" min="0" max="300" step="0.1" value="3.5"> m</label>
+          <label class="inline"><span id="attZLabel">床からの高さ（その階の床から）</span><input id="attRel" type="number" min="-1" max="10" step="0.01" value="0"> m</label>
+          <input id="attZ" type="hidden" value="3.15">
           <div class="grid2">
             <label>幅（m）<input id="attW" type="number" min="0.3" max="50" step="0.1" value="3.6"></label>
             <label>出幅（m）<input id="attD" type="number" min="0.1" max="5" step="0.05" value="1.0"></label>
@@ -615,6 +616,6 @@
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=259"></script>
+<script type="module" src="app.js?v=260"></script>
 </body>
 </html>
