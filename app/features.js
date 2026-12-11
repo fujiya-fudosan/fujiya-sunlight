@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=258';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=258';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=259';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=259';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2299,7 +2299,15 @@ export function initFeatures(C) {
   const winHost = () => S.selected || (S.viewOnly ? viewHost() : S.targetBldg);
   // 窓の種類と大きさ（サッシの規格寸法。掃き出し窓16520、腰窓16511）。1階の中心の高さは地面から
   const SHUTTER_MIN_W = 1.2; // シャッターを付けられる窓の幅（m）
-  const WIN_TYPES = { haki: { name: '掃き出し窓', w: 1.69, h: 2.03, z1: 1.5 }, koshi: { name: '腰窓', w: 1.69, h: 1.17, z1: 2.0 }, door: { name: '玄関ドア', w: 0.92, h: 2.33, z1: 1.67, door: true } }; // 玄関ドアはLIXILジエスタ2の片開き（幅924×高さ2330）程度
+  const WIN_TYPES = { haki: { name: '掃き出し窓', w: 1.69, h: 2.03, z1: 1.5, slide: true }, koshi: { name: '腰窓', w: 1.69, h: 1.17, z1: 2.0, slide: true }, tate: { name: '縦すべり出し窓', w: 0.405, h: 1.17, z1: 2.0 }, door: { name: '玄関ドア', w: 0.92, h: 2.33, z1: 1.67, door: true } }; // 引き違いはサッシの規格寸法（16520・16511）、縦すべり出しはLIXILの03611程度、玄関ドアはLIXILジエスタ2の片開き（幅924×高さ2330）程度
+  // 自分で追加した窓の種類（このブラウザに保存）：{ id, name, w, h, k: 'slide'（引き違い）|'win'（引き違い以外）|'door' }
+  const WT_KEY = 'fujiya-sunlight-wintypes';
+  const okWT = (t) => t && /^c-[\w-]{1,40}$/.test(t.id) && typeof t.name === 'string' && t.name.trim() && okDimV(t.w) && okDimV(t.h) && ['slide', 'win', 'door'].includes(t.k);
+  function okDimV(v) { return Number.isFinite(v) && v >= 0.2 && v <= 10; }
+  let customTypes = (load(WT_KEY, []) || []).filter(okWT);
+  const addTypeDef = (t) => { WIN_TYPES[t.id] = { name: t.name.slice(0, 20), w: t.w, h: t.h, z1: t.k === 'door' ? 1.67 : 2.0, slide: t.k === 'slide', door: t.k === 'door', custom: true }; };
+  customTypes.forEach(addTypeDef);
+  const canShutterT = (t, wd) => !!WIN_TYPES[t]?.slide && wd >= SHUTTER_MIN_W - 1e-6; // シャッターは引き違いの窓で幅1.2m以上だけ
   const isDoor = (w) => !!WIN_TYPES[w?.t]?.door;
   // 種類を選ぶ前に登録した窓は、高さが 1.5m＋3m の倍数なら掃き出し窓、それ以外は腰窓とみなす
   const winType = (w) => WIN_TYPES[w.t] ? w.t : (Math.abs(((w.h - 1.5) % 3 + 3) % 3) < 0.05 ? 'haki' : 'koshi');
@@ -2478,7 +2486,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=258`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=259`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2491,7 +2499,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=258`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=259`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2624,11 +2632,11 @@ export function initFeatures(C) {
     const door = isDoor(w);
     const defDay = southish(az) ? 'none' : 'lace', defNight = 'thick';
     const t = winType(w), dims = winDims(w);
-    const defOut = !door && (t === 'haki' || t === 'koshi') && dims.w >= SHUTTER_MIN_W - 1e-6 ? 'shutter' : 'none';
+    const defOut = !door && canShutterT(t, dims.w) ? 'shutter' : 'none';
     const dk = door ? 'none' : INNER[w.innDay] ? w.innDay : defDay;
     const nk = door ? 'none' : INNER[w.innNight] ? w.innNight : defNight;
     let ok = door ? 'none' : OUTER[w.out] ? w.out : defOut;
-    if (ok === 'shutter' && !((t === 'haki' || t === 'koshi') && dims.w >= SHUTTER_MIN_W - 1e-6)) ok = 'none'; // シャッターは幅1.2m以上の掃き出し窓・腰窓だけ
+    if (ok === 'shutter' && !canShutterT(t, dims.w)) ok = 'none'; // シャッターは幅1.2m以上の引き違いの窓（掃き出し窓・腰窓など）だけ
     const okF = (v) => Number.isFinite(v) && v > 0 && v <= 1;
     const iOn = !w.innOff && (dk !== 'none' || nk !== 'none'), oOn = ok !== 'none' && !w.outOff; // 「使う」のチェックを外すと、選んだ種類と倍率は残したまま計算から外す
     const dF = okF(w.innF) ? w.innF : INNER[dk].f, oF = ok === 'shutter' ? 1 : okF(w.outF) ? w.outF : OUTER[ok].f;
@@ -2718,7 +2726,7 @@ export function initFeatures(C) {
     // 付属部材（内側・外側）
     const acc0 = accOf(w, g.normalAz);
     const accSel = (tbl, cur, skip) => { const sl = el('select'); for (const [k, v] of Object.entries(tbl)) { if (skip?.(k)) continue; const o = el('option', null, v.name); o.value = k; sl.append(o); } sl.value = cur; return sl; };
-    const canShutter = (winType(w) === 'haki' || winType(w) === 'koshi') && winDims(w).w >= SHUTTER_MIN_W - 1e-6;
+    const canShutter = canShutterT(winType(w), winDims(w).w);
     const dsel = accSel(INNER, acc0.dk), nsel = accSel(INNER, acc0.nk), osel = accSel(OUTER, acc0.ok, (k) => k === 'shutter' && !canShutter);
     const iF = num(acc0.dFv.toFixed(2), '0.05', '1', '0.05'), oF = num(acc0.oFv.toFixed(2), '0.05', '1', '0.05');
     // 窓ごとに直した項目は記録しておき、一括設定で上書きしないようにする（day：内側・昼、night：内側・夜、out：外側）
@@ -2739,7 +2747,7 @@ export function initFeatures(C) {
     r2b.append(useLab(oc), lab('外側 ', osel), ...manTag('out'), lab('日射×', oF));
     if (w.innOff) r2a.classList.add('off'); if (w.outOff) r2b.classList.add('off');
     row2.append(r2a, r2b);
-    box.append(row2, el('div', 'heat-sub', `初期値：南東〜南西向きの窓は昼はカーテンを開け、夜は厚手カーテン。それ以外の向きは昼もレースカーテン、夜は厚手カーテン。シャッターは幅1.2m以上の掃き出し窓・腰窓だけで夜に閉めます。すだれ・外付けブラインドは冷房期の昼だけ閉めます。閉めている間はU値も下がります。倍率は国総研の実験値の比（レースカーテンの日射熱は0.5）です。`));
+    box.append(row2, el('div', 'heat-sub', `初期値：南東〜南西向きの窓は昼はカーテンを開け、夜は厚手カーテン。それ以外の向きは昼もレースカーテン、夜は厚手カーテン。シャッターは幅1.2m以上の引き違いの窓（掃き出し窓・腰窓など）だけで夜に閉めます。すだれ・外付けブラインドは冷房期の昼だけ閉めます。閉めている間はU値も下がります。倍率は国総研の実験値の比（レースカーテンの日射熱は0.5）です。`));
     }
     const res = el('div', 'heat-res'); box.append(res);
     const show = (hr) => {
@@ -2827,7 +2835,7 @@ export function initFeatures(C) {
       res.append(el('div', 'heat-sub', `1年の日射で入る熱：この窓で ${kwh(monG.reduce((s, v) => s + v, 0) * area)} kWh`));
       const det = el('details', 'heat-note');
       det.append(el('summary', null, '計算のしかた'));
-      det.append(el('p', 'hint', `日射量・気温：NEDO 日射量データベース METPV-20（平均年）「${st.name}」（物件から約${st.km.toFixed(1)}km）の1時間ごとの値。日射は、NEDOの閲覧システムと同じ式で傾斜角90°・窓の向きの「斜面日射量」（直達＋散乱＋地面の照り返し〈アルベド0.2〉）にし、×1000×1000÷3600でW/㎡に直しています。直達日射は、窓の40点（横5×縦8）のうち日が当たる点の割合（庇・バルコニー・まわりの建物の影を考えた、日が当たる面積）にだけ掛け、散乱と照り返しは窓全体に掛けて、η値（日射熱取得率）を掛けます。熱貫流は「U値 × 窓の面積 ×（外気温 − 室温）」で、暖房期は室温${season.tH}℃、冷房期は室温${season.tC}℃とします。冷房期は外気温が室温より高い時間だけ数え（涼しい時間は冷房を止める・窓を開けるとみなす）、冷暖房しない月は数えていません。付属部材は、内側は昼と夜で別々に選べます（初期値：南東〜南西向きは昼は開けて夜は厚手カーテン、それ以外の向きは昼もレースカーテン、夜は厚手カーテン）。昼に閉めている内側は1年中日射熱に倍率を掛け、外側のすだれ・外付けブラインドは冷房期の昼だけ閉めます。シャッターは幅1.2m以上の掃き出し窓・腰窓だけで、夜に閉めます。閉めている間はU値にも倍率を掛けます。倍率は国総研「自立循環型住宅への設計ガイドライン」の実験値（遮蔽物なしη0.71・U2.9との比）で、レースカーテンの日射熱は0.5、外付けブラインドはLIXILのη値の比、シャッター・雨戸は省エネ基準の付属部材の熱抵抗ΔR＝0.10㎡K/Wを閉めている夜に足します（U2.33の窓なら閉めたときU1.89、約0.81倍）。プラスは部屋に入る熱、マイナスは逃げる熱です。1時間ずつ足してkWhにしています（1kWh＝3.6MJ）。ガラスに斜めに当たると入りにくくなる性質、窓枠と壁の間のすき間風は入れていない目安の値です。`));
+      det.append(el('p', 'hint', `日射量・気温：NEDO 日射量データベース METPV-20（平均年）「${st.name}」（物件から約${st.km.toFixed(1)}km）の1時間ごとの値。日射は、NEDOの閲覧システムと同じ式で傾斜角90°・窓の向きの「斜面日射量」（直達＋散乱＋地面の照り返し〈アルベド0.2〉）にし、×1000×1000÷3600でW/㎡に直しています。直達日射は、窓の40点（横5×縦8）のうち日が当たる点の割合（庇・バルコニー・まわりの建物の影を考えた、日が当たる面積）にだけ掛け、散乱と照り返しは窓全体に掛けて、η値（日射熱取得率）を掛けます。熱貫流は「U値 × 窓の面積 ×（外気温 − 室温）」で、暖房期は室温${season.tH}℃、冷房期は室温${season.tC}℃とします。冷房期は外気温が室温より高い時間だけ数え（涼しい時間は冷房を止める・窓を開けるとみなす）、冷暖房しない月は数えていません。付属部材は、内側は昼と夜で別々に選べます（初期値：南東〜南西向きは昼は開けて夜は厚手カーテン、それ以外の向きは昼もレースカーテン、夜は厚手カーテン）。昼に閉めている内側は1年中日射熱に倍率を掛け、外側のすだれ・外付けブラインドは冷房期の昼だけ閉めます。シャッターは幅1.2m以上の引き違いの窓（掃き出し窓・腰窓など）だけで、夜に閉めます。閉めている間はU値にも倍率を掛けます。倍率は国総研「自立循環型住宅への設計ガイドライン」の実験値（遮蔽物なしη0.71・U2.9との比）で、レースカーテンの日射熱は0.5、外付けブラインドはLIXILのη値の比、シャッター・雨戸は省エネ基準の付属部材の熱抵抗ΔR＝0.10㎡K/Wを閉めている夜に足します（U2.33の窓なら閉めたときU1.89、約0.81倍）。プラスは部屋に入る熱、マイナスは逃げる熱です。1時間ずつ足してkWhにしています（1kWh＝3.6MJ）。ガラスに斜めに当たると入りにくくなる性質、窓枠と壁の間のすき間風は入れていない目安の値です。`));
       res.append(det);
     };
     const init = () => {
@@ -3047,10 +3055,10 @@ export function initFeatures(C) {
       if (!tg.length) { toast(`${DIRS[tsel.value]}の窓がありません`); return; }
       const who = DIRS[tsel.value] === 'すべての窓' ? '玄関ドア以外のすべての窓' : `${DIRS[tsel.value]}の窓`;
       const manN = tg.filter((w) => (dsel.value && w.manAcc?.day) || (nsel.value && w.manAcc?.night) || (osel.value && w.manAcc?.out)).length;
-      // シャッターは幅1.2m以上の掃き出し窓・腰窓だけに付く
-      const canSh = (w) => (winType(w) === 'haki' || winType(w) === 'koshi') && winDims(w).w >= SHUTTER_MIN_W - 1e-6;
+      // シャッターは幅1.2m以上の引き違いの窓（掃き出し窓・腰窓など）だけに付く
+      const canSh = (w) => canShutterT(winType(w), winDims(w).w);
       const shOn = osel.value === 'shutter' ? tg.filter(canSh).length : null, shOff = shOn == null ? 0 : tg.length - shOn;
-      const shMsg = shOff ? `うち${shOff}か所は幅1.2m未満の窓（または掃き出し窓・腰窓以外）のため、シャッターは付きません（外側なしになります）。` : '';
+      const shMsg = shOff ? `うち${shOff}か所は幅1.2m未満の窓（または引き違い以外の窓）のため、シャッターは付きません（外側なしになります）。` : '';
       if (!confirm(`${who}（${tg.length}か所）を、選んだ付属部材に戻します。${shMsg}${manN ? `個別に変えていた${manN}か所の窓も、一括の設定に戻ります。` : ''}よろしいですか。`)) return;
       const put = (w, key, v) => { if (v === 'def') delete w[key]; else w[key] = v; };
       const done = (w, k) => { if (w.manAcc) { delete w.manAcc[k]; if (!Object.keys(w.manAcc).length) delete w.manAcc; } };
@@ -3066,7 +3074,7 @@ export function initFeatures(C) {
     const r2 = el('div', 'row wrap heat-row'); r2.append(lab('内側 昼 ', dsel), lab(' 夜 ', nsel));
     const r3 = el('div', 'row wrap heat-row'); r3.append(lab('外側 ', osel), go);
     const r4 = el('div', 'heat-sub bulk-legend'); r4.append('一括のあとに窓ごとの欄で変えた項目には「個別」の印が付きます。3D表示では窓の上に印を出します：', el('span', 'acc-dot in'), '内側を個別に設定　', el('span', 'acc-dot out'), '外側を個別に設定');
-    det.append(r1, r2, r3, r4, el('div', 'heat-sub', 'シャッターは幅1.2m以上の掃き出し窓・腰窓だけに付きます。すだれ・外付けブラインドは冷房期の昼だけ閉めた扱いです。'));
+    det.append(r1, r2, r3, r4, el('div', 'heat-sub', 'シャッターは幅1.2m以上の引き違いの窓（掃き出し窓・腰窓など）だけに付きます。すだれ・外付けブラインドは冷房期の昼だけ閉めた扱いです。'));
     return det;
   }
 
@@ -3134,6 +3142,7 @@ export function initFeatures(C) {
   const winLast = load(WIN_LAST_KEY, null);
   if (winLast && typeof winLast === 'object') {
     if ([...$('winAz').options].some((o) => o.value === String(winLast.az))) $('winAz').value = String(winLast.az);
+    fillTypeSel(); // 追加した種類も一覧に入れてから、前回の種類を選ぶ
     if (winLast.t in WIN_TYPES) $('winType').value = winLast.t;
     if (Number.isFinite(winLast.top) && winLast.top > 0 && winLast.top <= 6) $('winTop').value = String(winLast.top);
     if (Number.isFinite(winLast.pos)) $('winPos').value = String(Math.max(0, Math.min(100, winLast.pos)));
@@ -3182,8 +3191,37 @@ export function initFeatures(C) {
   }
   const setWinH = () => { syncWinH(); hlFrom = 'win'; winHlOn = true; fillWallSelect(); showWallHl(); };
   document.querySelectorAll('[data-winf]').forEach((b) => b.addEventListener('click', () => { winFloor = Number(b.dataset.winf); setWinH(); }));
+  /** 窓の種類の一覧（追加欄）を作り直す */
+  function fillTypeSel(keep) {
+    const sel = $('winType'), prev = keep ?? sel.value; sel.replaceChildren();
+    for (const [k, v] of Object.entries(WIN_TYPES)) { const o = el('option', null, `${v.name}（幅${v.w}m×高さ${v.h}m）${v.custom ? '・追加した種類' : ''}`); o.value = k; sel.append(o); }
+    sel.value = prev in WIN_TYPES ? prev : 'haki';
+    $('wtDel').hidden = !WIN_TYPES[sel.value]?.custom;
+  }
+  const typeUsed = (id) => { const st = WS.all(); const lists = [...Object.values(st.scopes || {}).flatMap((sc) => Object.values(sc || {})), ...Object.values(st.legacy || {})]; return lists.some((l) => Array.isArray(l) && l.some((w) => w.t === id)); };
+  $('wtOpen').addEventListener('click', () => { $('wtBox').hidden = !$('wtBox').hidden; if (!$('wtBox').hidden) $('wtName').focus(); });
+  $('wtCancel').addEventListener('click', () => { $('wtBox').hidden = true; });
+  $('wtSave').addEventListener('click', () => {
+    const name = ($('wtName').value || '').trim().slice(0, 20), w = Number($('wtW').value), h = Number($('wtH').value), k = $('wtK').value;
+    if (!name) { toast('種類の名前を入れてください'); return; }
+    if (!okDimV(w) || !okDimV(h)) { toast('幅・高さは0.2〜10mで入れてください'); return; }
+    if (Object.values(WIN_TYPES).some((v) => v.name === name)) { toast('同じ名前の種類があります'); return; }
+    const t = { id: uid('c'), name, w, h, k };
+    customTypes.push(t); addTypeDef(t); save(WT_KEY, customTypes);
+    fillTypeSel(t.id); $('winType').dispatchEvent(new Event('change'));
+    $('wtBox').hidden = true; $('wtName').value = '';
+    toast(`窓の種類「${name}」を追加しました`);
+  });
+  $('wtDel').addEventListener('click', () => {
+    const id = $('winType').value; if (!WIN_TYPES[id]?.custom) return;
+    if (typeUsed(id)) { toast('この種類の窓があるので削除できません（先に窓の種類を変えてください）'); return; }
+    const nm = WIN_TYPES[id].name; delete WIN_TYPES[id]; customTypes = customTypes.filter((t) => t.id !== id); save(WT_KEY, customTypes);
+    fillTypeSel('haki'); $('winType').dispatchEvent(new Event('change'));
+    toast(`窓の種類「${nm}」を削除しました`);
+  });
+  fillTypeSel();
   const setWinDims = () => { const t = WIN_TYPES[$('winType').value]; $('winW').value = String(t.w); $('winHt').value = String(t.h); };
-  $('winType').addEventListener('change', () => { setWinDims(); $('winTop').value = String(topDefault($('winType').value)); setWinH(); });
+  $('winType').addEventListener('change', () => { $('wtDel').hidden = !WIN_TYPES[$('winType').value]?.custom; setWinDims(); $('winTop').value = String(topDefault($('winType').value)); setWinH(); });
   for (const id of ['winTop', 'winHt']) $(id).addEventListener('input', setWinH);
   setWinDims(); syncWinH();
   // 床の高さ（全体の設定）
@@ -3269,7 +3307,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=258`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=259`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -4388,7 +4426,7 @@ export function initFeatures(C) {
 
   return {
     saveScenarios: () => saveScen(),
-    compose, onMapClick, renderBuildingExtra, winHost, openWindow, openAttach, pickWin, lookWindow, lookEnd, isLooking: () => !!LK, ensureLoadHost, envInfo, garagesOf, viewWindows, viewLoad, setViewLoad, floorSet: (ids) => { const b = {}; for (const id of ids || []) if (FLS.b[id]) b[id] = FLS.b[id]; return { g: FLS.g, b }; }, setViewFloors: (v) => { const g = okFlv(v?.g) ? v.g : okFlv(v) ? v : FLV_DEF.slice(), b = {}; for (const [k, a] of Object.entries(v?.b || {})) if (okFlv(a)) b[k] = a; FLS = { g, b }; }, editBuilding, resetBuilding, paintExtra,
+    compose, onMapClick, renderBuildingExtra, winHost, openWindow, openAttach, pickWin, lookWindow, lookEnd, isLooking: () => !!LK, ensureLoadHost, envInfo, garagesOf, viewWindows, viewLoad, setViewLoad, viewTypes: () => { const used = new Set(Object.values(viewWindows()).flat().map((w) => w.t)); return customTypes.filter((t) => used.has(t.id)); }, setViewTypes: (a) => { for (const t of Array.isArray(a) ? a : []) if (okWT(t)) addTypeDef(t); }, floorSet: (ids) => { const b = {}; for (const id of ids || []) if (FLS.b[id]) b[id] = FLS.b[id]; return { g: FLS.g, b }; }, setViewFloors: (v) => { const g = okFlv(v?.g) ? v.g : okFlv(v) ? v : FLV_DEF.slice(), b = {}; for (const [k, a] of Object.entries(v?.b || {})) if (okFlv(a)) b[k] = a; FLS = { g, b }; }, editBuilding, resetBuilding, paintExtra,
     onRefresh() { renderWindows(); renderAttach(); renderCompare(); renderScenList(); renderCauses(); renderElevation(); renderChanges(); },
     onDraw(sun) { windowsNow(sun); },
   };

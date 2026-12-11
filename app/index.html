@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=258" rel="stylesheet">
+<link href="style.css?v=259" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -426,12 +426,19 @@
         </div>
         <label class="inline">壁<select id="winWall" class="full"></select></label>
         <label class="inline">窓の種類
-          <select id="winType">
-            <option value="haki">掃き出し窓（幅1.69m×高さ2.03m）</option>
-            <option value="koshi">腰窓（幅1.69m×高さ1.17m）</option>
-            <option value="door">玄関ドア（幅0.92m×高さ2.33m）</option>
-          </select>
+          <select id="winType"></select>
         </label>
+        <div class="row wrap"><button type="button" id="wtOpen" class="mini">＋種類を追加</button><button type="button" id="wtDel" class="mini" hidden>この種類を削除</button></div>
+        <div id="wtBox" class="wt-box" hidden>
+          <div class="grid2">
+            <label>種類の名前<input id="wtName" type="text" maxlength="20" placeholder="例：FIX窓"></label>
+            <label>分類<select id="wtK"><option value="win">引き違い以外の窓</option><option value="slide">引き違いの窓</option><option value="door">ドア</option></select></label>
+            <label>幅（m）<input id="wtW" type="number" min="0.2" max="10" step="0.01" value="0.6"></label>
+            <label>高さ（m）<input id="wtH" type="number" min="0.2" max="10" step="0.01" value="1.17"></label>
+          </div>
+          <p class="hint">シャッターは「引き違いの窓」で幅1.2m以上のときだけ付きます。「ドア」は玄関ドアと同じ扱い（付属部材なし・ドアのU値）です。追加した種類はこのブラウザに保存されます。</p>
+          <div class="row wrap"><button type="button" id="wtSave" class="primary mini">追加</button><button type="button" id="wtCancel" class="mini">取消</button></div>
+        </div>
         <div class="grid2">
           <label>窓の幅（m）<input id="winW" type="number" min="0.2" max="10" step="0.01" value="1.69"></label>
           <label>窓の高さ（m）<input id="winHt" type="number" min="0.2" max="10" step="0.01" value="2.03"></label>
@@ -608,6 +615,6 @@
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=258"></script>
+<script type="module" src="app.js?v=259"></script>
 </body>
 </html>
