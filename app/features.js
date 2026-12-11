@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=217';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=217';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=218';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=218';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2293,7 +2293,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=217`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=218`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2306,7 +2306,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=217`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=218`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2680,6 +2680,8 @@ export function initFeatures(C) {
   function lookEnd(restore) {
     if (restore && lookSaved) { const v = lookSaved; try { map.jumpTo(v); } catch (e) { console.warn(e); } }
     lookSaved = null; LK = null; $('lookBar').hidden = true;
+    // ふつうの視点操作に戻す（傾きは70°まで・地面のまわりを回る・拡大はズーム22まで）
+    try { map.setMaxPitch(70); if (S.view3d) map.setMaxZoom(22); if (!restore) map.setCenterElevation?.(0); } catch (e) { console.warn(e); }
   }
   /** 目の位置 (x,y,z) から az・p の向きを見る視点に移す */
   function lookApply() {
@@ -2715,7 +2717,8 @@ export function initFeatures(C) {
     if (o.stuck) toast('目の位置がほかの建物の中にあります。「前へ」で外へ出してください（重なっている既存建物は「この建物を除外」で外せます）');
     else if (o.moved) toast(`ほかの建物の中だったので、${o.moved.toFixed(2)}m前に出ました`);
     $('lookBar').hidden = false;
-    if (!S.view3d) { $('view3d').click(); setTimeout(lookApply, 750); } else lookApply();
+    const open = () => { map.setMaxZoom(24); map.setMaxPitch(map.setCenterElevation ? 110 : 85); lookApply(); }; // 眺める間だけ水平より上・近くまで
+    if (!S.view3d) { $('view3d').click(); setTimeout(open, 750); } else open();
   }
   // 小窓のボタン
   {
@@ -2985,7 +2988,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=217`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=218`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;

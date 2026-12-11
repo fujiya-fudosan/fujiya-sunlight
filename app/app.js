@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=217';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=217';
-import { initFeatures, noteSaved } from './features.js?v=217';
-import { createView3D, RADIUS_3D } from './view3d.js?v=217';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=218';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=218';
+import { initFeatures, noteSaved } from './features.js?v=218';
+import { createView3D, RADIUS_3D } from './view3d.js?v=218';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -878,7 +878,7 @@ $('basemap').addEventListener('change', (e) => {
   const box = map.getCanvasContainer();
   let look = null;
   box.addEventListener('mousedown', (e) => {
-    if (!e.ctrlKey || e.button !== 0 || !S.view3d || !map.transform?.getCameraLngLat || !map.calculateCameraOptionsFromTo) return;
+    if (!e.ctrlKey || e.button !== 0 || !S.view3d || !F.isLooking?.() || !map.transform?.getCameraLngLat || !map.calculateCameraOptionsFromTo) return; // その場で見回すのは眺める小窓が出ているときだけ
     e.preventDefault(); e.stopImmediatePropagation(); // 地図のCtrl＋ドラッグ（中心のまわりを回る）を止める
     const tr = map.transform, cam = tr.getCameraLngLat(), alt = tr.getCameraAltitude();
     const c = map.getCenter(), cx = S.proj.toXY(c.lng, c.lat), kx = S.proj.toXY(cam.lng, cam.lat);
@@ -893,15 +893,7 @@ $('basemap').addEventListener('change', (e) => {
     try { map.jumpTo(map.calculateCameraOptionsFromTo(look.cam, look.alt, to, look.alt + Math.sin(el) * look.D)); } catch (err) { console.warn(err); }
   });
   window.addEventListener('mouseup', () => { look = null; });
-  box.addEventListener('contextmenu', (e) => { if (e.ctrlKey && S.view3d) e.preventDefault(); }, true); // Macで Ctrl＋クリックのメニューを出さない
-}
-/** 3D表示で回る中心の高さ（対象地点の地面からの高さ m）：選んだ建物の2階の床＋1.5m、建物を選んでいなければ地面＋1.5m */
-function eyeHeight() {
-  const b = S.selected, g0 = S.groundZ ?? 0;
-  if (!b || b.kind === 'attach') return 1.5;
-  const lv = b.levelParts ? [...b.levelParts].sort((p, q) => p.base - q.base) : null;
-  const f2 = lv?.[1] ? lv[1].base : b.base + Math.min(3, Math.max(0, (b.top - b.base) - 1.5));
-  return Math.max(1.5, f2 - g0 + 1.5);
+  box.addEventListener('contextmenu', (e) => { if (e.ctrlKey && S.view3d && F.isLooking?.()) e.preventDefault(); }, true); // Macで Ctrl＋クリックのメニューを出さない
 }
 $('view3d').addEventListener('click', () => {
   S.view3d = !S.view3d;
@@ -914,12 +906,12 @@ $('view3d').addEventListener('click', () => {
   map.setLayoutProperty('shadow3d', 'visibility', 'none');
   map.setLayoutProperty('shadowOuter', 'visibility', S.view3d ? 'visible' : 'none'); // 300mより外の建物の影
   V.setEnabled(S.view3d);
-  map.setMaxZoom(S.view3d ? 24 : 20); // 3Dは近くまで寄れる・目の高さの視点が上限で後ろへずれないように
+  map.setMaxZoom(S.view3d ? 22 : 20); // 3Dは近くまで寄れる（眺める小窓のときは24まで）
   // 3D表示は水平より上（110°）まで傾けられる。回る中心は目の高さ（選んだ建物の2階の床＋1.5m、なければ地面＋1.5m）
   const up = !!map.setCenterElevation; // 地図の部品 5系だけ（4系は水平まで）
   if (!S.view3d) F.lookEnd?.(false); // 2D表示にしたら「眺めています」の帯を消す
   if (S.view3d) map.doubleClickZoom.disable(); else map.doubleClickZoom.enable(); // 3D表示のダブルクリックは建物・窓を選ぶのに使う
-  if (S.view3d) { map.setMaxPitch(up ? 110 : 70); if (up) map.setCenterElevation(eyeHeight()); } else { map.setMaxPitch(70); if (up) map.setCenterElevation(0); } // 3Dは建物の近くまで寄れるようにする（2Dの地図はズーム20を超えるとぼやける）
+  map.setMaxPitch(70); if (up) map.setCenterElevation(0); // ふつうの視点操作は前のまま（地面のまわりを回る・傾きは70°まで）。水平より上は眺める小窓のときだけ
   draw();
   map.easeTo({ pitch: S.view3d ? 55 : 0, duration: 700 });
 });
