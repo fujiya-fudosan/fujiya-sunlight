@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=205';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=205';
-import { initFeatures, noteSaved } from './features.js?v=205';
-import { createView3D, RADIUS_3D } from './view3d.js?v=205';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=206';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=206';
+import { initFeatures, noteSaved } from './features.js?v=206';
+import { createView3D, RADIUS_3D } from './view3d.js?v=206';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -49,6 +49,8 @@ const map = new maplibregl.Map({
   centerClampedToGround: false, // 3D表示で水平より上を向けるように、回る中心を地面より上にも置けるようにする
 });
 map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+// 3D表示で水平より上を向いたときの空（地図の部品 5系だけ）
+map.on('load', () => { try { map.setSky?.({ 'sky-color': '#9cc9f0', 'horizon-color': '#e6f0f8', 'fog-color': '#eef3f7', 'fog-ground-blend': 1, 'horizon-fog-blend': 0.5, 'sky-horizon-blend': 0.6, 'atmosphere-blend': 0 }); } catch (e) { console.warn(e); } });
 map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
 map.on('rotate', () => { $('north').querySelector('i').style.transform = `rotate(${-map.getBearing()}deg)`; });
 
