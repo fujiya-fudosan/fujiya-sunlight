@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=216';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=216';
-import { initFeatures, noteSaved } from './features.js?v=216';
-import { createView3D, RADIUS_3D } from './view3d.js?v=216';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=217';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=217';
+import { initFeatures, noteSaved } from './features.js?v=217';
+import { createView3D, RADIUS_3D } from './view3d.js?v=217';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -149,10 +149,7 @@ map.on('click', (e) => {
   if (S.viewOnly) return; // お客様用（見るだけ）の画面では、地図をタップしても何も変えない
   if (F.onMapClick(e)) return; // 外周の描画中
   if (F.isLooking?.() && !S.pickTarget) return; // 窓・バルコニーから眺めている間は、押しても建物・窓を選ばない（「元の視点に戻る」で終える）
-  if (S.view3d && !S.pickTarget) {
-    const wid = V.pickWindow(e.point); if (wid && F.openWindow(wid)) return; // 3D表示で窓を押したら、その窓を直す
-    const bid = V.pickBuilding(e.point); if (bid && S.byId.get(bid)) { selectBuilding(bid); return; } // 3D表示の建物の箱を押して選ぶ
-  }
+  if (S.view3d && !S.pickTarget && S.target) return; // 3D表示では1回押しても選ばない（見回すときに選び直さないように）。選ぶのはダブルクリック
   if (!map.getLayer('bldg-fill')) return;
   // 「地図で位置を指定し直す」を押したあと、またはまだ対象物件がないときだけ、クリックした地点を対象物件にする
   const pick = S.pickTarget || !S.target;
@@ -166,6 +163,15 @@ map.on('click', (e) => {
   // 検討プランの地点から100m以内なら、同じ物件の位置の直しとしてプランの地点も直す（物件名・住所はそのまま）
   const t = moveScenarioTarget(e.lngLat.lat, e.lngLat.lng, 100);
   setTarget(e.lngLat.lat, e.lngLat.lng, t ? { name: t.name, address: t.address, keepView: true } : { name: '地図で指定した地点' });
+});
+// 3D表示：ダブルクリックで、押した窓（その窓を直す）・建物の箱を選ぶ
+map.on('dblclick', (e) => {
+  if (!S.view3d || S.viewOnly || S.drawMode || S.pickTarget || F.isLooking?.()) return;
+  e.preventDefault();
+  const wid = V.pickWindow(e.point); if (wid && F.openWindow(wid)) return;
+  const bid = V.pickBuilding(e.point); if (bid && S.byId.get(bid)) { selectBuilding(bid); return; }
+  const f = map.getLayer('bldg-fill') && map.queryRenderedFeatures(e.point, { layers: ['bldg-fill'] })[0];
+  selectBuilding(f ? f.properties.id : null);
 });
 /** 選んでいる検討プランの地点を (lat, lng) に直して保存する（maxDist m より離れていれば直さない）。直したらその地点を返す */
 function moveScenarioTarget(lat, lng, maxDist = Infinity) {
@@ -912,6 +918,7 @@ $('view3d').addEventListener('click', () => {
   // 3D表示は水平より上（110°）まで傾けられる。回る中心は目の高さ（選んだ建物の2階の床＋1.5m、なければ地面＋1.5m）
   const up = !!map.setCenterElevation; // 地図の部品 5系だけ（4系は水平まで）
   if (!S.view3d) F.lookEnd?.(false); // 2D表示にしたら「眺めています」の帯を消す
+  if (S.view3d) map.doubleClickZoom.disable(); else map.doubleClickZoom.enable(); // 3D表示のダブルクリックは建物・窓を選ぶのに使う
   if (S.view3d) { map.setMaxPitch(up ? 110 : 70); if (up) map.setCenterElevation(eyeHeight()); } else { map.setMaxPitch(70); if (up) map.setCenterElevation(0); } // 3Dは建物の近くまで寄れるようにする（2Dの地図はズーム20を超えるとぼやける）
   draw();
   map.easeTo({ pitch: S.view3d ? 55 : 0, duration: 700 });
