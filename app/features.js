@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=189';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=189';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=190';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=190';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2192,7 +2192,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=189`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=190`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2205,7 +2205,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=189`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=190`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2726,7 +2726,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=189`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=190`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -3251,7 +3251,7 @@ export function initFeatures(C) {
     const gl = [];
     for (const b of S.buildings || []) {
       if (b.deleted || !b.userItem?.garages?.length) continue;
-      for (const G of garagesOf(b)) { const e = G.open; if (!e || G.gr.open === -1) continue; gl.push({ x: (e.p[0] + e.q[0]) / 2, y: (e.p[1] + e.q[1]) / 2, z: b.base + (G.h - 0.1) / 2, az: e.az, w: Math.max(0.5, e.L - 0.3), h: Math.max(0.5, G.h - 0.1) }); }
+      for (const G of garagesOf(b)) { const e = G.open; if (!e || G.gr.open === -1) continue; gl.push({ x: (e.p[0] + e.q[0]) / 2, y: (e.p[1] + e.q[1]) / 2, z: b.base + (G.h - 0.1) / 2, az: e.az, w: Math.max(0.5, e.L - 0.3), h: Math.max(0.5, G.h - 0.1), xy: G.xy, z0: b.base, z1: b.base + G.h, oi: e.i }); }
     }
     C.V?.setGarages?.(gl);
   }
