@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=240';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=240';
-import { initFeatures, noteSaved } from './features.js?v=240';
-import { createView3D, RADIUS_3D } from './view3d.js?v=240';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=241';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=241';
+import { initFeatures, noteSaved } from './features.js?v=241';
+import { createView3D, RADIUS_3D } from './view3d.js?v=241';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -581,7 +581,6 @@ function describe(b) {
   return `${u}${b.r.s ? `・${b.r.s}階` : ''}（${b.H.toFixed(1)}m${b.state === 'scen' ? (S.viewOnly ? '・建て替え後の想定' : '・検討プランで変更') : ''}）`;
 }
 function selectBuilding(id) {
-  if (S.selected && id !== S.selected.id) F.lookEnd?.(false); // 別の建物を選んだら「眺めています」の帯を消す（視点はそのまま）
   S.selected = id ? S.byId.get(id) : null;
   disarmBldgTarget();
   map.setFilter('bldg-sel', ['==', ['get', 'id'], id || '']);
@@ -892,7 +891,7 @@ $('view3d').addEventListener('click', () => {
   map.setMaxZoom(S.view3d ? 22 : 20); // 3Dは近くまで寄れる（眺める小窓のときは24まで）
   // 3D表示は水平より上（110°）まで傾けられる。回る中心は目の高さ（選んだ建物の2階の床＋1.5m、なければ地面＋1.5m）
   const up = !!map.setCenterElevation; // 地図の部品 5系だけ（4系は水平まで）
-  if (!S.view3d) F.lookEnd?.(false); // 2D表示にしたら「眺めています」の帯を消す
+  if (!S.view3d) F.lookEnd?.(false, '2D表示にした'); // 2D表示にしたら眺めるのを終える
   if (S.view3d) map.doubleClickZoom.disable(); else map.doubleClickZoom.enable(); // 3D表示のダブルクリックは建物・窓を選ぶのに使う
   // ふつうの3D表示：水平（90°）まで傾けられる。回る中心は地面から1.5m（水平にしたとき人の目の高さ）。水平より上は眺める小窓のときだけ
   if (S.view3d) { map.setMaxPitch(up ? 90 : 85); if (up) map.setCenterElevation(1.5); } else { map.setMaxPitch(70); if (up) map.setCenterElevation(0); }

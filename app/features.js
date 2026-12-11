@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=240';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=240';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=241';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=241';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -465,7 +465,7 @@ export function initFeatures(C) {
   // 検討プランを選んだら、そのプランで変えた建物・追加した建物を地図の中心に寄せる。
   // ほかの物件のプランなら、先にその物件の場所へ移動する。変更がまだないプランは対象物件を中心にする
   scenSelect.addEventListener('change', async () => {
-    if (LK) lookEnd(false); // 眺めている途中でプランを変えたら、眺めるのを終える
+    if (LK) lookEnd(false, '検討プランを切り替えた'); // 眺めている途中でプランを変えたら、眺めるのを終える
     const sc = S.scenarios.find((x) => x.id === scenSelect.value);
     // 検討プランを選んだら、その年の冬至の12時で表示する
     if (sc) { S.ymd = seasonalPoints(new Date().getFullYear()).winter.ymd; S.minutes = 720; }
@@ -2300,7 +2300,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=240`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=241`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2313,7 +2313,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=240`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=241`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2685,7 +2685,8 @@ export function initFeatures(C) {
   let lookSaved = null; // 眺める前の視点（「元の視点に戻る」で戻す）
   let lookFov0 = null, lookFov = 60; // 眺める前の画角（縦・度）と、眺めるときの画角
   let LK = null; // 眺めている視点：{ x, y（平面座標）, z（対象地点の地面からの目の高さ）, az（向き）, p（傾き 90＝水平）, az0（正面）, what }
-  function lookEnd(restore) {
+  function lookEnd(restore, why) {
+    if (!restore && LK && why) toast(`${why}ので、眺めるのを終えました`); // 自動で終えたときは理由を出す（操作盤が急に消えたように見えないように）
     const back2D = restore && lookSaved?.was2D;
     if (restore && lookSaved) { const { was2D, ...v } = lookSaved; try { map.jumpTo(v); } catch (e) { console.warn(e); } }
     lookSaved = null; LK = null; $('lookBar').hidden = true;
@@ -2718,6 +2719,7 @@ export function initFeatures(C) {
   window.addEventListener('resize', () => { lookPos(); if (LK) setTimeout(() => { map.resize(); lookApply(); }, 80); }); // 向きを変えたら景色を描き直す
   function lookInfo() {
     if (!LK) return;
+    if ($('lookBar').hidden) $('lookBar').hidden = false; // 眺めている間は操作盤を必ず出す
     lookPos();
     const az = ((LK.az % 360) + 360) % 360, tilt = Math.round(LK.p - 90);
     const hf = LK.z - LK.floor, tl = tilt === 0 ? '水平' : tilt > 0 ? `${tilt}°見上げ` : `${-tilt}°見下ろし`;
@@ -3052,7 +3054,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=240`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=241`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
