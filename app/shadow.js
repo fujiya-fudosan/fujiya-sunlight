@@ -580,6 +580,10 @@ export function attachPieces(ringXY, edge, pos, w, d, kind, z, rail = 0, wing = 
   const s1 = s0 + ww;
   if (kind === 'eave') return [{ xy: box(s0, s1, 0, d), z0: z - 0.1, z1: z }];
   if (kind === 'wing') return wing?.h > 0 ? [{ xy: box(s0, s1, 0, d), z0: z, z1: z + wing.h }] : []; // 袖壁：幅 w が壁の厚さ、z が下端、wing.h が高さ
+  if (kind === 'parapet') { // パラペット：壁の前の出幅×幅の範囲を囲む、前と左右の立ち上がりの壁（z が屋上の高さ、rail が高さ）
+    const t = Math.min(0.15, d / 2);
+    return rail > 0 ? [{ xy: box(s0, s1, d - t, d), z0: z, z1: z + rail }, { xy: box(s0, s0 + t, 0, d - t), z0: z, z1: z + rail }, { xy: box(s1 - t, s1, 0, d - t), z0: z, z1: z + rail }] : [];
+  }
   const out = [{ xy: box(s0, s1, 0, d), z0: z - 0.15, z1: z }];
   // 袖壁（バルコニーの左右の一面を高い壁にする）：外から見て左は s0 側（外周が時計回りなら s1 側）
   const th = Math.min(0.1, d / 2), tw = Math.min(0.15, d / 2);
