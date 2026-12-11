@@ -461,3 +461,9 @@ body:not(.viewer) .win-marker { cursor: pointer; pointer-events: auto; }
 .win-card.sel { border-color: #1e7bd6; box-shadow: 0 0 0 2px rgba(30,123,214,.35); }
 .draw-bar.garage { border-color: #1e7bd6; box-shadow: 0 0 0 3px rgba(30,123,214,.25), 0 2px 8px rgba(0,0,0,.2); }
 .draw-mode { flex-basis: 100%; text-align: center; font-weight: 700; color: #fff; background: #1e7bd6; border-radius: 6px; padding: 3px 8px; }
+.acc-tag { font-size: 11px; font-weight: 700; border-radius: 8px; padding: 0 6px; margin-left: 4px; white-space: nowrap; }
+.acc-tag.in { color: #6c2a8a; background: #f3e6fa; border: 1px solid #c79ee0; }
+.acc-tag.out { color: #0e6b58; background: #dff5ef; border: 1px solid #8fd3c2; }
+.acc-dot { display: inline-block; width: 10px; height: 10px; margin: 0 3px 0 6px; vertical-align: middle; }
+.acc-dot.in { background: #8e44ad; }
+.acc-dot.out { background: #16a085; }

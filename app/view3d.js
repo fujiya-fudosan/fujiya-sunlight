@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ } from './shadow.js?v=198';
-import { sunLight } from './sun.js?v=198';
+import { roofFacets, planeZ } from './shadow.js?v=199';
+import { sunLight } from './sun.js?v=199';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -21,6 +21,8 @@ export function createView3D(C) {
   const winGeo = new THREE.PlaneGeometry(1, 1); // 窓ごとに幅・高さへ拡大する
   const winEdge = new THREE.EdgesGeometry(winGeo);
   const winFrame = new THREE.LineBasicMaterial({ color: 0x2b3135 });
+  const accIn = new THREE.MeshBasicMaterial({ color: 0x8e44ad, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }); // 内側を個別に設定した窓の印
+  const accOut = new THREE.MeshBasicMaterial({ color: 0x16a085, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }); // 外側を個別に設定した窓の印
   const winSel = new THREE.MeshBasicMaterial({ color: 0x1e7bd6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 }); // 選んでいる窓の縁取り
 
   const layer = {
@@ -225,6 +227,11 @@ export function createView3D(C) {
       const px = w.x - nx * 0.22, py = w.y - ny * 0.22, pz = w.z - g0; // 壁面のすぐ外側
       const place = (o, x, y, z, sx, sy) => { o.position.set(x, y, z); o.up.set(0, 0, 1); o.lookAt(x + nx, y + ny, z); o.scale.set(sx, sy, 1); return o; };
       if (w.sel) winGroup.add(place(new THREE.Mesh(winGeo, winSel), w.x - nx * 0.18, w.y - ny * 0.18, pz, W + 0.5, H + 0.5)); // 選んでいる窓：窓の後ろに青い板（窓のまわり25cmが青く見える）
+      { // 付属部材を個別に設定した窓：窓の上の縁に小さな四角（紫＝内側、緑＝外側）
+        const tx = Math.cos(a), ty = -Math.sin(a), q = 0.28, zt = pz + H / 2 + 0.05 + q / 2;
+        if (w.manIn) winGroup.add(place(new THREE.Mesh(winGeo, accIn), px - tx * (W / 2 - q / 2), py - ty * (W / 2 - q / 2), zt, q, q));
+        if (w.manOut) winGroup.add(place(new THREE.Mesh(winGeo, accOut), px - tx * (W / 2 - q / 2 - (w.manIn ? q + 0.06 : 0)), py - ty * (W / 2 - q / 2 - (w.manIn ? q + 0.06 : 0)), zt, q, q));
+      }
       if (w.part && w.cells?.length === 9) {
         // 一部に日が当たる窓：9マス（横3×縦3）ごとに、日が当たるマスは黄色、影のマスは暗くする
         const tx = Math.cos(a), ty = -Math.sin(a); let k = 0;

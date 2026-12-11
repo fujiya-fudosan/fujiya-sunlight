@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=198';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=198';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=199';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=199';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2236,7 +2236,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=198`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=199`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2249,7 +2249,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=198`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=199`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2627,33 +2627,29 @@ export function initFeatures(C) {
     const tsel = el('select'); for (const [k, v] of Object.entries(DIRS)) tsel.append(Object.assign(el('option', null, v), { value: k }));
     const dsel = mk(INNER), nsel = mk(INNER), osel = mk(OUTER);
     const lab = (t, x) => { const l = el('label', 'inline', t); l.append(x); return l; };
-    const keep = el('input'); keep.type = 'checkbox'; keep.checked = true;
-    const keepLab = el('label', 'inline heat-use'); keepLab.append(keep, el('span', null, '窓ごとに直した項目は変えない'));
     const go = el('button', 'primary', 'まとめて設定'); go.type = 'button';
     go.addEventListener('click', () => {
       if (!dsel.value && !nsel.value && !osel.value) { toast('変える付属部材を選んでください'); return; }
       const tg = list.filter((w) => { if (isDoor(w)) return false; if (tsel.value === 'all') return true; const g = windowGeom(b, w); return g && dirOf(g.normalAz) === tsel.value; });
       if (!tg.length) { toast(`${DIRS[tsel.value]}の窓がありません`); return; }
-      const items = [['day', dsel], ['night', nsel], ['out', osel]].filter(([, sl]) => sl.value);
-      const skipN = keep.checked ? tg.reduce((t, w) => t + items.filter(([k]) => w.manAcc?.[k]).length, 0) : 0;
       const who = DIRS[tsel.value] === 'すべての窓' ? '玄関ドア以外のすべての窓' : `${DIRS[tsel.value]}の窓`;
-      if (!confirm(`${who}（${tg.length}か所）に設定します。${keep.checked ? (skipN ? `窓ごとに直した${skipN}項目はそのまま残します。` : '') : '窓ごとに直した項目も上書きします。'}よろしいですか。`)) return;
+      const manN = tg.filter((w) => (dsel.value && w.manAcc?.day) || (nsel.value && w.manAcc?.night) || (osel.value && w.manAcc?.out)).length;
+      if (!confirm(`${who}（${tg.length}か所）を、選んだ付属部材に戻します。${manN ? `個別に変えていた${manN}か所の窓も、一括の設定に戻ります。` : ''}よろしいですか。`)) return;
       const put = (w, key, v) => { if (v === 'def') delete w[key]; else w[key] = v; };
-      for (const w of tg) {
-        const skip = (k) => keep.checked && w.manAcc?.[k];
-        const done = (k) => { if (w.manAcc) { delete w.manAcc[k]; if (!Object.keys(w.manAcc).length) delete w.manAcc; } };
-        if (dsel.value && !skip('day')) { put(w, 'innDay', dsel.value); delete w.innF; if (!w.manAcc?.night) delete w.innOff; done('day'); }
-        if (nsel.value && !skip('night')) { put(w, 'innNight', nsel.value); if (!w.manAcc?.day) delete w.innOff; done('night'); }
-        if (osel.value && !skip('out')) { put(w, 'out', osel.value); delete w.outF; delete w.outOff; done('out'); }
+      const done = (w, k) => { if (w.manAcc) { delete w.manAcc[k]; if (!Object.keys(w.manAcc).length) delete w.manAcc; } };
+      for (const w of tg) { // 一括で選んだ項目は、個別に変えていた窓も含めて全部その設定に戻す
+        if (dsel.value) { put(w, 'innDay', dsel.value); delete w.innF; delete w.innOff; done(w, 'day'); }
+        if (nsel.value) { put(w, 'innNight', nsel.value); delete w.innOff; done(w, 'night'); }
+        if (osel.value) { put(w, 'out', osel.value); delete w.outF; delete w.outOff; done(w, 'out'); }
       }
       saveWin(); renderWindows(); C.scheduleDraw();
       toast(`${tg.length}か所の窓に設定しました（窓ごとの欄で個別に直せます）`);
     });
     const r1 = el('div', 'row wrap heat-row'); r1.append(lab('対象 ', tsel));
     const r2 = el('div', 'row wrap heat-row'); r2.append(lab('内側 昼 ', dsel), lab(' 夜 ', nsel));
-    const r3 = el('div', 'row wrap heat-row'); r3.append(lab('外側 ', osel));
-    const r4 = el('div', 'row wrap heat-row'); r4.append(keepLab, go);
-    det.append(r1, r2, r3, r4, el('div', 'heat-sub', '窓ごとの欄で直した項目には「個別」の印が付きます。シャッターは幅1.69m以上の掃き出し窓・腰窓だけに付きます。すだれ・外付けブラインドは冷房期の昼だけ閉めた扱いです。'));
+    const r3 = el('div', 'row wrap heat-row'); r3.append(lab('外側 ', osel), go);
+    const r4 = el('div', 'heat-sub bulk-legend'); r4.append('一括のあとに窓ごとの欄で変えた項目には「個別」の印が付きます。3D表示では窓の上に印を出します：', el('span', 'acc-dot in'), '内側を個別に設定　', el('span', 'acc-dot out'), '外側を個別に設定');
+    det.append(r1, r2, r3, r4, el('div', 'heat-sub', 'シャッターは幅1.69m以上の掃き出し窓・腰窓だけに付きます。すだれ・外付けブラインドは冷房期の昼だけ閉めた扱いです。'));
     return det;
   }
 
@@ -2790,6 +2786,10 @@ export function initFeatures(C) {
         const edit = el('button', 'mini', '変更'); edit.type = 'button';
         const del = el('button', 'mini', '削除'); del.type = 'button';
         del.addEventListener('click', () => { S.windows[b.id] = list.filter((x) => x !== w); saveWin(); renderWindows(); });
+        if (!S.viewOnly && !isDoor(w)) { // 一括設定のあとに窓ごとに変えた付属部材（内側・外側）
+          if (w.manAcc?.day || w.manAcc?.night) head.append(el('span', 'acc-tag in', '内側 個別'));
+          if (w.manAcc?.out) head.append(el('span', 'acc-tag out', '外側 個別'));
+        }
         head.append(edit, del);
         const bar = el('div', 'timeline-bar');
         const span = S.times.sunset - S.times.sunrise;
@@ -2822,7 +2822,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=198`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=199`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -3352,7 +3352,7 @@ export function initFeatures(C) {
       for (const w of ws) {
         const g = windowGeom(b, w); if (!g) continue;
         const d = winDims(w), cells = [], st = winLight(g, winSamples(g, d), sun, cells);
-        list.push({ id: w.id, x: g.x, y: g.y, z: g.z, normalAz: g.normalAz, ww: d.w, wh: d.h, lit: st === 2, part: st === 1, cells: st === 1 ? cells : null, sel: w.id === selWin, inner: !!g.gar });
+        list.push({ id: w.id, x: g.x, y: g.y, z: g.z, normalAz: g.normalAz, ww: d.w, wh: d.h, lit: st === 2, part: st === 1, cells: st === 1 ? cells : null, sel: w.id === selWin, inner: !!g.gar, manIn: !isDoor(w) && !!(w.manAcc?.day || w.manAcc?.night), manOut: !isDoor(w) && !!w.manAcc?.out });
       }
     }
     for (const it of list) { const mk = document.querySelector(`.win-marker[data-wid="${it.id}"]`); mk?.classList.toggle('lit', it.lit); mk?.classList.toggle('part', it.part); }
