@@ -450,7 +450,7 @@ body.viewer .win-edit-btns { display: none !important; }
 .u-man-tag { font-size: 11px; font-weight: 700; color: #b45309; background: #fff3db; border: 1px solid #f0c36d; border-radius: 8px; padding: 0 6px; }
 body.viewer .u-man { display: none !important; }
 /* 窓のカード：名前だけにたたむ */
-.win-card.folded > :not(.win-head) { display: none !important; }
+.win-card.folded > :not(.win-head):not(.acc-state) { display: none !important; }
 .win-card.folded .win-head { margin-bottom: 0; }
 .win-card.folded .win-desc { display: none; }
 .win-tg { display: inline-block; width: 1em; color: #2f5d50; transition: transform .15s; }
@@ -467,3 +467,5 @@ body:not(.viewer) .win-marker { cursor: pointer; pointer-events: auto; }
 .acc-dot { display: inline-block; width: 10px; height: 10px; margin: 0 3px 0 6px; vertical-align: middle; }
 .acc-dot.in { background: #8e44ad; }
 .acc-dot.out { background: #16a085; }
+.acc-state { display: flex; flex-wrap: wrap; gap: 2px 8px; font-size: 11.5px; color: #5b6166; margin: 2px 0 4px 18px; }
+.acc-state .acc-tag { margin-left: 0; }
