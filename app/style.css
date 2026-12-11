@@ -527,3 +527,7 @@ body.viewer .win-card .mini.look-btn { display: inline-block !important; }
   .look-bar select { font-size: 11px; max-width: 86px; }
   .look-h { width: 40px; }
 }
+@media (max-width: 600px) {
+  .look-bar input.look-h { width: 44px !important; min-width: 0; flex: 0 0 44px; padding: 2px 3px; }
+  .look-bar .look-fold { min-width: 28px !important; padding: 3px 6px; }
+}
