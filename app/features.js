@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=210';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=210';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=211';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=211';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2289,7 +2289,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=210`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=211`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2302,7 +2302,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=210`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=211`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2670,30 +2670,86 @@ export function initFeatures(C) {
   }
 
   /** その場所（平面座標 x,y と対象地点の地面からの高さ z）に立って、az の向きを水平に見る。3D表示でなければ3D表示にする */
+  // ---------- 窓・バルコニーから眺める（小窓で見回す・立つ位置を動かす） ----------
   let lookSaved = null; // 眺める前の視点（「元の視点に戻る」で戻す）
+  let LK = null; // 眺めている視点：{ x, y（平面座標）, z（対象地点の地面からの目の高さ）, az（向き）, p（傾き 90＝水平）, az0（正面）, what }
   function lookEnd(restore) {
     if (restore && lookSaved) { const v = lookSaved; try { map.jumpTo(v); } catch (e) { console.warn(e); } }
-    lookSaved = null; $('lookBar').hidden = true;
+    lookSaved = null; LK = null; $('lookBar').hidden = true;
   }
-  $('lookBack').addEventListener('click', () => lookEnd(true));
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && lookSaved && !S.drawMode) lookEnd(true); });
-  function lookFrom(x, y, z, az, what) {
+  /** 目の位置 (x,y,z) から az・p の向きを見る視点に移す */
+  function lookApply() {
+    if (!LK) return;
+    const g = (LK.az * Math.PI) / 180, el0 = ((LK.p - 90) * Math.PI) / 180, from = S.proj.toLL(LK.x, LK.y);
+    const at = (d) => [S.proj.toLL(LK.x + Math.sin(g) * Math.cos(el0) * d, LK.y + Math.cos(g) * Math.cos(el0) * d), LK.z + Math.sin(el0) * d];
+    try {
+      // 見る先までの距離をズームの段階に直すと画面が大きいほど高くなる。上限を超えると視点が後ろへずれるので、超えるときは見る先を遠くする
+      let d = 20, [to, tz] = at(d), o = map.calculateCameraOptionsFromTo(from, LK.z, to, tz);
+      for (let k = 0; k < 4 && o.zoom > map.getMaxZoom() - 0.1; k++) { d *= Math.pow(2, o.zoom - map.getMaxZoom() + 0.3); [to, tz] = at(d); o = map.calculateCameraOptionsFromTo(from, LK.z, to, tz); }
+      LK.busy = true; map.jumpTo(o); LK.busy = false; // 動きながらだと中心の高さが変わらないので、すぐ移す
+    } catch (e) { console.error(e); toast('この版の地図では視点を移せませんでした'); }
+    lookInfo();
+  }
+  function lookInfo() {
+    if (!LK) return;
+    const az = ((LK.az % 360) + 360) % 360, tilt = Math.round(LK.p - 90);
+    $('lookMsg').textContent = `${LK.what}から眺めています　向き ${dirName(az)}（${az.toFixed(0)}°）・${tilt === 0 ? '水平' : tilt > 0 ? `${tilt}°見上げ` : `${-tilt}°見下ろし`}・目の高さ ${LK.z.toFixed(1)}m`;
+  }
+  /** 目の位置がほかの建物の中なら、外に出るまで向いている方へずらす（最大3m） */
+  function lookOut(x, y, z, az, hostId) {
+    const g0 = S.groundZ ?? 0, g = (az * Math.PI) / 180;
+    const inside = (px, py) => S.buildings.some((o) => !o.deleted && o.id !== hostId && o.kind !== 'attach' && o.bbox[0] <= px && o.bbox[2] >= px && o.bbox[1] <= py && o.bbox[3] >= py && o.base - g0 - 0.1 < z && o.top - g0 > z && pointInRing(px, py, o.xy));
+    for (let k = 0; k <= 12; k++) { const px = x + Math.sin(g) * k * 0.25, py = y + Math.cos(g) * k * 0.25; if (!inside(px, py)) return { x: px, y: py, moved: k * 0.25 }; }
+    return { x, y, moved: 0, stuck: true };
+  }
+  function lookFrom(x, y, z, az, what, hostId) {
     if (!lookSaved) lookSaved = { center: map.getCenter(), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing(), elevation: map.getCenterElevation?.() ?? 0 }; // 続けて別の場所から眺めても、最初の視点に戻る
-    if (!S.view3d) $('view3d').click();
-    const a = (az * Math.PI) / 180, D = 20; // 20m先の同じ高さを見る（そこを中心に回る。近すぎると拡大の上限で視点が後ろへずれる）
-    const from = S.proj.toLL(x, y), to = S.proj.toLL(x + Math.sin(a) * D, y + Math.cos(a) * D);
-    setTimeout(() => {
-      try {
-        // 見る先までの距離をズームの段階に直すと画面が大きいほど高くなる。上限を超えると視点が後ろへずれるので、超えるときは見る先を遠くする
-        let o = map.calculateCameraOptionsFromTo(from, z, to, z);
-        for (let k = 0, d = D; k < 4 && o.zoom > map.getMaxZoom() - 0.1; k++) {
-          d *= Math.pow(2, o.zoom - map.getMaxZoom() + 0.3);
-          o = map.calculateCameraOptionsFromTo(from, z, S.proj.toLL(x + Math.sin(a) * d, y + Math.cos(a) * d), z);
-        }
-        map.jumpTo({ ...o, pitch: Math.min(o.pitch ?? 90, 110) }); // 動きながらだと中心の高さが変わらないので、すぐ移す
-        $('lookMsg').textContent = `${what}から眺めています（Ctrl＋ドラッグでその場で見回せます）`; $('lookBar').hidden = false;
-      } catch (e) { console.error(e); toast('この版の地図では視点を移せませんでした'); }
-    }, S.view3d ? 0 : 750);
+    const o = lookOut(x, y, z, az, hostId);
+    LK = { x: o.x, y: o.y, z, az, p: 90, az0: az, what };
+    if (o.stuck) toast('目の位置がほかの建物の中にあります。「前へ」で外へ出してください（重なっている既存建物は「この建物を除外」で外せます）');
+    else if (o.moved) toast(`ほかの建物の中だったので、${o.moved.toFixed(2)}m前に出ました`);
+    $('lookBar').hidden = false;
+    if (!S.view3d) { $('view3d').click(); setTimeout(lookApply, 750); } else lookApply();
+  }
+  // 小窓のボタン
+  {
+    const bar = $('lookBar'), rows = el('div', 'look-btns');
+    const mk = (t, title, fn) => { const b = el('button', 'mini', t); b.type = 'button'; b.title = title; b.addEventListener('click', () => { if (!LK) return; fn(); lookApply(); }); return b; };
+    const turn = (d) => { LK.az = (LK.az + d + 360) % 360; }, tilt = (d) => { LK.p = Math.min(110, Math.max(5, LK.p + d)); };
+    const move = (d) => { const g = (LK.az * Math.PI) / 180; LK.x += Math.sin(g) * d; LK.y += Math.cos(g) * d; };
+    const g1 = el('span', 'look-grp'); g1.append(el('span', 'look-lab', '見回す'), mk('◀ 左', '左へ15°', () => turn(-15)), mk('右 ▶', '右へ15°', () => turn(15)), mk('▲ 上', '10°見上げる', () => tilt(10)), mk('▼ 下', '10°見下ろす', () => tilt(-10)), mk('正面', '最初の向き・水平に戻す', () => { LK.az = LK.az0; LK.p = 90; }));
+    const g2 = el('span', 'look-grp'); g2.append(el('span', 'look-lab', '立つ位置'), mk('前へ', '向いている方へ0.5m', () => move(0.5)), mk('後ろへ', '向いている方と反対へ0.5m', () => move(-0.5)), mk('高く', '目の高さ＋0.3m', () => { LK.z += 0.3; }), mk('低く', '目の高さ−0.3m', () => { LK.z = Math.max(0.5, LK.z - 0.3); }));
+    rows.append(g1, g2);
+    $('lookBack').before(rows);
+    $('lookBack').addEventListener('click', () => lookEnd(true));
+    bar.addEventListener('mousedown', (e) => e.stopPropagation()); bar.addEventListener('wheel', (e) => e.stopPropagation());
+    // 矢印キーで見回す（地図の矢印キーの移動より先に受け取る）。Escで元の視点に戻る
+    window.addEventListener('keydown', (e) => {
+      if (!LK || S.drawMode) return;
+      const t = e.target; if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return;
+      const f = { ArrowLeft: () => turn(-15), ArrowRight: () => turn(15), ArrowUp: () => tilt(10), ArrowDown: () => tilt(-10) }[e.key];
+      if (f) { e.preventDefault(); e.stopImmediatePropagation(); f(); lookApply(); }
+      else if (e.key === 'Escape') { e.preventDefault(); lookEnd(true); }
+    }, true);
+    // Ctrl＋ドラッグ・ふつうのドラッグで動かしたら、小窓の向き・位置もそろえる
+    map.on('moveend', () => {
+      if (!LK || LK.busy || !map.transform?.getCameraLngLat) return;
+      const c = map.transform.getCameraLngLat(), k = S.proj.toXY(c.lng, c.lat);
+      LK.x = k[0]; LK.y = k[1]; LK.z = map.transform.getCameraAltitude(); LK.az = map.getBearing(); LK.p = map.getPitch(); lookInfo();
+    });
+  }
+  /** 窓から眺める：その階の床から1.5mの目の高さ。窓の前にバルコニーがあればバルコニーの真ん中、なければ壁から60cm外に立つ */
+  function lookWin(b, w, g) {
+    const g0 = S.groundZ ?? 0, a = (g.normalAz * Math.PI) / 180, rel = g.z - b.base; // 窓の中心の高さ（建物の地面から）
+    const lv = b.levelParts?.find((p) => g.z >= p.base - 1e-6 && g.z < p.top);
+    const floor = lv ? lv.base - b.base : Math.max(0, Math.round((rel - (WIN_TYPES[winType(w)]?.z1 ?? 1)) / 3)) * 3; // その階の床（建物の地面から）
+    let out = 0.3, z = b.base - g0 + floor + 1.5;
+    const ring = ringAt(b, w.h);
+    const bal = (S.attach[b.id] || []).find((x) => x.kind === 'balcony' && Math.abs(x.z - floor) < 1.2 && attachEdge(b, x) === g.edge && (() => { // 同じ壁・同じ階で、窓の位置にかかるバルコニー
+      const pw = placeWindow(ring, x.az ?? 180, (x.pos ?? 50) / 100, attachEdge(b, x)); return pw && Math.hypot(pw.x - g.x, pw.y - g.y) <= x.w / 2 + 0.3;
+    })());
+    if (bal) { out = Math.max(0.3, bal.d / 2); z = b.base - g0 + bal.z + 1.5; }
+    lookFrom(g.x - Math.sin(a) * 0.3 + Math.sin(a) * out, g.y - Math.cos(a) * 0.3 + Math.cos(a) * out, z, g.normalAz, winLabel(w) + (bal ? '（バルコニー）' : ''), b.id);
   }
   /** 窓の名前の下に、今の付属部材（昼・夜の内側、外側）を出す。一括のあとに窓ごとに変えた項目は色付き（紫＝内側、緑＝外側）。
    *  card を省くと画面の窓のカードを探して付け直す */
@@ -2882,7 +2938,7 @@ export function initFeatures(C) {
         const del = el('button', 'mini', '削除'); del.type = 'button';
         del.addEventListener('click', () => { S.windows[b.id] = list.filter((x) => x !== w); saveWin(); renderWindows(); });
         const look = el('button', 'mini', 'この窓から眺める'); look.type = 'button';
-        look.addEventListener('click', () => { const g0 = S.groundZ ?? 0, a = (g.normalAz * Math.PI) / 180; lookFrom(g.x + Math.sin(a) * 0.3, g.y + Math.cos(a) * 0.3, Math.max(1.2, g.z - g0), g.normalAz, winLabel(w)); }); // 窓の中心の高さ・壁から60cm外
+        look.addEventListener('click', () => lookWin(b, w, g));
         head.append(edit, del);
         const bar = el('div', 'timeline-bar');
         const span = S.times.sunset - S.times.sunrise;
@@ -2917,7 +2973,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=210`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=211`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -3557,7 +3613,7 @@ export function initFeatures(C) {
         look.addEventListener('click', () => {
           const pw = placeWindow(ringAt(b, a.z), a.az ?? 180, (a.pos ?? 50) / 100, e); if (!pw) return;
           const t = (pw.normalAz * Math.PI) / 180, k = Math.max(0, a.d / 2 - 0.3), g0 = S.groundZ ?? 0;
-          lookFrom(pw.x + Math.sin(t) * k, pw.y + Math.cos(t) * k, b.base - g0 + a.z + 1.5, pw.normalAz, `${attName(a)}（${attFloor(a)}階）`);
+          lookFrom(pw.x + Math.sin(t) * k, pw.y + Math.cos(t) * k, b.base - g0 + a.z + 1.5, pw.normalAz, `${attName(a)}（${attFloor(a)}階）`, b.id);
         });
         li.append(' ', look);
       }
