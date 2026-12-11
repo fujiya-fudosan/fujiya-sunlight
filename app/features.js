@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=271';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=271';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=272';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=272';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2536,7 +2536,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=271`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=272`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2549,7 +2549,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=271`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=272`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3357,7 +3357,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=271`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=272`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -3383,7 +3383,7 @@ export function initFeatures(C) {
   // 熱容量（PASS環境デザインサポートの熱容量の計算と同じ）：天井7.885・床25.08 kJ/(㎡K)、間仕切り・床組など床面積×40、家具など躯体の2割
   const CAP_CEIL = 7.885, CAP_FLOOR = 25.08, CAP_IN = 40, CAP_FURN = 0.2, CAP_DOMA = 200; // 土間コンクリート100mm：200 kJ/(㎡K)
   const FLOOR_H = 0.7; // 床下に面する床の温度差係数（省エネ基準の外皮計算と同じ）
-  const TB_DU = 0.05; // 熱橋（梁・柱・金物・土間まわりなど）の割増 W/(㎡K)：外皮面積×0.05を熱損失に足す（欧州の簡易計算でよく使われる目安）
+  const TB_DU = 0.10; // 熱橋（梁・柱・金物・土間まわりなど）の割増 W/(㎡K)：外皮面積×0.10を熱損失に足す（欧州の簡易計算でよく使われる目安0.05〜0.10の上側）
   const loadCfg = (b) => {
     const g = GRADE_SPEC[perfNow()?.grade] ? perfNow().grade : 'g5'; // 部位のU値の初期値は検討プランの断熱等級
     const st = loadStore[b.id] || {};
@@ -3577,7 +3577,7 @@ export function initFeatures(C) {
           ovh: uC * env.ovh, // 張り出した床（ポーチの上など）：天井断熱の扱い・温度差係数1.0
           win: data.wins.reduce((t, x) => t + (sp ? sp.win : winU(x.w)) * x.area, 0) * kWin,
           door: data.doors.reduce((t, x) => t + (sp ? sp.door : winU(x.w)) * x.area, 0),
-          tb: TB_DU * env.total, // 熱橋の割増（外皮面積×0.05）
+          tb: TB_DU * env.total, // 熱橋の割増（外皮面積×TB_DU）
         };
         const tot = Object.values(parts).reduce((t, v) => t + v, 0);
         return { parts, tot, ua: tot / env.total };
