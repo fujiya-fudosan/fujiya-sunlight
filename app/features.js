@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=214';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=214';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=215';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=215';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2293,7 +2293,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=214`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=215`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2306,7 +2306,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=214`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=215`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2697,7 +2697,9 @@ export function initFeatures(C) {
   function lookInfo() {
     if (!LK) return;
     const az = ((LK.az % 360) + 360) % 360, tilt = Math.round(LK.p - 90);
-    $('lookMsg').textContent = `${LK.what}から眺めています　向き ${dirName(az)}（${az.toFixed(0)}°）・${tilt === 0 ? '水平' : tilt > 0 ? `${tilt}°見上げ` : `${-tilt}°見下ろし`}・目の高さ ${LK.z.toFixed(1)}m`;
+    const hf = LK.z - LK.floor;
+    $('lookMsg').textContent = `${LK.what}から眺めています　向き ${dirName(az)}（${az.toFixed(0)}°）・${tilt === 0 ? '水平' : tilt > 0 ? `${tilt}°見上げ` : `${-tilt}°見下ろし`}・目の高さ 床から${hf.toFixed(1)}m（地面から${LK.z.toFixed(1)}m）`;
+    const hi = $('lookH'); if (hi && document.activeElement !== hi) hi.value = hf.toFixed(1);
   }
   /** 目の位置がほかの建物の中なら、外に出るまで向いている方へずらす（最大3m） */
   function lookOut(x, y, z, az, hostId) {
@@ -2706,10 +2708,10 @@ export function initFeatures(C) {
     for (let k = 0; k <= 12; k++) { const px = x + Math.sin(g) * k * 0.25, py = y + Math.cos(g) * k * 0.25; if (!inside(px, py)) return { x: px, y: py, moved: k * 0.25 }; }
     return { x, y, moved: 0, stuck: true };
   }
-  function lookFrom(x, y, z, az, what, hostId) {
+  function lookFrom(x, y, z, az, what, hostId, floor = z - 1.5) { // floor：立つ床の高さ（対象地点の地面から）
     if (!lookSaved) lookSaved = { center: map.getCenter(), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing(), elevation: map.getCenterElevation?.() ?? 0 }; // 続けて別の場所から眺めても、最初の視点に戻る
     const o = lookOut(x, y, z, az, hostId);
-    LK = { x: o.x, y: o.y, z, az, p: 90, az0: az, what };
+    LK = { x: o.x, y: o.y, z, az, p: 90, az0: az, what, floor };
     if (o.stuck) toast('目の位置がほかの建物の中にあります。「前へ」で外へ出してください（重なっている既存建物は「この建物を除外」で外せます）');
     else if (o.moved) toast(`ほかの建物の中だったので、${o.moved.toFixed(2)}m前に出ました`);
     $('lookBar').hidden = false;
@@ -2722,7 +2724,13 @@ export function initFeatures(C) {
     const turn = (d) => { LK.az = (LK.az + d + 360) % 360; }, tilt = (d) => { LK.p = Math.min(110, Math.max(5, LK.p + d)); };
     const move = (d, side = 0) => { const g = ((LK.az + side) * Math.PI) / 180; LK.x += Math.sin(g) * d; LK.y += Math.cos(g) * d; }; // side：90＝右、−90＝左
     const g1 = el('span', 'look-grp'); g1.append(el('span', 'look-lab', '見回す'), mk('◀ 左', '左へ15°', () => turn(-15)), mk('右 ▶', '右へ15°', () => turn(15)), mk('▲ 上', '10°見上げる', () => tilt(10)), mk('▼ 下', '10°見下ろす', () => tilt(-10)), mk('正面', '最初の向き・水平に戻す', () => { LK.az = LK.az0; LK.p = 90; }));
-    const g2 = el('span', 'look-grp'); g2.append(el('span', 'look-lab', '立つ位置'), mk('前へ', '向いている方へ0.5m', () => move(0.5)), mk('後ろへ', '向いている方と反対へ0.5m', () => move(-0.5)), mk('左へ', '向いている方から見て左へ0.5m', () => move(0.5, -90)), mk('右へ', '向いている方から見て右へ0.5m', () => move(0.5, 90)), mk('高く', '目の高さ＋0.3m', () => { LK.z += 0.3; }), mk('低く', '目の高さ−0.3m', () => { LK.z = Math.max(0.5, LK.z - 0.3); }));
+    const g2 = el('span', 'look-grp'); g2.append(el('span', 'look-lab', '立つ位置'), mk('前へ', '向いている方へ0.5m', () => move(0.5)), mk('後ろへ', '向いている方と反対へ0.5m', () => move(-0.5)), mk('左へ', '向いている方から見て左へ0.5m', () => move(0.5, -90)), mk('右へ', '向いている方から見て右へ0.5m', () => move(0.5, 90)), mk('高く', '目の高さ＋0.3m', () => { LK.z = Math.min(LK.floor + 10, LK.z + 0.3); }), mk('低く', '目の高さ−0.3m', () => { LK.z = Math.max(LK.floor + 0.3, LK.z - 0.3); }));
+    { // 床からの目の高さ（数字で入れる）
+      const hi = el('input'); hi.id = 'lookH'; hi.type = 'number'; hi.min = '0.3'; hi.max = '10'; hi.step = '0.1'; hi.className = 'look-h';
+      hi.addEventListener('change', () => { const v = Number(hi.value); if (!LK) return; if (v >= 0.3 && v <= 10) { LK.z = LK.floor + v; lookApply(); } else toast('床からの高さは0.3〜10mで入力してください'); });
+      hi.addEventListener('keydown', (e) => e.stopPropagation());
+      const lab = el('label', 'look-grp'); lab.append('床から', hi, 'm'); g2.append(lab);
+    }
     rows.append(g1, g2);
     $('lookBack').before(rows);
     $('lookBack').addEventListener('click', () => lookEnd(true));
@@ -2977,7 +2985,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=214`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=215`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
