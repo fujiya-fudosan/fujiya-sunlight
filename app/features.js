@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=222';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=222';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=223';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=223';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -465,6 +465,7 @@ export function initFeatures(C) {
   // 検討プランを選んだら、そのプランで変えた建物・追加した建物を地図の中心に寄せる。
   // ほかの物件のプランなら、先にその物件の場所へ移動する。変更がまだないプランは対象物件を中心にする
   scenSelect.addEventListener('change', async () => {
+    if (LK) lookEnd(false); // 眺めている途中でプランを変えたら、眺めるのを終える
     const sc = S.scenarios.find((x) => x.id === scenSelect.value);
     // 検討プランを選んだら、その年の冬至の12時で表示する
     if (sc) { S.ymd = seasonalPoints(new Date().getFullYear()).winter.ymd; S.minutes = 720; }
@@ -2293,7 +2294,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=222`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=223`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2306,7 +2307,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=222`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=223`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3001,7 +3002,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=222`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=223`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -3385,7 +3386,7 @@ export function initFeatures(C) {
     map.getSource('wall-hl')?.setData({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [S.proj.toLL(...seg.p), S.proj.toLL(...seg.q)] } }] });
     // 画面の外なら、窓の位置まで地図を動かす
     const ll = S.proj.toLL(g.x, g.y);
-    if (!map.getBounds().contains(ll)) map.easeTo({ center: ll, duration: 600 });
+    if (!LK && !map.getBounds().contains(ll)) map.easeTo({ center: ll, duration: 600 }); // 眺めている間は視点を動かさない
     winFocusTimer = setTimeout(() => {
       card.classList.remove('focus');
       document.querySelectorAll('.win-marker.focus').forEach((m) => m.classList.remove('focus'));
