@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ } from './shadow.js?v=191';
-import { sunLight } from './sun.js?v=191';
+import { roofFacets, planeZ } from './shadow.js?v=192';
+import { sunLight } from './sun.js?v=192';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -279,24 +279,28 @@ export function createView3D(C) {
     vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: 'void main(){ gl_FragDepth = 1.0; }',
     stencilWrite: true, stencilRef: SB, stencilFuncMask: SB, stencilWriteMask: 0, stencilFunc: THREE.EqualStencilFunc });
-  const garIn = new THREE.MeshLambertMaterial({ color: 0xbdb7ad, side: THREE.DoubleSide,
+  // 中の面は光の計算をせず、面ごとに明るさを変えて奥行きがわかるようにする（建物の中なので影の計算では真っ暗になるため）
+  const garShade = (hex) => new THREE.MeshBasicMaterial({ color: hex, side: THREE.DoubleSide,
     stencilWrite: true, stencilRef: SB, stencilFuncMask: SB, stencilWriteMask: 0, stencilFunc: THREE.EqualStencilFunc });
-  const garFloor = garIn.clone(); garFloor.color.set(0x9a9890);
+  const garBack = garShade(0x9c978e), garSide = garShade(0xb9b3a8), garCeil = garShade(0x7d7973), garFloor = garShade(0xc4c0b6);
   const garClear = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
     stencilWrite: true, stencilRef: 0, stencilFuncMask: SB, stencilWriteMask: SB, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp, stencilZFail: THREE.ReplaceStencilOp });
   let hasStencil = null;
   function garInside(o, g0) {
-    const xy = o.xy, n = xy.length, z0 = o.z0 - g0 + 0.02, z1 = o.z1 - g0, pos = [];
-    const quad = (a, b, c, d) => pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+    const xy = o.xy, n = xy.length, z0 = o.z0 - g0 + 0.02, z1 = o.z1 - g0, out = [];
+    const a = (o.az * Math.PI) / 180, nx = Math.sin(a), ny = Math.cos(a);
     for (let i = 0; i < n; i++) {
       if (i === o.oi) continue; // 開口の辺は壁にしない
-      const p = xy[i], q = xy[(i + 1) % n];
-      quad([p[0], p[1], z0], [q[0], q[1], z0], [q[0], q[1], z1], [p[0], p[1], z1]);
+      const p = xy[i], q = xy[(i + 1) % n], ex = q[0] - p[0], ey = q[1] - p[1], L = Math.hypot(ex, ey); if (L < 0.05) continue;
+      const pos = [p[0], p[1], z0, q[0], q[1], z0, q[0], q[1], z1, p[0], p[1], z0, q[0], q[1], z1, p[0], p[1], z1];
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      const par = Math.abs((ex * ny - ey * nx) / L) > 0.7; // 開口と平行なら奥の壁
+      out.push([g, par ? garBack : garSide]);
     }
-    const wall = new THREE.BufferGeometry(); wall.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); wall.computeVertexNormals();
     const shape = new THREE.Shape(xy.map(([x, y]) => new THREE.Vector2(x, y)));
     const flat = (z) => { const g = new THREE.ShapeGeometry(shape); g.translate(0, 0, z); return g; };
-    return [[wall, garIn], [flat(z1), garIn], [flat(z0), garFloor]];
+    out.push([flat(z1), garCeil], [flat(z0), garFloor]);
+    return out;
   }
   function setGarages(list) {
     if (!garGroup) return;
@@ -314,7 +318,7 @@ export function createView3D(C) {
       if (!hasStencil || !(o.xy?.length >= 3)) { plate(garMat, 0); continue; }
       plate(garMask, 20); // 1. 開口の見えている部分に印を付ける
       plate(garDepth, 21); // 2. 印の部分だけ奥行きを消す（外壁の面を消す）
-      for (const [g, mat] of garInside(o, g0)) { const m = new THREE.Mesh(g, mat); m.renderOrder = 22; m.receiveShadow = true; garGroup.add(m); } // 3. 中を描く
+      for (const [g, mat] of garInside(o, g0)) { const m = new THREE.Mesh(g, mat); m.renderOrder = 22; garGroup.add(m); } // 3. 中を描く
       plate(garClear, 23); // 4. 印を消す（地図側の描画に残さない）
     }
     map.triggerRepaint();
