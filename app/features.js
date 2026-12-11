@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=260';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=260';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=261';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=261';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -393,12 +393,27 @@ export function initFeatures(C) {
     if (Number.isInteger(a.edge) && a.edge >= 0 && a.edge < ring.length) return a.edge;
     return placeWindow(ring, a.az ?? 180, 0.5, null)?.edge ?? -1;
   }
+  /**
+   * 床の高さを決める前に付けたバルコニー・庇を1回だけ付け直す：バルコニーは付いている階の床と同じ高さ（床から0m）、
+   * 庇は前の初期値（地面から2.7・5.7・8.7m）のものだけその階の床から2.2m。自分で入れ直したもの・新しいものは zfix で印を付けてそのまま
+   */
+  function fixAttachZ(host, items) {
+    let ch = false;
+    for (const a of items) {
+      if (a.zfix) continue;
+      a.zfix = 1; ch = true;
+      if (a.kind === 'balcony') a.z = Math.round(flAt(host, flIdx(lvOf(host), a.z + 0.3)) * 1000) / 1000;
+      else if (a.kind === 'eave' && [2.7, 5.7, 8.7].some((v) => Math.abs(a.z - v) < 0.01)) a.z = Math.round((flAt(host, flIdx(lvOf(host), a.z - 2.2 + 0.3)) + 2.2) * 1000) / 1000;
+    }
+    if (ch && !S.viewOnly) saveAtt();
+  }
   /** 建物に付けたバルコニー・庇を、計算用の宙に浮いた部分（下端・上端の標高つき）にする */
   function attachBuildings(list) {
     const out = [];
     for (const host of list) {
       const items = S.attach?.[host.id];
       if (!items?.length || host.deleted || host.kind === 'attach') continue;
+      fixAttachZ(host, items);
       for (const a of items) {
         attachPieces(ringAt(host, a.z), attachEdge(host, a), (a.pos ?? 50) / 100, a.w, a.d, a.kind, a.z, a.kind === 'balcony' ? (a.rail ?? 1.1) : 0).forEach((pc, k) => {
           const b0 = host.base + pc.z0, t0 = host.base + pc.z1;
@@ -2486,7 +2501,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=260`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=261`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2499,7 +2514,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=260`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=261`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3307,7 +3322,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=260`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=261`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -3933,7 +3948,7 @@ export function initFeatures(C) {
     const az = Number($('attAz').value), wallV = $('attWall').value;
     const edge = wallV !== '' ? Number(wallV) : placeWindow(ringAt(b, z), az, 0.5, null)?.edge;
     if (!Number.isInteger(edge)) { toast('付ける壁が見つかりませんでした'); return; }
-    const a = { id: uid('at'), kind, az, edge, pos: Number($('attPos').value), w, d, z };
+    const a = { id: uid('at'), kind, az, edge, pos: Number($('attPos').value), w, d, z, zfix: 1 };
     if (kind === 'balcony') {
       const rh = Number($('attRailH').value);
       if ($('attRail').value === '1' && !(rh >= 0.3 && rh <= 3)) { toast('手すりの高さは0.3〜3mで入力してください'); return; }
@@ -4018,7 +4033,7 @@ export function initFeatures(C) {
     // 入力に合わせて、すぐ3D表示・地図の影に反映する（範囲外の値の間は反映しない）
     const live = () => {
       const nz = Number(z.value), nw = Number(w.value), nd = Number(d.value);
-      if (nz >= 0 && nz < b.H) a.z = nz;
+      if (nz >= 0 && nz < b.H) { a.z = nz; a.zfix = 1; }
       if (nw >= 0.3 && nw <= 50) a.w = nw;
       if (nd >= 0.1 && nd <= 5) a.d = nd;
       a.pos = Number(pos.value); posV.textContent = pos.value;
