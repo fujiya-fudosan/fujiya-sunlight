@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=268';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=268';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=269';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=269';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -516,7 +516,7 @@ export function initFeatures(C) {
   const fillPerfSel = () => {
     const opt = (sel, items, cur) => { for (const [k, t] of items) { const o = el('option', null, t); o.value = k; sel.append(o); } sel.value = cur; };
     for (const [g, w, d] of [['scenGrade', 'scenWin', 'scenDoor'], ['curGrade', 'curWin', 'curDoor']]) {
-      opt($(g), [['g3', '等級4未満（UA 1.09）'], ['g4', '等級4（UA 0.87）'], ['g5', '等級5（UA 0.60）'], ['g6', '等級6（UA 0.46）']], 'g5');
+      opt($(g), [['g3', '等級4未満'], ['g4', '等級4（UA 0.87）'], ['g5', '等級5（UA 0.60）'], ['g6', '等級6（UA 0.46）']], 'g5');
       opt($(w), [...Object.entries(WIN_U).map(([k, v]) => [k, `${v.name}（U ${v.u.toFixed(2)}）`]), ['man', '手入力']], 'std');
       $(w).addEventListener('change', () => { $(w + 'URow').hidden = $(w).value !== 'man'; });
       opt($(d), [...Object.entries(DOOR_U).map(([k, v]) => [k, `${v.name}（U ${v.u.toFixed(2)}）`]), ['man', '手入力']], 'k4');
@@ -2519,7 +2519,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=268`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=269`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2532,7 +2532,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=268`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=269`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3340,7 +3340,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=268`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=269`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -3356,8 +3356,9 @@ export function initFeatures(C) {
   // 壁・天井・床：PASS環境デザインサポートの「等級○相当（6地域）」の仕様（高性能GW16K・XPSなど）
   // 窓・ドア：等級4・5はLow-E複層2.33・ジエスタ2 k4 2.04、等級6はLIXIL TW 1.62・グランデル2 ST1 1.11
   const GRADE_SPEC = {
-    // 等級4未満：大分県の省エネ改修資料「建設年代別既存住宅（6地域）」の2000年代の仕様（天井GW10K 100mm・外壁GW10K 75mm・床ポリスチレンフォーム1種40mm・アルミ枠複層A6・アルミ製ドア、UA 1.09）
-    g3: { name: '等級4未満', ua: 1.09, wall: 0.62, ceil: 0.45, floor: 0.85, win: 4.65, door: 6.51, cW: 10.375 },
+    // 等級4未満：大分県の省エネ改修資料「建設年代別既存住宅（6地域）」の1990年代（壁GW45mm U1.03・天井GW45mm U0.93）と2000年代（壁GW75mm U0.62・天井GW100mm U0.45）の間の仕様
+    // （壁GW50〜55mm程度 U0.75・天井GW80mm程度 U0.55、床ポリスチレンフォーム1種40mm U0.85、アルミ枠複層A6 U4.65、アルミ製ドア U6.51）
+    g3: { name: '等級4未満', ua: 1.0, wall: 0.75, ceil: 0.55, floor: 0.85, win: 4.65, door: 6.51, cW: 10.375 },
     g4: { name: '等級4', ua: 0.87, wall: 0.50, ceil: 0.23, floor: 0.43, win: 2.33, door: 2.04, cW: 10.375 },
     g5: { name: '等級5', ua: 0.60, wall: 0.44, ceil: 0.23, floor: 0.43, win: 2.33, door: 2.04, cW: 10.375 },
     g6: { name: '等級6', ua: 0.46, wall: 0.29, ceil: 0.18, floor: 0.28, win: 1.62, door: 1.11, cW: 16.59 },
@@ -3369,8 +3370,8 @@ export function initFeatures(C) {
     const g = GRADE_SPEC[perfNow()?.grade] ? perfNow().grade : 'g5'; // 部位のU値の初期値は検討プランの断熱等級
     const st = loadStore[b.id] || {};
     const c = Object.assign({ ins: 'ceil', n: 4, app: 500, ach: 0.5, rhH: 40, rhC: 60, winAOv: null, copH: 3, copC: 3, price: 31, cap: 'std', capV: 90, tUp: 25 }, st);
-    if (st.spec && GRADE_SPEC[st.spec] && st.specV !== 2) { const G = GRADE_SPEC[st.spec]; c.uW = G.wall; c.uC = G.ceil; c.uR = G.ceil; c.uF = G.floor; } // 等級の値を見直したので、等級を選んでいる建物は新しい値に
-    c.specV = 2;
+    if (st.spec && GRADE_SPEC[st.spec] && st.specV !== 3) { const G = GRADE_SPEC[st.spec]; c.uW = G.wall; c.uC = G.ceil; c.uR = G.ceil; c.uF = G.floor; } // 等級の値を見直したので、等級を選んでいる建物は新しい値に
+    c.specV = 3;
     if (!('spec' in st)) { // 以前のUA値入力の設定は、等級の部位U値に置き換える
       c.spec = g; const G = GRADE_SPEC[g]; c.uW = G.wall; c.uC = G.ceil; c.uR = G.ceil; c.uF = G.floor;
       delete c.ua; delete c.uaMode; delete c.areaOv;
