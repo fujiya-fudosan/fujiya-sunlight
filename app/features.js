@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=193';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=193';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=194';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=194';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -840,6 +840,44 @@ export function initFeatures(C) {
       return { gi, gr, xy, h: gr.h, area: Math.abs(ar) / 2, edges, open };
     });
   }
+  const isPorch = (gr) => gr?.kind === 'porch';
+  /** 「ガレージ2」「ポーチ1」のように、種類ごとに番号を付けた名前 */
+  function garLabel(b, gi) {
+    const gs = b.userItem?.garages || [], gr = gs[gi]; if (!gr) return '';
+    const k = isPorch(gr), n = gs.slice(0, gi + 1).filter((x) => isPorch(x) === k).length;
+    return `${k ? 'ポーチ' : 'ガレージ'}${n}`;
+  }
+  /** 建物にあるガレージ・ポーチの呼び名（表示用） */
+  function garKinds(b) {
+    const gs = b?.userItem?.garages || [], g = gs.some((x) => !isPorch(x)), p = gs.some(isPorch);
+    return g && p ? 'ガレージ・ポーチ' : p ? 'ポーチ' : 'ガレージ';
+  }
+  /** ポーチの奥・横の壁（室内との間の壁）：窓・ドアを付けられる壁の一覧 */
+  function porchWalls(b, h) {
+    const out = [];
+    for (const G of garagesOf(b)) {
+      if (!isPorch(G.gr) || !(h == null || h < G.h)) continue;
+      for (const e of G.edges) if (!e.outer && e.L >= 0.5) {
+        const az = (e.az + 180) % 360; // 室内からポーチへ向く向き
+        out.push({ v: `g${G.gi}:${e.i}`, gi: G.gi, ei: e.i, az, e, G, label: `${garLabel(b, G.gi)}の${dirName(az)}向きの壁（${az.toFixed(0)}°・長さ${e.L.toFixed(1)}m）` });
+      }
+    }
+    return out;
+  }
+  /** 壁のプルダウンの値（"3" または ポーチの壁 "g0:2"）を窓に入れる */
+  function setWinWall(w, v) {
+    const m = /^g(\d+):(\d+)$/.exec(v || '');
+    if (m) { w.gar = { gi: Number(m[1]), ei: Number(m[2]) }; w.edge = null; } else { delete w.gar; w.edge = v === '' || v == null ? null : Number(v); }
+  }
+  /** ポーチの壁に付けた窓の位置（壁から30cmポーチ側） */
+  function porchGeom(b, w) {
+    const pw = porchWalls(b, null).find((x) => x.gi === w.gar.gi && x.ei === w.gar.ei); if (!pw) return null;
+    const { p, q } = pw.e, a = (pw.az * Math.PI) / 180, nx = Math.sin(a), ny = Math.cos(a);
+    const ex = q[0] - p[0], ey = q[1] - p[1];
+    const right = ex * -ny + ey * nx > 0; // 壁に向かって見たとき、辺の向きが右向きか
+    const t = right ? (w.pos ?? 50) / 100 : 1 - (w.pos ?? 50) / 100;
+    return { x: p[0] + ex * t + nx * 0.3, y: p[1] + ey * t + ny * 0.3, normalAz: pw.az, edge: null, length: pw.e.L, gar: true };
+  }
   /** 窓・ドアがガレージの壁（外側の壁）にあるか */
   function inGarage(b, g) {
     for (const G of garagesOf(b)) for (const e of G.edges) if (e.outer && segDist(g.x, g.y, e.p, e.q).d < 0.35 && g.z - b.base < G.h) return true;
@@ -852,29 +890,34 @@ export function initFeatures(C) {
     $('garageH').value = String(Math.min(3, (a.levels?.[0]?.h ?? 3) - 0.3).toFixed(1));
     for (const G of garagesOf(b)) {
       const li = el('li');
-      li.append(el('b', null, `ガレージ${G.gi + 1}`), el('span', 'lv-info', ` 面積 約${G.area.toFixed(1)}㎡`));
+      const porch = isPorch(G.gr);
+      li.append(el('b', null, garLabel(b, G.gi)), el('span', 'lv-info', ` 面積 約${G.area.toFixed(1)}㎡`));
       const hin = el('input'); hin.type = 'number'; hin.min = '1.8'; hin.max = '6'; hin.step = '0.1'; hin.value = String(G.h); hin.className = 'heat-eta';
       hin.addEventListener('change', () => { const v = Number(hin.value); if (v >= 1.8 && v <= 6) { G.gr.h = v; persist(b); C.applyHeights(); C.refreshAll(); C.selectBuilding(b.id); } else toast('天井高は1.8〜6mで入力してください'); });
       const osel = el('select');
       for (const e of G.edges.filter((x) => x.outer)) { const o = el('option', null, `${e.dir} ${e.L.toFixed(2)}m`); o.value = String(e.i); osel.append(o); }
-      { const o = el('option', null, 'なし（閉じたガレージ）'); o.value = '-1'; osel.append(o); }
+      { const o = el('option', null, porch ? 'なし' : 'なし（閉じたガレージ）'); o.value = '-1'; osel.append(o); }
       osel.value = G.gr.open === -1 ? '-1' : G.open ? String(G.open.i) : '-1';
       osel.addEventListener('change', () => { G.gr.open = Number(osel.value); persist(b); C.scheduleDraw(); });
       const fix = el('button', 'mini', '形を直す'); fix.type = 'button';
-      fix.addEventListener('click', () => { const ring = G.gr.ring.map((q) => q.slice()); loadPC(); startDraw('garage', b.id, G.h, { gi: G.gi, ref: [outline1F(b).map(([x, y]) => S.proj.toLL(x, y))], pieces: [{ op: 'add', ring }], acc: ring, editShape: true }); });
+      fix.addEventListener('click', () => { const ring = G.gr.ring.map((q) => q.slice()); loadPC(); startDraw('garage', b.id, G.h, { gi: G.gi, porch, label: garLabel(b, G.gi), ref: [outline1F(b).map(([x, y]) => S.proj.toLL(x, y))], pieces: [{ op: 'add', ring }], acc: ring, editShape: true }); });
       const del = el('button', 'mini', '削除'); del.type = 'button';
-      del.addEventListener('click', () => { a.garages.splice(G.gi, 1); if (!a.garages.length) delete a.garages; persist(b); C.applyHeights(); C.refreshAll(); C.selectBuilding(b.id); });
+      del.addEventListener('click', () => {
+        a.garages.splice(G.gi, 1); if (!a.garages.length) delete a.garages;
+        // ポーチの壁に付けた窓：消したポーチの窓は外周の壁へ、うしろのポーチの番号は1つ詰める
+        for (const w of S.windows[b.id] || []) if (w.gar) { if (w.gar.gi === G.gi) delete w.gar; else if (w.gar.gi > G.gi) w.gar.gi--; }
+        saveWin(); persist(b); C.applyHeights(); C.refreshAll(); C.selectBuilding(b.id); });
       const inner = G.edges.filter((e) => !e.outer).reduce((t, e) => t + e.L, 0), outer = G.edges.filter((e) => e.outer).reduce((t, e) => t + e.L, 0);
-      const row = el('div', 'row wrap heat-row'); row.append(lab('天井高 ', hin, 'm'), lab(' シャッター（開口） ', osel), fix, del);
-      li.append(row, el('div', 'heat-sub', `外側の壁（柱と外壁材のみ）${outer.toFixed(1)}m・室内との間の壁 ${inner.toFixed(1)}m`));
+      const row = el('div', 'row wrap heat-row'); row.append(lab('天井高 ', hin, 'm'), lab(porch ? ' 開口 ' : ' シャッター（開口） ', osel), fix, del);
+      li.append(row, el('div', 'heat-sub', `${porch ? '袖壁など外側の壁' : '外側の壁'}（柱と外壁材のみ）${outer.toFixed(1)}m・室内との間の壁 ${inner.toFixed(1)}m${porch ? '（窓・玄関ドアは「窓を追加」の「壁」でポーチの壁を選んで付けます）' : ''}`));
       ul.append(li);
     }
-    if (!a.garages?.length) ul.append(el('li', 'hint', 'ガレージはありません'));
+    if (!a.garages?.length) ul.append(el('li', 'hint', 'ガレージ・ポーチはありません'));
   }
-  $('garageDraw').addEventListener('click', () => {
+  for (const [id, porch] of [['garageDraw', false], ['porchDraw', true]]) $(id).addEventListener('click', () => {
     const b = S.selected; if (!b?.userItem) return;
     const h = Number($('garageH').value); if (!(h >= 1.8 && h <= 6)) { toast('天井高は1.8〜6mで入力してください'); return; }
-    startDraw('garage', b.id, h, { ref: [outline1F(b).map(([x, y]) => S.proj.toLL(x, y))] }); // 新しく追加
+    startDraw('garage', b.id, h, { porch, ref: [outline1F(b).map(([x, y]) => S.proj.toLL(x, y))] }); // 新しく追加
   });
   /** 階ごとの値から、建物全体の外周（1階）・高さ・階数をそろえる */
   function syncLevelItem(a) { a.ring = a.levels[0].ring; a.H = Math.round(a.levels.reduce((t, l) => t + l.h, 0) * 100) / 100; a.floors = a.levels.length; delete a.rect; }
@@ -904,7 +947,7 @@ export function initFeatures(C) {
       : dm.kind === 'level' ? `計画建物の${(dm.levels?.length ?? 0) + 1}階の外周（${(dm.levels?.length ?? 0) + 1}/${dm.n ?? '?'}）`
       : dm.kind === 'relevel' ? `${(dm.li ?? 0) + 1}階の新しい外周`
       : dm.kind === 'level-add' ? `追加する${(dm.ref?.length || 0) + 1}階の外周`
-      : dm.kind === 'garage' ? 'ガレージ部分'
+      : dm.kind === 'garage' ? (dm.porch ? 'ポーチ部分' : 'ガレージ部分')
       : dm.kind === 'roofline' ? (dm.h === 'shed' ? '片流れの高い側の辺' : '切妻の棟の線')
       : addKind() === 'extra' ? '地図にない建物' : '計画建物';
     if (dm.kind === 'roofline') return `${what}の両端を、地図で2回タップしてください`;
@@ -1178,7 +1221,7 @@ export function initFeatures(C) {
       const gar = kind === 'garage';
       $('drawBar').classList.toggle('garage', gar);
       const md = $('drawMode'); md.hidden = !gar;
-      if (gar) md.textContent = extra.gi != null ? `ビルトインガレージ${extra.gi + 1}を修正中（天井高 ${h}m）` : `ビルトインガレージを追加中（天井高 ${h}m）`;
+      if (gar) md.textContent = extra.gi != null ? `${extra.label}を修正中（天井高 ${h}m）` : `${extra.porch ? 'ポーチ' : 'ビルトインガレージ'}を追加中（天井高 ${h}m）`;
     }
     $('drawRect').setAttribute('aria-pressed', String(S.drawRect));
     $('drawRect').classList.toggle('on', S.drawRect);
@@ -1523,9 +1566,10 @@ export function initFeatures(C) {
       const b = S.byId.get(dm.bid); const a = b?.userItem; if (!a) return;
       const r2 = snapToOutline(b, ring);
       if (dm.gi != null && a.garages?.[dm.gi]) { const gr = a.garages[dm.gi]; if (gr.ring.length !== r2.length) delete gr.open; gr.ring = r2; } // 形を直した（角の数が変わったらシャッターの辺は選び直し）
-      else a.garages = [...(a.garages || []), { ring: r2, h: dm.h }];
+      else a.garages = [...(a.garages || []), dm.porch ? { ring: r2, h: dm.h, kind: 'porch' } : { ring: r2, h: dm.h }];
       persist(b); C.applyHeights(); C.refreshAll(); C.selectBuilding(b.id);
-      toast(dm.gi != null ? `ビルトインガレージ${dm.gi + 1}の形を直しました` : `ビルトインガレージを追加しました（${a.garages.length}か所目）`);
+      const nm = dm.porch ? 'ポーチ' : 'ビルトインガレージ';
+      toast(dm.gi != null ? `${dm.label}の形を直しました` : `${nm}を追加しました${dm.porch ? '。玄関ドアは「窓を追加」の「壁」でポーチの壁を選んで付けます' : ''}`);
       return;
     }
     if (dm.kind === 'plan') addPlan(ring, null, Number($('planH').value) || 9);
@@ -2192,7 +2236,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=193`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=194`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2205,7 +2249,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=193`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=194`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2569,6 +2613,7 @@ export function initFeatures(C) {
   }
 
   function windowGeom(b, w) {
+    if (w.gar) { const g = porchGeom(b, w); if (g) return { ...g, z: b.base + w.h }; } // ポーチの奥・横の壁（ポーチがなくなったら、向きで外周の壁に付ける）
     const ring = ringAt(b, w.h);
     const pw = placeWindow(ring, w.az, (w.pos ?? 50) / 100, Number.isInteger(w.edge) && w.edge < ring.length ? w.edge : null);
     if (!pw) return null;
@@ -2582,6 +2627,7 @@ export function initFeatures(C) {
     for (const w of wallList(ringAt(b, Number($('winH').value) || 1.5)).filter((w) => azDiff(w.az, az) <= 45).sort((p, q) => q.len - p.len)) {
       const o = el('option', null, `${dirName(w.az)}向きの壁（${w.az.toFixed(0)}°・長さ${w.len.toFixed(1)}m）`); o.value = String(w.i); sel.append(o);
     }
+    for (const pw of porchWalls(b, Number($('winH').value) || 1.5)) { const o = el('option', null, pw.label); o.value = pw.v; sel.append(o); }
     if (b.id === wallHostId && prev !== '' && [...sel.options].some((o) => o.value === prev)) sel.value = prev;
     wallHostId = b.id;
   }
@@ -2608,8 +2654,10 @@ export function initFeatures(C) {
       const h = Number($('winH').value) || 1.5;
       const ring = ringAt(b, h);
       const v = $('winWall').value;
-      const i = v !== '' ? Number(v) : placeWindow(ring, Number($('winAz').value), 0.5, null)?.edge;
-      if (Number.isInteger(i) && i >= 0 && i < ring.length) {
+      const pw = /^g/.test(v) ? porchWalls(b, null).find((x) => x.v === v) : null;
+      const i = pw ? null : v !== '' ? Number(v) : placeWindow(ring, Number($('winAz').value), 0.5, null)?.edge;
+      if (pw) { const a = (pw.az * Math.PI) / 180; seg = { p: pw.e.p, q: pw.e.q, nx: Math.sin(a), ny: Math.cos(a), z0: b.base, z1: b.base + pw.G.h, inner: true }; }
+      else if (Number.isInteger(i) && i >= 0 && i < ring.length) {
         const p = ring[i], q = ring[(i + 1) % ring.length];
         const w = wallList(ring).find((x) => x.i === i);
         const a = ((w?.az ?? 0) * Math.PI) / 180;
@@ -2638,11 +2686,14 @@ export function initFeatures(C) {
     const h = Number($('winH').value), az = Number($('winAz').value), pos = Number($('winPos').value);
     if (!(h >= 0 && h <= 300)) { toast('窓の高さは0〜300mで入力してください'); return; }
     const list = S.windows[b.id] || (S.windows[b.id] = []);
-    const edge = $('winWall').value === '' ? null : Number($('winWall').value);
+    const wv = $('winWall').value;
     const t = $('winType').value in WIN_TYPES ? $('winType').value : 'haki';
     const ww = Number($('winW').value), wh = Number($('winHt').value);
     if (!okDim(ww) || !okDim(wh)) { toast('窓の幅・高さは0.2〜10mで入力してください'); return; }
-    list.push({ id: uid('w'), name: ($('winName').value || '').trim().slice(0, 20) || `${dirName(az)}の${WIN_TYPES[t].name}${list.length + 1}`, t, h, az, pos: Math.max(0, Math.min(100, pos || 50)), edge, ww, wh });
+    const nw = { id: uid('w'), name: ($('winName').value || '').trim().slice(0, 20) || `${dirName(az)}の${WIN_TYPES[t].name}${list.length + 1}`, t, h, az, pos: Math.max(0, Math.min(100, pos || 50)), edge: null, ww, wh };
+    setWinWall(nw, wv);
+    if (nw.gar) { const pw = porchWalls(b, null).find((x) => x.gi === nw.gar.gi && x.ei === nw.gar.ei); if (pw) { nw.az = Math.round(pw.az); if (!($('winName').value || '').trim()) nw.name = `${garLabel(b, pw.gi)}の${WIN_TYPES[t].name}`; } }
+    list.push(nw);
     $('winName').value = ''; winHlOn = false; saveWin();
     save(WIN_LAST_KEY, { az, t, h, pos: Math.max(0, Math.min(100, pos || 50)), f: winFloor });
     renderWindows(); C.scheduleDraw();
@@ -2726,7 +2777,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=193`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=194`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -2829,10 +2880,11 @@ export function initFeatures(C) {
     }
     for (const G of garagesOf(b)) for (const e of G.edges) if (e.outer && wd[e.dir] != null) wd[e.dir] = Math.max(0, wd[e.dir] - e.L * G.h); // ガレージの外側の壁は除く
     let aWin = 0, aDoor = 0;
-    for (const w of S.windows[b.id] || []) { const g = windowGeom(b, w); if (!g || inGarage(b, g)) continue; const d = winDims(w); if (isDoor(w)) aDoor += d.w * d.h; else aWin += d.w * d.h; }
+    let aWinP = 0, aDoorP = 0; // ポーチの壁の窓・ドア
+    for (const w of S.windows[b.id] || []) { const g = windowGeom(b, w); if (!g || inGarage(b, g)) continue; const d = winDims(w), A = d.w * d.h; if (g.gar) { if (isDoor(w)) aDoorP += A; else aWinP += A; } else if (isDoor(w)) aDoor += A; else aWin += A; }
     if (cfg.winAOv) aWin = cfg.winAOv;
     const gA = garagesOf(b).reduce((t, G) => t + G.area, 0); if (gA && floors.length) floors[0] = Math.max(0, floors[0] - gA); // 1階の床面積はガレージを除く
-    return { env, floors, gA, wd: DIR8.filter((k) => wd[k] > 0.05).map((k) => [k, wd[k]]), aWin, aDoor, gable: Math.max(0, env.walls - Object.values(wd).reduce((t, v) => t + v, 0)) };
+    return { env, floors, gA, gName: garKinds(b), aWinP, aDoorP, wd: DIR8.filter((k) => wd[k] > 0.05).map((k) => [k, wd[k]]), aWin, aDoor, gable: Math.max(0, env.walls - Object.values(wd).reduce((t, v) => t + v, 0)) };
   }
   const xSat = (T, rh) => { const es = 6.1078 * Math.pow(10, (7.5 * T) / (T + 237.3)); const e = (es * rh) / 100; return (622 * e) / (1013.25 - e); }; // g/kg
   function loadPanel(b, list) {
@@ -2906,7 +2958,7 @@ export function initFeatures(C) {
         k++;
         const g = windowGeom(b, w); if (!g) continue;
         if (inGarage(b, g)) continue; // ガレージの壁の窓・シャッターは冷暖房負荷に入れない
-        if (isDoor(w)) { const dd = winDims(w); doors.push({ w, area: dd.w * dd.h }); continue; } // 玄関ドア：熱貫流だけ
+        if (isDoor(w)) { const dd = winDims(w); doors.push({ w, g, area: dd.w * dd.h }); continue; } // 玄関ドア：熱貫流だけ
         const d = winDims(w);
         let hr = heatGet(g, d, st);
         if (!hr) { res.replaceChildren(el('div', 'heat-sub', `窓の日射を計算中…（${k}/${list.length}）`)); hr = await heatRun(g, d, st); w.heat = 1; }
@@ -2923,13 +2975,15 @@ export function initFeatures(C) {
       // 窓・ドアの面積（窓面積を手で直したときは、付けた窓の割合で増減する）
       const aWin0 = data.wins.reduce((t, x) => t + x.area, 0), kWin = cfg.winAOv && aWin0 > 0 ? cfg.winAOv / aWin0 : 1;
       const aWin = aWin0 * kWin, aDoor = data.doors.reduce((t, x) => t + x.area, 0);
-      const wallNet = Math.max(0, env.walls - aWin - aDoor);
+      // ポーチの奥・横の壁に付けた窓・ドアは、外壁でなく「ポーチとの間の壁」から引く
+      const aIn = data.wins.reduce((t, x) => t + (x.g?.gar ? x.area * kWin : 0), 0) + data.doors.reduce((t, x) => t + (x.g?.gar ? x.area : 0), 0);
+      const wallNet = Math.max(0, env.walls - aWin - aDoor + aIn), gWallNet = Math.max(0, env.gWall - aIn);
       /** 部位ごとの「U値×面積（×温度差係数）」の合計 W/K。sp を渡すとその等級の値（窓・ドアもその等級の値）で計算 */
       const lossOf = (sp) => {
         const uW = sp ? sp.wall : cfg.uW, uC = sp ? sp.ceil : cfg.uC, uR = sp ? sp.ceil : cfg.uR, uF = sp ? sp.floor : cfg.uF;
         const parts = {
           wall: uW * wallNet, top: (env.roofIns ? uR : uC) * env.top, lower: uC * env.lowerRoof, floor: uF * FLOOR_H * env.floor,
-          gWall: uW * env.gWall, gCeil: uC * env.gCeil, // ガレージとの間の壁・ガレージの上の床（温度差係数1.0）
+          gWall: uW * gWallNet, gCeil: uC * env.gCeil, // ガレージ・ポーチとの間の壁・ガレージの上の床（温度差係数1.0）
           ovh: uC * env.ovh, // 張り出した床（ポーチの上など）：天井断熱の扱い・温度差係数1.0
           win: data.wins.reduce((t, x) => t + (sp ? sp.win : winU(x.w)) * x.area, 0) * kWin,
           door: data.doors.reduce((t, x) => t + (sp ? sp.door : winU(x.w)) * x.area, 0),
@@ -2938,7 +2992,7 @@ export function initFeatures(C) {
         return { parts, tot, ua: tot / env.total };
       };
       const LS = lossOf(null);
-      envLine.textContent = `外皮面積 ${env.total.toFixed(1)}㎡（壁${env.roofIns ? '・妻壁' : ''} ${env.walls.toFixed(1)}〔うち窓 ${aWin.toFixed(1)}${cfg.winAOv ? '（手入力）' : ''}・ドア ${aDoor.toFixed(1)}〕・${env.roofIns ? '屋根（勾配）' : '天井'} ${env.top.toFixed(1)}・下の階の屋上の天井 ${env.lowerRoof.toFixed(1)}・床 ${env.floor.toFixed(1)}${env.ovh > 0.05 ? `・張り出した床（ポーチの上など） ${env.ovh.toFixed(1)}` : ''}${env.gCeil ? `・ガレージとの間の壁 ${env.gWall.toFixed(1)}・ガレージの上の床 ${env.gCeil.toFixed(1)}` : ''}）→ 計算したUA値 ${LS.ua.toFixed(2)}／気積 ${V.toFixed(0)}㎥ → 換気 ${Q.toFixed(0)}㎥/h${!env.hasRoof && cfg.ins === 'roof' ? '（この建物は屋根の形がないので平らな天井で計算）' : ''}`;
+      envLine.textContent = `外皮面積 ${env.total.toFixed(1)}㎡（壁${env.roofIns ? '・妻壁' : ''} ${env.walls.toFixed(1)}〔うち窓 ${aWin.toFixed(1)}${cfg.winAOv ? '（手入力）' : ''}・ドア ${aDoor.toFixed(1)}〕・${env.roofIns ? '屋根（勾配）' : '天井'} ${env.top.toFixed(1)}・下の階の屋上の天井 ${env.lowerRoof.toFixed(1)}・床 ${env.floor.toFixed(1)}${env.ovh > 0.05 ? `・張り出した床（ポーチの上など） ${env.ovh.toFixed(1)}` : ''}${env.gCeil ? `・${garKinds(b)}との間の壁 ${env.gWall.toFixed(1)}・${garKinds(b)}の上の床 ${env.gCeil.toFixed(1)}` : ''}）→ 計算したUA値 ${LS.ua.toFixed(2)}／気積 ${V.toFixed(0)}㎥ → 換気 ${Q.toFixed(0)}㎥/h${!env.hasRoof && cfg.ins === 'roof' ? '（この建物は屋根の形がないので平らな天井で計算）' : ''}`;
       const xiH = xSat(season.tH, cfg.rhH), xiC = xSat(season.tC, cfg.rhC);
       // 窓の日射は等級で変わらないので、先に1時間ごとに出しておく
       const solArr = new Float32Array(8760);
@@ -2959,7 +3013,7 @@ export function initFeatures(C) {
       // 熱容量 kJ/K（cW：外壁の部位の熱容量）
       const capOf = (cW) => {
         if (!cfg.cap) return cfg.capV * env.fa;
-        const body = CAP_CEIL * (env.top + env.lowerRoof + env.gCeil + env.ovh) + cW * (wallNet + env.gWall) + CAP_FLOOR * env.floor + CAP_IN * env.fa + (cfg.cap === 'mass' ? CAP_DOMA * env.fa1 : 0);
+        const body = CAP_CEIL * (env.top + env.lowerRoof + env.gCeil + env.ovh) + cW * (wallNet + gWallNet) + CAP_FLOOR * env.floor + CAP_IN * env.fa + (cfg.cap === 'mass' ? CAP_DOMA * env.fa1 : 0);
         return body * (1 + CAP_FURN);
       };
       const capNow = capOf(GRADE_SPEC[cfg.spec]?.cW ?? 10.375);
@@ -3140,12 +3194,18 @@ export function initFeatures(C) {
   }
   /** 登録済みの窓の変更欄。高さ・位置は動かしている間も3D表示に反映し、「完了」で日照時間を計算し直す */
   function windowEditor(w) {
-    const orig = { name: w.name, t: w.t, h: w.h, pos: w.pos, ww: w.ww, wh: w.wh, az: w.az, edge: w.edge };
+    const orig = { name: w.name, t: w.t, h: w.h, pos: w.pos, ww: w.ww, wh: w.wh, az: w.az, edge: w.edge, gar: w.gar ? { ...w.gar } : undefined };
     const host = winHost();
     // 設置する壁：その高さの外周のすべての壁から選ぶ。選ぶと窓の向きも壁の向きに合わせる
     const wall = el('select');
     const hlWall = () => {
       if (!host) return;
+      const pw = /^g/.test(wall.value) ? porchWalls(host, null).find((x) => x.v === wall.value) : null;
+      if (pw) {
+        const a = (pw.az * Math.PI) / 180, seg = { p: pw.e.p, q: pw.e.q, nx: Math.sin(a), ny: Math.cos(a), z0: host.base, z1: host.base + pw.G.h, inner: true };
+        map.getSource('wall-hl')?.setData({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [S.proj.toLL(...seg.p), S.proj.toLL(...seg.q)] } }] });
+        C.V?.setWallHighlight?.(seg); return;
+      }
       const ring = ringAt(host, w.h), i = Number(wall.value);
       const wi = wallList(ring).find((x) => x.i === i); if (!wi) return;
       const a = (wi.az * Math.PI) / 180, lv = host.levelParts?.find((x) => host.base + w.h >= x.base - 1e-6 && host.base + w.h < x.top);
@@ -3158,13 +3218,18 @@ export function initFeatures(C) {
       if (!host) return;
       const ring = ringAt(host, w.h), cur = host && windowGeom(host, w)?.edge;
       for (const x of wallList(ring).sort((p, q) => p.az - q.az)) { const o = el('option', null, `${dirName(x.az)}向きの壁（${x.az.toFixed(0)}°・長さ${x.len.toFixed(1)}m）`); o.value = String(x.i); wall.append(o); }
-      if (Number.isInteger(cur)) wall.value = String(cur);
+      for (const pw of porchWalls(host, w.h)) { const o = el('option', null, pw.label); o.value = pw.v; wall.append(o); }
+      const gv = w.gar && `g${w.gar.gi}:${w.gar.ei}`;
+      if (gv && [...wall.options].some((o) => o.value === gv)) wall.value = gv;
+      else if (Number.isInteger(cur)) wall.value = String(cur);
     };
     fillWall();
     wall.addEventListener('change', () => {
+      const pw = /^g/.test(wall.value) && host ? porchWalls(host, null).find((x) => x.v === wall.value) : null;
+      if (pw) { setWinWall(w, wall.value); w.az = Math.round(pw.az); live(); hlWall(); return; }
       const i = Number(wall.value), wi = host && wallList(ringAt(host, w.h)).find((x) => x.i === i);
       if (!wi) return;
-      w.edge = i; w.az = Math.round(wi.az); live(); hlWall();
+      delete w.gar; w.edge = i; w.az = Math.round(wi.az); live(); hlWall();
     });
     const box = el('div', 'win-edit');
     const name = el('input'); name.type = 'text'; name.maxLength = 20; name.value = w.name;
@@ -3199,7 +3264,7 @@ export function initFeatures(C) {
       if (!okDim(Number(ww.value)) || !okDim(Number(wh.value))) { toast('窓の幅・高さは0.2〜10mで入力してください'); return; }
       selWin = null; saveWin(); renderWindows(); C.scheduleDraw(); // 変更が終わったら、青い選択の表示も終える
     });
-    cancel.addEventListener('click', () => { Object.assign(w, orig); for (const k of ['t', 'ww', 'wh', 'edge']) if (orig[k] === undefined) delete w[k]; selWin = null; saveWin(); renderWindows(); C.scheduleDraw(); });
+    cancel.addEventListener('click', () => { Object.assign(w, orig); for (const k of ['t', 'ww', 'wh', 'edge', 'gar']) if (orig[k] === undefined) delete w[k]; selWin = null; saveWin(); renderWindows(); C.scheduleDraw(); });
     row.append(ok, cancel);
     box.append(lab('名前', name), lab('設置する壁', wall), lab('窓の種類', type), lab('幅（m）', ww), lab('高さ（m）', wh), floors, lab('中心の高さ（地面から・m）', h), lab('壁の上の位置（外から見て左端0〜右端100）', posRow(pos, posV)));
     row.classList.add('win-edit-btns'); box._btns = row; // 完了・やめるは、カードのいちばん下（窓の熱の出入りの欄の下）に置く
@@ -3242,7 +3307,7 @@ export function initFeatures(C) {
       for (const w of ws) {
         const g = windowGeom(b, w); if (!g) continue;
         const d = winDims(w), cells = [], st = winLight(g, winSamples(g, d), sun, cells);
-        list.push({ id: w.id, x: g.x, y: g.y, z: g.z, normalAz: g.normalAz, ww: d.w, wh: d.h, lit: st === 2, part: st === 1, cells: st === 1 ? cells : null, sel: w.id === selWin });
+        list.push({ id: w.id, x: g.x, y: g.y, z: g.z, normalAz: g.normalAz, ww: d.w, wh: d.h, lit: st === 2, part: st === 1, cells: st === 1 ? cells : null, sel: w.id === selWin, inner: !!g.gar });
       }
     }
     for (const it of list) { const mk = document.querySelector(`.win-marker[data-wid="${it.id}"]`); mk?.classList.toggle('lit', it.lit); mk?.classList.toggle('part', it.part); }

@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=193';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=193';
-import { initFeatures, noteSaved } from './features.js?v=193';
-import { createView3D, RADIUS_3D } from './view3d.js?v=193';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=194';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=194';
+import { initFeatures, noteSaved } from './features.js?v=194';
+import { createView3D, RADIUS_3D } from './view3d.js?v=194';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -604,13 +604,13 @@ function envRows(b, dl) {
   F.envInfo(b).then((r) => {
     if (S.selected !== b) return;
     const f1 = (v) => v.toFixed(1);
-    dF.textContent = r.floors.map((a, i) => `${i + 1}階 ${f1(a)}㎡`).join('・') + `・延床 ${f1(r.floors.reduce((t, a) => t + a, 0))}㎡` + (r.gA ? `（ビルトインガレージ ${f1(r.gA)}㎡を除く）` : '');
+    dF.textContent = r.floors.map((a, i) => `${i + 1}階 ${f1(a)}㎡`).join('・') + `・延床 ${f1(r.floors.reduce((t, a) => t + a, 0))}㎡` + (r.gA ? `（${r.gName === 'ガレージ' ? 'ビルトインガレージ' : r.gName} ${f1(r.gA)}㎡を除く）` : '');
     const e = r.env;
     dE.textContent = [
       `外壁 ${f1(e.walls)}㎡（${r.wd.map(([k, v]) => `${k} ${f1(v)}`).join('・')}${r.gable > 0.05 ? `・妻壁 ${f1(r.gable)}` : ''}。うち窓 ${f1(r.aWin)}・ドア ${f1(r.aDoor)}）`,
       `${e.roofIns ? '屋根（勾配面）' : '天井'} ${f1(e.top)}㎡`,
       e.lowerRoof > 0.05 ? `下の階の屋上の天井 ${f1(e.lowerRoof)}㎡` : '',
-      e.gCeil > 0.05 ? `ガレージとの間の壁 ${f1(e.gWall)}㎡／ガレージの上の床（天井断熱） ${f1(e.gCeil)}㎡` : '',
+      e.gCeil > 0.05 ? `${r.gName}との間の壁 ${f1(e.gWall)}㎡${r.aWinP + r.aDoorP > 0.05 ? `（うち窓 ${f1(r.aWinP)}・ドア ${f1(r.aDoorP)}）` : ''}／${r.gName}の上の床（天井断熱） ${f1(e.gCeil)}㎡` : '',
       `床 ${f1(e.floor)}㎡`,
       e.ovh > 0.05 ? `張り出した床（ポーチの上など・天井断熱） ${f1(e.ovh)}㎡` : '',
       `合計 ${f1(e.total)}㎡`,

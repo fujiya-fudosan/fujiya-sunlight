@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ } from './shadow.js?v=193';
-import { sunLight } from './sun.js?v=193';
+import { roofFacets, planeZ } from './shadow.js?v=194';
+import { sunLight } from './sun.js?v=194';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -198,6 +198,16 @@ export function createView3D(C) {
     if (enabled) map.triggerRepaint();
   }
 
+  /** ポーチの中に描くもの用：開口の印（ステンシル）がある所だけに描く材質（元の材質ごとに1つ作って使い回す） */
+  const stCache = new Map();
+  function inStencil(mat) {
+    if (!stCache.has(mat)) {
+      const m = mat.clone();
+      Object.assign(m, { stencilWrite: true, stencilRef: 0x80, stencilFuncMask: 0x80, stencilWriteMask: 0, stencilFunc: THREE.EqualStencilFunc });
+      stCache.set(mat, m);
+    }
+    return stCache.get(mat);
+  }
   /** 窓を壁に描く（日が当たっている窓は黄色、当たらない窓は灰色） */
   function setWindows(list) {
     if (!winGroup) return;
@@ -205,6 +215,11 @@ export function createView3D(C) {
     lastWins = list;
     const g0 = S.groundZ ?? 0;
     for (const w of list) {
+      const n0 = winGroup.children.length;
+      drawWin(w);
+      for (const o of winGroup.children.slice(n0)) o.userData.wid = w.id; // 窓ごとの部品に印を付ける
+    }
+    function drawWin(w) {
       const a = (w.normalAz * Math.PI) / 180, nx = Math.sin(a), ny = Math.cos(a);
       const W = w.ww || 1.69, H = w.wh || 2.03;
       const px = w.x - nx * 0.22, py = w.y - ny * 0.22, pz = w.z - g0; // 壁面のすぐ外側
@@ -218,12 +233,15 @@ export function createView3D(C) {
           winGroup.add(place(new THREE.Mesh(winGeo, lit ? winLit : winDark), px + tx * u * W, py + ty * u * W, pz + v * H, W / 3 + 0.01, H / 3 + 0.01));
         }
         const f = place(new THREE.Object3D(), px, py, pz, W, H); f.add(new THREE.LineSegments(winEdge, winFrame)); winGroup.add(f); // 窓の枠
-        continue;
+        return;
       }
       const m = place(new THREE.Mesh(winGeo, w.lit ? winLit : w.part ? winPart : winDark), px, py, pz, W, H);
       m.add(new THREE.LineSegments(winEdge, winFrame)); // 窓の枠
       winGroup.add(m);
     }
+    // ポーチの奥の壁の窓・ドア：ポーチの中を描いたあと、開口から見える部分だけに描く
+    for (const w of list) if (w.inner) winGroup.children.filter((o) => o.userData.wid === w.id).forEach((o) => o.traverse((c) => { if (c.material) { c.material = inStencil(c.material); c.renderOrder = c.isLineSegments ? 22.6 : 22.5; } }));
+
     if (enabled) map.triggerRepaint();
   }
 
@@ -237,10 +255,10 @@ export function createView3D(C) {
       const z0 = seg.z0 - g0, z1 = seg.z1 - g0;
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute([px, py, z0, qx, qy, z0, qx, qy, z1, px, py, z0, qx, qy, z1, px, py, z1], 3));
-      hlGroup.add(new THREE.Mesh(geo, hlMat));
+      const hm = new THREE.Mesh(geo, seg.inner ? inStencil(hlMat) : hlMat); if (seg.inner) hm.renderOrder = 22.5; hlGroup.add(hm); // ポーチの中の壁は開口から見える所だけ
       const lg = new THREE.BufferGeometry();
       lg.setAttribute('position', new THREE.Float32BufferAttribute([px, py, z0, qx, qy, z0, qx, qy, z1, px, py, z1, px, py, z0], 3));
-      hlGroup.add(new THREE.Line(lg, hlLine));
+      const hl = new THREE.Line(lg, seg.inner ? inStencil(hlLine) : hlLine); if (seg.inner) hl.renderOrder = 22.6; hlGroup.add(hl);
     }
     if (enabled) map.triggerRepaint();
   }
@@ -283,7 +301,7 @@ export function createView3D(C) {
   const garShade = (hex) => new THREE.MeshBasicMaterial({ color: hex, side: THREE.DoubleSide,
     stencilWrite: true, stencilRef: SB, stencilFuncMask: SB, stencilWriteMask: 0, stencilFunc: THREE.EqualStencilFunc });
   const garBack = garShade(0x9c978e), garSide = garShade(0xb9b3a8), garCeil = garShade(0x7d7973), garFloor = garShade(0xc4c0b6);
-  const garClear = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
+  const garClear = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false, side: THREE.DoubleSide, transparent: true, // 半透明の物（壁の青い印など）を描き終えてから印を消す
     stencilWrite: true, stencilRef: 0, stencilFuncMask: SB, stencilWriteMask: SB, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp, stencilZFail: THREE.ReplaceStencilOp });
   let hasStencil = null;
   function garInside(o, g0) {
