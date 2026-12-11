@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=212';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=212';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=213';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=213';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -445,17 +445,21 @@ export function initFeatures(C) {
   function focusScenario(sc) {
     if (!sc) return false;
     const pts = [];
-    for (const id of Object.keys(sc.changes || {})) {
-      const b = S.byId.get(id); if (!b) continue;
-      for (const [x, y] of b.xy) pts.push(S.proj.toLL(x, y));
+    // 計画建物があれば計画建物だけに寄せる（離れた既存建物の変更まで入れると遠くなる）。なければ変えた建物に寄せる
+    for (const a of sc.added || []) if (!a.ex) for (const p of a.ring || []) pts.push(p);
+    if (!pts.length) {
+      for (const id of Object.keys(sc.changes || {})) {
+        const b = S.byId.get(id); if (!b) continue;
+        for (const [x, y] of b.xy) pts.push(S.proj.toLL(x, y));
+      }
+      for (const a of sc.added || []) for (const p of a.ring || []) pts.push(p);
     }
-    for (const a of sc.added || []) for (const p of a.ring || []) pts.push(p);
     if (!pts.length) return false;
     let w = Infinity, so = Infinity, e = -Infinity, n = -Infinity;
     for (const [lng, lat] of pts) { w = Math.min(w, lng); e = Math.max(e, lng); so = Math.min(so, lat); n = Math.max(n, lat); }
     const pad = C.mapPadding();
-    const m = 60; // 建物の周りの余白（画面のピクセル）
-    map.fitBounds([[w, so], [e, n]], { padding: { top: pad.top + m, left: pad.left + m, right: pad.right + m, bottom: pad.bottom + m }, maxZoom: 19.5, duration: 700 });
+    const m = 30; // 建物の周りの余白（画面のピクセル）
+    map.fitBounds([[w, so], [e, n]], { padding: { top: pad.top + m, left: pad.left + m, right: pad.right + m, bottom: pad.bottom + m }, maxZoom: 20.5, duration: 700 });
     return true;
   }
   // 検討プランを選んだら、そのプランで変えた建物・追加した建物を地図の中心に寄せる。
@@ -2289,7 +2293,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=212`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=213`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2302,7 +2306,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=212`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=213`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2973,7 +2977,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=212`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=213`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
