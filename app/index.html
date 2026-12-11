@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=264" rel="stylesheet">
+<link href="style.css?v=265" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -114,6 +114,7 @@
           <label class="inline">窓<select id="scenWin"></select></label>
           <label class="inline" id="scenWinURow" hidden>U値<input id="scenWinU" type="number" min="0.3" max="7" step="0.01" class="heat-eta" value="2.33">W/㎡K</label>
           <label class="inline">玄関ドア<select id="scenDoor"></select></label>
+          <label class="inline" id="scenDoorURow" hidden>U値<input id="scenDoorU" type="number" min="0.3" max="7" step="0.01" class="heat-eta" value="2.04">W/㎡K</label>
         </div>
         <p class="hint">新規作成するプランの断熱性能です。そのプランで付けた窓・玄関ドアのU値と、冷暖房負荷のUA値の初期値になります（あとから窓ごと・建物ごとに変えられます）。</p>
         <div id="scenPerfEdit" class="row wrap scen-perf cur" hidden>
@@ -122,6 +123,7 @@
           <label class="inline">窓<select id="curWin"></select></label>
           <label class="inline" id="curWinURow" hidden>U値<input id="curWinU" type="number" min="0.3" max="7" step="0.01" class="heat-eta" value="2.33">W/㎡K</label>
           <label class="inline">玄関ドア<select id="curDoor"></select></label>
+          <label class="inline" id="curDoorURow" hidden>U値<input id="curDoorU" type="number" min="0.3" max="7" step="0.01" class="heat-eta" value="2.04">W/㎡K</label>
         </div>
         <div id="scenTools" class="row wrap" hidden>
           <button id="scenCopy" type="button">複製</button>
@@ -616,6 +618,6 @@
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=264"></script>
+<script type="module" src="app.js?v=265"></script>
 </body>
 </html>
