@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=199';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=199';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=200';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=200';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2236,7 +2236,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=199`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=200`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2249,7 +2249,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=199`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=200`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2479,7 +2479,7 @@ export function initFeatures(C) {
     const dsel = accSel(INNER, acc0.dk), nsel = accSel(INNER, acc0.nk), osel = accSel(OUTER, acc0.ok, (k) => k === 'shutter' && !canShutter);
     const iF = num(acc0.dFv.toFixed(2), '0.05', '1', '0.05'), oF = num(acc0.oFv.toFixed(2), '0.05', '1', '0.05');
     // 窓ごとに直した項目は記録しておき、一括設定で上書きしないようにする（day：内側・昼、night：内側・夜、out：外側）
-    const man = (...ks) => { w.manAcc = { ...(w.manAcc || {}) }; for (const k of ks) w.manAcc[k] = true; };
+    const man = (...ks) => { w.manAcc = { ...(w.manAcc || {}) }; for (const k of ks) w.manAcc[k] = true; accTags(w); C.scheduleDraw(); }; // 窓名の横と3Dの印もすぐ出す
     const chk = (on, dis, key) => { const c = el('input'); c.type = 'checkbox'; c.checked = on; c.disabled = dis; c.title = '使う（外しても種類と倍率は残ります）'; c.addEventListener('change', () => { if (c.checked) delete w[key]; else w[key] = true; if (key === 'innOff') man('day', 'night'); else man('out'); rebuild(); }); return c; };
     const ic = chk(!w.innOff, acc0.dk === 'none' && acc0.nk === 'none', 'innOff'), oc = chk(!w.outOff, acc0.ok === 'none', 'outOff');
     oF.disabled = acc0.ok === 'shutter' || acc0.ok === 'none'; iF.disabled = acc0.dk === 'none';
@@ -2615,6 +2615,16 @@ export function initFeatures(C) {
     return wrap;
   }
 
+  /** 窓名の横の「内側 個別」「外側 個別」（一括設定のあとに窓ごとに変えた付属部材）。head を省くと画面の窓のカードを探して付け直す */
+  function accTags(w, head) {
+    head ||= document.querySelector(`#winList .win-card[data-wid="${w.id}"] .win-head`); if (!head) return;
+    head.querySelectorAll('.acc-tag').forEach((x) => x.remove());
+    if (S.viewOnly || isDoor(w)) return;
+    const at = head.querySelector('button'); // 「変更」「削除」の前に入れる
+    const add = (cls, t) => head.insertBefore(el('span', `acc-tag ${cls}`, t), at);
+    if (w.manAcc?.day || w.manAcc?.night) add('in', '内側 個別');
+    if (w.manAcc?.out) add('out', '外側 個別');
+  }
   /** 窓の付属部材をまとめて設定する欄（玄関ドア以外。対象は向きで絞れる）。窓ごとの設定はあとから個別に直せる */
   let bulkOpen = false;
   function bulkAccBox(b, list) {
@@ -2786,11 +2796,8 @@ export function initFeatures(C) {
         const edit = el('button', 'mini', '変更'); edit.type = 'button';
         const del = el('button', 'mini', '削除'); del.type = 'button';
         del.addEventListener('click', () => { S.windows[b.id] = list.filter((x) => x !== w); saveWin(); renderWindows(); });
-        if (!S.viewOnly && !isDoor(w)) { // 一括設定のあとに窓ごとに変えた付属部材（内側・外側）
-          if (w.manAcc?.day || w.manAcc?.night) head.append(el('span', 'acc-tag in', '内側 個別'));
-          if (w.manAcc?.out) head.append(el('span', 'acc-tag out', '外側 個別'));
-        }
         head.append(edit, del);
+        card.dataset.wid = w.id; accTags(w, head);
         const bar = el('div', 'timeline-bar');
         const span = S.times.sunset - S.times.sunrise;
         for (const seg of tl) { const s = el('span', seg.st === 2 ? 'sun' : seg.st === 1 ? 'part' : 'shade'); s.style.width = `${((seg.to - seg.from) / span) * 100}%`; bar.append(s); }
@@ -2822,7 +2829,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=199`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=200`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
