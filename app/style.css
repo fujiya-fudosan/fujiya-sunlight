@@ -478,3 +478,5 @@ body:not(.viewer) .win-marker { cursor: pointer; pointer-events: auto; }
 .look-grp { display: inline-flex; gap: 4px; align-items: center; }
 .look-lab { font-size: 12px; color: #5b6166; margin-right: 2px; }
 .look-bar button.mini { min-width: 44px; }
+.look-bar button.mini, .look-lab { white-space: nowrap; }
+.look-bar { width: max-content; max-width: calc(100% - 40px); }
