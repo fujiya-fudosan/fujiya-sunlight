@@ -505,3 +505,7 @@ body.viewer .win-card .mini.look-btn { display: inline-block !important; }
   .look-bar .look-lab { display: block; flex-basis: 100%; text-align: left; font-size: 11px; color: #3d5a50; font-weight: 600; margin: 2px 0 0; }
   .look-grp { justify-content: flex-start; }
 }
+/* たたんだ小窓：「▼操作」を案内の横に並べて、「元の視点に戻る」と重ならないようにする */
+.look-bar.folded .look-fold { position: static; order: 2; }
+.look-bar.folded #lookMsg { padding-right: 0; order: 1; }
+.look-bar.folded #lookBack { order: 3; }
