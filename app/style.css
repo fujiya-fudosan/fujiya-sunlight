@@ -481,3 +481,5 @@ body:not(.viewer) .win-marker { cursor: pointer; pointer-events: auto; }
 .look-bar button.mini, .look-lab { white-space: nowrap; }
 .look-bar { width: max-content; max-width: calc(100% - 40px); }
 .look-h { width: 58px; padding: 2px 4px; margin: 0 2px; }
+body.viewer .win-card .mini.look-btn { display: inline-block !important; }
+body.viewer .look-bar { top: 64px; bottom: auto; } /* お客様用は下に日当たりの欄が重なるので上に出す */
