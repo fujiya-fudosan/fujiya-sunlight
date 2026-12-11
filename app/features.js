@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=253';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=253';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=254';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=254';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1501,9 +1501,40 @@ export function initFeatures(C) {
     let outer = Math.hypot(f[0] - l[0], f[1] - l[1]) < 1e-6 ? o0.slice(0, -1) : o0.slice(); // 閉じた形（最初＝最後）のときだけ最後の点を除く
     // 細い壁（幅12cm未満のすき間・はみ出し）を消す：縦・横の座標が12cm以内の辺は同じ線にそろえる（1つ目の形の辺を優先）
     outer = desliver(outer, toXY(pieces[0].ring)[0]);
+    outer = orthoXY(cleanXY(outer), longestAngle(toXY(pieces[0].ring)[0])); // 少しだけ傾いた辺を、縦・横の向きにそろえる
     const clean = cleanXY(outer);
     if (clean.length < 3) return { err: '形が小さすぎます' };
     return { ring: clean.map(([x, y]) => S.proj.toLL(x, y)), holes: acc[0].length > 1 };
+  }
+  /**
+   * 建物の向き th から15°以内に傾いた辺を、その向きか直角の向きにそろえ、角をつなぎ直す（XY）。辺の真ん中の位置は変えない。
+   * 15°より大きく傾いた辺（わざと斜めにした辺）はそのまま
+   */
+  function orthoXY(xy, th) {
+    const n = xy.length; if (n < 4) return xy;
+    const TOL = (15 * Math.PI) / 180;
+    const lines = xy.map((p, i) => {
+      const q = xy[(i + 1) % n], dx = q[0] - p[0], dy = q[1] - p[1], L = Math.hypot(dx, dy), m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+      if (L < 1e-6) return { m, d: [1, 0] };
+      let a = Math.atan2(dy, dx), d = [dx / L, dy / L];
+      const rel = ((a - th) % (Math.PI / 2) + Math.PI / 2) % (Math.PI / 2), off = Math.min(rel, Math.PI / 2 - rel);
+      if (off > 1e-9 && off <= TOL) { a = rel <= Math.PI / 4 ? a - rel : a + (Math.PI / 2 - rel); d = [Math.cos(a), Math.sin(a)]; }
+      return { m, d };
+    });
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const A = lines[(i - 1 + n) % n], B = lines[i], den = A.d[0] * B.d[1] - A.d[1] * B.d[0];
+      if (Math.abs(den) < 1e-6) { // 平行（ずれた段差）：元の角を、それぞれの線に下ろした2点でつなぐ
+        const v = xy[i], pa = ((v[0] - A.m[0]) * A.d[0] + (v[1] - A.m[1]) * A.d[1]), pb = ((v[0] - B.m[0]) * B.d[0] + (v[1] - B.m[1]) * B.d[1]);
+        out.push([A.m[0] + A.d[0] * pa, A.m[1] + A.d[1] * pa], [B.m[0] + B.d[0] * pb, B.m[1] + B.d[1] * pb]);
+        continue;
+      }
+      const t = ((B.m[0] - A.m[0]) * B.d[1] - (B.m[1] - A.m[1]) * B.d[0]) / den;
+      out.push([A.m[0] + A.d[0] * t, A.m[1] + A.d[1] * t]);
+    }
+    // つなぎ直して大きく動いた角があれば（形がこわれる）元のまま
+    for (let i = 0; i < n; i++) if (out.length === n && Math.hypot(out[i][0] - xy[i][0], out[i][1] - xy[i][1]) > 1.5) return xy;
+    return out;
   }
   /** 重なった点・一直線に並んだ点・行って戻る「ひげ」を取り除く（XY） */
   function cleanXY(pts) {
@@ -2384,7 +2415,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=253`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=254`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2397,7 +2428,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=253`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=254`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3175,7 +3206,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=253`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=254`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
