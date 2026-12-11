@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=236';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=236';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=237';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=237';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2300,7 +2300,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=236`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=237`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2313,7 +2313,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=236`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=237`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2689,6 +2689,7 @@ export function initFeatures(C) {
     const back2D = restore && lookSaved?.was2D;
     if (restore && lookSaved) { const { was2D, ...v } = lookSaved; try { map.jumpTo(v); } catch (e) { console.warn(e); } }
     lookSaved = null; LK = null; $('lookBar').hidden = true;
+    if (document.body.classList.contains('looking')) { document.body.classList.remove('looking'); setTimeout(() => map.resize(), 50); } // 横向きスマホの左右分けを戻す
     // ふつうの視点操作に戻す（傾きは70°まで・地面のまわりを回る・拡大はズーム22まで）
     try { if (lookFov0 != null) { map.setVerticalFieldOfView?.(lookFov0); lookFov0 = null; } } catch (e) { console.warn(e); } // 画角を元に戻す
     try { map.setMaxPitch(S.view3d ? (map.setCenterElevation ? 90 : 85) : 70); if (S.view3d) map.setMaxZoom(22); if (!restore) map.setCenterElevation?.(S.view3d ? 1.5 : 0); } catch (e) { console.warn(e); }
@@ -2714,7 +2715,7 @@ export function initFeatures(C) {
     const pb = C.mapPadding?.().bottom || 0, H = bar.parentElement.clientHeight;
     bar.style.bottom = `${Math.round(Math.max(10, Math.min(pb + 10, H - bar.offsetHeight - 70)))}px`; // 上にはみ出さないように
   }
-  window.addEventListener('resize', lookPos);
+  window.addEventListener('resize', () => { lookPos(); if (LK) setTimeout(() => { map.resize(); lookApply(); }, 80); }); // 向きを変えたら景色を描き直す
   function lookInfo() {
     if (!LK) return;
     lookPos();
@@ -2741,6 +2742,7 @@ export function initFeatures(C) {
     if (!LK.again) $('lookBar').classList.toggle('folded', matchMedia('(max-width: 600px)').matches); // スマホは最初はたたんで出す
     if (matchMedia('(max-width: 899px)').matches) { C.openSheet?.(false); setTimeout(lookPos, 350); } // スマホ：下の欄を小さくして景色を広く
     $('lookBar').hidden = false; lookFoldTxt();
+    document.body.classList.add('looking'); setTimeout(() => { map.resize(); if (LK) lookApply(); }, 60); // 横向きスマホは左に操作盤・右に景色（CSS）
     const open = () => {
       map.setMaxZoom(24); map.setMaxPitch(map.setCenterElevation ? 110 : 85); // 眺める間だけ水平より上・近くまで
       if (map.setVerticalFieldOfView) { if (lookFov0 == null) lookFov0 = map.getVerticalFieldOfView(); map.setVerticalFieldOfView(lookFov); $('lookFov').value = String(lookFov); } // 眺める間だけ広角
@@ -3050,7 +3052,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=236`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=237`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
