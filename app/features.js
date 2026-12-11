@@ -1,6 +1,6 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=202';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=202';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=203';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes } from './shadow.js?v=203';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -951,7 +951,7 @@ export function initFeatures(C) {
       : dm.kind === 'roofline' ? (dm.h === 'shed' ? '片流れの高い側の辺' : '切妻の棟の線')
       : addKind() === 'extra' ? '地図にない建物' : '計画建物';
     if (dm.kind === 'roofline') return `${what}の両端を、地図で2回タップしてください`;
-    if (dm.editShape && dm.pts.length === 0) return (dm.kind === 'relevel' ? `${(dm.li ?? 0) + 1}階だけ` : '') + '形を直す：緑の外周の辺（丸）や角（四角）を引っぱるか、長方形を描いて「＋この形を足す」「－この形を引く」。終わったら「完了」';
+    if (dm.editShape && dm.pts.length === 0) return (dm.kind === 'relevel' ? `${(dm.li ?? 0) + 1}階だけ` : '') + '形を直す：緑の外周の辺（丸）や角（四角）を引っぱるか、長方形を描いて「＋この形を足す」「－この形を引く」。' + (canDimEdit(dm) ? '4つ角の形は「寸法で直す（R）」で横・縦を数字で入れて長方形にそろえられます（角の□を押すとその角が基準）。' : '') + '終わったら「完了」';
     const dimTip = dm.pts.length <= 1 ? '。1点置いて「寸法で入力（R）」を押すと、横・縦の長さを数字で入れられます' : '';
     if (!S.drawRect) return (dm.kind === 'part' ? `${what}の角を順にクリックしてください（建物からはみ出してもかまいません）` : `${what}の角を順にクリックしてください`) + dimTip;
     const n = dm.pts.length;
@@ -1162,6 +1162,12 @@ export function initFeatures(C) {
         m.getElement().addEventListener('click', (ev) => { // 辺の丸をクリック（引っぱらない）：数字で動かす
           ev.stopPropagation();
           if (m._moved) { m._moved = false; return; }
+          if (m._def?.k === 'v' && S.drawMode) { // 角の□を押す：寸法で直すときに動かさない角にする（もう一度押すと外す）
+            const dm = S.drawMode; dm.baseCorner = dm.baseCorner === m._def.i ? null : m._def.i; updateDraft();
+            if (!$('dimBox').hidden) openDim();
+            toast(Number.isInteger(dm.baseCorner) ? 'この角を基準にします（「寸法で直す」でこの角を動かしません）' : '基準の角を外しました（中心を基準にします）');
+            return;
+          }
           if (m._def?.k !== 'e' || !S.drawMode) return;
           S.drawMode.edgeSel = m._def.i; updateDraft(); $('edgeMoveVal').focus(); $('edgeMoveVal').select();
         });
@@ -1205,12 +1211,14 @@ export function initFeatures(C) {
           const r = combinePieces([{ op: 'add', ring: dm2.acc.map((q) => q.slice()) }]); // 細い壁・ひげを整理
           if (r.ring) dm2.acc = r.ring;
           dm2.pieces = [{ op: 'add', ring: dm2.acc.map((q) => q.slice()) }]; // 直した形を新しい1つ目の形にする
+          if (dm2.acc.length !== 4) dm2.baseCorner = null;
           updateDraft();
         });
         polyHandles[idx] = m;
       }
       m._def = d;
-      m.getElement().classList.toggle('edge', d.k === 'e'); // classNameを書き換えると地図の部品の設定まで消えて位置がずれるので、classListで切り替える
+      m.getElement().classList.toggle('edge', d.k === 'e');
+      m.getElement().classList.toggle('base', d.k === 'v' && dm.baseCorner === d.i); // 寸法で直すときの基準の角 // classNameを書き換えると地図の部品の設定まで消えて位置がずれるので、classListで切り替える
       if (!polyDrag || polyDrag.idx !== idx) m.setLngLat(ll);
     });
   }
@@ -1337,15 +1345,59 @@ export function initFeatures(C) {
       const ph = !canPiece(S.drawMode); $('drawAddPiece').hidden = ph; $('drawSubPiece').hidden = ph;
       $('drawCheck').hidden = S.drawMode.kind === 'roofline';
       $('drawKeys').hidden = ph || !canHover; // キーの使い方は、建物の外周を描くとき（キーボードのある端末）だけ
-      const dimOk = S.drawMode.kind !== 'roofline' && (S.drawMode.pts || []).length === 1;
+      const dimOk = S.drawMode.kind !== 'roofline' && ((S.drawMode.pts || []).length === 1 || canDimEdit(S.drawMode));
       if (!dimOk) $('dimBox').hidden = true; $('drawDim').hidden = !dimOk || !$('dimBox').hidden;
+      $('drawDim').textContent = canDimEdit(S.drawMode) ? '寸法で直す（R）' : '寸法で入力（R）';
     }
     const dp = S.drawMode?.pts || [];
     $('drawCount').textContent = (S.drawMode?.pieces?.length ? `合体${S.drawMode.pieces.length}個・` : '') + (size || (dp.length >= 2 ? `直前の辺 ${segLen(dp[dp.length - 2], dp[dp.length - 1]).toFixed(2)}m・${dp.length}点` : `${dp.length}点`));
     if (S.drawMode) $('drawMsg').textContent = drawGuide();
   }
+  // ---------- 寸法で直す：形を直している4つ角の形を、横・縦の長さのゆがみのない長方形にする ----------
+  /** 形を直している途中で、4つ角の形があるか */
+  const canDimEdit = (dm) => !!(dm && dm.kind !== 'roofline' && !dm.preview && dm.acc && dm.pts.length === 0 && dm.acc.length === 4);
+  /** 4つ角の形の向き（いちばん長い辺の向き u と、それに直角で形の内側へ向く n）と、向かい合う辺の平均の長さ */
+  function dimFrame(xy) {
+    let bi = 0, bl = 0; const L = [];
+    for (let i = 0; i < 4; i++) { const a = xy[i], b = xy[(i + 1) % 4]; L.push(Math.hypot(b[0] - a[0], b[1] - a[1])); if (L[i] > bl) { bl = L[i]; bi = i; } }
+    const a = xy[bi], b = xy[(bi + 1) % 4], u = [(b[0] - a[0]) / bl, (b[1] - a[1]) / bl];
+    const ctr = [xy.reduce((t, p) => t + p[0], 0) / 4, xy.reduce((t, p) => t + p[1], 0) / 4];
+    let n = [-u[1], u[0]]; if ((ctr[0] - a[0]) * n[0] + (ctr[1] - a[1]) * n[1] < 0) n = [-n[0], -n[1]];
+    return { u, n, ctr, W: (L[bi] + L[(bi + 2) % 4]) / 2, D: (L[(bi + 1) % 4] + L[(bi + 3) % 4]) / 2 };
+  }
+  function goDimEdit() {
+    const dm = S.drawMode; if (!canDimEdit(dm)) return;
+    const W = Number($('dimW').value), D = Number($('dimD').value);
+    if (!(W >= 0.3 && W <= 300 && D >= 0.3 && D <= 300)) { toast('横・縦は0.3〜300mで入力してください'); return; }
+    const xy = dm.acc.map((q) => S.proj.toXY(...q)), { u, n, ctr } = dimFrame(xy);
+    let pts;
+    if (Number.isInteger(dm.baseCorner) && dm.baseCorner < 4) { // 選んだ角を動かさない。形の内側へ向かって横・縦を取る
+      const c = xy[dm.baseCorner], su = (ctr[0] - c[0]) * u[0] + (ctr[1] - c[1]) * u[1] >= 0 ? 1 : -1, sn = (ctr[0] - c[0]) * n[0] + (ctr[1] - c[1]) * n[1] >= 0 ? 1 : -1;
+      const U = [u[0] * su * W, u[1] * su * W], N = [n[0] * sn * D, n[1] * sn * D];
+      pts = [c, [c[0] + U[0], c[1] + U[1]], [c[0] + U[0] + N[0], c[1] + U[1] + N[1]], [c[0] + N[0], c[1] + N[1]]];
+    } else { // 中心を動かさない
+      const U = [u[0] * W / 2, u[1] * W / 2], N = [n[0] * D / 2, n[1] * D / 2];
+      pts = [[ctr[0] - U[0] - N[0], ctr[1] - U[1] - N[1]], [ctr[0] + U[0] - N[0], ctr[1] + U[1] - N[1]], [ctr[0] + U[0] + N[0], ctr[1] + U[1] + N[1]], [ctr[0] - U[0] + N[0], ctr[1] - U[1] + N[1]]];
+    }
+    const ring = pts.map((p) => S.proj.toLL(...p));
+    const base = Number.isInteger(dm.baseCorner) ? '選んだ角を基準に' : '中心を基準に';
+    dm.acc = ring; dm.pieces = [{ op: 'add', ring: ring.map((q) => q.slice()) }]; dm.baseCorner = pts.length && Number.isInteger(dm.baseCorner) ? 0 : null; dm.edgeSel = null;
+    $('dimBox').hidden = true; updateDraft();
+    toast(`${base}、横${W}m×縦${D}mの長方形にしました`);
+  }
   // ---------- 寸法で入力：置いた1点を角にして、横・縦の長さで長方形を描く ----------
   function openDim() {
+    const dm0 = S.drawMode;
+    if (canDimEdit(dm0)) { // 形を直している途中：今の形の向かい合う辺の平均を入れておく
+      const f = dimFrame(dm0.acc.map((q) => S.proj.toXY(...q)));
+      $('dimLabW').textContent = '横（長い辺の向き）'; $('dimLabD').textContent = '縦（直角の向き）';
+      $('dimW').value = f.W.toFixed(2); $('dimD').value = f.D.toFixed(2);
+      $('dimHint').textContent = Number.isInteger(dm0.baseCorner) ? '（選んだ角を動かさずにそろえます）' : '（中心を動かさずにそろえます。角の□を押すと、その角を基準にできます）';
+      $('dimGo').textContent = 'この寸法に直す';
+      $('dimBox').hidden = false; $('drawDim').hidden = true; $('dimW').focus(); $('dimW').select();
+      return;
+    }
+    $('dimGo').textContent = 'この寸法で描く';
     const dm = S.drawMode; if (!dm || dm.kind === 'roofline' || dm.pts.length !== 1) return;
     const north = S.rectAlign === 'north';
     $('dimLabW').textContent = north ? '横（東＋・西−）' : '横（基準の辺の向き）';
@@ -1355,6 +1407,7 @@ export function initFeatures(C) {
     $('dimW').focus(); $('dimW').select();
   }
   function goDim() {
+    if (canDimEdit(S.drawMode)) { goDimEdit(); return; }
     const dm = S.drawMode; if (!dm || dm.pts.length !== 1) return;
     const W = Number($('dimW').value), D = Number($('dimD').value);
     if (!(Math.abs(W) >= 0.3 && Math.abs(W) <= 300 && Math.abs(D) >= 0.3 && Math.abs(D) <= 300)) { toast('横・縦は0.3〜300mで入力してください（マイナスで逆向き）'); return; }
@@ -1373,7 +1426,7 @@ export function initFeatures(C) {
   document.addEventListener('keydown', (e) => { // Rキーで寸法入力を開く
     if (e.key.toLowerCase() !== 'r' || e.ctrlKey || e.metaKey || e.altKey || !S.drawMode) return;
     const t = e.target; if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return;
-    if (S.drawMode.pts.length === 1) { e.preventDefault(); openDim(); }
+    if (S.drawMode.pts.length === 1 || canDimEdit(S.drawMode)) { e.preventDefault(); openDim(); }
   });
   $('drawRect').addEventListener('click', () => {
     S.drawRect = !S.drawRect;
@@ -2236,7 +2289,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=202`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=203`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2249,7 +2302,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=202`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=203`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2835,7 +2888,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=202`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=203`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
