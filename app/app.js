@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=244';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=244';
-import { initFeatures, noteSaved } from './features.js?v=244';
-import { createView3D, RADIUS_3D } from './view3d.js?v=244';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=245';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=245';
+import { initFeatures, noteSaved } from './features.js?v=245';
+import { createView3D, RADIUS_3D } from './view3d.js?v=245';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -998,7 +998,7 @@ $('makeViewUrl').addEventListener('click', async () => {
   const payload = {
     v: 1, t: { la: +S.target.lat.toFixed(7), ln: +S.target.lng.toFixed(7), n: S.target.name || '', a: S.target.address || '' },
     d: S.ymd, m: Math.round(S.minutes), h: S.hm, b: S.basis, v3: S.view3d ? 1 : 0,
-    sc, e: pick(S.edits), x: (S.extra || []).filter((a) => near(a.id)), w: F.viewWindows(), at: pick(S.attach), ld: F.viewLoad(),
+    sc, e: pick(S.edits), x: (S.extra || []).filter((a) => near(a.id)), w: F.viewWindows(), at: pick(S.attach), ld: F.viewLoad(), fl: F.floorSet(),
   };
   try {
     const url = `${location.origin}${location.pathname}#view=${await packView(payload)}`;
@@ -1062,6 +1062,7 @@ async function openViewer(token) {
   S.edits = isObj(p.e) ? p.e : {};
   S.extra = Array.isArray(p.x) ? p.x : [];
   S.windows = isObj(p.w) ? p.w : {};
+  F.setViewFloors(Array.isArray(p.fl) ? p.fl.map(Number) : null); // 床の高さ（URLを作った端末の設定）
   S.attach = isObj(p.at) ? p.at : {};
   F.setViewLoad(isObj(p.ld) ? p.ld : null); // 冷暖房負荷の設定（お客様用の画面は結果だけ表示）
   S.scenarios = isObj(p.sc) ? [{ id: 'view', name: str(p.sc.n, 40) || '想定', target: { lat: p.t.la, lng: p.t.ln }, changes: isObj(p.sc.c) ? p.sc.c : {}, added: Array.isArray(p.sc.a) ? p.sc.a : [] }] : [];

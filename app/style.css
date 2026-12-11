@@ -569,3 +569,6 @@ html, body, button, a, label, select, input { touch-action: manipulation; }
 @media (max-width: 899px) {
   input, select, textarea, .look-bar select, .look-bar input.look-h { font-size: 16px !important; }
 }
+.floor-set { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 6px 0 2px; font-size: 13px; }
+.floor-set label { display: inline-flex; align-items: center; gap: 3px; margin: 0; }
+.floor-set input { width: 4.6em; }
