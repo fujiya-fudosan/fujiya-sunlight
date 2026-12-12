@@ -22,6 +22,11 @@ export const A3_UNIT = {
   roofReplace: 18000, // 屋根葺き替え（既存の撤去・処分込み）円/㎡（仮）
   wallCover: 16000, // 外壁カバー工法（金属サイディング）円/㎡（仮）
   wallReplace: 20000, // 外壁張り替え（既存の撤去・処分込み）円/㎡（仮）
+  kitchen: 1000000, // キッチンの交換（築20年ごと）
+  bath: 1500000, // 浴室（ユニットバス）の交換（築20年ごと）
+  senmen: 150000, // 洗面化粧台の交換（築15年ごと）
+  toilet: 100000, // トイレの交換 1台（築15年ごと）
+  kitchenCyc: 20, bathCyc: 20, senmenCyc: 15, toiletCyc: 15, waterCyc: 15, // 交換の周期（年）
   gas: 200000, // ガス給湯器の交換
   eco: 400000, // エコキュートの交換
 };
@@ -39,7 +44,8 @@ export const ROOF_MAT = {
   kawara: { name: '陶器瓦', cyc: 0, paint: false }, // 塗装しない（周期0＝修繕なしとして数える）
 };
 export const RENEW_NAME = { cover: ['カバー工法', 'カバー工法'], replace: ['張り替え', '葺き替え'] }; // [外壁, 屋根]
-const ALIGN = 3; // 片方の工事のときに、もう片方も周期まで3年以内ならまとめて行う
+const ALIGN = 3;
+export const REBUILD_GAP = 5; // 建て替えの目安まで、この年数を切ったら修繕・交換はしない // 片方の工事のときに、もう片方も周期まで3年以内ならまとめて行う
 export const A3_YEARS = 50;
 export const A3_MID = 35; // 途中の合計も出す年数
 // 地震保険の基本料率（保険金額1,000万円・1年あたり、東京都。財務省「地震保険の基本料率」令和4年10月1日以降）
@@ -159,6 +165,7 @@ export function exteriorPlan(age0, last, mats, o = {}, Y = A3_YEARS) {
     const dw = need(a, lw, wC(), wRen(), 0), dr = roofOn() ? need(a, lr, rC(), rRen(), 0) : null;
     if (!dw && !dr) continue;
     const w = dw || need(a, lw, wC(), wRen(), ALIGN), r = roofOn() ? dr || need(a, lr, rC(), rRen(), ALIGN) : null;
+    if (o.rebuild && o.rebuild - a < REBUILD_GAP) break; // 建て替えの目安まで10年未満（それより後も）の外装工事は入れない
     ev.push({ y, w, r, wMat, rMat });
     if (w === 'renew') wMat = WALL_MAT[wMat].renew.to;
     if (r === 'renew') rMat = ROOF_MAT[rMat].renew.to;
@@ -182,7 +189,7 @@ export function quakeOf(p) {
 export function computeMoney(p) {
   const Y = A3_YEARS, u = { ...A3_UNIT, ...(p.unit || {}) };
   const used = p.kind === 'used', age0 = used ? Math.max(0, p.age0 || 0) : 0;
-  const opt = p.opt || {}, items = repairItems(p.q, u, opt);
+  const opt = p.opt || {}, items = repairItems(p.q, u, opt), rebuildAge = p.rebuildAge > 0 ? p.rebuildAge : 50;
   const wm = WALL_MAT[opt.wallMat] || WALL_MAT.siding, rm = ROOF_MAT[opt.roofMat] || ROOF_MAT.slate;
   const flat = !p.q.sloped, cW = opt.cW || wm.cyc, cR = flat ? cW : (opt.cR ?? rm.cyc);
   const withK = (v) => v + Math.round((v * u.keihi) / 100);
@@ -191,7 +198,7 @@ export function computeMoney(p) {
   const sub = sum(items), keihi = Math.round((sub * u.keihi) / 100), pack = sub + keihi;
   const evItems = (e) => [...partItems(p.q, u, opt, 'c'), ...(e.w ? partItems(p.q, u, opt, 'w', e.wMat, e.w) : []), ...(e.r ? partItems(p.q, u, opt, 'r', e.rMat, e.r) : [])];
   const evCost = (e) => withK(sum(evItems(e)));
-  const plan = (o2) => exteriorPlan(age0, { w: used ? p.lastPaint : 0, r: used ? (p.lastRoof ?? p.lastPaint) : 0 }, { w: opt.wallMat || 'siding', r: opt.roofMat || 'slate' }, { cW: opt.cW, cR: flat ? undefined : opt.cR, flat, hasRoof, wRenewAge: opt.wRenewAge, rRenewAge: opt.rRenewAge, ...o2 });
+  const plan = (o2) => exteriorPlan(age0, { w: used ? p.lastPaint : 0, r: used ? (p.lastRoof ?? p.lastPaint) : 0 }, { w: opt.wallMat || 'siding', r: opt.roofMat || 'slate' }, { cW: opt.cW, cR: flat ? undefined : opt.cR, flat, hasRoof, wRenewAge: opt.wRenewAge, rRenewAge: opt.rRenewAge, rebuild: rebuildAge, ...o2 });
   const ev = plan({}).map((e) => ({ ...e, cost: evCost(e) }));
   // 更新（カバー工法・張り替え）の工事の内訳と、もう一方の工法の場合の金額
   const renW = ev.find((e) => e.w === 'renew'), renR = ev.find((e) => e.r === 'renew');
@@ -202,12 +209,22 @@ export function computeMoney(p) {
   const otherOpt = { ...opt, renewMethod: opt.renewMethod === 'replace' ? 'cover' : 'replace' };
   const otherTotal = renW || renR ? ev.reduce((t, e) => t + withK(sum([...partItems(p.q, u, otherOpt, 'c'), ...(e.w ? partItems(p.q, u, otherOpt, 'w', e.wMat, e.w) : []), ...(e.r ? partItems(p.q, u, otherOpt, 'r', e.rMat, e.r) : [])])), 0) : 0;
   const water = p.water === 'eco' ? u.eco : u.gas;
-    const wy = dueYears(age0, used ? p.lastWater : 0);
+  // 設備の交換（建て替えの目安まで10年未満と、それより後は入れない）
+  const okY = (y) => rebuildAge - (age0 + y) >= REBUILD_GAP;
+  const lastWet = used ? p.lastWet || 0 : 0;
+  const equip = [
+    ['kitchen', 'キッチンの交換', 1, u.kitchen, u.kitchenCyc, lastWet],
+    ['bath', '浴室（ユニットバス）の交換', 1, u.bath, u.bathCyc, lastWet],
+    ['senmen', '洗面化粧台の交換', 1, u.senmen, u.senmenCyc, lastWet],
+    ['toilet', 'トイレの交換', Math.max(0, p.toiletN ?? 1), u.toilet, u.toiletCyc, lastWet],
+    ['water', `給湯器の交換（${p.water === 'eco' ? 'エコキュート' : 'ガス給湯器'}）`, 1, water, u.waterCyc || A3_CYCLE, used ? p.lastWater || 0 : 0],
+  ].filter((e) => e[2] > 0).map(([k, name, n, unit, cyc, last]) => ({ k, name, n, unit, cyc, ys: dueYears(age0, last, cyc).filter(okY), amt: unit * n }));
+  const wy = equip.find((e) => e.k === 'water')?.ys || [];
   const rep = new Array(Y).fill(0);
   for (const e of ev) rep[e.y - 1] += e.cost;
-  for (const y of wy) rep[y - 1] += water;
+  for (const q2 of equip) for (const y of q2.ys) rep[y - 1] += q2.amt;
   const py = ev.map((e) => e.y);
-  const soon = (ev[0]?.y === 1 && used ? ev[0].cost : 0) + (wy[0] === 1 && used ? water : 0);
+  const soon = used ? (ev[0]?.y === 1 ? ev[0].cost : 0) + equip.reduce((t, q2) => t + (q2.ys[0] === 1 ? q2.amt : 0), 0) : 0;
   const landVal = p.landVal > 0 ? p.landVal : ce100((p.landArea || 0) * (p.rosenka || 0));
   const landTax = landTaxOf(landVal, p.landArea || 0);
   // 建物の評価額：入力がなければ 延床面積×145,000円×補正率。入力があれば、その額を今年の値として補正率の比で下げる
@@ -225,7 +242,7 @@ export function computeMoney(p) {
   const cum = []; let c = 0; for (let i = 0; i < Y; i++) { c += rep[i] + run[i] + lnet[i]; cum.push(c); }
   const sumTo = (a, n) => a.slice(0, n).reduce((t, v) => t + v, 0), N = A3_MID;
   const R35 = sumTo(rep, N), RUN35 = sumTo(run, N), LN35 = sumTo(lnet, N);
-  return { bldVal1, landVal, rosenka: p.rosenka || 0, landArea: p.landArea || 0, N, R35, RUN35, LN35, total35: buy + R35 + RUN35 + LN35, Y, used, age0, items, sub, keihi, keihiRate: u.keihi, pack, ev, cW, cR, wallName: wm.name, roofName: hasRoof ? (p.q.sloped ? rm.name : '陸屋根（屋上の防水）') : '', both, renItems, renMethod: opt.renewMethod === 'replace' ? 'replace' : 'cover', otherTotal, evTotal: ev.reduce((t, e) => t + e.cost, 0), wRen: renW, rRen: renR, wRenAge: opt.wRenewAge || wm.renew?.age, rRenAge: opt.rRenewAge || rm.renew?.age, hasRoof, water, py, wy, rep, soon, landTax, bt, quake, fire, elec, run, R, RUN, buy, total: buy + R + RUN + LN, cum, loan, lnet, LN, cat: { rep, tax: bt.map((b) => b + landTax), ins: new Array(Y).fill(fire + quake.year), elec: new Array(Y).fill(elec), loan: lnet } };
+  return { rebuildAge, equip, bldVal1, landVal, rosenka: p.rosenka || 0, landArea: p.landArea || 0, N, R35, RUN35, LN35, total35: buy + R35 + RUN35 + LN35, Y, used, age0, items, sub, keihi, keihiRate: u.keihi, pack, ev, cW, cR, wallName: wm.name, roofName: hasRoof ? (p.q.sloped ? rm.name : '陸屋根（屋上の防水）') : '', both, renItems, renMethod: opt.renewMethod === 'replace' ? 'replace' : 'cover', otherTotal, evTotal: ev.reduce((t, e) => t + e.cost, 0), wRen: renW, rRen: renR, wRenAge: opt.wRenewAge || wm.renew?.age, rRenAge: opt.rRenewAge || rm.renew?.age, hasRoof, water, py, wy, rep, soon, landTax, bt, quake, fire, elec, run, R, RUN, buy, total: buy + R + RUN + LN, cum, loan, lnet, LN, cat: { rep, tax: bt.map((b) => b + landTax), ins: new Array(Y).fill(fire + quake.year), elec: new Array(Y).fill(elec), loan: lnet } };
 }
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -246,7 +263,7 @@ table.sun td{padding:.5mm 1mm}table.loan td:first-child{white-space:nowrap}table
 .tlax{display:flex;justify-content:space-between;font-size:6.8pt;color:#666;font-weight:400}
 .kpis{display:grid;gap:2.5mm;margin-top:1mm}.kpi{border:1px solid #CFD8D4;border-radius:2mm;padding:1mm 2.2mm;min-width:0}.kpi .k{font-size:7.6pt;color:#555;white-space:nowrap}.kpi .v{font-size:14pt;white-space:nowrap;font-weight:700;color:#2E5E4E;line-height:1.2}.kpi .v small{font-size:9.5pt;margin-left:1mm}
 .kpi.main{background:#2E5E4E;border-color:#2E5E4E}.kpi.main .k,.kpi.main .v{color:#fff}.kpi.warn{border-color:#C0392B}.kpi.warn .v{color:#C0392B}.k2{font-size:8.4pt;color:#2E5E4E;font-weight:700}.v2{font-size:11pt;font-weight:700;color:#2E5E4E;line-height:1.3;white-space:nowrap}.v2 span{font-size:8pt;font-weight:400;margin-right:1.5mm}.v2 small{font-size:8.5pt;margin-left:.8mm}.kpi.main .v2{color:#fff;font-size:14pt}.kpi.main .v2 span{font-size:9pt}
-.chart{width:100%;height:auto;flex:none;display:block}.chart .g{stroke:#E3E8E6}.chart .ax{font-size:10px;fill:#666}.chart .ax2{font-size:9px;fill:#999}.chart .bar{fill:url(#a3hatch);stroke:#333;stroke-width:.8}.chart .barlab{font-size:9px;fill:#333;font-weight:700}.chart .bar.soon{fill:#222}.chart .ln{fill:none;stroke:#2E5E4E;stroke-width:2.5}.chart .dot{fill:#2E5E4E}.chart .lab{font-size:11px;font-weight:700;fill:#222;paint-order:stroke;stroke:#fff;stroke-width:3px}.chart .lab2{font-size:10.5px;font-weight:700;fill:#7A4FA0;paint-order:stroke;stroke:#fff;stroke-width:3px}.mchart{width:100%;height:auto;display:block}.mchart .ax{font-size:8.5px;fill:#555}.mchart .mlab{font-size:8px;fill:#222;font-weight:700}.badges{display:flex;gap:2.5mm;flex-wrap:wrap;margin-top:1.2mm}.badge{border:2px solid #2E5E4E;color:#2E5E4E;font-weight:700;font-size:12pt;padding:.6mm 3mm;border-radius:1.5mm;background:#fff}.badge.dark{background:#2E5E4E;color:#fff}.loss td{padding:.3mm 1mm}.loss .lb{height:2.6mm;background:#2E5E4E}.loss td.bar{width:38%}.perf{font-size:8.6pt;line-height:1.45}.perf .big{font-size:12pt}table.rep2 td{padding:.35mm 1.2mm}table.rep2 td.selc{outline:2px solid #222;outline-offset:-2px}table.rep td.gap{border:none}
+.chart{width:100%;height:auto;flex:none;display:block}.chart .g{stroke:#E3E8E6}.chart .ax{font-size:10px;fill:#666}.chart .ax2{font-size:9px;fill:#999}.chart .bar{fill:url(#a3hatch);stroke:#333;stroke-width:.8}.chart .barlab{font-size:9px;fill:#333;font-weight:700}.chart .bar.soon{fill:#222}.chart .ln{fill:none;stroke:#2E5E4E;stroke-width:2.5}.chart .dot{fill:#2E5E4E}.chart .lab{font-size:11px;font-weight:700;fill:#222;paint-order:stroke;stroke:#fff;stroke-width:3px}.chart .lab2{font-size:10.5px;font-weight:700;fill:#7A4FA0;paint-order:stroke;stroke:#fff;stroke-width:3px}.chart .rb{font-size:10.5px;font-weight:700;fill:#C0392B;paint-order:stroke;stroke:#fff;stroke-width:3px}.chart .rb2{font-size:9px;fill:#C0392B;paint-order:stroke;stroke:#fff;stroke-width:3px}.mchart{width:100%;height:auto;display:block}.mchart .ax{font-size:8.5px;fill:#555}.mchart .mlab{font-size:8px;fill:#222;font-weight:700}.badges{display:flex;gap:2.5mm;flex-wrap:wrap;margin-top:1.2mm}.badge{border:2px solid #2E5E4E;color:#2E5E4E;font-weight:700;font-size:12pt;padding:.6mm 3mm;border-radius:1.5mm;background:#fff}.badge.dark{background:#2E5E4E;color:#fff}.loss td{padding:.3mm 1mm}.loss .lb{height:2.6mm;background:#2E5E4E}.loss td.bar{width:38%}.perf{font-size:8.6pt;line-height:1.45}.perf .big{font-size:12pt}table.rep2 td{padding:.35mm 1.2mm}table.rep2 td.selc{outline:2px solid #222;outline-offset:-2px}table.rep td.gap{border:none}
 .legend{font-size:7.8pt;color:#555;display:flex;gap:5mm;flex-wrap:wrap}.legend b{display:inline-block;width:4mm;height:2.5mm;margin-right:1.2mm;vertical-align:middle}.note{font-size:7.1pt;color:#555;line-height:1.45;margin:0}
 .split{display:grid;grid-template-columns:1.1fr 1fr;gap:4mm;align-items:start}.split2{display:grid;grid-template-columns:1fr 1.05fr;gap:4mm;align-items:start}.box{border:1px solid #CFD8D4;border-radius:2mm;padding:2mm 3mm;font-size:9pt;line-height:1.55;margin-top:5mm}.box b{color:#2E5E4E}.big{font-size:13pt;font-weight:700;color:#2E5E4E}table.rep td.sm{line-height:1.25}
 @media print{body{background:#fff}.topbar{display:none}.page{margin:0}}`;
@@ -280,6 +297,8 @@ function chartSvg(m) {
   }
   s += `<line x1="${x(N).toFixed(1)}" x2="${x(N).toFixed(1)}" y1="${T}" y2="${yv(0).toFixed(1)}" stroke="#555" stroke-dasharray="3 3"/>`;
   for (const yy of [N, Y]) s += `<circle cx="${x(yy).toFixed(1)}" cy="${yv(top[yy - 1]).toFixed(1)}" r="3.5" class="dot"/><text x="${(x(yy) - 6).toFixed(1)}" y="${(yv(top[yy - 1]) - 7).toFixed(1)}" class="lab" text-anchor="end">${yy}年で約${man(top[yy - 1])}万円</text>`;
+  const rbY = (m.rebuildAge || 50) - age0;
+  if (rbY >= 1 && rbY <= Y) { const rx = x(rbY); s += `<rect x="${rx.toFixed(1)}" y="${T}" width="${(W - Rm - rx).toFixed(1)}" height="${(yv(0) - T).toFixed(1)}" fill="#fff" opacity=".45"/><line x1="${rx.toFixed(1)}" x2="${rx.toFixed(1)}" y1="${T}" y2="${yv(0).toFixed(1)}" stroke="#C0392B" stroke-width="1.6"/><text x="${(rx - 4).toFixed(1)}" y="${(yv(0) - 22).toFixed(1)}" class="rb" text-anchor="end">建て替えの目安（築${m.rebuildAge}年）</text><text x="${(rx - 4).toFixed(1)}" y="${(yv(0) - 10).toFixed(1)}" class="rb2" text-anchor="end">建て替え費用は含みません</text>${W - Rm - rx > 90 ? `<text x="${(rx + 4).toFixed(1)}" y="${(yv(0) - 22).toFixed(1)}" class="rb2" text-anchor="start">ここから右は</text><text x="${(rx + 4).toFixed(1)}" y="${(yv(0) - 10).toFixed(1)}" class="rb2" text-anchor="start">住み続けた場合</text>` : ''}`; }
   const ln = cat.loan.reduce((t, v) => t + v, 0);
   if (ln) s += `<text x="${L + 8}" y="${T + 4}" class="lab2" text-anchor="start">ローンの利息−減税 ${Y}年 約${man(ln)}万円（グラフには含まず別途。右の総計には含む）</text>`;
   if (used && m.soon) s += `<text x="${x(1).toFixed(1)}" y="${(yv(top[0]) - 6).toFixed(1)}" class="barlab" text-anchor="start">購入後すぐの修繕 約${man(m.soon)}万</text>`;
@@ -306,25 +325,21 @@ export function buildA3Html(d, m) {
   const sun = d.wins.map((w) => `<tr><td class="nw">${esc(w.name)}</td>${w.days.map((x) => `<td class="tlc">${tl(x.cells)}</td><td class="r nw">${hm(x.min)}</td>`).join('')}</tr>`).join('') || '<tr><td colspan="7">南・南東・南西向きの窓が登録されていません</td></tr>';
   const nextTxt = (ys) => (!ys.length ? `${m.Y}年内なし` : ys.map((y) => (y === 1 && m.used ? '購入後すぐ' : `${y}年目`)).join('・'));
   const soonP = m.used && m.py[0] === 1, soonW = m.used && m.wy[0] === 1;
-  const cell = (x) => `<td class="nw">${esc(x.name)}</td><td class="r nw">${x.qty.toFixed(1)}${x.unit}</td><td class="r nw"><b>${yen(x.amt)}</b></td>`;
-  const its = [...m.items, { name: `諸経費（${m.keihiRate}%）`, qty: NaN, unit: '', amt: m.keihi }];
-  const half = Math.ceil(its.length / 2);
-  let rep = '';
-  for (let k = 0; k < half; k++) { const a = its[k], b2 = its[k + half]; rep += `<tr${soonP ? ' class="soonrow"' : ''}>${cell(a)}<td class="gap"></td>${b2 ? cell(b2) : '<td></td><td></td><td></td>'}</tr>`; }
-  rep = rep.replace(/NaN/g, '');
-  rep += `<tr class="tot"><td colspan="6">外装の修繕　1回あたりの合計（${m.hasRoof ? '外壁と屋根を一緒に塗装する場合' : '外壁'}）</td><td class="r nw"><b>${yen(m.pack)}</b></td></tr>`;
   const RN = RENEW_NAME[m.renMethod];
-  const lab = (e) => [e.w ? (e.w === 'renew' ? `外壁${RN[0]}` : '外壁塗装') : '', e.r ? (e.r === 'renew' ? `屋根${RN[1]}` : m.roofName.startsWith('陸屋根') ? '屋上防水' : '屋根塗装') : ''].filter(Boolean).join('＋');
-  const yl = (e) => (e.y === 1 && m.used ? '購入後すぐ' : `${e.y}年目`);
-  const evTxt = m.ev.length ? m.ev.map((e) => `${yl(e)} ${lab(e)} 約${man(e.cost)}万円`).join('／') : `${m.Y}年内なし`;
-  const renAges = [m.rRen ? `化粧スレート築${m.rRenAge}年` : '', m.wRen ? `窯業系サイディング築${m.wRenAge}年` : ''].filter(Boolean).join('・');
-  rep += `<tr${soonP ? ' class="soonrow"' : ''}><td colspan="7" class="sm">時期：${evTxt}（外壁 ${esc(m.wallName)}・${m.cW}年ごと${m.hasRoof ? `、屋根 ${esc(m.roofName)}・${m.cR}年ごと` : ''}${renAges ? `。更新の目安は${renAges}（その前の塗装の時期に来るときは前倒し）、更新後も同じ周期で塗装` : ''}）</td></tr>`;
+  const yl = (y) => (y === 1 && m.used ? '購入後すぐ' : `${y}年目`);
+  const paintEv = m.ev.filter((e) => e.w !== 'renew' && e.r !== 'renew'), renEv = m.ev.filter((e) => e.w === 'renew' || e.r === 'renew');
+  const sumC = (a) => a.reduce((t, e) => t + e.cost, 0);
+  const row = (name, note, ys, one, tot) => `<tr${m.used && ys[0] === 1 ? ' class="soonrow"' : ''}><td>${name}${note ? `<span class="sm">　${note}</span>` : ''}</td><td class="sm">${ys.length ? ys.map(yl).join('・') : `${m.Y}年内なし`}</td><td class="r nw">${one ? yen(one) : '—'}</td><td class="r nw"><b>${tot ? `約${man(tot)}万円` : '—'}</b></td></tr>`;
+  let rep = '';
+  rep += row('外装の塗装', `${m.cW}年ごと。足場・塗装・シーリング・防水込み`, paintEv.map((e) => e.y), paintEv[0]?.cost || m.pack, sumC(paintEv));
+  if (renEv.length || m.both) rep += row(`外装の更新（${RN[0]}${RN[1] !== RN[0] ? `・${RN[1]}` : ''}）`, `築${m.rRenAge || m.wRenAge}年が目安。足場込み`, renEv.map((e) => e.y), renEv[0]?.cost, sumC(renEv));
+  for (const q2 of m.equip) rep += row(q2.name + (q2.n > 1 ? ` ×${q2.n}台` : ''), `${q2.cyc}年ごと`, q2.ys, q2.amt, q2.amt * q2.ys.length);
+  rep += `<tr class="tot"><td colspan="3">修繕費の合計（${m.N}年 約${man(m.R35)}万円）</td><td class="r nw"><b>約${man(m.R)}万円</b></td></tr>`;
   let ren = '';
   if (m.both) {
     const B = m.both, rows = B.cover.items.map((x, k) => [x, B.replace.items[k]]);
-    ren = `<table class="rep2"><tr><th>外壁・屋根の更新（${[m.wRen ? `外壁 ${yl(m.wRen)}` : '', m.rRen ? `屋根 ${yl(m.rRen)}` : ''].filter(Boolean).join('・')}）</th><th class="r">面積</th><th class="r">カバー工法</th><th class="r">張り替え・葺き替え</th></tr>${rows.map(([c, r2]) => `<tr><td class="nw">${c.g === 'w' ? '外壁（金属サイディング）' : '屋根（ガルバリウム鋼板）'}</td><td class="r nw">${c.qty.toFixed(1)}㎡</td><td class="r nw${m.renMethod === 'cover' ? ' selc' : ''}"><b>${yen(c.amt)}</b><span class="sm">（${c.price.toLocaleString()}円/㎡）</span></td><td class="r nw${m.renMethod === 'replace' ? ' selc' : ''}"><b>${yen(r2.amt)}</b><span class="sm">（${r2.price.toLocaleString()}円/㎡）</span></td></tr>`).join('')}<tr class="tot"><td colspan="2">外装の修繕の${m.Y}年の合計（足場・諸経費込み）</td><td class="r nw${m.renMethod === 'cover' ? ' selc' : ''}">約${man(B.cover.total)}万円</td><td class="r nw${m.renMethod === 'replace' ? ' selc' : ''}">約${man(B.replace.total)}万円</td></tr></table><div class="sm">上の修繕費とグラフは「${m.renMethod === 'replace' ? '張り替え・葺き替え' : 'カバー工法'}」（太枠）で計算。更新の単価は相場から出した仮の値です。</div>`;
+    ren = `<table class="rep2"><tr><th>外壁・屋根の更新（${[m.wRen ? `外壁 ${yl(m.wRen.y)}` : '', m.rRen ? `屋根 ${yl(m.rRen.y)}` : ''].filter(Boolean).join('・')}）</th><th class="r">面積</th><th class="r">カバー工法</th><th class="r">張り替え・葺き替え</th></tr>${rows.map(([c, r2]) => `<tr><td class="nw">${c.g === 'w' ? '外壁（金属サイディング）' : '屋根（ガルバリウム鋼板）'}</td><td class="r nw">${c.qty.toFixed(1)}㎡</td><td class="r nw${m.renMethod === 'cover' ? ' selc' : ''}"><b>${yen(c.amt)}</b><span class="sm">（${c.price.toLocaleString()}円/㎡）</span></td><td class="r nw${m.renMethod === 'replace' ? ' selc' : ''}"><b>${yen(r2.amt)}</b><span class="sm">（${r2.price.toLocaleString()}円/㎡）</span></td></tr>`).join('')}<tr class="tot"><td colspan="2">外装の修繕の${m.Y}年の合計（足場・諸経費込み）</td><td class="r nw${m.renMethod === 'cover' ? ' selc' : ''}">約${man(B.cover.total)}万円</td><td class="r nw${m.renMethod === 'replace' ? ' selc' : ''}">約${man(B.replace.total)}万円</td></tr></table><div class="sm">上の修繕費とグラフは「${m.renMethod === 'replace' ? '張り替え・葺き替え' : 'カバー工法'}」（太枠）で計算。更新の単価は相場から出した仮の値です。</div>`;
   }
-  rep += `<tr class="tot${soonW ? ' soonrow' : ''}"><td colspan="4">給湯器の交換（${d.waterName}・1台）</td><td colspan="2" class="r nw">次の時期：${nextTxt(m.wy)}</td><td class="r nw"><b>${yen(m.water)}</b></td></tr>`;
   const q = m.quake;
   const runRows = [
     ['固定資産税・都市計画税（土地）', `評価額${man(m.landVal)}万円${d.landAuto && m.rosenka ? `（${m.landArea}㎡×路線価${m.rosenka.toLocaleString()}円）` : m.landArea ? `・${m.landArea}㎡` : ''}×特例（1/6・1/3×1/2）×税率`, new Array(m.Y).fill(m.landTax)],
@@ -362,9 +377,9 @@ ${d.img ? `<div class="img"><img src="${d.img}"><div class="cap">${esc(d.imgCap)
 ${m.loan.P ? (() => { const L = m.loan, it = L.interest.reduce((t, v) => t + v, 0), dd = L.deduct.reduce((t, v) => t + v, 0); return `<table class="loan"><tr><td>住宅ローン</td><td class="sm">借入 ${man(L.P)}万円・年${L.rate}%（変動金利。金利は変わらない前提）・${L.years}年・元利均等・ボーナス払いなし。毎月 約${man(L.pay)}万円、総返済額 約${man(L.total)}万円</td><td class="r nw">利息 <b>約${man(it)}万円</b></td></tr><tr><td>住宅ローン減税</td><td class="sm">${L.lim ? `${LOAN_CAT[L.cat]}${L.used ? '（中古）' : '（新築）'}：年末の残高（${man(L.lim)}万円まで）×0.7%×${L.dy}年${L.kosodate ? '（子育て世帯・若者夫婦世帯）' : ''}。納める税金が控除額以上ある前提` : `${LOAN_CAT[L.cat] || ''}${L.used ? '（中古）' : '（新築）'}は対象外`}</td><td class="r nw"><b>−約${man(dd)}万円</b></td></tr></table>`; })() : ''}
 <div class="kpis">${kpis}</div>
 ${m.used && m.soon ? `<div class="k2" style="color:#C0392B">購入後すぐ必要な修繕 約${man(m.soon)}万円（修繕費に含む）</div>` : ''}<div class="k2">購入後にかかるお金（修繕費＋ランニングコスト）：${m.N}年で約${man(m.R35 + m.RUN35)}万円（月 約${man((m.R35 + m.RUN35) / (m.N * 12))}万円）／${m.Y}年で約${man(m.R + m.RUN)}万円（月 約${man((m.R + m.RUN) / (m.Y * 12))}万円）</div>
-<h3>修繕費（1回あたり。数量は建物の形から計算）${m.used ? `　築${m.age0}年：${esc(d.histNote)}` : ''}</h3>
-<table class="rep"><colgroup><col style="width:24%"><col style="width:11%"><col style="width:13%"><col style="width:2%"><col style="width:24%"><col style="width:11%"><col style="width:15%"></colgroup><tr><th>工事</th><th class="r">数量</th><th class="r">金額</th><th></th><th>工事</th><th class="r">数量</th><th class="r">金額</th></tr>${rep}</table>${ren}
+<h3>修繕費（外装の数量は建物の形から計算。建て替えの目安 築${m.rebuildAge}年）${m.used ? `　築${m.age0}年：${esc(d.histNote)}` : ''}</h3>
+<table class="rep"><colgroup><col style="width:44%"><col style="width:26%"><col style="width:14%"><col style="width:16%"></colgroup><tr><th>工事</th><th>時期</th><th class="r">1回の金額</th><th class="r">${m.Y}年の計</th></tr>${rep}</table>${ren}
 <h3>ランニングコスト（毎年かかるお金）</h3><table><tr><th>項目</th><th>計算のもと</th><th class="r">1年目</th><th class="r nw">${m.N}年の計</th><th class="r nw">${m.Y}年の計</th></tr>${run}</table>
-<p class="note">数量はこの建物の形（販売チラシをもとに作成）から計算しています（外周${d.q.perim.toFixed(1)}m・軒の高さ${d.q.eave.toFixed(1)}m・${d.q.floors}階建て）。単価は当社が取った2026年の見積もりから。${d.optNote}周期は外壁材・屋根材ごとの当社の目安で、3年以内に重なる工事は足場1回にまとめています。給湯器の交換は${A3_CYCLE}年ごとです。${m.used ? '中古は周期を過ぎた工事を「購入後すぐ」に入れています。' : ''}固定資産税・都市計画税は当社の資金計画シミュレーションと同じ計算（東京23区。建物の評価額は入力がなければ延床面積×10.7万円×木造の経年減点補正率÷0.8（築1年で10.7万円/㎡））で、実際の税額は都税事務所の評価で決まります。地震保険は財務省の基本料率（東京都、令和4年10月以降）で、長期契約の割引は含みません。物価の上昇（インフレ）による電気代・保険料・税額・工事費の値上がりは見込んでいません。</p>
+<p class="note">数量はこの建物の形（販売チラシをもとに作成）から計算しています（外周${d.q.perim.toFixed(1)}m・軒の高さ${d.q.eave.toFixed(1)}m・${d.q.floors}階建て）。単価は当社が取った2026年の見積もりから。${d.optNote}周期は外壁材・屋根材ごとの当社の目安で、3年以内に重なる工事は足場1回にまとめています。設備の交換の単価は相場から出した当社の目安です。建て替えの目安（築${m.rebuildAge}年）まで10年を切ってからの修繕・交換と、それより後の修繕・交換は入れていません。${m.used ? '中古は周期を過ぎた工事を「購入後すぐ」に入れています。' : ''}固定資産税・都市計画税は当社の資金計画シミュレーションと同じ計算（東京23区。建物の評価額は入力がなければ延床面積×10.7万円×木造の経年減点補正率÷0.8（築1年で10.7万円/㎡））で、実際の税額は都税事務所の評価で決まります。地震保険は財務省の基本料率（東京都、令和4年10月以降）で、長期契約の割引は含みません。物価の上昇（インフレ）による電気代・保険料・税額・工事費の値上がりは見込んでいません。</p>
 </section></div></div></body></html>`;
 }

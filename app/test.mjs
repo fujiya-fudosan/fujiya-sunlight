@@ -386,7 +386,7 @@ function convexHullRef(pts) {
   check('A3 外装1回あたり（見本と同じ）', m.pack === 2365924, m.pack);
   check('A3 新築は15年目・30年目・45年目', JSON.stringify(m.ev.map((e) => e.y)) === '[15,30,45]');
   const u = computeMoney({ kind: 'used', age0: 18, lastPaint: 0, lastRoof: 0, lastWater: 10, q, landVal: 0, bldVal: 0, fire: 0, elec: 0, buy: [] });
-  check('A3 中古の時期を過ぎた修繕は1年目', u.ev[0].y === 1 && u.soon === u.ev[0].cost + 0 && JSON.stringify(u.wy) === '[7,22,37]', JSON.stringify(u.ev));
+  check('A3 中古の時期を過ぎた修繕は1年目', u.ev[0].y === 1 && u.soon === u.ev[0].cost + u.equip.reduce((t, q2) => t + (q2.ys[0] === 1 ? q2.amt : 0), 0) && JSON.stringify(u.wy) === '[7,22]', JSON.stringify(u.ev));
   check('A3 外壁12年・屋根20年は別の回', JSON.stringify(exteriorPlan(0, { w: 0, r: 0 }, { w: 'nuri', r: 'galva' }, { hasRoof: true }, 35).map((e) => [e.y, e.w, e.r])) === JSON.stringify([[12, 'paint', null], [20, null, 'paint'], [24, 'paint', null]]));
   check('A3 スレート・サイディングは築30年でまとめて更新', JSON.stringify(exteriorPlan(0, { w: 0, r: 0 }, { w: 'siding', r: 'slate' }, { hasRoof: true }).map((e) => [e.y, e.w, e.r])) === JSON.stringify([[15, 'paint', 'paint'], [30, 'renew', 'renew'], [45, 'paint', 'paint']]));
   check('A3 中古築30年は購入後すぐ更新', computeMoney({ kind: 'used', age0: 30, lastPaint: 15, lastRoof: 15, q, landVal: 0, bldVal: 0, fire: 0, elec: 0, buy: [] }).ev[0].w === 'renew');
