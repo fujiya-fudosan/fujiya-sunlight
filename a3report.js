@@ -338,7 +338,7 @@ export function buildA3Html(d, m) {
   let ren = '';
   if (m.both) {
     const B = m.both, rows = B.cover.items.map((x, k) => [x, B.replace.items[k]]);
-    ren = `<table class="rep2"><tr><th>外壁・屋根の更新（${[m.wRen ? `外壁 ${yl(m.wRen.y)}` : '', m.rRen ? `屋根 ${yl(m.rRen.y)}` : ''].filter(Boolean).join('・')}）</th><th class="r">面積</th><th class="r">カバー工法</th><th class="r">張り替え・葺き替え</th></tr>${rows.map(([c, r2]) => `<tr><td class="nw">${c.g === 'w' ? '外壁（金属サイディング）' : '屋根（ガルバリウム鋼板）'}</td><td class="r nw">${c.qty.toFixed(1)}㎡</td><td class="r nw${m.renMethod === 'cover' ? ' selc' : ''}"><b>${yen(c.amt)}</b><span class="sm">（${c.price.toLocaleString()}円/㎡）</span></td><td class="r nw${m.renMethod === 'replace' ? ' selc' : ''}"><b>${yen(r2.amt)}</b><span class="sm">（${r2.price.toLocaleString()}円/㎡）</span></td></tr>`).join('')}<tr class="tot"><td colspan="2">外装の修繕の${m.Y}年の合計（足場・諸経費込み）</td><td class="r nw${m.renMethod === 'cover' ? ' selc' : ''}">約${man(B.cover.total)}万円</td><td class="r nw${m.renMethod === 'replace' ? ' selc' : ''}">約${man(B.replace.total)}万円</td></tr></table><div class="sm">上の修繕費とグラフは「${m.renMethod === 'replace' ? '張り替え・葺き替え' : 'カバー工法'}」（太枠）で計算。更新の単価は相場から出した仮の値です。</div>`;
+    ren = `<div class="sm">外装の更新は「${m.renMethod === 'replace' ? '張り替え・葺き替え' : 'カバー工法'}」で計算。更新の単価は相場から出した仮の値です。</div>`;
   }
   const q = m.quake;
   const runRows = [
