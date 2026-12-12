@@ -157,7 +157,7 @@ export function computeMoney(p) {
 }
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const man = (v) => (v / 10000).toLocaleString('ja-JP', { maximumFractionDigits: 0 });
+const man = (v) => Math.floor(v / 10000 + 1e-9).toLocaleString('ja-JP'); // 万円（1万円未満は切り捨て）
 const yen = (v) => `${Math.round(v).toLocaleString('ja-JP')}円`;
 const hm = (m) => `${Math.floor(m / 60)}時間${String(Math.round(m % 60)).padStart(2, '0')}分`;
 
@@ -211,7 +211,7 @@ export function buildA3Html(d, m) {
   const runRows = [
     ['固定資産税・都市計画税（土地）', `評価額${man(d.landVal)}万円×特例（固定1/6・都計1/3）×税率（1.4%・0.3%）`, new Array(m.Y).fill(m.landTax)],
     ['固定資産税・都市計画税（建物）', m.used ? `評価額${man(d.bldVal)}万円×税率。築年数で評価額が下がる` : `評価額${man(d.bldVal)}万円×税率。${d.newRed ? `新築${d.newRed}年は固定1/2、` : ''}築年数で評価額が下がる`, m.bt],
-    ['火災保険', `年 約${(m.fire / 10000).toFixed(1)}万円（${esc(d.fireNote)}）`, new Array(m.Y).fill(m.fire)],
+    ['火災保険', `年 約${man(m.fire)}万円（${esc(d.fireNote)}）`, new Array(m.Y).fill(m.fire)],
     ['地震保険（建物）', `保険金額${man(q.amt)}万円（火災の50%）×${q.rate === QUAKE_RATE.i ? 'イ構造' : 'ロ構造'}${q.rate.toLocaleString()}円/1,000万円${q.disc ? `×（1−${q.disc * 100}%：${q.discName.replace('割引', '')}）` : ''}`, new Array(m.Y).fill(q.year)],
     ['冷暖房費の目安', 'エアコンの電気代の計算値（31円/kWh）。ガス代は含まない', new Array(m.Y).fill(m.elec)],
   ];
@@ -233,16 +233,16 @@ ${d.img ? `<div class="img"><img src="${d.img}"><div class="cap">${esc(d.imgCap)
 <table class="sun"><tr><th>窓</th>${d.dayNames.map((n) => `<th>${esc(n)}${ax}</th><th class="r"></th>`).join('')}</tr>${sun}</table>
 <div class="legend"><span><b style="background:#F2B705"></b>窓全体に日が当たる</span><span><b style="background:#F6DE8A"></b>窓の一部に日が当たる</span><span><b style="background:#D9DEDC"></b>日が当たらない</span><span>右の数字は1日の合計（一部を含む）</span></div>
 <div class="split"><div><h3>外皮面積（熱が出入りする外まわりの面積）</h3><table class="env">${env}<tr class="tot"><td>合計</td><td class="r">${d.envTotal.toFixed(1)}㎡</td></tr></table></div>
-<div class="box"><b>建物の性能と冷暖房費の目安</b><br>${esc(d.perfLine)}<br>${esc(d.gradeName)}　UA値 <span class="big">${d.ua.toFixed(2)}</span><br>冷暖房費の目安 年 約<span class="big">${(m.elec / 10000).toFixed(2)}</span>万円<br><span class="sm">24時間エアコンで冷暖房した場合の電気代（単価31円/kWh）</span></div></div>
+<div class="box"><b>建物の性能と冷暖房費の目安</b><br>${esc(d.perfLine)}<br>${esc(d.gradeName)}　UA値 <span class="big">${d.ua.toFixed(2)}</span><br>冷暖房費の目安 年 約<span class="big">${man(m.elec)}</span>万円<br><span class="sm">24時間エアコンで冷暖房した場合の電気代（単価31円/kWh）</span></div></div>
 <p class="note">周辺の建物は国土交通省 PLATEAU の3D都市モデル、建物は販売チラシをもとに作成しているため、建物や窓の面積は実際と異なります。樹木・塀・看板などは含みません。日当たりは窓の面の一部にでも日が当たる時間を数えています。春分と秋分は太陽の通り道がほぼ同じなので、まとめて表示しています。</p>
 <h3>購入後にかかるお金の累計（右の修繕費＋ランニングコスト${m.loan.P ? '＋ローンの利息−減税' : ''}）</h3>${chartSvg(m)}
 <div class="legend"><span><b style="background:#2E5E4E;height:1mm"></b>修繕費＋ランニングコスト${m.loan.P ? '＋利息−減税' : ''}の累計</span><span><b style="background:#E9A23B"></b>その年の修繕費（棒は左の目盛りとは別の縮尺）</span>${m.used ? '<span><b style="background:#C0392B"></b>購入後すぐ必要な修繕</span>' : ''}</div>
 <p class="note">数量はこの建物の形（販売チラシをもとに作成）から計算しています（外周${d.q.perim.toFixed(1)}m・軒の高さ${d.q.eave.toFixed(1)}m・${d.q.floors}階建て）。単価は当社が取った2026年の見積もりから。${d.optNote}外装の修繕の周期は外壁材・屋根材ごとの当社の目安で、3年以内に重なる工事は足場1回にまとめています。給湯器の交換は${A3_CYCLE}年ごとです。${m.used ? '中古は周期を過ぎた工事を「購入後すぐ」に入れています。' : ''}税は概算（住宅用地は200㎡以下として計算）で、実際の税額は都税事務所の評価で決まります。地震保険は財務省の基本料率（東京都、令和4年10月以降）で、長期契約の割引は含みません。物価の上昇（インフレ）による電気代・保険料・税額・工事費の値上がりは見込んでいません。</p>
 </section><section class="col"><h2>住まいにかかるお金のシミュレーション（購入後${m.Y}年間）</h2>
 <h3>購入費用（${kindLabel}）</h3><table><tr><th>項目</th><th class="r">価格</th><th class="r">諸費用</th><th class="r">計</th></tr>${buy}</table>
-${m.loan.P ? (() => { const L = m.loan, it = L.interest.reduce((t, v) => t + v, 0), dd = L.deduct.reduce((t, v) => t + v, 0); return `<table class="loan"><tr><td>住宅ローン</td><td class="sm">借入 ${man(L.P)}万円・年${L.rate}%（変動金利。金利は変わらない前提）・${L.years}年・元利均等・ボーナス払いなし</td><td class="r nw">毎月 約${(L.pay / 10000).toFixed(1)}万円</td></tr><tr><td>利息の合計</td><td class="sm">総返済額 約${man(L.total)}万円−借入額</td><td class="r nw"><b>約${man(it)}万円</b></td></tr><tr><td>住宅ローン減税</td><td class="sm">${L.lim ? `${LOAN_CAT[L.cat]}${L.used ? '（中古）' : '（新築）'}：年末の残高（${man(L.lim)}万円まで）×0.7%×${L.dy}年${L.kosodate ? '（子育て世帯・若者夫婦世帯）' : ''}。納める税金が控除額以上ある前提` : `${LOAN_CAT[L.cat] || ''}${L.used ? '（中古）' : '（新築）'}は対象外`}</td><td class="r nw"><b>−約${man(dd)}万円</b></td></tr></table>`; })() : ''}
+${m.loan.P ? (() => { const L = m.loan, it = L.interest.reduce((t, v) => t + v, 0), dd = L.deduct.reduce((t, v) => t + v, 0); return `<table class="loan"><tr><td>住宅ローン</td><td class="sm">借入 ${man(L.P)}万円・年${L.rate}%（変動金利。金利は変わらない前提）・${L.years}年・元利均等・ボーナス払いなし</td><td class="r nw">毎月 約${man(L.pay)}万円</td></tr><tr><td>利息の合計</td><td class="sm">総返済額 約${man(L.total)}万円−借入額</td><td class="r nw"><b>約${man(it)}万円</b></td></tr><tr><td>住宅ローン減税</td><td class="sm">${L.lim ? `${LOAN_CAT[L.cat]}${L.used ? '（中古）' : '（新築）'}：年末の残高（${man(L.lim)}万円まで）×0.7%×${L.dy}年${L.kosodate ? '（子育て世帯・若者夫婦世帯）' : ''}。納める税金が控除額以上ある前提` : `${LOAN_CAT[L.cat] || ''}${L.used ? '（中古）' : '（新築）'}は対象外`}</td><td class="r nw"><b>−約${man(dd)}万円</b></td></tr></table>`; })() : ''}
 <div class="kpis">${kpis}</div>
-${m.used && m.soon ? `<div class="k2" style="color:#C0392B">購入後すぐ必要な修繕 約${man(m.soon)}万円（修繕費に含む）</div>` : ''}<div class="k2">購入後にかかるお金（修繕費＋ランニングコスト）：${m.N}年で約${man(m.R35 + m.RUN35)}万円（月 約${((m.R35 + m.RUN35) / (m.N * 12) / 10000).toFixed(1)}万円）／${m.Y}年で約${man(m.R + m.RUN)}万円（月 約${((m.R + m.RUN) / (m.Y * 12) / 10000).toFixed(1)}万円）</div>
+${m.used && m.soon ? `<div class="k2" style="color:#C0392B">購入後すぐ必要な修繕 約${man(m.soon)}万円（修繕費に含む）</div>` : ''}<div class="k2">購入後にかかるお金（修繕費＋ランニングコスト）：${m.N}年で約${man(m.R35 + m.RUN35)}万円（月 約${man((m.R35 + m.RUN35) / (m.N * 12))}万円）／${m.Y}年で約${man(m.R + m.RUN)}万円（月 約${man((m.R + m.RUN) / (m.Y * 12))}万円）</div>
 <h3>修繕費（数量×単価、1回あたり）${m.used ? `　築${m.age0}年：${esc(d.histNote)}` : ''}</h3>
 <table class="rep"><tr><th>工事</th><th>数量の出し方</th><th class="r">数量</th><th class="r">単価</th><th class="r">金額</th></tr>${rep}</table>
 <h3>ランニングコスト（毎年かかるお金）</h3><table><tr><th>項目</th><th>計算のもと</th><th class="r">1年目</th><th class="r nw">${m.N}年の計</th><th class="r nw">${m.Y}年の計</th></tr>${run}</table>
