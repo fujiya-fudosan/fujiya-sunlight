@@ -324,7 +324,7 @@ export function buildA3Html(d, m) {
   rep += `<tr class="tot${soonW ? ' soonrow' : ''}"><td colspan="4">給湯器の交換（${d.waterName}・1台）</td><td colspan="2" class="r nw">次の時期：${nextTxt(m.wy)}</td><td class="r nw"><b>${yen(m.water)}</b></td></tr>`;
   const q = m.quake;
   const runRows = [
-    ['固定資産税・都市計画税（土地）', `評価額${man(m.landVal)}万円${!(d.landVal > 0) && m.rosenka ? `（${m.landArea}㎡×路線価${m.rosenka.toLocaleString()}円）` : m.landArea ? `・${m.landArea}㎡` : ''}×特例（1/6・1/3×1/2）×税率`, new Array(m.Y).fill(m.landTax)],
+    ['固定資産税・都市計画税（土地）', `評価額${man(m.landVal)}万円${d.landAuto && m.rosenka ? `（${m.landArea}㎡×路線価${m.rosenka.toLocaleString()}円）` : m.landArea ? `・${m.landArea}㎡` : ''}×特例（1/6・1/3×1/2）×税率`, new Array(m.Y).fill(m.landTax)],
     ['固定資産税・都市計画税（建物）', `評価額${man(m.bldVal1)}万円${d.bldAuto ? '（延床×10.7万円×補正率÷0.8）' : ''}×税率（${!m.used && d.newRed ? `新築${d.newRed}年は固定1/2、` : ''}築年数で下がる）`, m.bt],
     ['火災保険', `年 ${yen(m.fire)}（${esc(d.fireNote)}）`, new Array(m.Y).fill(m.fire)],
     ['地震保険（建物）', `${man(q.amt)}万円×${q.rate === QUAKE_RATE.i ? 'イ構造' : 'ロ構造'}${q.rate.toLocaleString()}円/千万円${q.disc ? `×（1−${q.disc * 100}%${q.discName.replace('割引', '').replace(/（.*）/, '')}）` : ''}`, new Array(m.Y).fill(q.year)],
