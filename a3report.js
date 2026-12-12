@@ -57,7 +57,24 @@ export function dueYears(age0, last, cyc = A3_CYCLE, Y = A3_YEARS) {
   return ys;
 }
 /** 木造の建物の評価額の残る割合（築年数で下がり、2割で止まる簡略化） */
-const bldRatio = (age) => Math.max(0.2, 1 - (0.8 * age) / 25);
+// ---------- 固定資産税・都市計画税（当社の資金計画シミュレーションと同じ計算。東京23区） ----------
+// 木造の建物：評価額＝延床面積×145,000円×木造の経年減点補正率（経過年数＝築年数、1,000円未満切り上げ）。予算割れしないよう高めの単価
+export const WOOD_UNIT = 145000;
+const WOOD_RATE = [0.80, 0.75, 0.70, 0.67, 0.64, 0.62, 0.59, 0.56, 0.53, 0.50, 0.48, 0.45, 0.42, 0.39, 0.37, 0.34, 0.32, 0.30, 0.28, 0.25, 0.24, 0.24, 0.23, 0.22, 0.21, 0.21];
+export const woodRate = (age) => (age >= 1 && age <= 26 ? WOOD_RATE[age - 1] : age < 1 ? WOOD_RATE[0] : 0.20);
+const fl100 = (v) => Math.floor(v / 100) * 100;
+/** 土地：小規模住宅用地（200㎡まで）固定1/6・都計1/3、それを超える部分は固定1/3・都計2/3。23区は小規模住宅用地の都市計画税をさらに1/2 */
+export function landTaxOf(val, area) {
+  const a = area > 0 ? area : 200, small = Math.min(1, 200 / a), big = 1 - small;
+  const fix = val * small / 6 * 0.014 + val * big / 3 * 0.014;
+  const city = val * small / 3 * 0.5 * 0.003 + val * big * 2 / 3 * 0.003;
+  return fl100(fix) + fl100(city);
+}
+/** 建物：評価額×1.4%（新築の減額期間は120㎡までの部分を1/2）＋評価額×0.3% */
+export function bldTaxOf(v, half, fa) {
+  const share = half ? Math.min(1, 120 / Math.max(fa || 120, 1)) : 0;
+  return fl100(v * 0.014 * (1 - share / 2)) + fl100(v * 0.003);
+}
 
 // 住宅ローン減税（令和8〜12年入居。財務省・国交省の令和8年度税制改正の概要）：[借入限度額（万円）, 子育て世帯・若者夫婦世帯の限度額, 控除期間（年）]
 export const LOAN_TAX = {
@@ -189,9 +206,13 @@ export function computeMoney(p) {
   for (const y of wy) rep[y - 1] += water;
   const py = ev.map((e) => e.y);
   const soon = (ev[0]?.y === 1 && used ? ev[0].cost : 0) + (wy[0] === 1 && used ? water : 0);
-  const landTax = Math.round((p.landVal / 6) * 0.014 + (p.landVal / 3) * 0.003);
-  const newV = p.bldVal / bldRatio(age0), red = used ? 0 : p.newRed || 0;
-  const bt = []; for (let y = 1; y <= Y; y++) { const v = newV * bldRatio(age0 + y - 1); bt.push(Math.round(v * 0.014 * (y <= red ? 0.5 : 1) + v * 0.003)); }
+  const landTax = landTaxOf(p.landVal || 0, p.landArea || 0);
+  // 建物の評価額：入力がなければ 延床面積×145,000円×補正率。入力があれば、その額を今年の値として補正率の比で下げる
+  const red = used ? 0 : p.newRed || 0, ageY = (y) => age0 + y; // 購入後y年目の経過年数
+  const auto = (a) => Math.ceil(((p.fa || 0) * WOOD_UNIT * woodRate(a)) / 1000) * 1000;
+  const valAt = (y) => (p.bldVal > 0 ? Math.ceil((p.bldVal * woodRate(ageY(y))) / woodRate(ageY(1)) / 1000) * 1000 : auto(ageY(y)));
+  const bt = []; for (let y = 1; y <= Y; y++) bt.push(bldTaxOf(valAt(y), y <= red, p.fa));
+  const bldVal1 = valAt(1);
   const quake = quakeOf({ ...p, used });
   const fire = Math.round(p.fire || 0), elec = Math.round(p.elec || 0);
   const run = bt.map((b) => landTax + b + fire + quake.year + elec);
@@ -201,7 +222,7 @@ export function computeMoney(p) {
   const cum = []; let c = 0; for (let i = 0; i < Y; i++) { c += rep[i] + run[i] + lnet[i]; cum.push(c); }
   const sumTo = (a, n) => a.slice(0, n).reduce((t, v) => t + v, 0), N = A3_MID;
   const R35 = sumTo(rep, N), RUN35 = sumTo(run, N), LN35 = sumTo(lnet, N);
-  return { N, R35, RUN35, LN35, total35: buy + R35 + RUN35 + LN35, Y, used, age0, items, sub, keihi, keihiRate: u.keihi, pack, ev, cW, cR, wallName: wm.name, roofName: hasRoof ? (p.q.sloped ? rm.name : '陸屋根（屋上の防水）') : '', both, renItems, renMethod: opt.renewMethod === 'replace' ? 'replace' : 'cover', otherTotal, evTotal: ev.reduce((t, e) => t + e.cost, 0), wRen: renW, rRen: renR, wRenAge: opt.wRenewAge || wm.renew?.age, rRenAge: opt.rRenewAge || rm.renew?.age, hasRoof, water, py, wy, rep, soon, landTax, bt, quake, fire, elec, run, R, RUN, buy, total: buy + R + RUN + LN, cum, loan, lnet, LN, cat: { rep, tax: bt.map((b) => b + landTax), ins: new Array(Y).fill(fire + quake.year), elec: new Array(Y).fill(elec), loan: lnet } };
+  return { bldVal1, landArea: p.landArea || 0, N, R35, RUN35, LN35, total35: buy + R35 + RUN35 + LN35, Y, used, age0, items, sub, keihi, keihiRate: u.keihi, pack, ev, cW, cR, wallName: wm.name, roofName: hasRoof ? (p.q.sloped ? rm.name : '陸屋根（屋上の防水）') : '', both, renItems, renMethod: opt.renewMethod === 'replace' ? 'replace' : 'cover', otherTotal, evTotal: ev.reduce((t, e) => t + e.cost, 0), wRen: renW, rRen: renR, wRenAge: opt.wRenewAge || wm.renew?.age, rRenAge: opt.rRenewAge || rm.renew?.age, hasRoof, water, py, wy, rep, soon, landTax, bt, quake, fire, elec, run, R, RUN, buy, total: buy + R + RUN + LN, cum, loan, lnet, LN, cat: { rep, tax: bt.map((b) => b + landTax), ins: new Array(Y).fill(fire + quake.year), elec: new Array(Y).fill(elec), loan: lnet } };
 }
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -227,14 +248,14 @@ table.sun td{padding:.5mm 1mm}table.loan td:first-child{white-space:nowrap}table
 .split{display:grid;grid-template-columns:1.1fr 1fr;gap:4mm;align-items:start}.split2{display:grid;grid-template-columns:1fr 1.05fr;gap:4mm;align-items:start}.box{border:1px solid #CFD8D4;border-radius:2mm;padding:2mm 3mm;font-size:9pt;line-height:1.55;margin-top:5mm}.box b{color:#2E5E4E}.big{font-size:13pt;font-weight:700;color:#2E5E4E}table.rep td.sm{line-height:1.25}
 @media print{body{background:#fff}.topbar{display:none}.page{margin:0}}`;
 
-const PAT = `<defs><pattern id="a3hatch" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="4" fill="#fff"/><rect width="1.6" height="4" fill="#555"/></pattern><pattern id="a3dot" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="4" fill="#fff"/><circle cx="2" cy="2" r="0.9" fill="#444"/></pattern><pattern id="a3cross" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#fff"/><rect width="1.2" height="5" fill="#777"/><rect width="5" height="1.2" fill="#777"/></pattern></defs>`;
-// 積み上げの順（下から）と塗り（白黒でも分かるように濃さと模様を変える）
+const PAT = `<defs><pattern id="a3hatch" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="4" fill="#FCE3C2"/><rect width="1.7" height="4" fill="#D9730D"/></pattern><pattern id="a3cool" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="4" fill="#D6E8F7"/><rect width="1.7" height="4" fill="#2273B5"/></pattern><pattern id="a3dot" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="4" fill="#E3ECF9"/><circle cx="2" cy="2" r="1" fill="#2B5BA8"/></pattern><pattern id="a3cross" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#EFE5F6"/><rect width="1.2" height="5" fill="#7A4FA0"/><rect width="5" height="1.2" fill="#7A4FA0"/></pattern></defs>`;
+// 積み上げの順（下から）と塗り（色付き＋白黒でも分かるように模様を変える）
 export const A3_SERIES = [
-  ['rep', '修繕費', 'url(#a3hatch)', 'repeating-linear-gradient(45deg,#555 0 1.3px,#fff 1.3px 3px)'],
+  ['rep', '修繕費', 'url(#a3hatch)', 'repeating-linear-gradient(45deg,#D9730D 0 1.3px,#FCE3C2 1.3px 3px)'],
   ['tax', '税金（固定資産税・都市計画税）', '#2E5E4E', '#2E5E4E'],
-  ['ins', '保険（火災・地震）', 'url(#a3dot)', 'radial-gradient(#444 30%,#fff 35%) 0 0/3px 3px'],
-  ['elec', '冷暖房費', '#A9BDB5', '#A9BDB5'],
-  ['loan', 'ローンの利息−減税', 'url(#a3cross)', 'repeating-linear-gradient(45deg,#777 0 1px,#fff 1px 2.5px),repeating-linear-gradient(-45deg,#777 0 1px,transparent 1px 2.5px)'],
+  ['ins', '保険（火災・地震）', 'url(#a3dot)', 'radial-gradient(#2B5BA8 30%,#E3ECF9 36%) 0 0/3px 3px'],
+  ['elec', '冷暖房費', '#9FD0C0', '#9FD0C0'],
+  ['loan', 'ローンの利息−減税', 'url(#a3cross)', 'repeating-linear-gradient(45deg,#7A4FA0 0 1px,transparent 1px 2.5px),repeating-linear-gradient(-45deg,#7A4FA0 0 1px,#EFE5F6 1px 2.5px)'],
 ];
 const nice = (v) => { const e = 10 ** Math.floor(Math.log10(v)), f = v / e; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * e; };
 function chartSvg(m) {
@@ -267,7 +288,7 @@ function monthSvg(mon) {
   let s = `<line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" stroke="#888"/>`;
   mon.forEach((x, k) => {
     const cx = L + bw * (k + 0.5);
-    if (x.cost > 0) s += `<rect x="${(cx - bw * 0.32).toFixed(1)}" y="${yv(x.cost).toFixed(1)}" width="${(bw * 0.64).toFixed(1)}" height="${(H - B - yv(x.cost)).toFixed(1)}" fill="${x.cool ? 'url(#a3hatch)' : '#2E5E4E'}" stroke="#222" stroke-width=".6"/><text x="${cx.toFixed(1)}" y="${(yv(x.cost) - 3).toFixed(1)}" class="mlab" text-anchor="middle">${(Math.floor(x.cost / 100) / 10).toFixed(1)}</text>`;
+    if (x.cost > 0) s += `<rect x="${(cx - bw * 0.32).toFixed(1)}" y="${yv(x.cost).toFixed(1)}" width="${(bw * 0.64).toFixed(1)}" height="${(H - B - yv(x.cost)).toFixed(1)}" fill="${x.cool ? 'url(#a3cool)' : '#C8402A'}" stroke="#222" stroke-width=".6"/><text x="${cx.toFixed(1)}" y="${(yv(x.cost) - 3).toFixed(1)}" class="mlab" text-anchor="middle">${(Math.floor(x.cost / 100) / 10).toFixed(1)}</text>`;
     s += `<text x="${cx.toFixed(1)}" y="${H - 4}" class="ax" text-anchor="middle">${k + 1}月</text>`;
   });
   return `<svg viewBox="0 0 ${W} ${H}" class="mchart">${PAT}${s}</svg>`;
@@ -301,9 +322,9 @@ export function buildA3Html(d, m) {
   rep += `<tr class="tot${soonW ? ' soonrow' : ''}"><td colspan="4">給湯器の交換（${d.waterName}・1台）</td><td colspan="2" class="r nw">次の時期：${nextTxt(m.wy)}</td><td class="r nw"><b>${yen(m.water)}</b></td></tr>`;
   const q = m.quake;
   const runRows = [
-    ['固定資産税・都市計画税（土地）', `評価額${man(d.landVal)}万円×住宅用地の特例（1/6・1/3）×税率`, new Array(m.Y).fill(m.landTax)],
-    ['固定資産税・都市計画税（建物）', m.used ? `評価額${man(d.bldVal)}万円×税率（築年数で下がる）` : `評価額${man(d.bldVal)}万円×税率（${d.newRed ? `新築${d.newRed}年は固定1/2、` : ''}築年数で下がる）`, m.bt],
-    ['火災保険', `年 約${man(m.fire)}万円（${esc(d.fireNote)}）`, new Array(m.Y).fill(m.fire)],
+    ['固定資産税・都市計画税（土地）', `評価額${man(d.landVal)}万円${m.landArea ? `・${m.landArea}㎡` : ''}×特例（1/6・1/3×1/2）×税率`, new Array(m.Y).fill(m.landTax)],
+    ['固定資産税・都市計画税（建物）', `評価額${man(m.bldVal1)}万円${d.bldAuto ? '（自動）' : ''}×税率（${!m.used && d.newRed ? `新築${d.newRed}年は固定1/2、` : ''}築年数で下がる）`, m.bt],
+    ['火災保険', `年 ${yen(m.fire)}（${esc(d.fireNote)}）`, new Array(m.Y).fill(m.fire)],
     ['地震保険（建物）', `${man(q.amt)}万円×${q.rate === QUAKE_RATE.i ? 'イ構造' : 'ロ構造'}${q.rate.toLocaleString()}円/千万円${q.disc ? `×（1−${q.disc * 100}%${q.discName.replace('割引', '').replace(/（.*）/, '')}）` : ''}`, new Array(m.Y).fill(q.year)],
     ['冷暖房費の目安', 'エアコンの電気代（31円/kWh）。ガス代は含まない', new Array(m.Y).fill(m.elec)],
   ];
@@ -324,7 +345,7 @@ ${d.img ? `<div class="img"><img src="${d.img}"><div class="cap">${esc(d.imgCap)
 <h3>窓ごとの日当たり（南・南東・南西向きの窓、6:00〜18:00、30分ごと）</h3>
 <table class="sun"><tr><th>窓</th>${d.dayNames.map((n) => `<th>${esc(n)}${ax}</th><th class="r"></th>`).join('')}</tr>${sun}</table>
 <div class="legend"><span><b class="lg-on"></b>窓全体に日が当たる</span><span><b class="lg-pt"></b>窓の一部に日が当たる（斜線）</span><span><b class="lg-no"></b>日が当たらない</span><span>右の数字は1日の合計（一部を含む）</span></div>
-<div class="split2"><div><h3>毎月の冷暖房費の目安（千円）</h3>${monthSvg(d.monthly)}<div class="legend"><span><b style="background:#2E5E4E"></b>暖房</span><span><b class="lg-bar"></b>冷房（斜線）</span><span>年 約${man(m.elec)}万円</span></div></div>
+<div class="split2"><div><h3>毎月の冷暖房費の目安（千円）</h3>${monthSvg(d.monthly)}<div class="legend"><span><b style="background:#C8402A"></b>暖房</span><span><b style="background:repeating-linear-gradient(45deg,#2273B5 0 1.3px,#D6E8F7 1.3px 3px)"></b>冷房（斜線）</span><span>年 約${man(m.elec)}万円</span></div></div>
 <div><h3>外皮の部位別の熱損失（W/K）</h3><table class="loss">${d.loss.map(([n, v]) => `<tr><td class="nw">${esc(n)}</td><td class="bar"><div class="lb" style="width:${(v / d.lossMax * 100).toFixed(1)}%"></div></td><td class="r nw">${v.toFixed(1)}</td><td class="r nw sm">${Math.round(v / d.lossTot * 100)}%</td></tr>`).join('')}<tr class="tot"><td>合計</td><td class="sm">外皮面積 ${d.envTotal.toFixed(1)}㎡</td><td class="r">${d.lossTot.toFixed(1)}</td><td></td></tr></table>
 <div class="perf">${esc(d.perfLine)}　${esc(d.gradeName)}　UA値 <span class="big">${d.ua.toFixed(2)}</span>（熱損失の合計÷外皮面積）<br><span class="sm">冷暖房費は24時間エアコンで冷暖房した場合の電気代（31円/kWh）</span></div></div></div>
 <p class="note">周辺の建物は国土交通省 PLATEAU の3D都市モデル、建物は販売チラシをもとに作成しているため、建物や窓の面積は実際と異なります。樹木・塀・看板などは含みません。日当たりは窓の面の一部にでも日が当たる時間を数えています。春分と秋分は太陽の通り道がほぼ同じなので、まとめて表示しています。</p>
@@ -339,6 +360,6 @@ ${m.used && m.soon ? `<div class="k2" style="color:#C0392B">購入後すぐ必�
 <h3>修繕費（1回あたり。数量は建物の形から計算）${m.used ? `　築${m.age0}年：${esc(d.histNote)}` : ''}</h3>
 <table class="rep"><colgroup><col style="width:24%"><col style="width:11%"><col style="width:13%"><col style="width:2%"><col style="width:24%"><col style="width:11%"><col style="width:15%"></colgroup><tr><th>工事</th><th class="r">数量</th><th class="r">金額</th><th></th><th>工事</th><th class="r">数量</th><th class="r">金額</th></tr>${rep}</table>${ren}
 <h3>ランニングコスト（毎年かかるお金）</h3><table><tr><th>項目</th><th>計算のもと</th><th class="r">1年目</th><th class="r nw">${m.N}年の計</th><th class="r nw">${m.Y}年の計</th></tr>${run}</table>
-<p class="note">数量はこの建物の形（販売チラシをもとに作成）から計算しています（外周${d.q.perim.toFixed(1)}m・軒の高さ${d.q.eave.toFixed(1)}m・${d.q.floors}階建て）。単価は当社が取った2026年の見積もりから。${d.optNote}周期は外壁材・屋根材ごとの当社の目安で、3年以内に重なる工事は足場1回にまとめています。給湯器の交換は${A3_CYCLE}年ごとです。${m.used ? '中古は周期を過ぎた工事を「購入後すぐ」に入れています。' : ''}税は概算（住宅用地は200㎡以下として計算）で、実際の税額は都税事務所の評価で決まります。地震保険は財務省の基本料率（東京都、令和4年10月以降）で、長期契約の割引は含みません。物価の上昇（インフレ）による電気代・保険料・税額・工事費の値上がりは見込んでいません。</p>
+<p class="note">数量はこの建物の形（販売チラシをもとに作成）から計算しています（外周${d.q.perim.toFixed(1)}m・軒の高さ${d.q.eave.toFixed(1)}m・${d.q.floors}階建て）。単価は当社が取った2026年の見積もりから。${d.optNote}周期は外壁材・屋根材ごとの当社の目安で、3年以内に重なる工事は足場1回にまとめています。給湯器の交換は${A3_CYCLE}年ごとです。${m.used ? '中古は周期を過ぎた工事を「購入後すぐ」に入れています。' : ''}固定資産税・都市計画税は当社の資金計画シミュレーションと同じ計算（東京23区。建物の評価額は入力がなければ延床面積×14.5万円×木造の経年減点補正率で、予算割れしないよう高め）で、実際の税額は都税事務所の評価で決まります。地震保険は財務省の基本料率（東京都、令和4年10月以降）で、長期契約の割引は含みません。物価の上昇（インフレ）による電気代・保険料・税額・工事費の値上がりは見込んでいません。</p>
 </section></div></div></body></html>`;
 }
