@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=293';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=293';
-import { initFeatures, noteSaved } from './features.js?v=293';
-import { createView3D, RADIUS_3D } from './view3d.js?v=293';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=294';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=294';
+import { initFeatures, noteSaved } from './features.js?v=294';
+import { createView3D, RADIUS_3D } from './view3d.js?v=294';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -183,6 +183,24 @@ map.on('dblclick', (e) => {
   const f = map.getLayer('bldg-fill') && map.queryRenderedFeatures(e.point, { layers: ['bldg-fill'] })[0];
   selectBuilding(f ? f.properties.id : null);
 });
+/** 対象物件の名前を変える（位置は変えない）。同じ地点の検討プランの物件名もそろえて保存する */
+$('renameTarget').addEventListener('click', () => {
+  if (!S.target || S.viewOnly) return;
+  const v = window.prompt('対象物件の名前（地図・お客様用URL・A3資料に出ます）', S.target.name || '');
+  if (v == null) return;
+  const name = v.trim().slice(0, 60) || '対象物件', old = S.target.name;
+  S.target.name = name; S.urlName = name;
+  $('targetName').textContent = name;
+  let n = 0;
+  for (const sc of S.scenarios || []) {
+    const t = sc.target; if (!t) continue;
+    const d = Math.hypot((S.target.lat - t.lat) * 111000, (S.target.lng - t.lng) * 111000 * Math.cos((S.target.lat * Math.PI) / 180));
+    if (d <= 1 || (sc === S.scenario)) { t.name = name; n++; }
+  }
+  if (n) F.saveScenarios();
+  F.onRefresh?.();
+  toast(`物件名を「${name}」に変えました${old && old !== name ? `（前：${old}）` : ''}`);
+});
 /** 選んでいる検討プランの地点を (lat, lng) に直して保存する（maxDist m より離れていれば直さない）。直したらその地点を返す */
 function moveScenarioTarget(lat, lng, maxDist = Infinity) {
   const t = S.scenario?.target;
@@ -219,6 +237,7 @@ async function setTarget(lat, lng, info = {}) {
   S.target = { lat, lng, name: info.name || '対象物件', address: info.address || '', id: info.id || '' };
   S.proj = makeProjector(lat, lng);
   $('targetName').textContent = S.target.name;
+  $('renameTarget').hidden = !!S.viewOnly;
   $('targetSub').textContent = S.viewOnly ? S.target.address : [S.target.address, `${lat.toFixed(6)}, ${lng.toFixed(6)}`].filter(Boolean).join('　');
   targetMarker.setLngLat([lng, lat]).addTo(map);
   if (info.jump) map.jumpTo({ center: [lng, lat], zoom: Math.max(map.getZoom(), 17.3), padding: mapPadding() });
