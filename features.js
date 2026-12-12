@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=297';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html } from './a3report.js?v=297';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=297';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=298';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html } from './a3report.js?v=298';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=298';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2865,7 +2865,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=297`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=298`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2878,7 +2878,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=297`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=298`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3733,7 +3733,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=297`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=298`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -4133,8 +4133,8 @@ export function initFeatures(C) {
     const lv0 = (b.levelParts || [{ xy: b.xy }]).slice().sort((p, q) => (p.base ?? 0) - (q.base ?? 0))[0];
     const eaveH = b.roof ? b.roof.eave : (b.levelParts ? b.levelParts[b.levelParts.length - 1].top - b.base : b.top - b.base);
     const floors = Math.max(1, Math.min(5, Math.round(eaveH / 3)));
-    const v = { customer: '', staff: '山本 亮', kind: 'custom', landP: 0, landF: 0, bldP: 0, bldF: 0, propP: 0, propF: 0, age0: 0, lastPaint: 0, lastWater: 0, water: 'gas', landVal: 0, bldVal: 0, newRed: floors >= 3 ? 5 : 3, struct: 'ro', seismic: '', after1981: true, shindan: false, fireAmt: 0, fire: 45000, fireNote: '保険会社の見積もり。5年契約を1年あたりに', road: false, men: 0, roofScaf: false, wallMat: 'siding', roofMat: 'slate', cW: 0, cR: -1, lastRoof: 0, down: 0, loanAmt: 0, rate: 1.5, years: 35, loanCat: 'sho', kosodate: false, renewMethod: 'cover', wRenewAge: 40, rRenewAge: 30, chouki: false, built: '', landArea: 0, rosenka: 0, propName: '', landValManual: false, bldValManual: false, ...(all[key] || {}) };
-    { const sv = all[key] || {}; if (sv.landValManual === undefined && sv.landVal > 0) v.landValManual = true; if (sv.bldValManual === undefined && sv.bldVal > 0) v.bldValManual = true; } // 前の版で入れた金額は手入力として残す
+    const v = { customer: '', staff: '山本 亮', kind: 'custom', landP: 0, landF: 0, bldP: 0, bldF: 0, propP: 0, propF: 0, age0: 0, lastPaint: 0, lastWater: 0, water: 'gas', landVal: 0, bldVal: 0, newRed: floors >= 3 ? 5 : 3, struct: 'ro', seismic: '', after1981: true, shindan: false, fireAmt: 0, fire: 0, fireNote: '', fireManual: false, road: false, men: 0, roofScaf: false, wallMat: 'siding', roofMat: 'slate', cW: 0, cR: -1, lastRoof: 0, down: 0, loanAmt: 0, rate: 1.5, years: 35, loanCat: 'sho', kosodate: false, renewMethod: 'cover', wRenewAge: 40, rRenewAge: 30, chouki: false, built: '', landArea: 0, rosenka: 0, propName: '', landValManual: false, bldValManual: false, ...(all[key] || {}) };
+    { const sv = all[key] || {}; if (sv.landValManual === undefined && sv.landVal > 0) v.landValManual = true; if (sv.bldValManual === undefined && sv.bldVal > 0) v.bldValManual = true; if (sv.fireManual === undefined && sv.fire > 0 && sv.fire !== 45000) v.fireManual = true; } // 前の版で入れた金額は手入力として残す
     const u = { ...A3_UNIT, ...unitSaved };
     const row = () => { const r = el('div', 'row wrap heat-row'); box.append(r); return r; };
     const inp = (k, label, unit, w = '90px', type = 'number') => { const i = el('input'); i.type = type; i.value = v[k]; i.className = 'heat-eta'; i.style.width = w; i.addEventListener('input', () => { v[k] = type === 'number' ? Number(i.value) || 0 : i.value; }); const l = el('label', 'inline', label); l.append(i); if (unit) l.append(el('span', 'heat-unit', unit)); return l; };
@@ -4156,8 +4156,8 @@ export function initFeatures(C) {
     row().append(inp('landArea', '土地の面積 ', '㎡'), inp('rosenka', '　固定資産税路線価 ', '円/㎡', '7em'));
     { const r2 = row(), a = el('a', null, '路線価図（全国地価マップ・固定資産税路線価）を開く'); a.href = 'https://www.chikamap.jp/chikamap/Agreement?IsPost=False&MapId=226&RequestPage=%2fchikamap%2fPositionSelect%3fmid%3d226'; a.target = '_blank'; a.rel = 'noopener'; r2.append(a); }
     // 土地・建物の評価額：面積×路線価、延床×10.7万円×補正率÷0.8 を自動で入れる。書き換えたら手入力（↺自動で戻す）
-    const evRow = (k, label, note, flag) => {
-      const lab = inp(k, label, '万円'), i = lab.querySelector('input'), rb = el('button', 'mini', '↺ 自動'), nt = el('div', 'heat-sub');
+    const evRow = (k, label, note, flag, unit = '万円') => {
+      const lab = inp(k, label, unit), i = lab.querySelector('input'), rb = el('button', 'mini', '↺ 自動'), nt = el('div', 'heat-sub');
       rb.type = 'button'; i.addEventListener('input', () => { v[flag] = true; mark(); });
       rb.addEventListener('click', () => { v[flag] = false; recalc(); });
       const mark = () => { rb.hidden = !v[flag]; nt.textContent = v[flag] ? '手入力の金額で計算します' : note(); };
@@ -4166,6 +4166,9 @@ export function initFeatures(C) {
     };
     const ageNow = () => { if (v.kind !== 'used') return 0; const bm2 = /^(\d{4})[-\/.年]?(\d{1,2})?/.exec(String(v.built || '').trim()); if (!bm2) return v.age0 || 0; const n2 = new Date(); return Math.max(0, Math.floor(((n2.getFullYear() - Number(bm2[1])) * 12 + (n2.getMonth() + 1 - (Number(bm2[2]) || 1))) / 12)); };
     const autoLand = () => (v.landArea > 0 && v.rosenka > 0 ? Math.ceil((v.landArea * v.rosenka) / 100) * 100 : 0);
+    // 火災保険（地震保険を除く）の相場：東京都の新築木造一戸建て・延床100㎡・家財500万円・水災ありの2社の試算の平均（H構造 約30,000円、省令準耐火 約24,000円）を1㎡あたりに
+    const FIRE_RATE = { ro: 300, i: 240 }; let FR = null;
+    const autoFire = () => Math.round(((env.fa || 0) * FIRE_RATE[v.struct === 'i' ? 'i' : 'ro']) / 100) * 100;
     const autoBld = () => Math.ceil(((env.fa || 0) * NEW_UNIT * woodRate(ageNow() + 1)) / woodRate(1) / 1000) * 1000;
     const LV = evRow('landVal', '土地の評価額 ', () => (autoLand() ? `自動＝土地の面積${v.landArea}㎡×固定資産税路線価${Number(v.rosenka).toLocaleString()}円（100円未満切り上げ）` : '土地の面積と固定資産税路線価を入れると自動で入ります'), 'landValManual');
     const BV = evRow('bldVal', '建物の評価額 ', () => `自動＝延床面積${(env.fa || 0).toFixed(1)}㎡×107,000円×木造の補正率${woodRate(ageNow() + 1).toFixed(2)}÷0.8（${v.kind === 'used' ? `購入後1年目＝築${ageNow() + 1}年` : '新築1年目'}）。中古は納税通知書・評価証明書の金額を入れると、その金額で計算します`, 'bldValManual');
@@ -4173,6 +4176,8 @@ export function initFeatures(C) {
     function recalc() {
       if (!v.landValManual) { v.landVal = fmt(autoLand()); LV.i.value = v.landVal; }
       if (!v.bldValManual) { v.bldVal = fmt(autoBld()); BV.i.value = v.bldVal; }
+      if (FR && !v.fireManual) { v.fire = autoFire(); FR.i.value = v.fire; }
+      FR?.mark();
       LV.mark(); BV.mark();
     }
     box.addEventListener('input', (ev) => { if (ev.target !== LV.i && ev.target !== BV.i) recalc(); });
@@ -4181,8 +4186,9 @@ export function initFeatures(C) {
     row().append(sel('struct', '構造（保険） ', [['ro', '木造（H構造・地震保険ロ構造）'], ['i', '準耐火・省令準耐火・鉄骨・RC（地震保険イ構造）']]), sel('seismic', '　耐震 ', [['', 'わからない・なし'], ['g1', '耐震等級1'], ['g2', '耐震等級2'], ['g3', '耐震等級3'], ['menshin', '免震建築物']]));
     row().append(chk('chouki', '長期優良住宅（資料の上に大きく表示）'));
     row().append(chk('after1981', '1981年6月以降の新築（中古の建築年割引）'), chk('shindan', '耐震診断・耐震基準適合証明書あり'));
-    row().append(inp('fireAmt', '火災保険の保険金額 ', '万円（空欄・0は建物価格）'), inp('fire', '　火災保険料 年 ', '円（地震保険を除く）', '80px'));
-    row().append(inp('fireNote', '火災保険料のもと ', '', '260px', 'text'));
+    row().append(inp('fireAmt', '火災保険の保険金額 ', '万円（空欄・0は建物価格。地震保険はこの50%）'));
+    FR = evRow('fire', '火災保険料 年 ', () => `自動＝延床面積${(env.fa || 0).toFixed(1)}㎡×${FIRE_RATE[v.struct === 'i' ? 'i' : 'ro'].toLocaleString()}円（${v.struct === 'i' ? 'T構造：準耐火・省令準耐火' : 'H構造：木造'}。東京都・木造戸建て・家財500万円・水災込み、5年契約を1年あたりにした相場。地震保険を除く）`, 'fireManual', '円');
+    recalc();
     const mRow = row();
     const cyIn = (k, def) => { const i = el('input'); i.type = 'number'; i.min = '0'; i.max = '60'; i.className = 'heat-eta'; i.style.width = '50px'; i.value = v[k] > 0 || (k === 'cR' && v[k] === 0) ? v[k] : def; i.addEventListener('input', () => { v[k] = i.value === '' ? (k === 'cR' ? -1 : 0) : Number(i.value); }); return i; };
     const mSync = () => { const wm = WALL_MAT[v.wallMat], rm = ROOF_MAT[v.roofMat];
@@ -4249,7 +4255,7 @@ export function initFeatures(C) {
           dayNames: [`冬至（${md(sp.winter.ymd)}）`, `春分・秋分（${md(sp.spring.ymd)}・${md(sp.autumn.ymd)}）`, `夏至（${md(sp.summer.ymd)}）`], wins,
           envTotal: env.total, loss: lossRows, lossTot: LS.tot, lossMax: Math.max(...lossRows.map((r) => r[1]), 1), monthly: X.monthly,
           badges: [v.seismic === 'menshin' ? '免震建築物' : v.seismic ? `耐震等級${v.seismic.slice(1)}` : '', v.chouki ? '長期優良住宅' : '', gName ? `断熱${gName}` : '', used ? `築${v.age0}年${builtY ? `（${builtY}年${builtM ? `${builtM}月` : ''}築）` : ''}` : ''].filter(Boolean), perfLine: `${floors}階建て・延床面積 約${Math.round(env.fa)}㎡`, gradeName: gName ? `断熱${gName}` : '断熱仕様（当社で設定）', ua: LS.ua,
-          kind: v.kind, buy, landVal: p.landVal, bldVal: p.bldVal, newRed: p.newRed, bldAuto: !v.bldValManual, landAuto: !v.landValManual, fireNote: v.fireNote, waterName: v.water === 'eco' ? 'エコキュート' : 'ガス給湯器',
+          kind: v.kind, buy, landVal: p.landVal, bldVal: p.bldVal, newRed: p.newRed, bldAuto: !v.bldValManual, landAuto: !v.landValManual, fireNote: v.fireManual ? '手入力：保険会社の見積もりなど' : `相場：${v.struct === 'i' ? 'T構造' : 'H構造'}・延床${Math.round(env.fa || 0)}㎡・家財・水災込み`, waterName: v.water === 'eco' ? 'エコキュート' : 'ガス給湯器',
           histNote: `外壁の修繕は${v.lastPaint ? `築${v.lastPaint}年に実施` : '未実施'}、屋根は${v.lastRoof ? `築${v.lastRoof}年に実施` : '未実施'}、給湯器は${v.lastWater ? `築${v.lastWater}年で交換済み` : '交換なし'}`,
           optNote: `${[v.road ? '' : '道路使用許可', v.men > 0 ? '' : 'ガードマン', v.roofScaf ? '' : '屋根足場'].filter(Boolean).join('・')}${!v.road || !(v.men > 0) || !v.roofScaf ? 'は、必要な物件だけ加えます。' : ''}`,
           q: { perim: r1(q.perim), eave: r1(q.eave), floors },
