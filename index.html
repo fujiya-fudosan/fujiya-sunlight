@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>日当たり・日影シミュレーター｜株式会社富士屋不動産</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
+<link href="style.css?v=279" rel="stylesheet">
+</head>
+<body>
+<div id="app">
+  <aside id="panel" aria-label="操作パネル">
+    <header class="brand">
+      <div class="brand-name">株式会社富士屋不動産</div>
+      <h1>日当たり・日影シミュレーター</h1>
+      <button id="sheetToggle" class="sheet-toggle" type="button" aria-expanded="false">詳細設定を開く</button>
+    </header>
+    <!-- 見出し：押すとその欄までスクロールする（パネルの上に貼り付いたまま） -->
+    <nav id="panelNav" class="panel-nav" aria-label="操作パネルの見出し">
+      <button id="undoBtn" class="undo-btn" type="button" disabled title="Ctrl＋Z（Macは⌘＋Z）でも戻せます">↶ 1つ戻す</button>
+      <button id="navView3d" type="button" aria-pressed="false">3D表示</button>
+      <button type="button" data-go="targetSection">対象物件</button>
+      <button type="button" data-go="scenSection">検討プラン</button>
+      <button type="button" data-go="timeSection">日付・時刻・再生</button>
+      <button type="button" data-go="winDetails" data-open="1">窓・面ごとの日照</button>
+      <button type="button" id="navLoad" class="nav-load">冷暖房負荷</button>
+      <button type="button" data-go="attDetails" data-open="1">バルコニー・庇</button>
+      <button type="button" data-go="bldgSection" id="navBldg" hidden>選択した建物</button>
+      <button type="button" data-go="addSection">建物の追加</button>
+      <button type="button" data-go="chgSection" data-open-in="1">変更の一覧</button>
+      <button type="button" data-go="dispSection">表示</button>
+      <button type="button" data-go="heightSection">測定する高さ</button>
+      <button type="button" data-go="imgSection">画像の保存</button>
+      <button type="button" data-go="dataSection">データ</button>
+    </nav>
+
+    <!-- いつも見える主要操作（スマートフォンでは画面下部） -->
+    <section class="quick">
+      <div class="target-line">
+        <span class="pin" aria-hidden="true"></span>
+        <div>
+          <div id="targetName" class="target-name">対象物件が未指定です</div>
+          <div id="targetSub" class="target-sub">住所を検索するか、地図をクリックしてください</div>
+        </div>
+      </div>
+      <div id="statusNow" class="status-now" hidden></div>
+
+    </section>
+
+    <div id="details" class="details">
+      <!-- お客様用（見るだけ）の画面でだけ表示する欄 -->
+      <section id="viewerSection" class="v-only v-keep">
+        <p id="vCond" class="v-cond"></p>
+        <p id="vDate" class="v-date"></p>
+        <label class="v-datepick">日付<input id="vDateInput" type="date" aria-label="日付を選ぶ"></label>
+        <div class="chips v-days" role="group" aria-label="季節の切り替え">
+          <button type="button" data-vday="today">本日</button>
+          <button type="button" data-vday="spring">春分</button>
+          <button type="button" data-vday="summer">夏至</button>
+          <button type="button" data-vday="autumn">秋分</button>
+          <button type="button" data-vday="winter">冬至</button>
+        </div>
+        <div class="v-time">
+          <input id="vSlider" type="range" min="0" max="1440" step="5" aria-label="時刻スライダー">
+          <div class="slider-scale"><span id="vSliderMin"></span><span id="vSliderMax"></span></div>
+          <div class="v-player" role="group" aria-label="日影の再生">
+            <button id="vBack" type="button" aria-label="30分戻す">−30分</button>
+            <button id="vPlay" type="button" class="primary v-play" aria-label="再生">▶ 再生</button>
+            <button id="vFwd" type="button" aria-label="30分進める">＋30分</button>
+          </div>
+          <button id="vMorning" type="button" class="full v-morning">↺ 朝から夕方まで再生</button>
+        </div>
+        <div id="vWin" hidden>
+          <h2>窓ごとの日当たり（想定）</h2>
+        </div>
+        <div id="vElev" hidden>
+          <h2>面ごと・階ごとの日当たり（想定）</h2>
+        </div>
+        <p id="vNote" class="hint" hidden>建物の形や窓の位置は計画段階の想定にもとづく目安です。実際の設計や周辺の建て替え、庇・バルコニーなどにより変わります。</p>
+      </section>
+
+      <section id="targetSection">
+        <h2>対象物件</h2>
+        <form id="searchForm" class="row">
+          <input id="address" type="search" placeholder="住所（例：板橋区仲宿48-10）" autocomplete="off" aria-label="住所">
+          <button type="submit" class="primary">検索</button>
+        </form>
+        <ul id="searchResults" class="results"></ul>
+        <details class="sub">
+          <summary>緯度・経度で指定</summary>
+          <form id="llForm" class="row">
+            <input id="lat" type="number" step="0.000001" placeholder="緯度 35.75" aria-label="緯度">
+            <input id="lng" type="number" step="0.000001" placeholder="経度 139.71" aria-label="経度">
+            <button type="submit">移動</button>
+          </form>
+        </details>
+        <div class="row"><button id="targetPick" type="button">地図で位置を指定し直す</button></div>
+        <p class="hint">対象物件を指定したあとは、地図をクリックしても対象物件は変わりません（建物をクリックすると建物情報が開きます）。地図で位置を変えたいときは「地図で位置を指定し直す」を押してから、地図を1回クリックしてください。</p>
+      </section>
+
+      <section id="scenSection">
+        <h2>検討プラン</h2>
+        <select id="scenSelect" aria-label="表示する検討プラン" class="full"></select>
+        <div class="row">
+          <input id="scenName" type="text" maxlength="40" placeholder="検討プラン名（例：南側が3階建てに建て替え）" aria-label="検討プラン名">
+          <button id="scenNew" type="button" class="primary">新規作成</button>
+        </div>
+        <div class="row wrap scen-perf">
+          <label class="inline">断熱等級<select id="scenGrade"></select></label>
+          <label class="inline">窓<select id="scenWin"></select></label>
+          <label class="inline" id="scenWinURow" hidden>U値<input id="scenWinU" type="number" min="0.3" max="7" step="0.01" class="heat-eta" value="2.33">W/㎡K</label>
+          <label class="inline">玄関ドア<select id="scenDoor"></select></label>
+          <label class="inline" id="scenDoorURow" hidden>U値<input id="scenDoorU" type="number" min="0.3" max="7" step="0.01" class="heat-eta" value="2.04">W/㎡K</label>
+        </div>
+        <p class="hint">新規作成するプランの断熱性能です。そのプランで付けた窓・玄関ドアのU値と、冷暖房負荷のUA値の初期値になります（あとから窓ごと・建物ごとに変えられます）。</p>
+        <div id="scenPerfEdit" class="row wrap scen-perf cur" hidden>
+          <span class="scen-perf-h">このプランの断熱</span>
+          <label class="inline">断熱等級<select id="curGrade"></select></label>
+          <label class="inline">窓<select id="curWin"></select></label>
+          <label class="inline" id="curWinURow" hidden>U値<input id="curWinU" type="number" min="0.3" max="7" step="0.01" class="heat-eta" value="2.33">W/㎡K</label>
+          <label class="inline">玄関ドア<select id="curDoor"></select></label>
+          <label class="inline" id="curDoorURow" hidden>U値<input id="curDoorU" type="number" min="0.3" max="7" step="0.01" class="heat-eta" value="2.04">W/㎡K</label>
+        </div>
+        <div id="scenTools" class="row wrap" hidden>
+          <button id="scenCopy" type="button">複製</button>
+          <button id="scenRename" type="button">名前を変更</button>
+          <button id="scenDelete" type="button">検討プランを削除</button>
+        </div>
+        <div id="renameBox" class="row" hidden>
+          <input id="renameInput" type="text" maxlength="40" aria-label="検討プランの新しい名前">
+          <button id="renameSave" type="button" class="primary">保存</button>
+          <button id="renameCancel" type="button">やめる</button>
+        </div>
+        <div class="share-box">
+          <button id="makeViewUrl" type="button" class="primary full">お客様用のURLを作る（見るだけの画面）</button>
+          <div id="viewUrlBox" class="row wrap" hidden>
+            <input id="viewUrlOut" type="text" readonly aria-label="お客様用のURL">
+            <button id="viewUrlCopy" type="button">コピー</button>
+            <a id="viewUrlOpen" class="btn-link" target="_blank" rel="noopener">開いて確認</a>
+          </div>
+          <p id="viewUrlMsg" class="hint" role="status"></p>
+        </div>
+        <label class="check"><input id="scenCompare" type="checkbox"> 現況と比較する（新たに日影になる範囲を橙色で表示）</label>
+        <div id="compareSum" class="compare-sum" hidden></div>
+        <p id="scenMode" class="mode"></p>
+        <p class="hint">検討プランを選んだ状態で建物をクリックすると、高さ・位置・形を変更できます。検討プランは設定した仮定に基づくシミュレーションであり、法令上建築可能な建物であることを保証するものではありません。</p>
+      </section>
+
+      <section id="dispSection">
+        <h2>表示</h2>
+        <div class="row wrap">
+          <label class="inline">地図
+            <select id="basemap">
+              <option value="pale">淡色地図</option>
+              <option value="std">標準地図</option>
+              <option value="photo">航空写真</option>
+              <option value="none">建物のみ（2D建物モデル）</option>
+            </select>
+          </label>
+          <button id="view3d" type="button" aria-pressed="false">3D表示</button>
+        </div>
+        <label class="check"><input id="showPin" type="checkbox"> 対象地点の赤い印を表示する</label>
+        <label class="inline">3Dの影の細かさ
+          <select id="shadowQ">
+            <option value="1024">あらい（スマートフォン向け・軽い）</option>
+            <option value="2048" selected>標準</option>
+            <option value="4096">細かい（パソコン向け）</option>
+          </select>
+        </label>
+        <p class="hint">3D表示では、対象地点から半径300m以内の建物について、壁・屋根・地面にかかる建物どうしの影を描きます。それより遠い建物は、影を地面にだけ描きます（壁・屋根にはかかりません）。</p>
+        <label class="inline">建物の高さの基準
+          <select id="basis">
+            <option value="lod1">LOD1の高さ（屋根の中央値）</option>
+            <option value="measured">実測高さ（最も高い部分）</option>
+          </select>
+        </label>
+        <label class="check"><input id="includeTarget" type="checkbox"> 対象建物自身の影も表示する</label>
+        <div class="legend">
+          <span><i class="lg-shadow"></i>日影</span>
+          <span><i class="lg-target"></i>対象物件</span>
+          <span><i class="lg-edit"></i>手動修正</span>
+          <span><i class="lg-scen"></i>検討プランで変更</span>
+          <span><i class="lg-plan"></i>計画建物</span>
+          <span><i class="lg-added"></i>地図にない建物（手動追加）</span>
+          <span><i class="lg-sel"></i>選んだ建物の影</span>
+          <span><i class="lg-est"></i>高さ未取得・推定</span>
+        </div>
+      </section>
+
+      <section id="heightSection">
+        <h2>測定する高さ</h2>
+        <div class="chips" role="group" aria-label="測定高さ">
+          <button type="button" data-hm="0">地盤面 0m</button>
+          <button type="button" data-hm="1.5">1階窓 1.5m</button>
+          <button type="button" data-hm="4.5">2階窓 4.5m</button>
+          <button type="button" data-hm="7.5">3階窓 7.5m</button>
+        </div>
+        <label class="row inline">任意の高さ
+          <input id="hm" type="number" min="0" max="100" step="0.1" value="1.5" aria-label="測定高さ（m）"> m
+        </label>
+        <p class="hint">対象地点の地盤面からの高さです。周辺建物との地盤の高低差も計算に含めます。</p>
+      </section>
+
+      <section id="timelineSection" class="v-keep" hidden>
+        <h2>この地点の1日の日照</h2>
+        <div id="timelineBar" class="timeline-bar" aria-hidden="true"></div>
+        <div id="timelineSum" class="timeline-sum">対象物件を指定すると表示されます</div>
+        <ol id="timelineList" class="timeline-list"></ol>
+        <div id="shadeCause"></div>
+        <p class="hint">天候や雲の影響を除いた、幾何学的な直射日光の照射可能時間です（5分刻みで判定）。地図上の点としての判定で、窓の向きや対象建物自身による遮蔽は含みません。</p>
+      </section>
+
+      <section id="addSection">
+        <h2>建物の追加（新築計画・地図にない建物）</h2>
+        <label class="inline">追加する建物
+          <select id="addKind" class="full">
+            <option value="plan">新築の計画建物（検討プランに保存）</option>
+            <option value="extra">地図にない既存建物（この検討プランに追加）</option>
+          </select>
+        </label>
+        <p class="hint">計画建物は、土地をご検討の方向けに建てる予定の建物や、建て替え後を想定した建物です。地図にない既存建物は、PLATEAUのデータ整備後に建った建物などで、選んでいる検討プランだけに追加されます（検討プランがなければ新しく作ります）。「地図に外周を描く」を押し、建物の角を順にクリックして描いてください。長方形の建物は、描いている間に「長方形（3点）」を押すと、1辺の両端の角2つと奥行きの3回のクリックで描けます。描いている間は航空写真に切り替わり、影と建物の塗りつぶしが消えるので、塀や道路の端を目安にできます。</p>
+        <label class="inline" id="planHRow">高さ（m）<input id="planH" type="number" min="0.5" max="300" step="0.1" value="9"></label>
+        <label class="check"><input id="planLevels" type="checkbox"> 階ごとに外周を描く（上の階が小さい・張り出している建物）</label>
+        <div id="planLevelRow" class="grid2" hidden>
+          <label>階数<select id="planLevelN"><option value="1">平屋</option><option value="2">2階建て</option><option value="3" selected>3階建て</option><option value="4">4階建て</option><option value="5">5階建て</option></select></label>
+          <label>1階の床（地面から・m）<input id="planFl1" type="number" min="0" max="2" step="0.01" value="0.45"></label>
+          <label>天井高（m）<input id="planCeil" type="number" min="1.8" max="5" step="0.01" value="2.3"></label>
+          <label>ふところ（m）<input id="planFuk" type="number" min="0" max="2" step="0.01" value="0.4"></label>
+          <p class="hint" style="grid-column:1/-1">建物の高さは入力せず、この階数と高さから作ります。1階部分は地面から2階の床まで（1階の床＋天井高＋ふところ、初期値3.15m）、2階より上は天井高＋ふところ（初期値2.7m）です。「階ごとに外周を描く」を外すと、全部の階を同じ外周で作ります（あとで「選択した建物」の「階ごとの形」で階ごとに直せます）。屋根は「屋根の形」で軒と棟の高さ、または勾配で入れます。各階の床の高さは窓・バルコニーの位置にも使います。</p>
+        </div>
+        <label id="demolishNewRow" class="check"><input id="demolishNew" type="checkbox" checked> 計画地の既存建物を取り壊す（計画建物と重なる建物）</label>
+        <div class="row wrap">
+          <button id="planDraw" type="button" class="primary">地図に外周を描く</button>
+        </div>
+        <ul id="planList" class="results"></ul>
+      </section>
+
+      <div id="bldgHome" hidden></div>
+      <section id="bldgSection" hidden>
+        <h2>選択した建物</h2>
+        <p id="editTarget" class="mode"></p>
+        <dl id="bldgInfo" class="kv"></dl>
+        <div id="planTools" hidden>
+          <div class="grid2">
+            <label>名前<input id="planName2" type="text" maxlength="30"></label>
+            <label>高さ（m）<input id="planH2" type="number" min="0.5" max="300" step="0.1"></label>
+          </div>
+          <div id="planRectEdit" class="grid3">
+            <label>間口（m）<input id="planW2" type="number" min="1" max="200" step="0.1"></label>
+            <label>奥行（m）<input id="planD2" type="number" min="1" max="200" step="0.1"></label>
+            <label>回転（°）<input id="planRot2" type="number" min="-360" max="360" step="1"></label>
+            <label id="planAnchorRow">基準の辺<select id="planAnchor">
+              <option value="c">中心</option><option value="s">南側</option><option value="n">北側</option><option value="e">東側</option><option value="w">西側</option>
+            </select></label>
+          </div>
+          <p id="planRectHint" class="hint" hidden>間口・奥行は、外形を囲む最小の長方形の長い辺・短い辺です。数字を変えて「更新」を押すと、その寸法になるように外形を伸び縮みさせます（形は保ったまま）。「基準の辺」の側は位置が動きません。</p>
+          <div id="levelBox" hidden>
+            <h3 class="sub-h">階ごとの形</h3>
+            <ul id="levelList" class="att-list level-list"></ul>
+            <button id="levelAdd" type="button">上に1階追加（外周を描く）</button>
+          </div>
+          <label id="planDemoRow" class="check"><input id="planDemolish" type="checkbox" checked> 計画地の既存建物を取り壊す</label>
+          <p id="planDemoInfo" class="hint"></p>
+          <div class="row wrap">
+            <button id="planApply" type="button" class="primary">計画建物を更新</button>
+            <button id="planRemove" type="button">計画建物を削除</button>
+          </div>
+        </div>
+        <label class="row inline">建物の高さ
+          <input id="bldgH" type="number" min="0" max="400" step="0.1" aria-label="建物の高さ（m）"> m
+          <button id="bldgApply" type="button" class="primary">反映</button>
+        </label>
+        <div class="row wrap">
+          <button id="shapeEdit" type="button" class="primary" title="今の外周の辺や角を引っぱったり、長方形を足し引きして直します">形を直す</button>
+          <button id="bldgDelete" type="button">この建物を除外</button>
+          <button id="bldgReset" type="button">元のデータに戻す</button>
+        </div>
+        <div id="garageBox" class="rebuild" hidden>
+          <h3 class="sub-h">ビルトインガレージ・ポーチ</h3>
+          <ul id="garageList" class="att-list"></ul>
+          <label class="row inline">天井高<input id="garageH" type="number" min="1.8" max="6" step="0.1" value="2.7" aria-label="ガレージの天井高（m）"> m
+            <button id="garageDraw" type="button" class="primary">ガレージを描く</button>
+            <button id="porchDraw" type="button" class="primary">ポーチを描く</button></label>
+          <p class="hint">1階の中のガレージ部分の角を順にクリックして描きます（建物の外周の近く50cm以内の角は外周に合わせます）。ガレージの外側の壁（建物の外周と重なる壁）は柱と外壁材だけの壁として外皮から外し、室内とガレージの間の壁とガレージの上の床（天井断熱）を外皮に加えます（温度差係数1.0）。ガレージの床・広さは延床面積・気積から外します。ポーチも同じ扱いで、袖壁は外側の壁になります。ポーチの奥・横の壁には「窓を追加」の「壁」で玄関ドアや窓を付けられます。</p>
+        </div>
+        <div id="annexBox" class="rebuild" hidden>
+          <h3 class="sub-h">範囲を描いて付ける下屋・パラペット</h3>
+          <ul id="annexList" class="att-list"></ul>
+          <button id="lrPick" type="button" hidden>地図で屋上を選ぶ</button>
+          <p class="hint">ふつうは「窓・バルコニー」の欄の「バルコニー・庇・袖壁・下屋・パラペットを付ける」で、壁を選んで付けてください。ここは、階ごとに描いていない建物（PLATEAUの既存建物など）で、低い部分の上に範囲を描いて付けるときに使います。</p>
+          <div class="grid2">
+            <label>種類<select id="lrType"><option value="shed">下屋（片流れの屋根）</option><option value="parapet">パラペット（立ち上がりの壁）</option></select></label>
+            <label>水上（高い側）<select id="lrDir"><option value="0">北</option><option value="45">北東</option><option value="90">東</option><option value="135">南東</option><option value="180">南</option><option value="225">南西</option><option value="270">西</option><option value="315">北西</option></select></label>
+            <label>勾配（寸）<input id="lrPitch" type="number" min="0.5" max="20" step="0.1" value="3"></label>
+            <label>軒の高さ（屋上から・m）<input id="lrOfs" type="number" min="0" max="3" step="0.01" value="0"></label>
+            <label>パラペットの高さ（m）<input id="lrH" type="number" min="0.1" max="3" step="0.05" value="0.6"></label>
+          </div>
+          <button id="lrDraw" type="button" class="primary full">範囲を描く</button>
+          <p class="hint">載せる場所の角を順にクリックして囲みます（長方形は「長方形（3点）」、Ctrl＋クリックで建物の角・辺に合わせられます）。載せる高さは、囲んだ範囲の中心の下にある部分の上端に自動で合わせます。</p>
+        </div>
+        <div id="bldgTargetRow" class="row">
+          <button id="bldgTarget" type="button">この建物を対象物件にする</button>
+        </div>
+        <div id="partBox" class="rebuild">
+          <div class="sub-h">一部の高さを変える（ポーチ・下屋など）</div>
+          <label class="row inline">高さ
+            <input id="partH" type="number" min="0" max="300" step="0.1" value="3" aria-label="部分の高さ（m）"> m
+            <button id="partDraw" type="button" class="primary">範囲を描く</button>
+            <button id="partUndo" type="button" hidden>1つ戻す</button>
+          </label>
+          <p id="partInfo" class="hint"></p>
+          <p class="hint">PLATEAUの建物は1棟を1つの高さの箱で表すため、ポーチや下屋も建物の高い部分と同じ高さになっています。低い部分を囲むように描くと、建物の中の囲んだ部分だけがその高さになります。へこみのない形（長方形など）で描いてください。既存建物の場合、検討プランを選んでいるときはその検討プランだけ、「現況」のときは現況のデータ修正としてすべての検討プランに反映します。</p>
+        </div>
+        <div id="shapeTools" class="shape-tools" hidden>
+          <div class="sub-h">位置・形の変更（検討プラン中のみ）</div>
+          <div class="pad">
+            <button type="button" data-move="0,1" aria-label="北へ移動">↑北</button>
+            <button type="button" data-move="-1,0" aria-label="西へ移動">←西</button>
+            <button type="button" data-move="1,0" aria-label="東へ移動">東→</button>
+            <button type="button" data-move="0,-1" aria-label="南へ移動">↓南</button>
+            <label class="move-step">1回の移動量<input id="moveStep" type="number" min="0.01" max="100" step="0.01" value="1" inputmode="decimal" list="moveStepList"> m</label>
+            <datalist id="moveStepList"><option value="0.1"><option value="0.5"><option value="1"><option value="5"></datalist>
+          </div>
+          <div class="move-xy">
+            <label>東へ（m）<input id="moveE" type="number" min="-100" max="100" step="0.01" value="0" inputmode="decimal"></label>
+            <label>北へ（m）<input id="moveN" type="number" min="-100" max="100" step="0.01" value="0" inputmode="decimal"></label>
+            <button id="moveXY" type="button">この距離で移動</button>
+          </div>
+          <p class="hint">西・南へ動かすときはマイナスで入力します（例：南へ0.8m → 北へ -0.8）。</p>
+          <div class="row wrap">
+            <button id="rotL" type="button">左に回転</button>
+            <button id="rotR" type="button">右に回転</button>
+            <select id="rotStep" aria-label="回転角度"><option value="1">1°</option><option value="5" selected>5°</option><option value="15">15°</option><option value="90">90°</option></select>
+            <button id="reshape" type="button">外周を描き直す</button>
+          </div>
+          <div id="rebuildBox" class="rebuild">
+            <div class="sub-h">長方形で建て替える（今の外形を囲む長方形を初期値にしています）</div>
+            <div class="grid2">
+              <label>間口（m）<input id="rbW" type="number" min="1" max="200" step="0.1"></label>
+              <label>奥行（m）<input id="rbD" type="number" min="1" max="200" step="0.1"></label>
+              <label>回転（°）<input id="rbRot" type="number" min="-360" max="360" step="0.5"></label>
+              <label>高さ（m）<input id="rbH" type="number" min="0.5" max="300" step="0.1"></label>
+            </div>
+            <button id="rbApply" type="button" class="primary full">この寸法で建て替える</button>
+          </div>
+          <div id="roofBox" class="rebuild">
+            <div class="sub-h">屋根の形（切妻・片流れ・陸屋根）</div>
+            <div class="grid2">
+              <label>種類<select id="roofType">
+                <option value="gable">切妻（棟から左右に下がる）</option>
+                <option value="shed">片流れ（一方へ下がる）</option>
+                <option value="hip">寄棟（4方向に下がる）</option>
+                <option value="flat">陸屋根（平ら・ルーフバルコニー）</option>
+              </select></label>
+              <label id="roofDirRow"><span id="roofLineLabel">棟の線</span><select id="roofDir">
+                <option value="long">長い辺に平行（自動）</option>
+                <option value="short">短い辺に平行（自動）</option>
+                <option value="map">地図で指定した線</option>
+              </select></label>
+              <label id="roofModeRow">入力のしかた<select id="roofMode">
+                <option value="h">軒と棟の高さ</option>
+                <option value="eave">軒の高さ＋勾配</option>
+                <option value="ridge">棟（水上）の高さ＋勾配</option>
+              </select></label>
+              <label id="roofPitchRow">勾配（寸）<input id="roofPitch" type="number" min="0.5" max="20" step="0.1" value="4"></label>
+              <label id="roofEaveRow">軒の高さ（m）<input id="roofEave" type="number" min="1" max="300" step="0.1"></label>
+              <label id="roofRidgeRow"><span id="roofRidgeLabel">棟の高さ（m）</span><input id="roofRidge" type="number" min="1" max="300" step="0.1"></label>
+            </div>
+            <div class="row wrap rail-row">
+              <label class="check"><input id="roofRail" type="checkbox"> ルーフバルコニーの手すり壁</label>
+              <label class="inline">高さ<input id="roofRailH" class="rail-h" type="number" min="0.3" max="3" step="0.05" value="1.1">m</label>
+              <label class="inline">種類<select id="roofRailT"><option value="1">壁（影を作る）</option><option value="0">格子・ガラス（影を作らない）</option></select></label>
+            </div>
+            <p class="hint">手すり壁は、陸屋根の屋上の外周と、上の階が乗っていない下の階の屋上（一部がルーフバルコニーの場合）の外周に立てます。チェック・高さ・種類を変えるとすぐ反映します。一部だけルーフバルコニーにするときは、「形を直す」で上の階からその部分を「−この形を引く」で抜いてください。</p>
+            <p id="roofCalc" class="hint"></p>
+            <p id="roofNote" class="hint"></p>
+            <div class="row wrap">
+              <button id="roofPick" type="button">地図で線を指定（2点）</button>
+              <button id="roofApply" type="button" class="primary">屋根を反映</button>
+              <button id="roofClear" type="button">屋根を外す</button>
+            </div>
+            <p class="hint">切妻は棟の線から両側の軒へ、片流れは高い側の辺から反対側の軒へ、まっすぐ下がる屋根にします。「地図で線を指定」を押して、切妻は棟の両端、片流れは高い側の辺の両端を地図で2回タップしてください。寄棟は、建物を囲む最小の長方形の4辺から同じ勾配で上がる屋根になり、棟は自動で長い辺の向きになります（線の指定はいりません）。高さは地面からの高さです。初期値は、棟がPLATEAUの実測高さ（最も高い部分）、軒がLOD1の高さ（屋根の中央値）から逆算した値です。</p>
+          </div>
+          <div id="slopeBox" class="rebuild">
+            <div class="sub-h">高度地区の北側斜線で屋根を削る</div>
+            <div class="grid2">
+              <label>種別<select id="slopeKind">
+                <option value="1">第1種高度地区</option>
+                <option value="2">第2種高度地区</option>
+                <option value="3">第3種高度地区</option>
+              </select></label>
+              <label>北側の壁から境界線まで（m）<input id="slopeNorth" type="number" min="0" max="50" step="0.1" value="0.5"></label>
+
+              <label>絶対高さの上限<select id="slopeAbs">
+                <option value="">なし</option>
+                <option value="10">10m</option><option value="17">17m</option><option value="22">22m</option><option value="30">30m</option><option value="35">35m</option>
+              </select></label>
+            </div>
+            <div id="slopeRoadBox" class="slope-road"></div>
+            <p id="slopeNote" class="hint"></p>
+            <div class="row wrap">
+              <button id="slopeApply" type="button" class="primary">斜線を反映</button>
+              <button id="slopeClear" type="button">斜線を外す</button>
+            </div>
+            <p class="hint">北を向いた壁（外側の向きが真北から70°未満の壁）ごとに、その壁と平行な隣地境界線があるとみなし、壁から直角に測った距離を入れます。各壁の線上で軒の高さをそろえ、壁と直角の方向に上がる斜めの屋根にします（北を向いた壁が2面あれば2方向の屋根）。上限は真北方向の距離 d で第1種 0.6d＋5m、第2種 8mまで 1.25d＋5m・8m超 0.6(d−8)＋15m、第3種 8mまで 1.25d＋10m・8m超 0.6(d−8)＋20m です。壁が真北から θ ずれていると d は壁からの距離÷cosθ になるため、勾配は 1.25÷cosθ（8m超は 0.6÷cosθ）になります。北を向いた壁が道路に面しているときは、その壁の「道路に面する」にチェックを入れると、その壁からは高度地区の斜線をかけません（ほかの北を向いた壁には今までどおりかかります）。水面・線路などに面する場合の緩和や、境界線が壁と平行でない敷地は含みません。</p>
+          </div>
+        </div>
+        <p class="hint">現況のデータ修正は、このブラウザだけに保存されます（PLATEAUのデータそのものは変わりません）。検討プランを選んでいるときの変更（高さ・除外・一部の高さ・斜線・建て替え）は、その検討プランだけに保存され、ほかの検討プランには反映しません。</p>
+      </section>
+
+
+      <section id="chgSection">
+        <details class="sub win-details chg-details">
+          <summary>変更の一覧（追加・削除・修正した建物）<span id="chgCount" class="chg-count"></span></summary>
+          <div id="chgBox"></div>
+        </details>
+      </section>
+
+      <section id="elevSection">
+        <h2>面ごと・階ごとの日照時間</h2>
+        <p class="kv1">対象：<b id="winHost"></b></p>
+        <div class="row wrap">
+          <button id="elevRun" type="button" class="primary">この建物の面ごとの日照を表示</button>
+          <button id="elevClose" type="button" hidden>閉じる</button>
+        </div>
+        <div id="elevBox"></div>
+        <details id="winDetails" class="sub win-details">
+          <summary>窓を個別に設定する（3D表示で窓が光ります）</summary>
+        <div class="floor-set">
+          <span>床の高さ（この建物・地面から）<small id="flvWho"></small></span>
+          <label>1階<input id="flv0" type="number" min="0" max="3" step="0.01"> m</label>
+          <label>2階<input id="flv1" type="number" min="1.5" max="8" step="0.01"> m</label>
+          <label>3階<input id="flv2" type="number" min="3" max="14" step="0.01"> m</label>
+          <button type="button" id="flvReset" class="mini">最初の値</button>
+        </div>
+        <p class="hint">いま選んでいる建物だけに使います。変えると、その建物の窓が、階と窓上の高さ（床から）をそのままにして付き直します。4階より上は、3階と2階の差ずつ上がります。設定していない建物は初期値（1階0.45m・2階3.15m・3階5.85m）です。階ごとに描いた建物は、2階より上の床を階ごとの形（各階の下端）から決めるので、ここでは1階の床だけ変えられます。「最初の値」でこの建物を初期値に戻します。</p>
+
+        <div class="grid2">
+          <label>窓の名前<input id="winName" type="text" maxlength="20" placeholder="例：リビング南窓"></label>
+          <label>窓の向き
+            <select id="winAz">
+              <option value="0">北</option><option value="45">北東</option><option value="90">東</option><option value="135">南東</option>
+              <option value="180" selected>南</option><option value="225">南西</option><option value="270">西</option><option value="315">北西</option>
+            </select>
+          </label>
+        </div>
+        <label class="inline">壁<select id="winWall" class="full"></select></label>
+        <label class="inline">窓の種類
+          <select id="winType"></select>
+        </label>
+        <div class="row wrap"><button type="button" id="wtOpen" class="mini">＋種類を追加</button><button type="button" id="wtDel" class="mini" hidden>この種類を削除</button></div>
+        <div id="wtBox" class="wt-box" hidden>
+          <div class="grid2">
+            <label>種類の名前<input id="wtName" type="text" maxlength="20" placeholder="例：FIX窓"></label>
+            <label>分類<select id="wtK"><option value="win">引き違い以外の窓</option><option value="slide">引き違いの窓</option><option value="door">ドア</option></select></label>
+            <label>幅（m）<input id="wtW" type="number" min="0.2" max="10" step="0.01" value="0.6"></label>
+            <label>高さ（m）<input id="wtH" type="number" min="0.2" max="10" step="0.01" value="1.17"></label>
+          </div>
+          <p class="hint">シャッターは「引き違いの窓」で幅1.2m以上のときだけ付きます。「ドア」は玄関ドアと同じ扱い（付属部材なし・ドアのU値）です。追加した種類はこのブラウザに保存されます。</p>
+          <div class="row wrap"><button type="button" id="wtSave" class="primary mini">追加</button><button type="button" id="wtCancel" class="mini">取消</button></div>
+        </div>
+        <div class="grid2">
+          <label>窓の幅（m）<input id="winW" type="number" min="0.2" max="10" step="0.01" value="1.69"></label>
+          <label>窓の高さ（m）<input id="winHt" type="number" min="0.2" max="10" step="0.01" value="2.03"></label>
+        </div>
+        <p class="hint">窓の種類を選ぶと規格の寸法が入ります。実際の窓に合わせて数字を直せます。日当たりは窓の中の9点（横3×縦3）で判定し、「窓全体に当たる」「一部に当たる」を分けて表示します。</p>
+        <div class="chips"><button type="button" data-winf="0">1階</button><button type="button" data-winf="1">2階</button><button type="button" data-winf="2">3階</button></div>
+        <label class="inline">窓上の高さ（その階の床から）<input id="winTop" type="number" min="0.3" max="6" step="0.01" value="2.0"> m</label>
+        <input id="winH" type="hidden" value="1.5">
+        <p class="hint">階のボタンで階を選び、その階の床から窓の上端までの高さ（内法）を入れます。最初は掃き出し窓・腰窓が2.0m、玄関ドアが2.33mです。床の高さは地面から1階0.45m・2階3.15m・3階5.85m（以降2.7mごと）としています。3D表示では、窓をサッシの規格寸法（掃き出し窓16520、腰窓16511）の大きさで描きます。</p>
+        <label class="inline">壁の上の位置（外から見て左端0〜右端100）<input id="winPos" type="range" min="0" max="100" value="50"></label>
+        <button id="winAdd" type="button" class="primary full">窓を追加</button>
+        <div id="winList"></div>
+        <div id="winOthers" class="win-others"></div>
+        </details>
+        <details id="attDetails" class="sub att-details">
+          <summary>バルコニー・庇・袖壁・下屋・パラペットを付ける</summary>
+          <div class="grid2">
+            <label>種類
+              <select id="attKind">
+                <option value="balcony">バルコニー</option>
+                <option value="eave">庇</option>
+                <option value="wing">袖壁</option>
+                <option value="shedroof">下屋（片流れの屋根）</option>
+                <option value="parapet">パラペット</option>
+              </select>
+            </label>
+            <label>向き
+              <select id="attAz">
+                <option value="0">北</option><option value="45">北東</option><option value="90">東</option><option value="135">南東</option>
+                <option value="180" selected>南</option><option value="225">南西</option><option value="270">西</option><option value="315">北西</option>
+              </select>
+            </label>
+          </div>
+          <label class="inline">壁<select id="attWall" class="full"></select></label>
+          <div class="chips" id="attFloors"></div>
+          <label class="inline"><span id="attZLabel">床からの高さ（その階の床から）</span><input id="attRel" type="number" min="-1" max="10" step="0.01" value="0"> m</label>
+          <input id="attZ" type="hidden" value="3.15">
+          <div class="grid2">
+            <label>幅（m）<input id="attW" type="number" min="0.3" max="50" step="0.1" value="3.6"></label>
+            <label>出幅（m）<input id="attD" type="number" min="0.1" max="5" step="0.05" value="1.0"></label>
+          </div>
+          <div class="row wrap" id="attRailRow">
+            <label class="inline">手すり
+              <select id="attRail">
+                <option value="1">壁・パネル（影を作る）</option>
+                <option value="0">格子・ガラスなど（影を作らない）</option>
+              </select>
+            </label>
+            <label class="inline">高さ<input id="attRailH" class="rail-h" type="number" min="0.3" max="3" step="0.05" value="1.1">m</label>
+          </div>
+          <div class="row wrap" id="attShedRow" hidden>
+            <label class="inline">勾配<input id="attPitch" class="rail-h" type="number" min="0.5" max="20" step="0.1" value="3">寸</label>
+            <span id="attShedInfo" class="hint"></span>
+          </div>
+          <div class="row wrap" id="attParaRow" hidden>
+            <label class="inline">パラペットの高さ<input id="attParaH" class="rail-h" type="number" min="0.1" max="3" step="0.05" value="0.6">m</label>
+          </div>
+          <div class="row wrap" id="attWingRow">
+            <label class="inline" id="attWingSideRow">袖壁
+              <select id="attWing">
+                <option value="">なし</option>
+                <option value="l">左（外から見て）</option>
+                <option value="r">右（外から見て）</option>
+                <option value="both">両側</option>
+              </select>
+            </label>
+            <label class="inline"><span id="attWingHLabel">袖壁の高さ（床から）</span><input id="attWingH" class="rail-h" type="number" min="0.3" max="10" step="0.05" value="2.4">m</label>
+          </div>
+          <label class="inline">壁の上の位置（外から見て左端0〜右端100、中心の位置）<input id="attPos" type="range" min="0" max="100" value="50"></label>
+          <button id="attAdd" type="button" class="primary full">追加</button>
+          <ul id="attList" class="att-list"></ul>
+          <p class="hint">階のボタンを押すと高さの目安が入ります（バルコニーの床：2階3.5m・3階6.5m、庇：窓の上で1階2.7m・2階5.7m・3階8.7m）。バルコニーは床板（厚さ15cm）と手すり、庇は厚さ10cmの板として、宙に浮いた形で日影を計算します。袖壁は、壁から直角に出る厚さ15cmの壁です（玄関ポーチの横など。下端の高さは1階の床からで、地面からにするときは1階の床の高さ分マイナスにします）。バルコニーの「袖壁」を選ぶと、手すり壁の左右の一面を、床から入れた高さの壁にします。下屋は、選んだ壁の位置を水上（その階の床からの高さ）にして、出幅の先の軒へ勾配（寸）で下がる厚さ12cmの屋根です（1階の屋上に付けるときは、2階の壁を選び、階は「2階」にします）。パラペットは、選んだ壁の前の「幅×出幅」の範囲を囲む前と左右の立ち上がりの壁で、高さはその階の床（屋上）からです。窓ごとの日当たり、面ごと・階ごとの表、地図の影、3D表示に反映されます。</p>
+        </details>
+        <div id="loadWrap"></div>
+        <p class="hint">窓の判定は、窓の中の9点（横3×縦3）それぞれについて、太陽の方向が周辺建物にもその建物自身にも遮られないかを調べます。9点すべてに当たれば「窓全体」、3点以上なら「一部」、2点以下（角をかすめる程度）は「当たらない」とします。太陽が壁の正面から80°以上ずれているとき（壁とほぼ平行な光）も「当たらない」とします。庇・バルコニー・軒の出による影は含みません。</p>
+      </section>
+
+      <section id="timeSection" class="time-sec">
+        <h2>日付・時刻・再生</h2>
+        <div class="row date-row">
+          <input id="date" type="date" aria-label="日付">
+          <input id="time" type="time" step="60" aria-label="時刻（1分単位）">
+        </div>
+        <div class="chips" role="group" aria-label="日付のショートカット">
+          <button type="button" data-day="today">本日</button>
+          <button type="button" data-day="spring">春分</button>
+          <button type="button" data-day="summer">夏至</button>
+          <button type="button" data-day="autumn">秋分</button>
+          <button type="button" data-day="winter">冬至</button>
+        </div>
+        <div class="slider-wrap">
+          <input id="slider" type="range" min="0" max="1440" step="15" aria-label="時刻スライダー">
+          <div class="slider-scale"><span id="sliderMin"></span><span id="sliderMax"></span></div>
+        </div>
+        <div class="player" role="group" aria-label="日影アニメーション">
+          <button id="animBack" type="button" aria-label="30分戻す">−30分</button>
+          <button id="animPlay" type="button" class="primary play" aria-label="再生">▶ 再生</button>
+          <button id="animStop" type="button" aria-label="停止">■ 停止</button>
+          <button id="animFwd" type="button" aria-label="30分進める">＋30分</button>
+          <select id="animSpeed" aria-label="再生速度">
+            <option value="10">ゆっくり（1秒で10分）</option>
+            <option value="30" selected>標準（1秒で30分）</option>
+            <option value="60">速い（1秒で1時間）</option>
+          </select>
+        </div>
+        <button id="animWinter" type="button" class="winter-play">冬至の朝から夕方まで再生する</button>
+        <div class="chips" role="group" aria-label="時刻のショートカット">
+          <button type="button" data-time="540">9時</button>
+          <button type="button" data-time="720">12時</button>
+          <button type="button" data-time="900">15時</button>
+          <select id="step" aria-label="スライダーの刻み">
+            <option value="5">5分刻み</option>
+            <option value="15" selected>15分刻み</option>
+          </select>
+        </div>
+        <dl class="sun-info">
+          <div><dt>太陽高度</dt><dd id="sunAlt">—</dd></div>
+          <div><dt>方位角</dt><dd id="sunAz">—</dd></div>
+          <div><dt>日の出</dt><dd id="sunrise">—</dd></div>
+          <div><dt>日の入り</dt><dd id="sunset">—</dd></div>
+        </dl>
+      </section>
+
+      <section id="imgSection">
+        <h2>画像の保存</h2>
+        <div class="row wrap">
+          <button id="savePng" type="button" class="primary">この画面をPNGで保存</button>
+          <button id="saveCompare" type="button">9時・12時・15時の比較画像</button>
+        </div>
+        <label class="check"><input id="cmpWinter" type="checkbox" checked> 比較画像は冬至の日付で作る</label>
+        <p class="hint">社名・物件名・住所・日時・測定面の高さ・太陽高度・方位角・方位・縮尺・出典・建物データの年度・注意事項が入ります。</p>
+      </section>
+
+      <section id="dataSection">
+        <h2>データ</h2>
+        <dl id="dataInfo" class="kv"></dl>
+        <div class="row wrap">
+          <button id="share" type="button">この条件のURLをコピー</button>
+          <button id="resetAll" type="button">手動修正をすべて戻す</button>
+        </div>
+        <div class="row wrap">
+          <button id="exportData" type="button" class="primary">作業データを書き出す</button>
+          <button id="importData" type="button">作業データを読み込む</button>
+          <input id="importFile" type="file" accept=".json,application/json" hidden>
+        </div>
+        <p class="hint">建物の修正・検討プラン・計画建物・地図にない建物・窓は、このブラウザの中だけに保存されています。別のパソコンやiPadで使うときやバックアップには、書き出したファイルを読み込んでください。読み込んだ内容は今のデータに追加され、同じ検討プラン・同じ建物はファイルの内容で上書きされます。</p>
+        <p id="shareMsg" class="hint" role="status"></p>
+      </section>
+
+      <section class="v-keep">
+        <details class="notes">
+          <summary>注意事項・計算の前提</summary>
+          <ul>
+            <li>本シミュレーションは住宅購入検討用の参考資料です。実際の日照や、建築基準法上の日影規制への適合を保証するものではありません。</li>
+            <li>建物はPLATEAUのLOD1（外周形状を垂直に立ち上げた箱型）で計算しています。勾配屋根、庇、バルコニー、屋上設備、樹木、塀による影は含みません。</li>
+            <li>建物データは整備時点（主に2021年度調査）のものです。その後の新築・建て替え・解体は反映されていません。必ず現地でご確認ください。</li>
+            <li>建物の高さには計測誤差があります。高さが取得できなかった建物は一律3mとして扱い、「推定」と表示します。</li>
+            <li>対象地点の日照判定と1日の日照時間は、対象地点と周辺建物の地盤の高低差を反映して計算しています。地図に描く影は、対象地点の近く（約100m）では対象地点の地盤を基準に、離れた場所では各建物の足元の地盤を基準にしています。斜面に落ちる影の形は簡略化しています。</li>
+            <li>時刻は日本標準時です。正午と太陽が真南に来る時刻（南中時刻）は一致しません。</li>
+            <li>取得範囲外の建物や、太陽高度が6°未満のときの非常に長い影は、計算に含まれない場合があります。</li>
+          </ul>
+        </details>
+      </section>
+      <section class="v-only v-keep v-credit">
+        <p><b>株式会社富士屋不動産</b>　TEL 03-5248-6228<br>東京都板橋区仲宿48番10号1階　宅地建物取引業 東京都知事(4)第93007号</p>
+        <p>この画面は担当者が作成した条件での日当たりの目安です。天候・樹木・塀などは含みません。</p>
+      </section>
+      <footer class="credit">出典：国土交通省 Project PLATEAU 3D都市モデル（加工して作成）、国土地理院 地理院タイル・標高・住所検索</footer>
+    </div>
+  </aside>
+
+  <main id="mapWrap">
+    <div id="map" aria-label="地図"></div>
+    <div id="north" class="north" aria-label="真北"><span>N</span><i></i></div>
+    <div id="clock" class="clock" aria-live="off" hidden></div>
+    <div id="lookBar" class="look-bar" hidden><span id="lookMsg"></span><button id="lookBack" type="button" class="primary">元の視点に戻る</button></div>
+    <div id="drawBar" class="draw-bar" hidden>
+      <div id="drawMode" class="draw-mode" hidden></div>
+      <span id="drawMsg"></span> <b id="drawCount">0点</b>
+      <span id="edgeMoveBox" class="edge-move" hidden>選んだ辺を <input id="edgeMoveVal" type="number" step="0.01" value="0.455" inputmode="decimal"> m 外へ <button id="edgeMoveGo" type="button" class="primary">動かす</button> <button id="edgeMoveClose" type="button">閉じる</button><small>（マイナスで内へ）</small></span>
+      <button id="drawRect" type="button" aria-pressed="false" title="角から対角の角まで引っぱるか、1辺の両端の角を2回クリックし3回目で奥行きを決めると長方形になります">長方形</button>
+      <button id="drawAlign" type="button" hidden title="長方形の向きをそろえる基準">向き：自動</button>
+      <button id="drawSame" type="button" hidden>下の階と同じ</button>
+      <button id="drawAddPiece" type="button" title="いま描いた形を足して、続けて次の形を描きます">＋この形を足す</button>
+      <button id="drawSubPiece" type="button" title="いま描いた形を、それまでの形から引いて（切り欠いて）、続けて次の形を描きます">－この形を引く</button>
+      <button id="drawDim" type="button" hidden title="置いた点を角にして、横・縦の長さを数字で入れて長方形を描きます（Rキーでも開けます）">寸法で入力（R）</button>
+      <span id="dimBox" class="edge-move" hidden><span id="dimLabW">横</span> <input id="dimW" type="number" step="0.01" inputmode="decimal"> m　<span id="dimLabD">縦</span> <input id="dimD" type="number" step="0.01" inputmode="decimal"> m <button id="dimGo" type="button" class="primary">この寸法で描く</button> <button id="dimClose" type="button">閉じる</button><small id="dimHint"></small></span>
+      <button id="drawUndo" type="button">1点戻す</button>
+      <button id="drawCheck" type="button" title="数字やつまみを隠して、完了したときの形だけを表示します">確認</button>
+      <button id="drawDone" type="button" class="primary">完了</button>
+      <button id="drawCancel" type="button">取消</button>
+      <div id="drawKeys" class="draw-keys" hidden>辺は直角にそろい、形ができたあとは45.5cmの点線や外周の辺に合います。<b>Shift＋クリック</b>：斜めに置く　／　<b>Ctrl（⌘）＋クリック</b>：下の階や足した形の線・角に合わせる</div>
+    </div>
+    <div id="loading" class="loading" hidden>建物データを読み込み中…</div>
+    <div id="toast" class="toast" role="status" hidden></div>
+  </main>
+</div>
+<script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
+<script type="module" src="app.js?v=279"></script>
+</body>
+</html>

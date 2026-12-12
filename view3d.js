@@ -1,0 +1,390 @@
+// 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
+// 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
+import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
+import { roofFacets, planeZ } from './shadow.js?v=279';
+import { sunLight } from './sun.js?v=279';
+
+const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
+const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
+export const RADIUS_3D = 300; // 立体にする範囲（対象地点からの半径 m）
+
+export function createView3D(C) {
+  const { S, map } = C;
+  let renderer, scene, camera, sun, amb, ground, mesh, winGroup, hlGroup, enabled = false, quality = 2048, lastMat = null, lastWins = [], pickTris = null, garGroup;
+  const hlMat = new THREE.MeshBasicMaterial({ color: 0x1e7bd6, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
+  const hlLine = new THREE.LineBasicMaterial({ color: 0x0b4f99 });
+  const sunDir = new THREE.Vector3(0, 0, 1); // 太陽の方向（単位ベクトル）
+  let shadowKey = '';
+  const winLit = new THREE.MeshBasicMaterial({ color: 0xffd23f, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
+  const winDark = new THREE.MeshBasicMaterial({ color: 0x6f767c, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
+  const winPart = new THREE.MeshBasicMaterial({ color: 0xf3e3a6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }); // 窓の一部に日が当たる
+  const winGeo = new THREE.PlaneGeometry(1, 1); // 窓ごとに幅・高さへ拡大する
+  const winEdge = new THREE.EdgesGeometry(winGeo);
+  const winFrame = new THREE.LineBasicMaterial({ color: 0x2b3135 });
+  const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+  const shBox = new THREE.MeshLambertMaterial({ color: 0x8f989e }); // シャッターボックス
+  const sudMat = new THREE.MeshBasicMaterial({ color: 0xb8925a, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }); // すだれ・オーニング
+  const ebMat = new THREE.MeshLambertMaterial({ color: 0x7d878d, side: THREE.DoubleSide }); // 外付けブラインドの羽根
+  const accIn = new THREE.MeshBasicMaterial({ color: 0x8e44ad, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }); // 内側を個別に設定した窓の印
+  const accOut = new THREE.MeshBasicMaterial({ color: 0x16a085, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }); // 外側を個別に設定した窓の印
+  const winSel = new THREE.MeshBasicMaterial({ color: 0x1e7bd6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 }); // 選んでいる窓の縁取り
+
+  const layer = {
+    id: 'three3d', type: 'custom', renderingMode: '3d',
+    onAdd(m, gl) {
+      camera = new THREE.Camera();
+      scene = new THREE.Scene();
+      amb = new THREE.HemisphereLight(0xeef2f7, 0xcfc8b8, 1.2); // 影の部分の明るさ（空からの光）
+      scene.add(amb);
+      sun = new THREE.DirectionalLight(0xfff1d6, 3.0); // 直射日光
+      sun.castShadow = true;
+      sun.shadow.camera.up.set(0, 0, 1);
+      setQuality(quality);
+      scene.add(sun, sun.target);
+      ground = new THREE.Mesh(new THREE.PlaneGeometry(RADIUS_3D * 2.6, RADIUS_3D * 2.6), new THREE.ShadowMaterial({ opacity: 0.45 }));
+      ground.position.z = 0.05;
+      ground.receiveShadow = true;
+      scene.add(ground);
+      winGroup = new THREE.Group();
+      scene.add(winGroup);
+      hlGroup = new THREE.Group();
+      scene.add(hlGroup);
+      garGroup = new THREE.Group();
+      scene.add(garGroup);
+      renderer = new THREE.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true });
+      renderer.autoClear = false;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    },
+    render(gl, args) {
+      const matrix = args?.defaultProjectionData?.mainMatrix ?? args; // MapLibre 5系は引数がまとめて渡される（4系は行列そのもの）
+      if (!enabled || !S.target || !mesh) return;
+      fitShadow();
+      const mc = maplibregl.MercatorCoordinate.fromLngLat([S.target.lng, S.target.lat], 0);
+      const s = mc.meterInMercatorCoordinateUnits();
+      const m = new THREE.Matrix4().fromArray(matrix);
+      const l = new THREE.Matrix4().makeTranslation(mc.x, mc.y, mc.z).scale(new THREE.Vector3(s, -s, s));
+      camera.projectionMatrix = m.multiply(l);
+      lastMat = camera.projectionMatrix.clone(); // 窓を押したときの判定に使う
+      renderer.resetState();
+      // 地図の描画バッファ（高解像度画面の倍率込み）と同じ範囲に描く
+      const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+      if (renderer.getPixelRatio() !== 1) renderer.setPixelRatio(1);
+      const sz = renderer.getSize(new THREE.Vector2());
+      if (sz.x !== w || sz.y !== h) renderer.setSize(w, h, false);
+      renderer.setViewport(0, 0, w, h);
+      renderer.render(scene, camera);
+    },
+  };
+  map.on('load', () => map.addLayer(layer));
+
+  function setQuality(q) {
+    quality = q;
+    if (!sun) return;
+    sun.shadow.mapSize.set(q, q);
+    sun.shadow.map?.dispose(); sun.shadow.map = null;
+    const c = sun.shadow.camera;
+    c.left = -RADIUS_3D * 1.3; c.right = RADIUS_3D * 1.3; c.top = RADIUS_3D * 1.3; c.bottom = -RADIUS_3D * 1.3;
+    c.near = 600; c.far = 2400; c.updateProjectionMatrix(); // 光源は1500m先。対象地点のまわり（高さ300m程度まで）が入る範囲
+    shadowKey = '';
+    map.triggerRepaint();
+  }
+  /**
+   * 影を描く範囲を地図の表示に合わせる。拡大しているときは狭い範囲を細かく（約10cm単位）、
+   * 広く見ているときは対象地点から半径約390mまで（立体にする範囲300mを含む）
+   */
+  function fitShadow() {
+    const c = map.getCenter(), z = map.getZoom(), cv = map.getCanvas();
+    const mpp = (156543.03 * Math.cos((c.lat * Math.PI) / 180)) / 2 ** z; // 1画素あたりのm
+    const full = RADIUS_3D * 1.3;
+    const r = Math.max(40, Math.min(full, Math.hypot(cv.clientWidth, cv.clientHeight) * mpp * (1 + map.getPitch() / 45)));
+    let [cx, cy] = S.proj.toXY(c.lng, c.lat);
+    if (r >= full) { cx = 0; cy = 0; } // 広く見ているときは対象地点を中心に
+    const key = `${Math.round(cx)},${Math.round(cy)},${Math.round(r)},${sunDir.x.toFixed(4)},${sunDir.y.toFixed(4)},${sunDir.z.toFixed(4)},${quality}`;
+    if (key === shadowKey) return;
+    shadowKey = key;
+    sun.target.position.set(cx, cy, 0);
+    sun.position.set(cx + sunDir.x * 1500, cy + sunDir.y * 1500, sunDir.z * 1500);
+    sun.target.updateMatrixWorld();
+    const sc = sun.shadow.camera;
+    sc.left = -r; sc.right = r; sc.top = r; sc.bottom = -r; sc.updateProjectionMatrix();
+    // 影の判定の余裕は、影の1画素の大きさに合わせる（小さすぎると縞模様、大きすぎると小さな出っ張りの影が消える）
+    const texel = (2 * r) / quality;
+    sun.shadow.bias = -Math.max(0.05, texel * 2) / (sc.far - sc.near);
+    sun.shadow.normalBias = Math.max(0.05, Math.min(0.6, texel * 2));
+  }
+
+  /** 建物（対象地点から半径300m）を1つの立体にまとめる。座標は対象地点を原点に 東=x・北=y・上=z（m） */
+  function update() {
+    if (!scene) return;
+    if (mesh) { scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); mesh = null; }
+    if (!S.target) return;
+    const g0 = S.groundZ ?? 0;
+    const pos = [], nor = [], col = [];
+    const c = new THREE.Color();
+    const owners = []; // 三角形ごとの建物のID（3D表示で建物を押したときの判定用）
+    for (const b of S.buildings) {
+      if (b.deleted || Math.hypot(b.cx, b.cy) > RADIUS_3D) continue;
+      const t0 = pos.length / 9;
+      try { build1(b); } finally { for (let k = t0; k < pos.length / 9; k++) owners[k] = b.id; } // バルコニー・庇も選べるように（ダブルクリックで変更欄を開く）
+    }
+    pickTris = { pos: Float32Array.from(pos), owners };
+    function build1(b) {
+      { const h = b.kind === 'attach' && b.item?.kind === 'lroof' ? S.byId?.get(b.host) : null; const cb = h || b; c.set(cb === S.targetBldg ? COLORS.target : COLORS[cb.state] || COLORS.plateau); } // 下屋・パラペットは付いている建物と同じ色
+      const push = (x, y, z, nx, ny, nz) => { pos.push(x, y, z); nor.push(nx, ny, nz); col.push(c.r, c.g, c.b); };
+      // 高さの違う部分ごとに立体にする。斜線をかけた建物は、上限の面どおりの斜めの屋根で描く
+      let pieces;
+      if (b.roofPieces) {
+        pieces = b.roofPieces.flatMap((rp) => roofFacets(rp.xy, rp.h, rp.planes).map((f) => ({
+          ring: f.xy, holes: [], base: rp.base,
+          z: f.pl ? (x, y) => b.base + Math.min(rp.h, planeZ(f.pl, x, y)) : () => b.base + rp.h,
+          n: f.pl ? new THREE.Vector3(-f.pl.bx, -f.pl.by, 1).normalize() : new THREE.Vector3(0, 0, 1),
+        })));
+      } else {
+        pieces = (b.parts ? b.parts.map((p) => ({ ring: p.xy, top: p.top, base: p.base, holes: [] }))
+          : [{ ring: b.xy, top: b.top, holes: (b.r.g || []).slice(1).map((h) => h.map(([lng, lat]) => S.proj.toXY(lng, lat))) }])
+          .map((pc) => ({ ...pc, z: () => pc.top, n: new THREE.Vector3(0, 0, 1) }));
+      }
+      for (const pc of pieces) {
+        let ring = pc.ring;
+        let area = 0; for (let i = 0; i < ring.length; i++) { const p = ring[i], q = ring[(i + 1) % ring.length]; area += p[0] * q[1] - q[0] * p[1]; }
+        if (Math.abs(area) < 0.05) continue;
+        if (area < 0) ring = ring.slice().reverse(); // 反時計回りにそろえる
+        const z0 = (pc.base ?? b.base) - g0; // 階ごとの建物の上の階は、その階の床から
+        const zt = (x, y) => pc.z(x, y) - g0;
+        if (Math.max(...ring.map(([x, y]) => zt(x, y))) - z0 < (b.kind === 'attach' ? 0.05 : 0.2)) continue; // バルコニー・庇の薄い板も描く
+        // 壁（外向きの法線）。上端は屋根の高さに合わせる
+        for (let i = 0; i < ring.length; i++) {
+          const p = ring[i], q = ring[(i + 1) % ring.length];
+          const ex = q[0] - p[0], ey = q[1] - p[1], len = Math.hypot(ex, ey);
+          if (len < 1e-3) continue;
+          const nx = ey / len, ny = -ex / len;
+          const zp = zt(p[0], p[1]), zq = zt(q[0], q[1]);
+          push(p[0], p[1], z0, nx, ny, 0); push(q[0], q[1], z0, nx, ny, 0); push(q[0], q[1], zq, nx, ny, 0);
+          push(p[0], p[1], z0, nx, ny, 0); push(q[0], q[1], zq, nx, ny, 0); push(p[0], p[1], zp, nx, ny, 0);
+        }
+        // 屋根（中庭の穴も反映）
+        const contour = ring.map(([x, y]) => new THREE.Vector2(x, y));
+        const holes = pc.holes.map((h) => h.map(([x, y]) => new THREE.Vector2(x, y)));
+        const pts = contour.concat(...holes);
+        const tris = THREE.ShapeUtils.triangulateShape(contour, holes);
+        for (const [a, bb, cc] of tris) {
+          for (const k of [a, bb, cc]) push(pts[k].x, pts[k].y, zt(pts[k].x, pts[k].y), pc.n.x, pc.n.y, pc.n.z);
+        }
+        // 宙に浮いた部分（階ごとの建物の張り出し・バルコニー・庇）は底面も描く
+        if (z0 > b.base - g0 + 0.01 || b.kind === 'attach') {
+          for (const [a, bb, cc] of tris) for (const k of [a, cc, bb]) push(pts[k].x, pts[k].y, z0, 0, 0, -1);
+        }
+      }
+    }
+    if (!pos.length) return;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    scene.add(mesh);
+    map.triggerRepaint();
+  }
+
+  /** 太陽の位置に光源を合わせる */
+  function setSun(s) {
+    if (!sun) return;
+    const up = s.altitude > 0;
+    const a = (s.azimuth * Math.PI) / 180, h = (Math.max(0.5, s.altitude) * Math.PI) / 180;
+    sunDir.set(Math.sin(a) * Math.cos(h), Math.cos(a) * Math.cos(h), Math.sin(h));
+    shadowKey = ''; // 次の描画で、表示範囲に合わせて光源の位置を決める
+    // 太陽が低いほど直射日光を弱く・夕日の色にする（夕方に壁が昼より明るく写らないように）
+    const L = sunLight(s.altitude);
+    sun.intensity = up ? 3.8 * L.strength : 0; // 日が当たる面をはっきり明るく
+    sun.color.copy(SUN_DAY).lerp(SUN_DUSK, L.warm);
+    sun.castShadow = up;
+    amb.intensity = up ? 1.2 : 1.0; // 日影の面の明るさ（日が当たる面との差が分かるように）
+    ground.visible = up;
+    if (enabled) map.triggerRepaint();
+  }
+
+  /** ポーチの中に描くもの用：開口の印（ステンシル）がある所だけに描く材質（元の材質ごとに1つ作って使い回す） */
+  const stCache = new Map();
+  function inStencil(mat) {
+    if (!stCache.has(mat)) {
+      const m = mat.clone();
+      Object.assign(m, { stencilWrite: true, stencilRef: 0x80, stencilFuncMask: 0x80, stencilWriteMask: 0, stencilFunc: THREE.EqualStencilFunc });
+      stCache.set(mat, m);
+    }
+    return stCache.get(mat);
+  }
+  /** 窓を壁に描く（日が当たっている窓は黄色、当たらない窓は灰色） */
+  function setWindows(list) {
+    if (!winGroup) return;
+    winGroup.clear();
+    lastWins = list;
+    const g0 = S.groundZ ?? 0;
+    for (const w of list) {
+      const n0 = winGroup.children.length;
+      drawWin(w);
+      for (const o of winGroup.children.slice(n0)) o.userData.wid = w.id; // 窓ごとの部品に印を付ける
+    }
+    function drawWin(w) {
+      const a = (w.normalAz * Math.PI) / 180, nx = Math.sin(a), ny = Math.cos(a);
+      const W = w.ww || 1.69, H = w.wh || 2.03;
+      const px = w.x - nx * 0.22, py = w.y - ny * 0.22, pz = w.z - g0; // 壁面のすぐ外側
+      const place = (o, x, y, z, sx, sy) => { o.position.set(x, y, z); o.up.set(0, 0, 1); o.lookAt(x + nx, y + ny, z); o.scale.set(sx, sy, 1); return o; };
+      if (w.sel) winGroup.add(place(new THREE.Mesh(winGeo, winSel), w.x - nx * 0.18, w.y - ny * 0.18, pz, W + 0.5, H + 0.5)); // 選んでいる窓：窓の後ろに青い板（窓のまわり25cmが青く見える）
+      { // 外側の付属部材：シャッターは窓の上のシャッターボックス、すだれは窓の前の薄い面、外付けブラインドは窓の前の横縞
+        const ox = w.x - nx * 0.1, oy = w.y - ny * 0.1; // 壁から20cm外
+        if (w.outK === 'shutter') { const bx = new THREE.Mesh(boxGeo, shBox); bx.position.set(w.x - nx * 0.16, w.y - ny * 0.16, pz + H / 2 + 0.14); bx.up.set(0, 0, 1); bx.lookAt(bx.position.x + nx, bx.position.y + ny, bx.position.z); bx.scale.set(W + 0.12, 0.26, 0.26); winGroup.add(bx); }
+        else if (w.outK === 'sudare') winGroup.add(place(new THREE.Mesh(winGeo, sudMat), ox, oy, pz, W + 0.1, H + 0.05));
+        else if (w.outK === 'eblind') { const n = Math.max(3, Math.round(H / 0.12)); for (let k = 0; k < n; k++) winGroup.add(place(new THREE.Mesh(winGeo, ebMat), ox, oy, pz - H / 2 + (k + 0.5) * (H / n), W + 0.06, (H / n) * 0.55)); }
+      }
+      { // 付属部材を個別に設定した窓：窓の上の縁に小さな四角（紫＝内側、緑＝外側）
+        const tx = Math.cos(a), ty = -Math.sin(a), q = 0.28, zt = pz + H / 2 + 0.05 + q / 2;
+        if (w.manIn) winGroup.add(place(new THREE.Mesh(winGeo, accIn), px - tx * (W / 2 - q / 2), py - ty * (W / 2 - q / 2), zt, q, q));
+        if (w.manOut) winGroup.add(place(new THREE.Mesh(winGeo, accOut), px - tx * (W / 2 - q / 2 - (w.manIn ? q + 0.06 : 0)), py - ty * (W / 2 - q / 2 - (w.manIn ? q + 0.06 : 0)), zt, q, q));
+      }
+      if (w.part && w.cells?.length === 9) {
+        // 一部に日が当たる窓：9マス（横3×縦3）ごとに、日が当たるマスは黄色、影のマスは暗くする
+        const tx = Math.cos(a), ty = -Math.sin(a); let k = 0;
+        for (const u of [-1 / 3, 0, 1 / 3]) for (const v of [-1 / 3, 0, 1 / 3]) {
+          const lit = w.cells[k++];
+          winGroup.add(place(new THREE.Mesh(winGeo, lit ? winLit : winDark), px + tx * u * W, py + ty * u * W, pz + v * H, W / 3 + 0.01, H / 3 + 0.01));
+        }
+        const f = place(new THREE.Object3D(), px, py, pz, W, H); f.add(new THREE.LineSegments(winEdge, winFrame)); winGroup.add(f); // 窓の枠
+        return;
+      }
+      const m = place(new THREE.Mesh(winGeo, w.lit ? winLit : w.part ? winPart : winDark), px, py, pz, W, H);
+      m.add(new THREE.LineSegments(winEdge, winFrame)); // 窓の枠
+      winGroup.add(m);
+    }
+    // ポーチの奥の壁の窓・ドア：ポーチの中を描いたあと、開口から見える部分だけに描く
+    for (const w of list) if (w.inner) winGroup.children.filter((o) => o.userData.wid === w.id).forEach((o) => o.traverse((c) => { if (c.material) { c.material = inStencil(c.material); c.renderOrder = c.isLineSegments ? 22.6 : 22.5; } }));
+
+    if (enabled) map.triggerRepaint();
+  }
+
+  /** 窓を付ける壁を青く塗る。seg：{ p, q（壁の両端の平面座標）, nx, ny（外向き）, z0, z1（標高）}、null で消す */
+  function setWallHighlight(seg) {
+    if (!hlGroup) return;
+    hlGroup.clear();
+    if (seg) {
+      const g0 = S.groundZ ?? 0, o = 0.12; // 壁面のすぐ外側に描く
+      const [px, py] = [seg.p[0] + seg.nx * o, seg.p[1] + seg.ny * o], [qx, qy] = [seg.q[0] + seg.nx * o, seg.q[1] + seg.ny * o];
+      const z0 = seg.z0 - g0, z1 = seg.z1 - g0;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute([px, py, z0, qx, qy, z0, qx, qy, z1, px, py, z0, qx, qy, z1, px, py, z1], 3));
+      const hm = new THREE.Mesh(geo, seg.inner ? inStencil(hlMat) : hlMat); if (seg.inner) hm.renderOrder = 22.5; hlGroup.add(hm); // ポーチの中の壁は開口から見える所だけ
+      const lg = new THREE.BufferGeometry();
+      lg.setAttribute('position', new THREE.Float32BufferAttribute([px, py, z0, qx, qy, z0, qx, qy, z1, px, py, z1, px, py, z0], 3));
+      const hl = new THREE.Line(lg, seg.inner ? inStencil(hlLine) : hlLine); if (seg.inner) hl.renderOrder = 22.6; hlGroup.add(hl);
+    }
+    if (enabled) map.triggerRepaint();
+  }
+
+  /** 画面の点（地図の左上からのpx）にある窓のIDを返す（いちばん手前の窓。なければ null） */
+  function pickWindow(pt) {
+    if (!enabled || !lastMat || !lastWins.length) return null;
+    const cv = map.getCanvas(), cw = cv.clientWidth, ch = cv.clientHeight, g0 = S.groundZ ?? 0;
+    const v = new THREE.Vector3();
+    const scr = (x, y, z) => { v.set(x, y, z).applyMatrix4(lastMat); return [(v.x + 1) / 2 * cw, (1 - v.y) / 2 * ch, v.z]; };
+    const inside = (q, x, y) => { let c = false; for (let i = 0, j = q.length - 1; i < q.length; j = i++) { const [xi, yi] = q[i], [xj, yj] = q[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; };
+    let best = null, bz = Infinity;
+    for (const w of lastWins) {
+      const a = (w.normalAz * Math.PI) / 180, nx = Math.sin(a), ny = Math.cos(a), tx = Math.cos(a), ty = -Math.sin(a);
+      const W = (w.ww || 1.69) / 2 + 0.15, H = (w.wh || 2.03) / 2 + 0.15; // 少し大きめに（押しやすく）
+      const px = w.x - nx * 0.22, py = w.y - ny * 0.22, pz = w.z - g0;
+      const q = [[-W, -H], [W, -H], [W, H], [-W, H]].map(([u, h]) => scr(px + tx * u, py + ty * u, pz + h));
+      if (q.some((c) => !(c[2] > -1 && c[2] < 1))) continue; // カメラの後ろ
+      const c0 = scr(px, py, pz);
+      if (!inside(q, pt.x, pt.y) && Math.hypot(c0[0] - pt.x, c0[1] - pt.y) > 10) continue; // 小さく見える窓は、中心から10px以内も当たりにする
+      const z = q.reduce((t, c) => t + c[2], 0) / 4;
+      if (z < bz) { bz = z; best = w.id; }
+    }
+    return best;
+  }
+
+  /** ビルトインガレージ：シャッター側の開口から中（奥の壁・横の壁・天井・土間）が見えるように描く。
+   *  建物本体はそのままで、開口の部分だけステンシルで「のぞき窓」にする（見た目だけ。日影の計算は変えない）。
+   *  list：{ x, y, z（開口の中心の高さ）, az（外向き）, w, h, xy（ガレージの平面形）, z0（床）, z1（天井）, oi（開口の辺の番号） } */
+  const garMat = new THREE.MeshLambertMaterial({ color: 0x2f3438, side: THREE.DoubleSide });
+  const garGeo = new THREE.PlaneGeometry(1, 1);
+  const SB = 0x80; // 地図側が使わない上の桁
+  const garMask = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide,
+    stencilWrite: true, stencilRef: SB, stencilFuncMask: SB, stencilWriteMask: SB, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
+  const garDepth = new THREE.ShaderMaterial({ colorWrite: false, depthWrite: true, depthFunc: THREE.AlwaysDepth, side: THREE.DoubleSide,
+    vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'void main(){ gl_FragDepth = 1.0; }',
+    stencilWrite: true, stencilRef: SB, stencilFuncMask: SB, stencilWriteMask: 0, stencilFunc: THREE.EqualStencilFunc });
+  // 中の面は光の計算をせず、面ごとに明るさを変えて奥行きがわかるようにする（建物の中なので影の計算では真っ暗になるため）
+  const garShade = (hex) => new THREE.MeshBasicMaterial({ color: hex, side: THREE.DoubleSide,
+    stencilWrite: true, stencilRef: SB, stencilFuncMask: SB, stencilWriteMask: 0, stencilFunc: THREE.EqualStencilFunc });
+  const garBack = garShade(0x9c978e), garSide = garShade(0xb9b3a8), garCeil = garShade(0x7d7973), garFloor = garShade(0xc4c0b6);
+  const garClear = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false, side: THREE.DoubleSide, transparent: true, // 半透明の物（壁の青い印など）を描き終えてから印を消す
+    stencilWrite: true, stencilRef: 0, stencilFuncMask: SB, stencilWriteMask: SB, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp, stencilZFail: THREE.ReplaceStencilOp });
+  let hasStencil = null;
+  function garInside(o, g0) {
+    const xy = o.xy, n = xy.length, z0 = o.z0 - g0 + 0.02, z1 = o.z1 - g0, out = [];
+    const a = (o.az * Math.PI) / 180, nx = Math.sin(a), ny = Math.cos(a);
+    for (let i = 0; i < n; i++) {
+      if (i === o.oi) continue; // 開口の辺は壁にしない
+      const p = xy[i], q = xy[(i + 1) % n], ex = q[0] - p[0], ey = q[1] - p[1], L = Math.hypot(ex, ey); if (L < 0.05) continue;
+      const pos = [p[0], p[1], z0, q[0], q[1], z0, q[0], q[1], z1, p[0], p[1], z0, q[0], q[1], z1, p[0], p[1], z1];
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      const par = Math.abs((ex * ny - ey * nx) / L) > 0.7; // 開口と平行なら奥の壁
+      out.push([g, par ? garBack : garSide]);
+    }
+    const shape = new THREE.Shape(xy.map(([x, y]) => new THREE.Vector2(x, y)));
+    const flat = (z) => { const g = new THREE.ShapeGeometry(shape); g.translate(0, 0, z); return g; };
+    out.push([flat(z1), garCeil], [flat(z0), garFloor]);
+    return out;
+  }
+  function setGarages(list) {
+    if (!garGroup) return;
+    garGroup.clear();
+    if (hasStencil == null && renderer) hasStencil = !!renderer.getContext().getContextAttributes()?.stencil;
+    const g0 = S.groundZ ?? 0;
+    for (const o of list || []) {
+      const a = (o.az * Math.PI) / 180, nx = Math.sin(a), ny = Math.cos(a);
+      const plate = (mat, ord) => {
+        const m = new THREE.Mesh(garGeo, mat);
+        const x = o.x + nx * 0.04, y = o.y + ny * 0.04, z = o.z - g0;
+        m.position.set(x, y, z); m.up.set(0, 0, 1); m.lookAt(x + nx, y + ny, z); m.scale.set(o.w, o.h, 1);
+        m.renderOrder = ord; garGroup.add(m); return m;
+      };
+      if (!hasStencil || !(o.xy?.length >= 3)) { plate(garMat, 0); continue; }
+      plate(garMask, 20); // 1. 開口の見えている部分に印を付ける
+      plate(garDepth, 21); // 2. 印の部分だけ奥行きを消す（外壁の面を消す）
+      for (const [g, mat] of garInside(o, g0)) { const m = new THREE.Mesh(g, mat); m.renderOrder = 22; garGroup.add(m); } // 3. 中を描く
+      plate(garClear, 23); // 4. 印を消す（地図側の描画に残さない）
+    }
+    map.triggerRepaint();
+  }
+  /** 画面の点にある建物のIDを返す（いちばん手前の建物。なければ null） */
+  function pickBuilding(pt) {
+    if (!enabled || !lastMat || !pickTris) return null;
+    const cv = map.getCanvas(), x = (pt.x / cv.clientWidth) * 2 - 1, y = 1 - (pt.y / cv.clientHeight) * 2;
+    const inv = lastMat.clone().invert();
+    const a = new THREE.Vector3(x, y, -1).applyMatrix4(inv), b = new THREE.Vector3(x, y, 1).applyMatrix4(inv);
+    const ray = new THREE.Ray(a, b.clone().sub(a).normalize());
+    const P = pickTris.pos, v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), hit = new THREE.Vector3();
+    let best = null, bd = Infinity;
+    for (let k = 0; k < pickTris.owners.length; k++) {
+      const id = pickTris.owners[k]; if (!id) continue;
+      const o = k * 9;
+      v0.set(P[o], P[o + 1], P[o + 2]); v1.set(P[o + 3], P[o + 4], P[o + 5]); v2.set(P[o + 6], P[o + 7], P[o + 8]);
+      if (!ray.intersectTriangle(v0, v1, v2, false, hit)) continue;
+      const d = hit.distanceTo(a); if (d < bd) { bd = d; best = id; }
+    }
+    return best;
+  }
+
+  return {
+    setWindows, setWallHighlight, pickWindow, pickBuilding, setGarages,
+    debugWin() { if (!lastMat || !lastWins.length) return null; const w = lastWins[0], cv = map.getCanvas(), v = new THREE.Vector3(w.x, w.y, w.z - (S.groundZ ?? 0)).applyMatrix4(lastMat); return [(v.x + 1) / 2 * cv.clientWidth, (1 - v.y) / 2 * cv.clientHeight, v.z]; },
+    setEnabled(on) { enabled = on; if (on) update(); map.triggerRepaint(); },
+    get enabled() { return enabled; },
+    update() { if (enabled) update(); },
+    setSun, setQuality,
+    _dbg() { return { THREE, scene, renderer, garGroup, map }; }, // 確認用（?debug のときだけ外から使う）
+  };
+}
