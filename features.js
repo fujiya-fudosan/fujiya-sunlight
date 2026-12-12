@@ -4134,6 +4134,7 @@ export function initFeatures(C) {
     const eaveH = b.roof ? b.roof.eave : (b.levelParts ? b.levelParts[b.levelParts.length - 1].top - b.base : b.top - b.base);
     const floors = Math.max(1, Math.min(5, Math.round(eaveH / 3)));
     const v = { customer: '', staff: '山本 亮', kind: 'custom', landP: 0, landF: 0, bldP: 0, bldF: 0, propP: 0, propF: 0, age0: 0, lastPaint: 0, lastWater: 0, water: 'gas', landVal: 0, bldVal: 0, newRed: floors >= 3 ? 5 : 3, struct: 'ro', seismic: '', after1981: true, shindan: false, fireAmt: 0, fire: 0, fireNote: '', fireManual: false, road: false, men: 0, roofScaf: false, wallMat: 'siding', roofMat: 'slate', cW: 0, cR: -1, lastRoof: 0, down: 0, loanAmt: 0, rate: 1.5, years: 35, loanCat: 'sho', kosodate: false, renewMethod: 'cover', wRenewAge: 30, rRenewAge: 30, chouki: false, built: '', landArea: 0, rosenka: 0, propName: '', landValManual: false, bldValManual: false, rebuildAge: 50, toiletN: 1, lastWet: 0, ...(all[key] || {}) };
+    if (v.chouki && v.rebuildAge === 50 && !v.choukiRb) { v.rebuildAge = 75; } v.choukiRb = true; // 長期優良の目安75年を入れる前に保存した物件も75年に（1回だけ）
     if (v.wRenewAge === 40) v.wRenewAge = 30; if (v.rRenewAge === 40) v.rRenewAge = 30; // 前の版の「築40年で更新」は築30年に
     { const sv = all[key] || {}; if (sv.landValManual === undefined && sv.landVal > 0) v.landValManual = true; if (sv.bldValManual === undefined && sv.bldVal > 0) v.bldValManual = true; if (sv.fireManual === undefined && sv.fire > 0 && sv.fire !== 45000) v.fireManual = true; } // 前の版で入れた金額は手入力として残す
     const u = { ...A3_UNIT, ...unitSaved };
@@ -4185,7 +4186,11 @@ export function initFeatures(C) {
     box.addEventListener('change', (ev) => { if (ev.target !== LV.i && ev.target !== BV.i) recalc(); });
     queueMicrotask(recalc);
     row().append(sel('struct', '構造（保険） ', [['ro', '木造（H構造・地震保険ロ構造）'], ['i', '準耐火・省令準耐火・鉄骨・RC（地震保険イ構造）']]), sel('seismic', '　耐震 ', [['', 'わからない・なし'], ['g1', '耐震等級1'], ['g2', '耐震等級2'], ['g3', '耐震等級3'], ['menshin', '免震建築物']]));
-    row().append(chk('chouki', '長期優良住宅（資料の上に大きく表示）'));
+    // 長期優良住宅：建て替えの目安を築75年に（劣化対策等級3＝3世代・おおむね75〜90年の下限）。手入力した年数はそのまま
+    const CHOUKI_RB = 75, STD_RB = 50;
+    { const lab = chk('chouki', '長期優良住宅（資料の上に大きく表示。建て替えの目安を築75年に）'); lab.querySelector('input').addEventListener('change', () => {
+      if (v.chouki && v.rebuildAge === STD_RB) v.rebuildAge = CHOUKI_RB; else if (!v.chouki && v.rebuildAge === CHOUKI_RB) v.rebuildAge = STD_RB;
+      const ri = box.querySelector('input[data-k="rebuildAge"]'); if (ri) ri.value = v.rebuildAge; }); row().append(lab); }
     row().append(chk('after1981', '1981年6月以降の新築（中古の建築年割引）'), chk('shindan', '耐震診断・耐震基準適合証明書あり'));
     row().append(inp('fireAmt', '火災保険の保険金額 ', '万円（空欄・0は建物価格。地震保険はこの50%）'));
     FR = evRow('fire', '火災保険料 年 ', () => `自動＝延床面積${(env.fa || 0).toFixed(1)}㎡×${FIRE_RATE[v.struct === 'i' ? 'i' : 'ro'].toLocaleString()}円（${v.struct === 'i' ? 'T構造：準耐火・省令準耐火' : 'H構造：木造'}。東京都・木造戸建て・家財500万円・水災込み、5年契約を1年あたりにした相場。地震保険を除く）`, 'fireManual', '円');
@@ -4199,7 +4204,7 @@ export function initFeatures(C) {
     mSync();
     row().append(sel('renewMethod', '更新の工法 ', [['cover', 'カバー工法（重ね張り・重ね葺き）'], ['replace', '張り替え・葺き替え']]), inp('rRenewAge', '　化粧スレート屋根は築', '年で更新', '50px'), inp('wRenewAge', '　窯業系サイディングは築', '年で更新', '50px'));
     row().append(el('span', 'heat-sub', '周期は当社の目安です（材料・塗料のグレード・保証で変わります）。陸屋根は屋上の防水として、外壁と同じ周期で数えます。'));
-    row().append(inp('toiletN', 'トイレの台数 ', '台', '50px'), inp('rebuildAge', '　建て替えの目安 築', '年（この5年前から後の修繕・交換は入れない）', '60px'));
+    row().append(inp('toiletN', 'トイレの台数 ', '台', '50px'), (() => { const l = inp('rebuildAge', '　建て替えの目安 築', '年（この5年前から後の修繕・交換は入れない。長期優良住宅は築75年）', '60px'); l.querySelector('input').dataset.k = 'rebuildAge'; return l; })());
     row().append(chk('road', '道路使用許可'), inp('men', '　ガードマン ', '人', '50px'), chk('roofScaf', '　屋根足場'));
     const ud = el('details'); ud.append(el('summary', null, '単価（見積もりの単価。直すと、どの物件でも使います）'));
     const ug = el('div', 'row wrap heat-row');
