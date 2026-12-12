@@ -28,7 +28,7 @@ export const A3_UNIT = {
 export const A3_CYCLE = 15; // 給湯器の交換の周期（年）・外装の初期値
 // 外壁材・屋根材ごとのメンテナンスの周期（当社の設定。単価の欄で直せる）。paint：塗装するか、seal：外壁の目地のシーリングがあるか
 export const WALL_MAT = {
-  siding: { name: '窯業系サイディング', cyc: 15, paint: true, seal: true, renew: { age: 40, to: 'metal' } },
+  siding: { name: '窯業系サイディング', cyc: 15, paint: true, seal: true, renew: { age: 30, to: 'metal' } },
   metal: { name: '金属系サイディング（ガルバリウム鋼板）', cyc: 20, paint: true, seal: true },
   nuri: { name: '塗り壁（モルタル・左官仕上げ）', cyc: 12, paint: true, seal: false },
   tile: { name: 'タイル', cyc: 15, paint: false, seal: true },
@@ -146,8 +146,9 @@ export function repairItems(q, u = A3_UNIT, opt = {}) {
  *  片方の工事のときに、もう片方も3年以内に時期が来るならまとめて行う（足場1回）。[{ y, w, r, wMat, rMat }]（w・r は 'paint'・'renew'・null） */
 export function exteriorPlan(age0, last, mats, o = {}, Y = A3_YEARS) {
   const ev = []; let lw = last.w ?? 0, lr = last.r ?? 0, wMat = mats.w, rMat = mats.r;
-  const wC = () => (wMat === mats.w && o.cW ? o.cW : (WALL_MAT[wMat]?.cyc || 15));
-  const rC = () => (o.flat ? wC() : rMat === mats.r && o.cR != null ? o.cR : (ROOF_MAT[rMat]?.cyc ?? 15));
+  // 更新（カバー工法・張り替え）したあとも、塗装の周期は更新前と同じ（例：15年ごと→築30年で更新→築45年で塗装）
+  const wC = () => o.cW || WALL_MAT[mats.w]?.cyc || 15;
+  const rC = () => (o.flat ? wC() : o.cR != null ? o.cR : (ROOF_MAT[mats.r]?.cyc ?? 15));
   const wRen = () => (o.renew !== false && WALL_MAT[wMat]?.renew ? (wMat === mats.w && o.wRenewAge ? o.wRenewAge : WALL_MAT[wMat].renew.age) : Infinity);
   const rRen = () => (o.renew !== false && !o.flat && ROOF_MAT[rMat]?.renew ? (rMat === mats.r && o.rRenewAge ? o.rRenewAge : ROOF_MAT[rMat].renew.age) : Infinity);
   const roofOn = () => o.hasRoof && (o.flat || rC() > 0 || rRen() < Infinity);
@@ -317,7 +318,7 @@ export function buildA3Html(d, m) {
   const yl = (e) => (e.y === 1 && m.used ? '購入後すぐ' : `${e.y}年目`);
   const evTxt = m.ev.length ? m.ev.map((e) => `${yl(e)} ${lab(e)} 約${man(e.cost)}万円`).join('／') : `${m.Y}年内なし`;
   const renAges = [m.rRen ? `化粧スレート築${m.rRenAge}年` : '', m.wRen ? `窯業系サイディング築${m.wRenAge}年` : ''].filter(Boolean).join('・');
-  rep += `<tr${soonP ? ' class="soonrow"' : ''}><td colspan="7" class="sm">時期：${evTxt}（外壁 ${esc(m.wallName)}・${m.cW}年ごと${m.hasRoof ? `、屋根 ${esc(m.roofName)}・${m.cR}年ごと` : ''}${renAges ? `。更新の目安は${renAges}（その前の塗装の時期に来るときは前倒し）、更新後は20年ごとに塗装` : ''}）</td></tr>`;
+  rep += `<tr${soonP ? ' class="soonrow"' : ''}><td colspan="7" class="sm">時期：${evTxt}（外壁 ${esc(m.wallName)}・${m.cW}年ごと${m.hasRoof ? `、屋根 ${esc(m.roofName)}・${m.cR}年ごと` : ''}${renAges ? `。更新の目安は${renAges}（その前の塗装の時期に来るときは前倒し）、更新後も同じ周期で塗装` : ''}）</td></tr>`;
   let ren = '';
   if (m.both) {
     const B = m.both, rows = B.cover.items.map((x, k) => [x, B.replace.items[k]]);
