@@ -163,7 +163,7 @@ const hm = (m) => `${Math.floor(m / 60)}時間${String(Math.round(m % 60)).padSt
 
 const CSS = `@page{size:A3 landscape;margin:0}*{box-sizing:border-box}body{margin:0;font-family:"Noto Sans JP","Hiragino Sans","Yu Gothic",sans-serif;color:#222;-webkit-print-color-adjust:exact;print-color-adjust:exact;background:#888}
 .page{width:420mm;height:296mm;overflow:hidden;padding:8mm 11mm 6mm;display:flex;flex-direction:column;position:relative;background:#fff;margin:0 auto}
-.bar{position:sticky;top:0;background:#2E5E4E;color:#fff;padding:8px 14px;font-size:14px;display:flex;gap:12px;align-items:center;z-index:9}.bar button{font-size:14px;padding:4px 14px}
+.topbar{position:sticky;top:0;background:#2E5E4E;color:#fff;padding:8px 14px;font-size:14px;display:flex;gap:12px;align-items:center;z-index:9}.topbar button{font-size:14px;padding:4px 14px}
 header{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2.5px solid #2E5E4E;padding-bottom:2mm}header h1{margin:0;font-size:19pt;color:#2E5E4E}header .sub{font-size:10pt;margin-top:.8mm}header .meta{text-align:right;font-size:9pt;line-height:1.5}
 .cols{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:7mm;padding-top:3mm;min-height:0}.col{display:flex;flex-direction:column;gap:2mm;min-height:0}.col+.col{border-left:1px solid #CFD8D4;padding-left:7mm}
 h2{margin:0;font-size:13.5pt;color:#fff;background:#2E5E4E;padding:1.4mm 4mm;border-radius:2mm}h3{margin:.5mm 0 0;font-size:10pt;color:#2E5E4E;border-left:4px solid #2E5E4E;padding-left:2.5mm}
@@ -177,7 +177,7 @@ table.sun td{padding:.5mm 1mm}table.loan td{padding:.5mm 1.5mm;background:#F4F8F
 .chart{width:100%;height:auto;flex:none;display:block}.chart .g{stroke:#E3E8E6}.chart .ax{font-size:10px;fill:#666}.chart .ax2{font-size:9px;fill:#999}.chart .bar{fill:#E9A23B}.chart .barlab{font-size:9px;fill:#B87412;font-weight:700}.chart .bar.soon{fill:#C0392B}.chart .ln{fill:none;stroke:#2E5E4E;stroke-width:2.5}.chart .dot{fill:#2E5E4E}.chart .lab{font-size:11px;font-weight:700;fill:#2E5E4E}
 .legend{font-size:7.8pt;color:#555;display:flex;gap:5mm;flex-wrap:wrap}.legend b{display:inline-block;width:4mm;height:2.5mm;margin-right:1.2mm;vertical-align:middle}.note{font-size:7.1pt;color:#555;line-height:1.45;margin:0}
 .split{display:grid;grid-template-columns:1.1fr 1fr;gap:4mm;align-items:start}.box{border:1px solid #CFD8D4;border-radius:2mm;padding:2mm 3mm;font-size:9pt;line-height:1.55;margin-top:5mm}.box b{color:#2E5E4E}.big{font-size:13pt;font-weight:700;color:#2E5E4E}table.rep td.sm{line-height:1.25}
-@media print{body{background:#fff}.bar{display:none}.page{margin:0}}`;
+@media print{body{background:#fff}.topbar{display:none}.page{margin:0}}`;
 
 function chartSvg(m) {
   const { Y, N, cum, rep, used, age0 } = m, W = 680, H = 165, L = 58, Rm = 12, T = 14, B = 26;
@@ -225,7 +225,7 @@ export function buildA3Html(d, m) {
   const nK = kp.length + 3 + (m.loan.P ? 1 : 0);
   const kindLabel = d.kind === 'custom' ? '注文住宅：土地と建物' : d.kind === 'used' ? '中古：物件価格' : '建売：物件価格';
   return `<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>${esc(d.fileTitle)}</title><style>${CSS}.kpis{grid-template-columns:repeat(${nK - 1},minmax(0,1fr)) minmax(0,1.35fr)}</style></head><body>
-<div class="bar">A3横で印刷します。印刷の画面で「PDFに保存」を選ぶとPDFになります（用紙 A3・横、余白なし、背景のグラフィックをオン）。<button onclick="print()">印刷・PDFに保存</button></div>
+<div class="topbar">A3横で印刷します。印刷の画面で「PDFに保存」を選ぶとPDFになります（用紙 A3・横、余白なし、背景のグラフィックをオン）。<button onclick="print()">印刷・PDFに保存</button></div>
 <div class="page"><header><div><h1>日当たりと住まいにかかるお金のシミュレーション</h1><div class="sub">${esc(d.sub)}${d.customer ? `　${esc(d.customer)}様` : ''}</div></div><div class="meta">作成日 ${esc(d.date)}<br>株式会社富士屋不動産　担当 ${esc(d.staff)}</div></header>
 <div class="cols"><section class="col"><h2>日当たりのシミュレーション</h2>
 ${d.img ? `<div class="img"><img src="${d.img}"><div class="cap">${esc(d.imgCap)}</div></div>` : ''}
