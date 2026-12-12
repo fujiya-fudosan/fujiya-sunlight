@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=284';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, computeMoney, buildA3Html } from './a3report.js?v=284';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=284';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=285';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, computeMoney, buildA3Html } from './a3report.js?v=285';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=285';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2865,7 +2865,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=284`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=285`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2878,7 +2878,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=284`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=285`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -2948,6 +2948,45 @@ export function initFeatures(C) {
     if (heatCacheRef !== S.buildings) { heatCache = new Map(); heatCacheRef = S.buildings; heatJobs.clear(); }
     return heatCache.get(heatKey(g, d, st)) || null;
   }
+  // ---------- 窓の1年分の日当たり（影）をブラウザに保存して使い回す ----------
+  // 窓の位置・大きさ・向きと、窓から100m以内の建物（バルコニー・庇・袖壁なども建物として入る）が同じなら、前回の計算結果を使う
+  const LIT_PFX = 'fslit1:', LIT_IDX = 'fslit1-idx', LIT_MAX = 250, LIT_R = 100; // 1窓 約12KB × 250 ≒ 3MB
+  const fnv = (str, h = 0x811c9dc5) => { for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h; };
+  function litEnvSig(g) {
+    const parts = [];
+    for (const b of S.buildings) {
+      if (b.deleted) continue;
+      const bb = b.bbox; if (bb && (Math.max(bb[0] - g.x, g.x - bb[2], 0) ** 2 + Math.max(bb[1] - g.y, g.y - bb[3], 0) ** 2) > LIT_R * LIT_R) continue;
+      const ps = b.parts || [b];
+      if (b.roof || b.slope || b.roofPieces) parts.push(`R${b.id}/${JSON.stringify(b.roof || null)}/${JSON.stringify(b.slope || null)}/${(b.roofPieces || []).map((r) => JSON.stringify(r.planes || r.xy || '').slice(0, 300)).join(',')}`);
+      for (const p of ps) parts.push(`${(p.base ?? 0).toFixed(2)}/${(p.top ?? 0).toFixed(2)}/${(p.xy || []).map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(';')}${p.planes ? '/' + JSON.stringify(p.planes).slice(0, 400) : ''}`);
+    }
+    parts.sort();
+    const all = parts.join('|');
+    return `${fnv(all).toString(36)}${fnv(all, 0x12345678).toString(36)}${parts.length.toString(36)}`;
+  }
+  const litIdx = () => { try { return JSON.parse(localStorage.getItem(LIT_IDX) || '{}') || {}; } catch { return {}; } };
+  function litLoad(k) {
+    try {
+      const v = localStorage.getItem(LIT_PFX + k); if (!v) return null;
+      const bin = atob(v), n = bin.length; if (n !== 8760) return null;
+      const lit = new Float32Array(8760); for (let i = 0; i < n; i++) lit[i] = bin.charCodeAt(i) / 40;
+      const idx = litIdx(); idx[k] = Date.now(); localStorage.setItem(LIT_IDX, JSON.stringify(idx));
+      return lit;
+    } catch { return null; }
+  }
+  function litSave(k, lit) {
+    try {
+      let bin = ''; for (let i = 0; i < 8760; i++) bin += String.fromCharCode(Math.max(0, Math.min(40, Math.round(lit[i] * 40))));
+      const idx = litIdx(); idx[k] = Date.now();
+      const keys = Object.keys(idx).sort((a, b) => idx[a] - idx[b]);
+      while (keys.length > LIT_MAX) { const o = keys.shift(); delete idx[o]; localStorage.removeItem(LIT_PFX + o); }
+      for (let t = 0; t < 3; t++) {
+        try { localStorage.setItem(LIT_PFX + k, btoa(bin)); break; } catch { const o = keys.shift(); if (!o || o === k) return; delete idx[o]; localStorage.removeItem(LIT_PFX + o); } // 容量いっぱいなら古いものから消す
+      }
+      localStorage.setItem(LIT_IDX, JSON.stringify(idx));
+    } catch { /* 保存できない環境 */ }
+  }
   /** 1年分（8760時間）を計算する。重いので5日ずつ区切って画面を止めない */
   function heatRun(g, d, st, onProgress) {
     if (heatCacheRef !== S.buildings) { heatCache = new Map(); heatCacheRef = S.buildings; heatJobs.clear(); }
@@ -2957,7 +2996,8 @@ export function initFeatures(C) {
     const job = (async () => {
       const [data, temp] = await Promise.all([loadMetpv(st.code), loadTemp(st.code)]);
       const pts = heatSamples(g, d), cells = [];
-      const dir = new Float32Array(8760), dif = new Float32Array(8760), lit = new Float32Array(8760);
+      const litKey = `${key}|${litEnvSig(g)}`, saved = litLoad(litKey);
+      const dir = new Float32Array(8760), dif = new Float32Array(8760), lit = saved || new Float32Array(8760);
       const W = 1e6 / 3600; // MJ/㎡（1時間の積算）→ W/㎡（1時間の平均）
       const houi = g.normalAz - 180;
       for (let doy = 0; doy < 365; doy++) {
@@ -2968,15 +3008,16 @@ export function initFeatures(C) {
           if (!d2 && !d3) continue;
           const r = nedoSlope(d2, d3, doy + 1, j + 1, st, houi, sr, ss);
           dir[i] = r.ib * W; dif[i] = (r.is + r.ir) * W;
-          if (r.ib > 0) {
+          if (r.ib > 0 && !saved) {
             const sun = sunPosition(jstDate(ymd, r.mid * 60), st.lat, st.lng);
             winLight(g, pts, sun, cells);
             lit[i] = cells.length ? cells.filter(Boolean).length / cells.length : 0;
           }
         }
-        if (doy % 5 === 4) { onProgress?.(doy + 1); await new Promise((res) => setTimeout(res, 0)); if (S.buildings !== ref) throw new Error('stale'); }
+        if (doy % (saved ? 73 : 5) === 4) { onProgress?.(doy + 1); await new Promise((res) => setTimeout(res, 0)); if (S.buildings !== ref) throw new Error('stale'); }
       }
       const out = { dir, dif, lit, temp };
+      if (!saved) litSave(litKey, lit);
       heatCache.set(key, out);
       return out;
     })();
@@ -3686,7 +3727,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=284`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=285`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
