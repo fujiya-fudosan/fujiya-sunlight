@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=293';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, computeMoney, buildA3Html } from './a3report.js?v=293';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=293';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=294';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, computeMoney, buildA3Html } from './a3report.js?v=294';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=294';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2865,7 +2865,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=293`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=294`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2878,7 +2878,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=293`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=294`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3733,7 +3733,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=293`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=294`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -4133,7 +4133,7 @@ export function initFeatures(C) {
     const lv0 = (b.levelParts || [{ xy: b.xy }]).slice().sort((p, q) => (p.base ?? 0) - (q.base ?? 0))[0];
     const eaveH = b.roof ? b.roof.eave : (b.levelParts ? b.levelParts[b.levelParts.length - 1].top - b.base : b.top - b.base);
     const floors = Math.max(1, Math.min(5, Math.round(eaveH / 3)));
-    const v = { customer: '', staff: '山本 亮', kind: 'custom', landP: 0, landF: 0, bldP: 0, bldF: 0, propP: 0, propF: 0, age0: 0, lastPaint: 0, lastWater: 0, water: 'gas', landVal: 0, bldVal: 0, newRed: floors >= 3 ? 5 : 3, struct: 'ro', seismic: '', after1981: true, shindan: false, fireAmt: 0, fire: 45000, fireNote: '保険会社の見積もり。5年契約を1年あたりに', road: false, men: 0, roofScaf: false, wallMat: 'siding', roofMat: 'slate', cW: 0, cR: -1, lastRoof: 0, down: 0, loanAmt: 0, rate: 1.5, years: 35, loanCat: 'sho', kosodate: false, renewMethod: 'cover', wRenewAge: 40, rRenewAge: 30, chouki: false, built: '', landArea: 0, propName: S.target?.name || '', ...(all[key] || {}) };
+    const v = { customer: '', staff: '山本 亮', kind: 'custom', landP: 0, landF: 0, bldP: 0, bldF: 0, propP: 0, propF: 0, age0: 0, lastPaint: 0, lastWater: 0, water: 'gas', landVal: 0, bldVal: 0, newRed: floors >= 3 ? 5 : 3, struct: 'ro', seismic: '', after1981: true, shindan: false, fireAmt: 0, fire: 45000, fireNote: '保険会社の見積もり。5年契約を1年あたりに', road: false, men: 0, roofScaf: false, wallMat: 'siding', roofMat: 'slate', cW: 0, cR: -1, lastRoof: 0, down: 0, loanAmt: 0, rate: 1.5, years: 35, loanCat: 'sho', kosodate: false, renewMethod: 'cover', wRenewAge: 40, rRenewAge: 30, chouki: false, built: '', landArea: 0, propName: '', ...(all[key] || {}) };
     const u = { ...A3_UNIT, ...unitSaved };
     const row = () => { const r = el('div', 'row wrap heat-row'); box.append(r); return r; };
     const inp = (k, label, unit, w = '90px', type = 'number') => { const i = el('input'); i.type = type; i.value = v[k]; i.className = 'heat-eta'; i.style.width = w; i.addEventListener('input', () => { v[k] = type === 'number' ? Number(i.value) || 0 : i.value; }); const l = el('label', 'inline', label); l.append(i); if (unit) l.append(el('span', 'heat-unit', unit)); return l; };
@@ -4151,7 +4151,7 @@ export function initFeatures(C) {
     row().append(inp('down', '住宅ローン　自己資金 ', '万円'), inp('loanAmt', '　借入額 ', '万円（0は購入費用−自己資金）'));
     row().append(inp('rate', '金利 年 ', '%（変動・金利は変わらない前提）', '60px'), inp('years', '　返済期間 ', '年（元利均等）', '50px'));
     row().append(sel('loanCat', '住宅ローン減税の区分 ', Object.entries(LOAN_CAT).map(([k, t]) => [k, t])), chk('kosodate', '　子育て世帯・若者夫婦世帯'));
-    row().append(inp('propName', '資料に出す物件名 ', '', '16em', 'text'));
+    row().append(inp('propName', '資料に出す物件名 ', '（空欄は対象物件の名前）', '16em', 'text'));
     row().append(inp('landVal', '固定資産税評価額 土地 ', '万円'), inp('landArea', '　土地の面積 ', '㎡'));
     row().append(inp('bldVal', '建物の評価額 ', '万円（0は延床面積×14.5万円×補正率で自動。中古は納税通知書の金額）'));
     row().append(sel('struct', '構造（保険） ', [['ro', '木造（H構造・地震保険ロ構造）'], ['i', '準耐火・省令準耐火・鉄骨・RC（地震保険イ構造）']]), sel('seismic', '　耐震 ', [['', 'わからない・なし'], ['g1', '耐震等級1'], ['g2', '耐震等級2'], ['g3', '耐震等級3'], ['menshin', '免震建築物']]));

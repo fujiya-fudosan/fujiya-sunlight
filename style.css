@@ -581,3 +581,5 @@ html, body, button, a, label, select, input { touch-action: manipulation; }
 /* A3資料の入力欄：数字が切れないように */
 .a3-form input.heat-eta { min-width: 4.8em; box-sizing: border-box; }
 .a3-form input.heat-eta[type="text"] { min-width: 7em; }
+.target-name-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rename-target { font-size: 12px; padding: 2px 8px; }
