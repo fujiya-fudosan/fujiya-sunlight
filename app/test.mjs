@@ -395,5 +395,7 @@ function convexHullRef(pts) {
   const qk2 = quakeOf({ fireAmt: 20e6, struct: 'ro', seismic: 'g1', used: true, after1981: true });
   check('A3 地震保険 割引は高い方1つ', qk2.disc === 0.1 && qk2.year === Math.round(41100 * 0.9), qk2.year);
 }
+  { const L = A3.loanOf({ amount: 40e6, rate: 3.85, years: 35, cat: 'zeh' }); check('A3 ローン 4,000万円・3.85%・35年は毎月約17.4万円', Math.abs(L.pay - 174000) < 1500, L.pay); check('A3 ローン減税 ZEH新築は13年・3,500万円まで', L.dy === 13 && L.lim === 35e6 && L.deduct[0] === Math.round(Math.min(35e6, 40e6) * 0.007) && L.deduct[13] === 0, L.deduct[0]); }
+  { const L = A3.loanOf({ amount: 30e6, rate: 1.5, years: 35, cat: 'other', used: true }); check('A3 ローン減税 中古その他は10年・2,000万円', L.dy === 10 && L.lim === 20e6 && L.deduct[9] > 0 && L.deduct[10] === 0); }
 console.log(`\n結果: OK ${ok} / NG ${ng}`);
 process.exit(ng ? 1 : 0);
