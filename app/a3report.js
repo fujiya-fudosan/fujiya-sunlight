@@ -211,7 +211,7 @@ export function computeMoney(p) {
   const landTax = landTaxOf(landVal, p.landArea || 0);
   // 建物の評価額：入力がなければ 延床面積×145,000円×補正率。入力があれば、その額を今年の値として補正率の比で下げる
   const red = used ? 0 : p.newRed || 0, ageY = (y) => age0 + y; // 購入後y年目の経過年数
-  const auto = (a) => Math.ceil(((p.fa || 0) * (used ? WOOD_UNIT * woodRate(a) : (NEW_UNIT * woodRate(a)) / woodRate(1))) / 1000) * 1000;
+  const auto = (a) => Math.ceil(((p.fa || 0) * NEW_UNIT * woodRate(a)) / woodRate(1) / 1000) * 1000; // 延床×107,000円×（補正率÷0.8）：築1年で107,000円/㎡、新築・中古とも同じ
   const valAt = (y) => (p.bldVal > 0 ? Math.ceil((p.bldVal * woodRate(ageY(y))) / woodRate(ageY(1)) / 1000) * 1000 : auto(ageY(y)));
   const bt = []; for (let y = 1; y <= Y; y++) bt.push(bldTaxOf(valAt(y), y <= red, p.fa));
   const bldVal1 = valAt(1);
@@ -325,7 +325,7 @@ export function buildA3Html(d, m) {
   const q = m.quake;
   const runRows = [
     ['固定資産税・都市計画税（土地）', `評価額${man(m.landVal)}万円${!(d.landVal > 0) && m.rosenka ? `（${m.landArea}㎡×路線価${m.rosenka.toLocaleString()}円）` : m.landArea ? `・${m.landArea}㎡` : ''}×特例（1/6・1/3×1/2）×税率`, new Array(m.Y).fill(m.landTax)],
-    ['固定資産税・都市計画税（建物）', `評価額${man(m.bldVal1)}万円${d.bldAuto ? (m.used ? '（延床×14.5万円×補正率）' : '（延床×10.7万円）') : ''}×税率（${!m.used && d.newRed ? `新築${d.newRed}年は固定1/2、` : ''}築年数で下がる）`, m.bt],
+    ['固定資産税・都市計画税（建物）', `評価額${man(m.bldVal1)}万円${d.bldAuto ? '（延床×10.7万円×補正率÷0.8）' : ''}×税率（${!m.used && d.newRed ? `新築${d.newRed}年は固定1/2、` : ''}築年数で下がる）`, m.bt],
     ['火災保険', `年 ${yen(m.fire)}（${esc(d.fireNote)}）`, new Array(m.Y).fill(m.fire)],
     ['地震保険（建物）', `${man(q.amt)}万円×${q.rate === QUAKE_RATE.i ? 'イ構造' : 'ロ構造'}${q.rate.toLocaleString()}円/千万円${q.disc ? `×（1−${q.disc * 100}%${q.discName.replace('割引', '').replace(/（.*）/, '')}）` : ''}`, new Array(m.Y).fill(q.year)],
     ['冷暖房費の目安', 'エアコンの電気代（31円/kWh）。ガス代は含まない', new Array(m.Y).fill(m.elec)],
@@ -362,6 +362,6 @@ ${m.used && m.soon ? `<div class="k2" style="color:#C0392B">購入後すぐ必�
 <h3>修繕費（1回あたり。数量は建物の形から計算）${m.used ? `　築${m.age0}年：${esc(d.histNote)}` : ''}</h3>
 <table class="rep"><colgroup><col style="width:24%"><col style="width:11%"><col style="width:13%"><col style="width:2%"><col style="width:24%"><col style="width:11%"><col style="width:15%"></colgroup><tr><th>工事</th><th class="r">数量</th><th class="r">金額</th><th></th><th>工事</th><th class="r">数量</th><th class="r">金額</th></tr>${rep}</table>${ren}
 <h3>ランニングコスト（毎年かかるお金）</h3><table><tr><th>項目</th><th>計算のもと</th><th class="r">1年目</th><th class="r nw">${m.N}年の計</th><th class="r nw">${m.Y}年の計</th></tr>${run}</table>
-<p class="note">数量はこの建物の形（販売チラシをもとに作成）から計算しています（外周${d.q.perim.toFixed(1)}m・軒の高さ${d.q.eave.toFixed(1)}m・${d.q.floors}階建て）。単価は当社が取った2026年の見積もりから。${d.optNote}周期は外壁材・屋根材ごとの当社の目安で、3年以内に重なる工事は足場1回にまとめています。給湯器の交換は${A3_CYCLE}年ごとです。${m.used ? '中古は周期を過ぎた工事を「購入後すぐ」に入れています。' : ''}固定資産税・都市計画税は当社の資金計画シミュレーションと同じ計算（東京23区。建物の評価額は入力がなければ新築は延床面積×10.7万円、中古は延床面積×14.5万円×木造の経年減点補正率）で、実際の税額は都税事務所の評価で決まります。地震保険は財務省の基本料率（東京都、令和4年10月以降）で、長期契約の割引は含みません。物価の上昇（インフレ）による電気代・保険料・税額・工事費の値上がりは見込んでいません。</p>
+<p class="note">数量はこの建物の形（販売チラシをもとに作成）から計算しています（外周${d.q.perim.toFixed(1)}m・軒の高さ${d.q.eave.toFixed(1)}m・${d.q.floors}階建て）。単価は当社が取った2026年の見積もりから。${d.optNote}周期は外壁材・屋根材ごとの当社の目安で、3年以内に重なる工事は足場1回にまとめています。給湯器の交換は${A3_CYCLE}年ごとです。${m.used ? '中古は周期を過ぎた工事を「購入後すぐ」に入れています。' : ''}固定資産税・都市計画税は当社の資金計画シミュレーションと同じ計算（東京23区。建物の評価額は入力がなければ延床面積×10.7万円×木造の経年減点補正率÷0.8（築1年で10.7万円/㎡））で、実際の税額は都税事務所の評価で決まります。地震保険は財務省の基本料率（東京都、令和4年10月以降）で、長期契約の割引は含みません。物価の上昇（インフレ）による電気代・保険料・税額・工事費の値上がりは見込んでいません。</p>
 </section></div></div></body></html>`;
 }
