@@ -174,18 +174,20 @@ table.sun td{padding:.5mm 1mm}table.loan td{padding:.5mm 1.5mm;background:#F4F8F
 .tlax{display:flex;justify-content:space-between;font-size:6.8pt;color:#666;font-weight:400}
 .kpis{display:grid;gap:2.5mm;margin-top:1mm}.kpi{border:1px solid #CFD8D4;border-radius:2mm;padding:1.4mm 2.2mm;min-width:0}.kpi .k{font-size:7.6pt;color:#555;white-space:nowrap}.kpi .v{font-size:14pt;white-space:nowrap;font-weight:700;color:#2E5E4E;line-height:1.2}.kpi .v small{font-size:9.5pt;margin-left:1mm}
 .kpi.main{background:#2E5E4E;border-color:#2E5E4E}.kpi.main .k,.kpi.main .v{color:#fff}.kpi.warn{border-color:#C0392B}.kpi.warn .v{color:#C0392B}.k2{font-size:9pt;color:#2E5E4E;font-weight:700}.v2{font-size:11.5pt;font-weight:700;color:#2E5E4E;line-height:1.3;white-space:nowrap}.v2 span{font-size:8pt;font-weight:400;margin-right:1.5mm}.v2 small{font-size:8.5pt;margin-left:.8mm}.kpi.main .v2{color:#fff;font-size:14pt}.kpi.main .v2 span{font-size:9pt}
-.chart{width:100%;height:auto;flex:none;display:block}.chart .g{stroke:#E3E8E6}.chart .ax{font-size:10px;fill:#666}.chart .ax2{font-size:9px;fill:#999}.chart .bar{fill:#E9A23B}.chart .bar.soon{fill:#C0392B}.chart .ln{fill:none;stroke:#2E5E4E;stroke-width:2.5}.chart .dot{fill:#2E5E4E}.chart .lab{font-size:11px;font-weight:700;fill:#2E5E4E}
+.chart{width:100%;height:auto;flex:none;display:block}.chart .g{stroke:#E3E8E6}.chart .ax{font-size:10px;fill:#666}.chart .ax2{font-size:9px;fill:#999}.chart .bar{fill:#E9A23B}.chart .barlab{font-size:9px;fill:#B87412;font-weight:700}.chart .bar.soon{fill:#C0392B}.chart .ln{fill:none;stroke:#2E5E4E;stroke-width:2.5}.chart .dot{fill:#2E5E4E}.chart .lab{font-size:11px;font-weight:700;fill:#2E5E4E}
 .legend{font-size:7.8pt;color:#555;display:flex;gap:5mm;flex-wrap:wrap}.legend b{display:inline-block;width:4mm;height:2.5mm;margin-right:1.2mm;vertical-align:middle}.note{font-size:7.1pt;color:#555;line-height:1.45;margin:0}
 .split{display:grid;grid-template-columns:1.1fr 1fr;gap:4mm;align-items:start}.box{border:1px solid #CFD8D4;border-radius:2mm;padding:2mm 3mm;font-size:9pt;line-height:1.55;margin-top:5mm}.box b{color:#2E5E4E}.big{font-size:13pt;font-weight:700;color:#2E5E4E}table.rep td.sm{line-height:1.25}
 @media print{body{background:#fff}.bar{display:none}.page{margin:0}}`;
 
 function chartSvg(m) {
-  const { Y, N, cum, rep, used, age0 } = m, W = 680, H = 165, L = 58, Rm = 12, T = 12, B = 26;
-  const step = 5000000, mx = Math.max(step, Math.ceil((Math.max(cum[Y - 1] * 1.12, ...rep)) / step) * step);
-  const x = (y) => L + ((y - 0.5) / Y) * (W - L - Rm), yv = (v) => T + (1 - v / mx) * (H - T - B);
+  const { Y, N, cum, rep, used, age0 } = m, W = 680, H = 165, L = 58, Rm = 12, T = 14, B = 26;
+  const nice = (v) => { const e = 10 ** Math.floor(Math.log10(v)), f = v / e; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * e; };
+  const step = nice(Math.max(1, cum[Y - 1] * 1.12) / 4), mx = step * Math.ceil((cum[Y - 1] * 1.12) / step);
+  const maxRep = Math.max(...rep, 1), bmx = maxRep / 0.4; // 修繕費の棒は累計とは別の縮尺（いちばん高い棒が高さの4割）
+  const x = (y) => L + ((y - 0.5) / Y) * (W - L - Rm), yv = (v) => T + (1 - v / mx) * (H - T - B), yb = (v) => T + (1 - v / bmx) * (H - T - B);
   let s = '';
-  for (let v = 0; v <= mx + 1; v += mx / 4) s += `<line x1="${L}" x2="${W - Rm}" y1="${yv(v).toFixed(1)}" y2="${yv(v).toFixed(1)}" class="g"/><text x="${L - 6}" y="${(yv(v) + 4).toFixed(1)}" class="ax" text-anchor="end">${man(v)}万</text>`;
-  rep.forEach((r, i) => { if (r) s += `<rect x="${(x(i + 1) - 3.5).toFixed(1)}" y="${yv(r).toFixed(1)}" width="7" height="${(yv(0) - yv(r)).toFixed(1)}" class="bar${i === 0 && used ? ' soon' : ''}"/>`; });
+  for (let v = 0; v <= mx + 1; v += step) s += `<line x1="${L}" x2="${W - Rm}" y1="${yv(v).toFixed(1)}" y2="${yv(v).toFixed(1)}" class="g"/><text x="${L - 6}" y="${(yv(v) + 4).toFixed(1)}" class="ax" text-anchor="end">${man(v)}万</text>`;
+  rep.forEach((r, i) => { if (r) { const big = r >= maxRep * 0.5; s += `<rect x="${(x(i + 1) - 4).toFixed(1)}" y="${yb(r).toFixed(1)}" width="8" height="${(yb(0) - yb(r)).toFixed(1)}" class="bar${i === 0 && used ? ' soon' : ''}"/>${big ? `<text x="${x(i + 1).toFixed(1)}" y="${(yb(r) - 3).toFixed(1)}" class="barlab" text-anchor="middle">${man(r)}万</text>` : ''}`; } });
   s += `<polyline points="${cum.map((v, i) => `${x(i + 1).toFixed(1)},${yv(v).toFixed(1)}`).join(' ')}" class="ln"/><circle cx="${x(Y).toFixed(1)}" cy="${yv(cum[Y - 1]).toFixed(1)}" r="4" class="dot"/><text x="${(x(Y) - 8).toFixed(1)}" y="${(yv(cum[Y - 1]) - 8).toFixed(1)}" class="lab" text-anchor="end">${Y}年で約${man(cum[Y - 1])}万円</text><line x1="${x(N).toFixed(1)}" x2="${x(N).toFixed(1)}" y1="${T}" y2="${yv(0).toFixed(1)}" stroke="#9AA9A3" stroke-dasharray="3 3"/><circle cx="${x(N).toFixed(1)}" cy="${yv(cum[N - 1]).toFixed(1)}" r="4" class="dot"/><text x="${(x(N) - 8).toFixed(1)}" y="${(yv(cum[N - 1]) - 8).toFixed(1)}" class="lab" text-anchor="end">${N}年で約${man(cum[N - 1])}万円</text>`;
   for (const y of [1, 10, 20, 30, 40, 50]) s += `<text x="${x(y).toFixed(1)}" y="${H - 12}" class="ax" text-anchor="middle">${y}年目</text><text x="${x(y).toFixed(1)}" y="${H - 1}" class="ax2" text-anchor="middle">築${age0 + y}年</text>`;
   return `<svg viewBox="0 0 ${W} ${H}" class="chart">${s}</svg>`;
@@ -234,7 +236,7 @@ ${d.img ? `<div class="img"><img src="${d.img}"><div class="cap">${esc(d.imgCap)
 <div class="box"><b>建物の性能と冷暖房費の目安</b><br>${esc(d.perfLine)}<br>${esc(d.gradeName)}　UA値 <span class="big">${d.ua.toFixed(2)}</span><br>冷暖房費の目安 年 約<span class="big">${(m.elec / 10000).toFixed(2)}</span>万円<br><span class="sm">24時間エアコンで冷暖房した場合の電気代（単価31円/kWh）</span></div></div>
 <p class="note">周辺の建物は国土交通省 PLATEAU の3D都市モデル、建物は販売チラシをもとに作成しているため、建物や窓の面積は実際と異なります。樹木・塀・看板などは含みません。日当たりは窓の面の一部にでも日が当たる時間を数えています。春分と秋分は太陽の通り道がほぼ同じなので、まとめて表示しています。</p>
 <h3>購入後にかかるお金の累計（右の修繕費＋ランニングコスト${m.loan.P ? '＋ローンの利息−減税' : ''}）</h3>${chartSvg(m)}
-<div class="legend"><span><b style="background:#2E5E4E;height:1mm"></b>修繕費＋ランニングコスト${m.loan.P ? '＋利息−減税' : ''}の累計</span><span><b style="background:#E9A23B"></b>その年の修繕費</span>${m.used ? '<span><b style="background:#C0392B"></b>購入後すぐ必要な修繕</span>' : ''}</div>
+<div class="legend"><span><b style="background:#2E5E4E;height:1mm"></b>修繕費＋ランニングコスト${m.loan.P ? '＋利息−減税' : ''}の累計</span><span><b style="background:#E9A23B"></b>その年の修繕費（棒は左の目盛りとは別の縮尺）</span>${m.used ? '<span><b style="background:#C0392B"></b>購入後すぐ必要な修繕</span>' : ''}</div>
 <p class="note">数量はこの建物の形（販売チラシをもとに作成）から計算しています（外周${d.q.perim.toFixed(1)}m・軒の高さ${d.q.eave.toFixed(1)}m・${d.q.floors}階建て）。単価は当社が取った2026年の見積もりから。${d.optNote}外装の修繕の周期は外壁材・屋根材ごとの当社の目安で、3年以内に重なる工事は足場1回にまとめています。給湯器の交換は${A3_CYCLE}年ごとです。${m.used ? '中古は周期を過ぎた工事を「購入後すぐ」に入れています。' : ''}税は概算（住宅用地は200㎡以下として計算）で、実際の税額は都税事務所の評価で決まります。地震保険は財務省の基本料率（東京都、令和4年10月以降）で、長期契約の割引は含みません。物価の上昇（インフレ）による電気代・保険料・税額・工事費の値上がりは見込んでいません。</p>
 </section><section class="col"><h2>住まいにかかるお金のシミュレーション（購入後${m.Y}年間）</h2>
 <h3>購入費用（${kindLabel}）</h3><table><tr><th>項目</th><th class="r">価格</th><th class="r">諸費用</th><th class="r">計</th></tr>${buy}</table>
