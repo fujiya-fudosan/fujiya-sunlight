@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=292';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, computeMoney, buildA3Html } from './a3report.js?v=292';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=292';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=293';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, computeMoney, buildA3Html } from './a3report.js?v=293';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=293';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2865,7 +2865,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=292`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=293`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2878,7 +2878,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=292`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=293`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3733,7 +3733,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=292`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=293`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -4133,7 +4133,7 @@ export function initFeatures(C) {
     const lv0 = (b.levelParts || [{ xy: b.xy }]).slice().sort((p, q) => (p.base ?? 0) - (q.base ?? 0))[0];
     const eaveH = b.roof ? b.roof.eave : (b.levelParts ? b.levelParts[b.levelParts.length - 1].top - b.base : b.top - b.base);
     const floors = Math.max(1, Math.min(5, Math.round(eaveH / 3)));
-    const v = { customer: '', staff: '山本 亮', kind: 'custom', landP: 0, landF: 0, bldP: 0, bldF: 0, propP: 0, propF: 0, age0: 0, lastPaint: 0, lastWater: 0, water: 'gas', landVal: 0, bldVal: 0, newRed: floors >= 3 ? 5 : 3, struct: 'ro', seismic: '', after1981: true, shindan: false, fireAmt: 0, fire: 45000, fireNote: '保険会社の見積もり。5年契約を1年あたりに', road: false, men: 0, roofScaf: false, wallMat: 'siding', roofMat: 'slate', cW: 0, cR: -1, lastRoof: 0, down: 0, loanAmt: 0, rate: 1.5, years: 35, loanCat: 'sho', kosodate: false, renewMethod: 'cover', wRenewAge: 40, rRenewAge: 30, chouki: false, built: '', ...(all[key] || {}) };
+    const v = { customer: '', staff: '山本 亮', kind: 'custom', landP: 0, landF: 0, bldP: 0, bldF: 0, propP: 0, propF: 0, age0: 0, lastPaint: 0, lastWater: 0, water: 'gas', landVal: 0, bldVal: 0, newRed: floors >= 3 ? 5 : 3, struct: 'ro', seismic: '', after1981: true, shindan: false, fireAmt: 0, fire: 45000, fireNote: '保険会社の見積もり。5年契約を1年あたりに', road: false, men: 0, roofScaf: false, wallMat: 'siding', roofMat: 'slate', cW: 0, cR: -1, lastRoof: 0, down: 0, loanAmt: 0, rate: 1.5, years: 35, loanCat: 'sho', kosodate: false, renewMethod: 'cover', wRenewAge: 40, rRenewAge: 30, chouki: false, built: '', landArea: 0, propName: S.target?.name || '', ...(all[key] || {}) };
     const u = { ...A3_UNIT, ...unitSaved };
     const row = () => { const r = el('div', 'row wrap heat-row'); box.append(r); return r; };
     const inp = (k, label, unit, w = '90px', type = 'number') => { const i = el('input'); i.type = type; i.value = v[k]; i.className = 'heat-eta'; i.style.width = w; i.addEventListener('input', () => { v[k] = type === 'number' ? Number(i.value) || 0 : i.value; }); const l = el('label', 'inline', label); l.append(i); if (unit) l.append(el('span', 'heat-unit', unit)); return l; };
@@ -4151,7 +4151,9 @@ export function initFeatures(C) {
     row().append(inp('down', '住宅ローン　自己資金 ', '万円'), inp('loanAmt', '　借入額 ', '万円（0は購入費用−自己資金）'));
     row().append(inp('rate', '金利 年 ', '%（変動・金利は変わらない前提）', '60px'), inp('years', '　返済期間 ', '年（元利均等）', '50px'));
     row().append(sel('loanCat', '住宅ローン減税の区分 ', Object.entries(LOAN_CAT).map(([k, t]) => [k, t])), chk('kosodate', '　子育て世帯・若者夫婦世帯'));
-    row().append(inp('landVal', '固定資産税評価額 土地 ', '万円'), inp('bldVal', '　建物 ', '万円（中古は納税通知書の金額）'));
+    row().append(inp('propName', '資料に出す物件名 ', '', '16em', 'text'));
+    row().append(inp('landVal', '固定資産税評価額 土地 ', '万円'), inp('landArea', '　土地の面積 ', '㎡'));
+    row().append(inp('bldVal', '建物の評価額 ', '万円（0は延床面積×14.5万円×補正率で自動。中古は納税通知書の金額）'));
     row().append(sel('struct', '構造（保険） ', [['ro', '木造（H構造・地震保険ロ構造）'], ['i', '準耐火・省令準耐火・鉄骨・RC（地震保険イ構造）']]), sel('seismic', '　耐震 ', [['', 'わからない・なし'], ['g1', '耐震等級1'], ['g2', '耐震等級2'], ['g3', '耐震等級3'], ['menshin', '免震建築物']]));
     row().append(chk('chouki', '長期優良住宅（資料の上に大きく表示）'));
     row().append(chk('after1981', '1981年6月以降の新築（中古の建築年割引）'), chk('shindan', '耐震診断・耐震基準適合証明書あり'));
@@ -4203,25 +4205,27 @@ export function initFeatures(C) {
         if (used && builtY) { v.age0 = Math.max(0, Math.floor(((nowD.getFullYear() - builtY) * 12 + (nowD.getMonth() + 1 - (builtM || 1))) / 12)); }
         const buy = v.kind === 'custom' ? [{ label: '土地', price: v.landP * M, fee: v.landF * M }, { label: '建物', price: v.bldP * M, fee: v.bldF * M }] : [{ label: '物件価格', price: v.propP * M, fee: v.propF * M }];
         const fireAmt = (v.fireAmt > 0 ? v.fireAmt : v.kind === 'custom' ? v.bldP : v.propP * 0.4) * M;
-        const p = { kind: v.kind, age0: v.age0, lastPaint: v.lastPaint, lastRoof: v.lastRoof, lastWater: v.lastWater, water: v.water, q, unit: u, opt: { road: v.road, men: v.men, roofScaf: v.roofScaf, wallMat: v.wallMat, roofMat: v.roofMat, cW: v.cW > 0 ? v.cW : undefined, cR: v.cR >= 0 ? v.cR : undefined, renewMethod: v.renewMethod, wRenewAge: v.wRenewAge > 0 ? v.wRenewAge : undefined, rRenewAge: v.rRenewAge > 0 ? v.rRenewAge : undefined }, landVal: v.landVal * M, bldVal: v.bldVal * M, newRed: used ? 0 : v.newRed, fire: v.fire, fireAmt, struct: v.struct, seismic: v.seismic, after1981: v.after1981, shindan: v.shindan, elec: Y.cost, buy };
+        const p = { kind: v.kind, age0: v.age0, lastPaint: v.lastPaint, lastRoof: v.lastRoof, lastWater: v.lastWater, water: v.water, q, unit: u, opt: { road: v.road, men: v.men, roofScaf: v.roofScaf, wallMat: v.wallMat, roofMat: v.roofMat, cW: v.cW > 0 ? v.cW : undefined, cR: v.cR >= 0 ? v.cR : undefined, renewMethod: v.renewMethod, wRenewAge: v.wRenewAge > 0 ? v.wRenewAge : undefined, rRenewAge: v.rRenewAge > 0 ? v.rRenewAge : undefined }, landVal: v.landVal * M, landArea: v.landArea, fa: env.fa, bldVal: v.bldVal * M, newRed: used ? 0 : v.newRed, fire: v.fire, fireAmt, struct: v.struct, seismic: v.seismic, after1981: v.after1981, shindan: v.shindan, elec: Y.cost, buy };
         { const tot = buy.reduce((t, r) => t + r.price + r.fee, 0); p.loan = { amount: v.loanAmt > 0 ? v.loanAmt * M : Math.max(0, tot - v.down * M), rate: v.rate, years: v.years, cat: v.loanCat, kosodate: v.kosodate }; }
         const m = computeMoney(p);
         // 冬至12時の地図の画像（いまの視点のまま）
         const keep = { ymd: S.ymd, minutes: S.minutes };
         let img = '', alt = 0;
-        try { S.ymd = sp.winter.ymd; S.minutes = 720; C.refreshAll(); C.draw(); paintExtra(); await waitRender(); img = snapshotPanel(Math.min(2, window.devicePixelRatio || 1)).toDataURL('image/jpeg', 0.88); alt = sunPosition(jstDate(S.ymd, 720), lat, lng).altitude; } catch (e) { console.error(e); }
+        const cam = { center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() };
+        try { S.ymd = sp.winter.ymd; S.minutes = 720; C.refreshAll(); C.draw(); paintExtra(); img = await snapshotBuilding(b, 188 / 41); alt = sunPosition(jstDate(S.ymd, 720), lat, lng).altitude; } catch (e) { console.error(e); }
+        try { map.jumpTo(cam); } catch { /* そのまま */ }
         S.ymd = keep.ymd; S.minutes = keep.minutes; C.refreshAll();
         const gName = GRADE_SPEC[cfg.spec]?.name;
         const today = new Date(), dt = `${today.getFullYear()}年${today.getMonth() + 1}月${today.getDate()}日`;
         const planName = S.scenario ? `（検討プラン「${S.scenario.name}」）` : '';
         const d = {
           fileTitle: `A3資料_${(S.target.name || '物件').replace(/[\\/:*?"<>|\s]/g, '')}${v.customer ? `_${v.customer}様` : ''}`,
-          sub: `${S.target.name || S.target.address || ''}${b.userItem?.name && b.userItem.name !== S.target.name ? ` ${b.userItem.name}` : ''}${planName}${used ? `（築${v.age0}年）` : ''}`,
+          sub: `${v.propName || S.target.name || S.target.address || ''}${b.userItem?.name && b.userItem.name !== S.target.name ? ` ${b.userItem.name}` : ''}${planName}${used ? `（築${v.age0}年）` : ''}`,
           customer: v.customer, staff: v.staff, date: dt, img, imgCap: `冬至（${md(sp.winter.ymd)}）12:00　太陽高度 ${alt.toFixed(1)}°`,
           dayNames: [`冬至（${md(sp.winter.ymd)}）`, `春分・秋分（${md(sp.spring.ymd)}・${md(sp.autumn.ymd)}）`, `夏至（${md(sp.summer.ymd)}）`], wins,
           envTotal: env.total, loss: lossRows, lossTot: LS.tot, lossMax: Math.max(...lossRows.map((r) => r[1]), 1), monthly: X.monthly,
           badges: [v.seismic === 'menshin' ? '免震建築物' : v.seismic ? `耐震等級${v.seismic.slice(1)}` : '', v.chouki ? '長期優良住宅' : '', gName ? `断熱${gName}` : '', used ? `築${v.age0}年${builtY ? `（${builtY}年${builtM ? `${builtM}月` : ''}築）` : ''}` : ''].filter(Boolean), perfLine: `${floors}階建て・延床面積 約${Math.round(env.fa)}㎡`, gradeName: gName ? `断熱${gName}` : '断熱仕様（当社で設定）', ua: LS.ua,
-          kind: v.kind, buy, landVal: p.landVal, bldVal: p.bldVal, newRed: p.newRed, fireNote: v.fireNote, waterName: v.water === 'eco' ? 'エコキュート' : 'ガス給湯器',
+          kind: v.kind, buy, landVal: p.landVal, bldVal: p.bldVal, newRed: p.newRed, bldAuto: !(v.bldVal > 0), fireNote: v.fireNote, waterName: v.water === 'eco' ? 'エコキュート' : 'ガス給湯器',
           histNote: `外壁の修繕は${v.lastPaint ? `築${v.lastPaint}年に実施` : '未実施'}、屋根は${v.lastRoof ? `築${v.lastRoof}年に実施` : '未実施'}、給湯器は${v.lastWater ? `築${v.lastWater}年で交換済み` : '交換なし'}`,
           optNote: `${[v.road ? '' : '道路使用許可', v.men > 0 ? '' : 'ガードマン', v.roofScaf ? '' : '屋根足場'].filter(Boolean).join('・')}${!v.road || !(v.men > 0) || !v.roofScaf ? 'は、必要な物件だけ加えます。' : ''}`,
           q: { perim: r1(q.perim), eave: r1(q.eave), floors },
@@ -4874,6 +4878,40 @@ export function initFeatures(C) {
     return top ? `${top[0]}年調査（${S.index?.sources?.map((s) => `${s.name}${s.year}年度版`).join('・') || ''}）` : '不明';
   }
   /** いまの地図と影を1枚の画像（キャンバス）にする */
+  /** 選んだ建物が全部入るように地図を寄せて撮り、資料の画像の縦横比（aspect＝横÷縦）で切り出す */
+  async function snapshotBuilding(b, aspect) {
+    const scale = Math.min(2, window.devicePixelRatio || 1), parts = b.levelParts || b.parts || [b];
+    const ll = []; for (const pt of parts) for (const [x, y] of pt.xy || b.xy) ll.push(S.proj.toLL(x, y));
+    for (const at of S.buildings) if (at.host === b.id || at.hostId === b.id) for (const [x, y] of at.xy || []) ll.push(S.proj.toLL(x, y));
+    let w = Infinity, so = Infinity, e = -Infinity, n = -Infinity;
+    for (const [lg, la] of ll) { w = Math.min(w, lg); e = Math.max(e, lg); so = Math.min(so, la); n = Math.max(n, la); }
+    const hM = Math.max(3, (b.top ?? 0) - (b.base ?? 0));
+    const mc = map.getCanvas(), cw = mc.clientWidth, ch = mc.clientHeight, pad = C.mapPadding();
+    const vl = pad.left || 0, vr = cw - (pad.right || 0), vt = pad.top || 0, vb = ch - (pad.bottom || 0);
+    let box = null;
+    for (let k = 0; k < 4; k++) {
+      if (k === 0) map.fitBounds([[w, so], [e, n]], { padding: { top: vt + (vb - vt) * 0.4, bottom: (ch - vb) + (vb - vt) * 0.2, left: vl + (vr - vl) * 0.3, right: (cw - vr) + (vr - vl) * 0.3 }, maxZoom: 20, duration: 0, bearing: map.getBearing(), pitch: map.getPitch() });
+      await waitRender();
+      // 建物の画面上の範囲（地面の外周＋高さの分だけ上に）
+      const pts = ll.map((q) => map.project(q));
+      const c0 = map.unproject([cw / 2, ch / 2]), c1 = map.unproject([cw / 2 + 100, ch / 2]);
+      const mPerPx = (S.proj.toXY(c1.lng, c1.lat)[0] - S.proj.toXY(c0.lng, c0.lat)[0]) / 100 || 0.1;
+      const up = (hM / Math.abs(mPerPx)) * Math.sin((map.getPitch() * Math.PI) / 180) * 1.05;
+      let x0 = Math.min(...pts.map((q) => q.x)), x1 = Math.max(...pts.map((q) => q.x)), y0 = Math.min(...pts.map((q) => q.y)) - up, y1 = Math.max(...pts.map((q) => q.y));
+      const mx = (x1 - x0) * 0.45 + 30, my = (y1 - y0) * 0.25 + 20; x0 -= mx; x1 += mx; y0 -= my; y1 += my;
+      let bw = x1 - x0, bh = y1 - y0; if (bw / bh < aspect) bw = bh * aspect; else bh = bw / aspect;
+      const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+      if (bw <= vr - vl && bh <= vb - vt) { box = { x: Math.max(vl, Math.min(vr - bw, cx - bw / 2)), y: Math.max(vt, Math.min(vb - bh, cy - bh / 2)), w: bw, h: bh }; break; }
+      const f = Math.max(bw / (vr - vl), bh / (vb - vt)) * 1.05;
+      map.jumpTo({ zoom: map.getZoom() - Math.log2(f), center: map.unproject([cx, cy]) });
+    }
+    await waitRender();
+    const full = snapshotPanel(scale);
+    if (!box) return full.toDataURL('image/jpeg', 0.88);
+    const out = document.createElement('canvas'); out.width = Math.round(box.w * scale); out.height = Math.round(box.h * scale);
+    out.getContext('2d').drawImage(full, box.x * scale, box.y * scale, box.w * scale, box.h * scale, 0, 0, out.width, out.height);
+    return out.toDataURL('image/jpeg', 0.9);
+  }
   function snapshotPanel(scale) {
     const mc = map.getCanvas(); const cw = mc.clientWidth, ch = mc.clientHeight;
     const cv = document.createElement('canvas'); cv.width = Math.round(cw * scale); cv.height = Math.round(ch * scale);
