@@ -35,7 +35,7 @@ export const ROOF_MAT = {
   kawara: { name: '陶器瓦', cyc: 0, paint: false }, // 塗装しない（周期0＝修繕なしとして数える）
 };
 const ALIGN = 3; // 片方の工事のときに、もう片方も周期まで3年以内ならまとめて行う
-export const A3_YEARS = 35;
+export const A3_YEARS = 50;
 // 地震保険の基本料率（保険金額1,000万円・1年あたり、東京都。財務省「地震保険の基本料率」令和4年10月1日以降）
 export const QUAKE_RATE = { i: 27500, ro: 41100 };
 export const QUAKE_DISC = { menshin: ['免震建築物割引', 0.5], g3: ['耐震等級割引（等級3）', 0.5], g2: ['耐震等級割引（等級2）', 0.3], g1: ['耐震等級割引（等級1）', 0.1], shindan: ['耐震診断割引', 0.1], year: ['建築年割引', 0.1] };
@@ -103,7 +103,7 @@ export function quakeOf(p) {
   return { amt, rate, disc, discName: best ? QUAKE_DISC[best][0] : '', year: Math.round((amt / 10000000) * rate * (1 - disc)) };
 }
 
-/** お金の計算（35年） */
+/** お金の計算（50年） */
 export function computeMoney(p) {
   const Y = A3_YEARS, u = { ...A3_UNIT, ...(p.unit || {}) };
   const used = p.kind === 'used', age0 = used ? Math.max(0, p.age0 || 0) : 0;
@@ -160,13 +160,13 @@ table.sun td{padding:.8mm 1mm}table.rep td{padding:.55mm 1.5mm}.tlc{width:36mm}.
 
 function chartSvg(m) {
   const { Y, cum, rep, used, age0 } = m, W = 560, H = 165, L = 58, Rm = 12, T = 12, B = 26;
-  const step = 4000000, mx = Math.max(step, Math.ceil((Math.max(cum[Y - 1] * 1.12, ...rep)) / step) * step);
+  const step = 5000000, mx = Math.max(step, Math.ceil((Math.max(cum[Y - 1] * 1.12, ...rep)) / step) * step);
   const x = (y) => L + ((y - 0.5) / Y) * (W - L - Rm), yv = (v) => T + (1 - v / mx) * (H - T - B);
   let s = '';
   for (let v = 0; v <= mx + 1; v += mx / 4) s += `<line x1="${L}" x2="${W - Rm}" y1="${yv(v).toFixed(1)}" y2="${yv(v).toFixed(1)}" class="g"/><text x="${L - 6}" y="${(yv(v) + 4).toFixed(1)}" class="ax" text-anchor="end">${man(v)}万</text>`;
-  rep.forEach((r, i) => { if (r) s += `<rect x="${(x(i + 1) - 5).toFixed(1)}" y="${yv(r).toFixed(1)}" width="10" height="${(yv(0) - yv(r)).toFixed(1)}" class="bar${i === 0 && used ? ' soon' : ''}"/>`; });
+  rep.forEach((r, i) => { if (r) s += `<rect x="${(x(i + 1) - 3.5).toFixed(1)}" y="${yv(r).toFixed(1)}" width="7" height="${(yv(0) - yv(r)).toFixed(1)}" class="bar${i === 0 && used ? ' soon' : ''}"/>`; });
   s += `<polyline points="${cum.map((v, i) => `${x(i + 1).toFixed(1)},${yv(v).toFixed(1)}`).join(' ')}" class="ln"/><circle cx="${x(Y).toFixed(1)}" cy="${yv(cum[Y - 1]).toFixed(1)}" r="4" class="dot"/><text x="${(x(Y) - 8).toFixed(1)}" y="${(yv(cum[Y - 1]) - 8).toFixed(1)}" class="lab" text-anchor="end">${Y}年で約${man(cum[Y - 1])}万円</text>`;
-  for (const y of [1, 5, 10, 15, 20, 25, 30, 35]) s += `<text x="${x(y).toFixed(1)}" y="${H - 12}" class="ax" text-anchor="middle">${y}年目</text><text x="${x(y).toFixed(1)}" y="${H - 1}" class="ax2" text-anchor="middle">築${age0 + y}年</text>`;
+  for (const y of [1, 10, 20, 30, 40, 50]) s += `<text x="${x(y).toFixed(1)}" y="${H - 12}" class="ax" text-anchor="middle">${y}年目</text><text x="${x(y).toFixed(1)}" y="${H - 1}" class="ax2" text-anchor="middle">築${age0 + y}年</text>`;
   return `<svg viewBox="0 0 ${W} ${H}" class="chart">${s}</svg>`;
 }
 
@@ -174,9 +174,9 @@ function chartSvg(m) {
 export function buildA3Html(d, m) {
   const tl = (c) => `<div class="tl">${c.map((v) => `<i class="${v === 2 ? 'on' : v === 1 ? 'pt' : ''}"></i>`).join('')}</div>`;
   const ax = '<div class="tlax"><span>6</span><span>9</span><span>12</span><span>15</span><span>18時</span></div>';
-  const sun = d.wins.map((w) => `<tr><td class="nw">${esc(w.name)}</td>${w.days.map((x) => `<td class="tlc">${tl(x.cells)}</td><td class="r nw">${hm(x.min)}</td>`).join('')}</tr>`).join('') || '<tr><td colspan="7">窓が登録されていません</td></tr>';
+  const sun = d.wins.map((w) => `<tr><td class="nw">${esc(w.name)}</td>${w.days.map((x) => `<td class="tlc">${tl(x.cells)}</td><td class="r nw">${hm(x.min)}</td>`).join('')}</tr>`).join('') || '<tr><td colspan="7">南・南東・南西向きの窓が登録されていません</td></tr>';
   const env = d.env.map(([a, v]) => `<tr><td>${esc(a)}</td><td class="r">${v.toFixed(1)}㎡</td></tr>`).join('');
-  const nextTxt = (ys) => (!ys.length ? `${m.Y}年内なし` : (ys[0] === 1 && m.used ? '購入後すぐ' : `${ys[0]}年目`) + (ys[1] ? `・${ys[1]}年目` : ''));
+  const nextTxt = (ys) => (!ys.length ? `${m.Y}年内なし` : ys.map((y) => (y === 1 && m.used ? '購入後すぐ' : `${y}年目`)).join('・'));
   const soonP = m.used && m.py[0] === 1, soonW = m.used && m.wy[0] === 1;
   let rep = m.items.map((x) => `<tr${soonP ? ' class="soonrow"' : ''}><td class="nw">${esc(x.name)}</td><td class="sm">${esc(x.basis)}</td><td class="r nw">${x.qty.toFixed(1)} ${x.unit}</td><td class="r nw">${yen(x.price)}</td><td class="r nw"><b>${yen(x.amt)}</b></td></tr>`).join('');
   rep += `<tr${soonP ? ' class="soonrow"' : ''}><td>諸経費</td><td class="sm">上の合計×${m.keihiRate}%</td><td></td><td></td><td class="r nw"><b>${yen(m.keihi)}</b></td></tr>`;
@@ -204,7 +204,7 @@ export function buildA3Html(d, m) {
 <div class="page"><header><div><h1>日当たりと住まいにかかるお金のシミュレーション</h1><div class="sub">${esc(d.sub)}${d.customer ? `　${esc(d.customer)}様` : ''}</div></div><div class="meta">作成日 ${esc(d.date)}<br>株式会社富士屋不動産　担当 ${esc(d.staff)}</div></header>
 <div class="cols"><section class="col"><h2>日当たりのシミュレーション</h2>
 ${d.img ? `<div class="img"><img src="${d.img}"><div class="cap">${esc(d.imgCap)}</div></div>` : ''}
-<h3>窓ごとの日当たり（6:00〜18:00、30分ごと）</h3>
+<h3>窓ごとの日当たり（南・南東・南西向きの窓、6:00〜18:00、30分ごと）</h3>
 <table class="sun"><tr><th>窓</th>${d.dayNames.map((n) => `<th>${esc(n)}${ax}</th><th class="r"></th>`).join('')}</tr>${sun}</table>
 <div class="legend"><span><b style="background:#F2B705"></b>窓全体に日が当たる</span><span><b style="background:#F6DE8A"></b>窓の一部に日が当たる</span><span><b style="background:#D9DEDC"></b>日が当たらない</span><span>右の数字は1日の合計（一部を含む）</span></div>
 <div class="split"><div><h3>外皮面積（熱が出入りする外まわりの面積）</h3><table>${env}<tr class="tot"><td>合計</td><td class="r">${d.envTotal.toFixed(1)}㎡</td></tr></table></div>

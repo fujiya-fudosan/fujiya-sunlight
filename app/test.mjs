@@ -384,12 +384,12 @@ function convexHullRef(pts) {
   const q = { perim: 36, eave: 6, floors: 3, wall: 180, roof: 60, sloped: true, bal: 3.6, lowerRoof: 0, winPerim: 50, corner: 36 };
   const m = computeMoney({ kind: 'custom', q, landVal: 28e6, bldVal: 14e6, newRed: 5, fire: 45000, elec: 49600, fireAmt: 28e6, struct: 'ro', seismic: 'g3', buy: [] });
   check('A3 外装1回あたり（見本と同じ）', m.pack === 2365924, m.pack);
-  check('A3 新築は15年目・30年目', JSON.stringify(m.ev.map((e) => e.y)) === '[15,30]');
+  check('A3 新築は15年目・30年目・45年目', JSON.stringify(m.ev.map((e) => e.y)) === '[15,30,45]');
   const u = computeMoney({ kind: 'used', age0: 18, lastPaint: 0, lastRoof: 0, lastWater: 10, q, landVal: 0, bldVal: 0, fire: 0, elec: 0, buy: [] });
-  check('A3 中古の時期を過ぎた修繕は1年目', u.ev[0].y === 1 && u.soon === u.ev[0].cost + 0 && JSON.stringify(u.wy) === '[7,22]', JSON.stringify(u.ev));
-  check('A3 外壁12年・屋根20年は別の回', JSON.stringify(exteriorPlan(0, 0, 0, 12, 20, true)) === JSON.stringify([{ y: 12, w: true, r: false }, { y: 20, w: false, r: true }, { y: 24, w: true, r: false }]));
+  check('A3 中古の時期を過ぎた修繕は1年目', u.ev[0].y === 1 && u.soon === u.ev[0].cost + 0 && JSON.stringify(u.wy) === '[7,22,37]', JSON.stringify(u.ev));
+  check('A3 外壁12年・屋根20年は別の回', JSON.stringify(exteriorPlan(0, 0, 0, 12, 20, true, 35)) === JSON.stringify([{ y: 12, w: true, r: false }, { y: 20, w: false, r: true }, { y: 24, w: true, r: false }]));
   check('A3 外壁15年・屋根15年は一緒', exteriorPlan(0, 0, 0, 15, 15, true).every((e) => e.w && e.r));
-  check('A3 dueYears', JSON.stringify(dueYears(18, 10)) === '[7,22]');
+  check('A3 dueYears', JSON.stringify(dueYears(18, 10)) === '[7,22,37]');
   const qk = quakeOf({ fireAmt: 20e6, struct: 'i', seismic: 'g2', used: false });
   check('A3 地震保険 イ構造・等級2', qk.year === Math.round(1 * 27500 * 0.7), qk.year);
   const qk2 = quakeOf({ fireAmt: 20e6, struct: 'ro', seismic: 'g1', used: true, after1981: true });

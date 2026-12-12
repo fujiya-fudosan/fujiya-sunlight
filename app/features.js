@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=279';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, computeMoney, buildA3Html } from './a3report.js?v=279';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=279';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=280';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, computeMoney, buildA3Html } from './a3report.js?v=280';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=280';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2865,7 +2865,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=279`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=280`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2878,7 +2878,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=279`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=280`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3686,7 +3686,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=279`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=280`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -4153,7 +4153,8 @@ export function initFeatures(C) {
         const { lat, lng } = S.target, yr = Number(S.ymd.slice(0, 4)), sp = seasonalPoints(yr);
         const md = (ymd) => { const [, mm, dd] = ymd.split('-').map(Number); return `${mm}月${dd}日`; };
         const days = [sp.winter.ymd, sp.spring.ymd, sp.summer.ymd];
-        const wins = data.wins.map((x) => { const pts = winSamples(x.g, winDims(x.w)); const dn = dirName(x.g.normalAz); return { name: `${winLabel(x.w)}${x.w.name.includes(dn) ? '' : ` ${dn}`}`, days: days.map((d2) => winDayA3(x.g, pts, d2, lat, lng)) }; });
+        const A3_WIN_MAX = 6; // 南・南東・南西向き（壁の向き112.5〜247.5°）の窓だけ、低い階から最大6か所
+        const wins = data.wins.filter((x) => x.g.normalAz >= 112.5 && x.g.normalAz <= 247.5).sort((p2, q2) => p2.g.z - q2.g.z || Math.abs(p2.g.normalAz - 180) - Math.abs(q2.g.normalAz - 180)).slice(0, A3_WIN_MAX).map((x) => { const pts = winSamples(x.g, winDims(x.w)); const dn = dirName(x.g.normalAz); return { name: `${winLabel(x.w)}${x.w.name.includes(dn) ? '' : ` ${dn}`}`, days: days.map((d2) => winDayA3(x.g, pts, d2, lat, lng)) }; });
         const r1 = (n) => Math.round(n * 10) / 10;
         const envRows = [[`外壁（窓・ドアを除く）`, X.wallNet], ['窓', X.aWin - X.aInW], ['玄関ドア', X.aDoor - X.aInD], [env.roofIns ? '屋根（勾配）' : '天井（屋根の下）', env.top], ['下の階の屋上の天井', env.lowerRoof], ['床', env.floor], ['張り出した床（ポーチの上など）', env.ovh], [`${garKinds(b) || 'ガレージ'}との間の壁・床`, env.gWall + env.gCeil]].filter(([, a]) => a > 0.05);
         const sloped = env.sloped != null && !!b.roof && b.roof.type !== 'flat';
