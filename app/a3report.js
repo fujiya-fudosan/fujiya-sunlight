@@ -174,13 +174,13 @@ table.sun td{padding:.5mm 1mm}table.loan td{padding:.5mm 1.5mm;background:#F4F8F
 .tlax{display:flex;justify-content:space-between;font-size:6.8pt;color:#666;font-weight:400}
 .kpis{display:grid;gap:2.5mm;margin-top:1mm}.kpi{border:1px solid #CFD8D4;border-radius:2mm;padding:1.4mm 2.2mm;min-width:0}.kpi .k{font-size:7.6pt;color:#555;white-space:nowrap}.kpi .v{font-size:14pt;white-space:nowrap;font-weight:700;color:#2E5E4E;line-height:1.2}.kpi .v small{font-size:9.5pt;margin-left:1mm}
 .kpi.main{background:#2E5E4E;border-color:#2E5E4E}.kpi.main .k,.kpi.main .v{color:#fff}.kpi.warn{border-color:#C0392B}.kpi.warn .v{color:#C0392B}.k2{font-size:9pt;color:#2E5E4E;font-weight:700}.v2{font-size:11.5pt;font-weight:700;color:#2E5E4E;line-height:1.3;white-space:nowrap}.v2 span{font-size:8pt;font-weight:400;margin-right:1.5mm}.v2 small{font-size:8.5pt;margin-left:.8mm}.kpi.main .v2{color:#fff;font-size:14pt}.kpi.main .v2 span{font-size:9pt}
-.chart{width:100%;height:46mm;flex:none}.chart .g{stroke:#E3E8E6}.chart .ax{font-size:10px;fill:#666}.chart .ax2{font-size:9px;fill:#999}.chart .bar{fill:#E9A23B}.chart .bar.soon{fill:#C0392B}.chart .ln{fill:none;stroke:#2E5E4E;stroke-width:2.5}.chart .dot{fill:#2E5E4E}.chart .lab{font-size:11px;font-weight:700;fill:#2E5E4E}
+.chart{width:100%;height:auto;flex:none;display:block}.chart .g{stroke:#E3E8E6}.chart .ax{font-size:10px;fill:#666}.chart .ax2{font-size:9px;fill:#999}.chart .bar{fill:#E9A23B}.chart .bar.soon{fill:#C0392B}.chart .ln{fill:none;stroke:#2E5E4E;stroke-width:2.5}.chart .dot{fill:#2E5E4E}.chart .lab{font-size:11px;font-weight:700;fill:#2E5E4E}
 .legend{font-size:7.8pt;color:#555;display:flex;gap:5mm;flex-wrap:wrap}.legend b{display:inline-block;width:4mm;height:2.5mm;margin-right:1.2mm;vertical-align:middle}.note{font-size:7.1pt;color:#555;line-height:1.45;margin:0}
 .split{display:grid;grid-template-columns:1.1fr 1fr;gap:4mm;align-items:start}.box{border:1px solid #CFD8D4;border-radius:2mm;padding:2mm 3mm;font-size:9pt;line-height:1.55;margin-top:5mm}.box b{color:#2E5E4E}.big{font-size:13pt;font-weight:700;color:#2E5E4E}table.rep td.sm{line-height:1.25}
 @media print{body{background:#fff}.bar{display:none}.page{margin:0}}`;
 
 function chartSvg(m) {
-  const { Y, N, cum, rep, used, age0 } = m, W = 560, H = 165, L = 58, Rm = 12, T = 12, B = 26;
+  const { Y, N, cum, rep, used, age0 } = m, W = 680, H = 165, L = 58, Rm = 12, T = 12, B = 26;
   const step = 5000000, mx = Math.max(step, Math.ceil((Math.max(cum[Y - 1] * 1.12, ...rep)) / step) * step);
   const x = (y) => L + ((y - 0.5) / Y) * (W - L - Rm), yv = (v) => T + (1 - v / mx) * (H - T - B);
   let s = '';
