@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=290';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, computeMoney, buildA3Html } from './a3report.js?v=290';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=290';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=291';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, computeMoney, buildA3Html } from './a3report.js?v=291';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=291';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2865,7 +2865,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=290`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=291`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2878,7 +2878,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=290`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=291`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3733,7 +3733,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=290`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=291`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -4117,7 +4117,7 @@ export function initFeatures(C) {
   }
   // ---------- A3資料（日当たりと住まいにかかるお金） ----------
   const A3_KEY = 'fujiya-sunlight-a3', A3U_KEY = 'fujiya-sunlight-a3unit';
-  const A3_UNIT_NAME = { scaf: ['足場（養生ネット含む）', '円/㎡'], scaf3: ['3階建ての足場追加', '円/㎡'], guard: ['防護管', '円/式'], board: ['目隠しボード', '円/式'], road: ['道路使用許可', '円/式'], man: ['ガードマン', '円/人'], roofScaf: ['屋根足場', '円/㎡'], wash: ['高圧洗浄', '円/㎡'], wall: ['外壁塗装', '円/㎡'], roof: ['屋根塗装', '円/㎡'], seal: ['シーリング打替え', '円/m'], jointPerM2: ['外壁の目地の長さ', 'm/㎡'], bal: ['防水（ウレタン）', '円/㎡'], waste: ['産業廃棄物処理', '円/式'], keihi: ['諸経費', '%'], gas: ['ガス給湯器の交換', '円'], eco: ['エコキュートの交換', '円'] };
+  const A3_UNIT_NAME = { scaf: ['足場（養生ネット含む）', '円/㎡'], scaf3: ['3階建ての足場追加', '円/㎡'], guard: ['防護管', '円/式'], board: ['目隠しボード', '円/式'], road: ['道路使用許可', '円/式'], man: ['ガードマン', '円/人'], roofScaf: ['屋根足場', '円/㎡'], wash: ['高圧洗浄', '円/㎡'], wall: ['外壁塗装', '円/㎡'], roof: ['屋根塗装', '円/㎡'], seal: ['シーリング打替え', '円/m'], jointPerM2: ['外壁の目地の長さ', 'm/㎡'], bal: ['防水（ウレタン）', '円/㎡'], waste: ['産業廃棄物処理', '円/式'], keihi: ['諸経費', '%'], gas: ['ガス給湯器の交換', '円'], eco: ['エコキュートの交換', '円'], roofCover: ['屋根カバー工法（仮）', '円/㎡'], roofReplace: ['屋根葺き替え（仮）', '円/㎡'], wallCover: ['外壁カバー工法（仮）', '円/㎡'], wallReplace: ['外壁張り替え（仮）', '円/㎡'] };
   /** 窓の1日の日当たり：6:00〜18:00の30分ごとの状態（0当たらない・1一部・2全体）と、1日の合計（分） */
   function winDayA3(g, pts, ymd, lat, lng) {
     const t = sunTimes(ymd, lat, lng), cells = [];
@@ -4133,7 +4133,7 @@ export function initFeatures(C) {
     const lv0 = (b.levelParts || [{ xy: b.xy }]).slice().sort((p, q) => (p.base ?? 0) - (q.base ?? 0))[0];
     const eaveH = b.roof ? b.roof.eave : (b.levelParts ? b.levelParts[b.levelParts.length - 1].top - b.base : b.top - b.base);
     const floors = Math.max(1, Math.min(5, Math.round(eaveH / 3)));
-    const v = { customer: '', staff: '山本 亮', kind: 'custom', landP: 0, landF: 0, bldP: 0, bldF: 0, propP: 0, propF: 0, age0: 0, lastPaint: 0, lastWater: 0, water: 'gas', landVal: 0, bldVal: 0, newRed: floors >= 3 ? 5 : 3, struct: 'ro', seismic: '', after1981: true, shindan: false, fireAmt: 0, fire: 45000, fireNote: '保険会社の見積もり。5年契約を1年あたりに', road: false, men: 0, roofScaf: false, wallMat: 'siding', roofMat: 'slate', cW: 0, cR: -1, lastRoof: 0, down: 0, loanAmt: 0, rate: 1.5, years: 35, loanCat: 'sho', kosodate: false, ...(all[key] || {}) };
+    const v = { customer: '', staff: '山本 亮', kind: 'custom', landP: 0, landF: 0, bldP: 0, bldF: 0, propP: 0, propF: 0, age0: 0, lastPaint: 0, lastWater: 0, water: 'gas', landVal: 0, bldVal: 0, newRed: floors >= 3 ? 5 : 3, struct: 'ro', seismic: '', after1981: true, shindan: false, fireAmt: 0, fire: 45000, fireNote: '保険会社の見積もり。5年契約を1年あたりに', road: false, men: 0, roofScaf: false, wallMat: 'siding', roofMat: 'slate', cW: 0, cR: -1, lastRoof: 0, down: 0, loanAmt: 0, rate: 1.5, years: 35, loanCat: 'sho', kosodate: false, renewMethod: 'cover', wRenewAge: 40, rRenewAge: 30, ...(all[key] || {}) };
     const u = { ...A3_UNIT, ...unitSaved };
     const row = () => { const r = el('div', 'row wrap heat-row'); box.append(r); return r; };
     const inp = (k, label, unit, w = '90px', type = 'number') => { const i = el('input'); i.type = type; i.value = v[k]; i.className = 'heat-eta'; i.style.width = w; i.addEventListener('input', () => { v[k] = type === 'number' ? Number(i.value) || 0 : i.value; }); const l = el('label', 'inline', label); l.append(i); if (unit) l.append(el('span', 'heat-unit', unit)); return l; };
@@ -4163,6 +4163,7 @@ export function initFeatures(C) {
       lw.append(cyIn('cW', wm.cyc), el('span', 'heat-unit', '年')); lr.append(cyIn('cR', rm.cyc), el('span', 'heat-unit', rm.paint ? '年' : '年（0＝塗装なし）'));
       mRow.replaceChildren(sel('wallMat', '外壁材 ', Object.entries(WALL_MAT).map(([k, x]) => [k, x.name]), () => { v.cW = 0; mSync(); }), lw, sel('roofMat', '　屋根材 ', Object.entries(ROOF_MAT).map(([k, x]) => [k, x.name]), () => { v.cR = -1; mSync(); }), lr); };
     mSync();
+    row().append(sel('renewMethod', '更新の工法 ', [['cover', 'カバー工法（重ね張り・重ね葺き）'], ['replace', '張り替え・葺き替え']]), inp('rRenewAge', '　化粧スレート屋根は築', '年で更新', '50px'), inp('wRenewAge', '　窯業系サイディングは築', '年で更新', '50px'));
     row().append(el('span', 'heat-sub', '周期は当社の目安です（材料・塗料のグレード・保証で変わります）。陸屋根は屋上の防水として、外壁と同じ周期で数えます。'));
     row().append(chk('road', '道路使用許可'), inp('men', '　ガードマン ', '人', '50px'), chk('roofScaf', '　屋根足場'));
     const ud = el('details'); ud.append(el('summary', null, '単価（見積もりの単価。直すと、どの物件でも使います）'));
@@ -4197,7 +4198,7 @@ export function initFeatures(C) {
         const used = v.kind === 'used', M = 10000;
         const buy = v.kind === 'custom' ? [{ label: '土地', price: v.landP * M, fee: v.landF * M }, { label: '建物', price: v.bldP * M, fee: v.bldF * M }] : [{ label: '物件価格', price: v.propP * M, fee: v.propF * M }];
         const fireAmt = (v.fireAmt > 0 ? v.fireAmt : v.kind === 'custom' ? v.bldP : v.propP * 0.4) * M;
-        const p = { kind: v.kind, age0: v.age0, lastPaint: v.lastPaint, lastRoof: v.lastRoof, lastWater: v.lastWater, water: v.water, q, unit: u, opt: { road: v.road, men: v.men, roofScaf: v.roofScaf, wallMat: v.wallMat, roofMat: v.roofMat, cW: v.cW > 0 ? v.cW : undefined, cR: v.cR >= 0 ? v.cR : undefined }, landVal: v.landVal * M, bldVal: v.bldVal * M, newRed: used ? 0 : v.newRed, fire: v.fire, fireAmt, struct: v.struct, seismic: v.seismic, after1981: v.after1981, shindan: v.shindan, elec: Y.cost, buy };
+        const p = { kind: v.kind, age0: v.age0, lastPaint: v.lastPaint, lastRoof: v.lastRoof, lastWater: v.lastWater, water: v.water, q, unit: u, opt: { road: v.road, men: v.men, roofScaf: v.roofScaf, wallMat: v.wallMat, roofMat: v.roofMat, cW: v.cW > 0 ? v.cW : undefined, cR: v.cR >= 0 ? v.cR : undefined, renewMethod: v.renewMethod, wRenewAge: v.wRenewAge > 0 ? v.wRenewAge : undefined, rRenewAge: v.rRenewAge > 0 ? v.rRenewAge : undefined }, landVal: v.landVal * M, bldVal: v.bldVal * M, newRed: used ? 0 : v.newRed, fire: v.fire, fireAmt, struct: v.struct, seismic: v.seismic, after1981: v.after1981, shindan: v.shindan, elec: Y.cost, buy };
         { const tot = buy.reduce((t, r) => t + r.price + r.fee, 0); p.loan = { amount: v.loanAmt > 0 ? v.loanAmt * M : Math.max(0, tot - v.down * M), rate: v.rate, years: v.years, cat: v.loanCat, kosodate: v.kosodate }; }
         const m = computeMoney(p);
         // 冬至12時の地図の画像（いまの視点のまま）
