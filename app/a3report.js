@@ -251,7 +251,7 @@ const yen = (v) => `${Math.round(v).toLocaleString('ja-JP')}円`;
 const hm = (m) => `${Math.floor(m / 60)}時間${String(Math.round(m % 60)).padStart(2, '0')}分`;
 
 // フォント：Noto Sans JP（可変フォント）はChromeのPDF保存で文字が「Type 3」に分かれて重くなり、Googleドライブで開けない・粗くなるため使わない
-const CSS = `@page{size:A3 landscape;margin:0}*{box-sizing:border-box}body{margin:0;font-family:"Yu Gothic","YuGothic","Hiragino Sans","Hiragino Kaku Gothic ProN","Meiryo",sans-serif;font-weight:500;color:#222;-webkit-print-color-adjust:exact;print-color-adjust:exact;background:#888}
+const CSS = `@page{size:A3 landscape;margin:0}*{box-sizing:border-box}body{margin:0;font-family:"Yu Gothic","YuGothic","Hiragino Sans","Hiragino Kaku Gothic ProN","Meiryo",sans-serif;font-weight:500;line-height:1.45;color:#222;-webkit-print-color-adjust:exact;print-color-adjust:exact;background:#888}
 .page{width:420mm;height:296mm;overflow:hidden;padding:8mm 11mm 6mm;display:flex;flex-direction:column;position:relative;background:#fff;margin:0 auto}
 .topbar{position:sticky;top:0;background:#2E5E4E;color:#fff;padding:8px 14px;font-size:14px;display:flex;gap:12px;align-items:center;z-index:9}.topbar button{font-size:14px;padding:4px 14px}
 header{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2.5px solid #2E5E4E;padding-bottom:2mm}header h1{margin:0;font-size:19pt;color:#2E5E4E}header .sub{font-size:10pt;margin-top:.8mm}header .meta{text-align:right;font-size:9pt;line-height:1.5}
