@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=309" rel="stylesheet">
+<link href="style.css?v=310" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -361,6 +361,13 @@
                 <option value="short">短い辺に平行（自動）</option>
                 <option value="map">地図で指定した線</option>
               </select></label>
+              <label id="roofAsymRow">左右の勾配<select id="roofAsym">
+                <option value="">同じ勾配</option>
+                <option value="ridge">左右で変える：棟はそのまま（軒の高さが変わる）</option>
+                <option value="eave">左右で変える：軒をそろえる（棟の位置が動く）</option>
+              </select></label>
+              <label id="roofPitchARow"><span id="roofSideA">線の左側</span>の勾配（寸）<input id="roofPitchA" type="number" min="0.5" max="20" step="0.1" value="4"></label>
+              <label id="roofPitchBRow"><span id="roofSideB">線の右側</span>の勾配（寸）<input id="roofPitchB" type="number" min="0.5" max="20" step="0.1" value="4"></label>
               <label id="roofModeRow">入力のしかた<select id="roofMode">
                 <option value="h">軒と棟の高さ</option>
                 <option value="eave">軒の高さ＋勾配</option>
@@ -383,7 +390,7 @@
               <button id="roofApply" type="button" class="primary">屋根を反映</button>
               <button id="roofClear" type="button">屋根を外す</button>
             </div>
-            <p class="hint">切妻は棟の線から両側の軒へ、片流れは高い側の辺から反対側の軒へ、まっすぐ下がる屋根にします。「地図で線を指定」を押して、切妻は棟の両端、片流れは高い側の辺の両端を地図で2回タップしてください。寄棟は、建物を囲む最小の長方形の4辺から同じ勾配で上がる屋根になり、棟は自動で長い辺の向きになります（線の指定はいりません）。高さは地面からの高さです。初期値は、棟がPLATEAUの実測高さ（最も高い部分）、軒がLOD1の高さ（屋根の中央値）から逆算した値です。</p>
+            <p class="hint">切妻は棟の線から両側の軒へ、片流れは高い側の辺から反対側の軒へ、まっすぐ下がる屋根にします。「地図で線を指定」を押して、切妻は棟の両端、片流れは高い側の辺の両端を地図で2回タップしてください。切妻は「左右の勾配」で、線の両側の勾配を別々にできます（棟はそのまま＝棟の高さと両側の勾配から左右の軒の高さを出す／軒をそろえる＝軒の高さと両側の勾配から棟の位置と高さを出す。線は棟の向きに使います）。寄棟は、建物を囲む最小の長方形の4辺から同じ勾配で上がる屋根になり、棟は自動で長い辺の向きになります（線の指定はいりません）。高さは地面からの高さです。初期値は、棟がPLATEAUの実測高さ（最も高い部分）、軒がLOD1の高さ（屋根の中央値）から逆算した値です。</p>
           </div>
           <div id="slopeBox" class="rebuild">
             <div class="sub-h">高度地区の北側斜線で屋根を削る</div>
@@ -661,6 +668,6 @@
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=309"></script>
+<script type="module" src="app.js?v=310"></script>
 </body>
 </html>

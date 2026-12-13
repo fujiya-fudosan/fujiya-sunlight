@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=309';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html } from './a3report.js?v=309';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=309';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=310';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html } from './a3report.js?v=310';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=310';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1422,6 +1422,7 @@ export function initFeatures(C) {
   }
   function startDraw(kind, bid, h, extra = {}) {
     S.drawMode = { kind, bid, pts: [], h, ...extra }; // extra：階ごとに描くときの情報（描いた階・階数など）
+    document.body.classList.add('drawing'); // 描いている間は、地図上の窓の▲を押せないようにする（点を打てるように）
     $('drawBar').hidden = false;
     { // いま何を描いているか（ガレージの追加・修正は青い枠と見出しで分かるように）
       const gar = kind === 'garage';
@@ -1438,7 +1439,7 @@ export function initFeatures(C) {
     updateDraft(); C.openSheet(false);
     if (extra.editShape && extra.acc) setTimeout(() => { if (S.drawMode?.editShape) fitDrawRing(S.drawMode.acc); }, 650); // 2Dに戻す動きが終わってから
   }
-  function endDraw() { S.drawMode = null; rectDrag = null; $('drawBar').hidden = true; C.setDrawView(false); map.boxZoom.enable(); updateDraft(); }
+  function endDraw() { S.drawMode = null; document.body.classList.remove('drawing'); rectDrag = null; $('drawBar').hidden = true; C.setDrawView(false); map.boxZoom.enable(); updateDraft(); }
   // MacのCtrl＋クリックは右クリック扱いになるため、描いている間は（線・角に合わせる）点として受け付ける
   map.on('contextmenu', (e) => { if (S.drawMode && e.originalEvent?.ctrlKey) { e.preventDefault(); onMapClick(e); } });
   // 描いている辺の長さのラベル（地図上、各辺の真ん中）
@@ -2342,6 +2343,17 @@ export function initFeatures(C) {
     const ds = ring.map(([x, y]) => nx * x + ny * y - n0);
     return Math.max(0, ...ds, ...ds.map((d) => -d));
   }
+  /** 切妻の線の左側（A）・右側（B）のいちばん遠い軒までの距離と、それぞれの側の方位の名前（地図の上下左右も） */
+  const SIDE_HINT = { 北: '上', 北東: '右上', 東: '右', 南東: '右下', 南: '下', 南西: '左下', 西: '左', 北西: '左上' };
+  function roofSides(b, line) {
+    if (!line?.p) return null;
+    const ring = roofRing(b), p = S.proj.toXY(line.p[0], line.p[1]), q = S.proj.toXY(line.q[0], line.q[1]);
+    const ux = q[0] - p[0], uy = q[1] - p[1], L = Math.hypot(ux, uy); if (!(L > 0.1)) return null;
+    const nx = -uy / L, ny = ux / L, n0 = nx * p[0] + ny * p[1];
+    const ds = ring.map(([x, y]) => nx * x + ny * y - n0);
+    const azA = ((Math.atan2(nx, ny) * 180) / Math.PI + 360) % 360, nmA = dirName(azA), nmB = dirName((azA + 180) % 360);
+    return { dPos: Math.max(0, ...ds), dNeg: Math.max(0, ...ds.map((d) => -d)), nameA: `線の${nmA}側（${SIDE_HINT[nmA]}）`, nameB: `線の${nmB}側（${SIDE_HINT[nmB]}）` };
+  }
   /** 屋根の入力欄：入力のしかたに合わせて、計算で出す欄を入力できないようにし、出した値と勾配を表示する */
   function roofCalc() {
     const b = S.selected, type = $('roofType').value, mode = $('roofMode').value;
@@ -2349,8 +2361,24 @@ export function initFeatures(C) {
     $('roofModeRow').hidden = flat; $('roofPitchRow').hidden = flat || mode === 'h';
     $('roofEave').readOnly = mode === 'ridge'; $('roofRidge').readOnly = mode === 'eave';
     $('roofCalc').textContent = '';
+    const asym = type === 'gable' ? $('roofAsym').value : '';
+    $('roofAsymRow').hidden = type !== 'gable'; $('roofPitchARow').hidden = $('roofPitchBRow').hidden = !asym;
+    if (asym) { $('roofModeRow').hidden = true; $('roofPitchRow').hidden = true; $('roofEave').readOnly = asym === 'ridge'; $('roofRidge').readOnly = asym === 'eave'; }
     if (!b || flat) return null;
     const line = roofLineOf(b, type, $('roofDir').value), D = roofRun(b, type, line);
+    if (asym) {
+      const sd = roofSides(b, line);
+      if (!sd || !(sd.dPos > 0.3 && sd.dNeg > 0.3)) { $('roofCalc').textContent = '左右で勾配を変えるには、建物の中を通る屋根の線が必要です（「地図で線を指定」）'; return null; }
+      $('roofSideA').textContent = sd.nameA; $('roofSideB').textContent = sd.nameB;
+      const sA = Number($('roofPitchA').value), sB = Number($('roofPitchB').value);
+      if (!(sA >= 0.5 && sA <= 20 && sB >= 0.5 && sB <= 20)) { $('roofCalc').textContent = '勾配は0.5〜20寸で入力してください'; return null; }
+      const g = gableAsym(sd.dPos, sd.dNeg, { asym, kA: sA / 10, kB: sB / 10, eave: Number($('roofEave').value), ridge: Number($('roofRidge').value) });
+      const eave = Math.min(g.eaveA, g.eaveB), r2 = (v) => Math.round(v * 100) / 100;
+      if (asym === 'eave') $('roofRidge').value = g.ridge.toFixed(2); else $('roofEave').value = eave.toFixed(2);
+      const top = b.levelParts ? b.levelParts[b.levelParts.length - 1].top - b.base : null;
+      $('roofCalc').textContent = `${sd.nameA}：勾配 ${sunTxt(sA / 10)}・軒 ${g.eaveA.toFixed(2)}m（棟から水平 ${(sd.dPos - g.r).toFixed(2)}m）／${sd.nameB}：勾配 ${sunTxt(sB / 10)}・軒 ${g.eaveB.toFixed(2)}m（棟から水平 ${(sd.dNeg + g.r).toFixed(2)}m）／棟 ${g.ridge.toFixed(2)}m${asym === 'eave' && Math.abs(g.r) > 0.005 ? `（線から${g.r > 0 ? sd.nameA.replace(/^線の|（.*$/g, '') : sd.nameB.replace(/^線の|（.*$/g, '')}へ ${Math.abs(g.r).toFixed(2)}m ずらす）` : ''}${top != null && eave < top - 0.05 ? `。低い方の軒が最上階の天井（${top.toFixed(2)}m）より低いので、最上階の壁が屋根で切られます` : ''}`;
+      return { eave: r2(eave), ridge: r2(g.ridge), k: 0, D, asym, sA, sB };
+    }
     if (!(D > 0.3)) { if (mode !== 'h') $('roofCalc').textContent = type === 'hip' ? '' : '勾配で入れるには、屋根の線が必要です（「地図で線を指定」）'; return null; }
     const r = pitchSolve(mode, Number($('roofEave').value), Number($('roofRidge').value), Number($('roofPitch').value), D);
     if (mode === 'eave' && Number.isFinite(r.ridge)) $('roofRidge').value = r.ridge.toFixed(2);
@@ -2358,7 +2386,8 @@ export function initFeatures(C) {
     if (r.ridge > r.eave) $('roofCalc').textContent = `軒 ${r.eave.toFixed(2)}m・${type === 'shed' ? '水上' : '棟'} ${r.ridge.toFixed(2)}m・勾配 ${sunTxt(r.k)}（${type === 'shed' ? '水上' : '棟'}から軒まで水平 ${D.toFixed(2)}m${type === 'gable' ? '、棟が中心からずれているときは遠い側の勾配' : ''}）`;
     return { ...r, D };
   }
-  for (const id of ['roofMode', 'roofPitch', 'roofEave', 'roofRidge', 'roofDir']) $(id).addEventListener('input', () => roofCalc());
+  for (const id of ['roofMode', 'roofPitch', 'roofEave', 'roofRidge', 'roofDir', 'roofAsym', 'roofPitchA', 'roofPitchB']) $(id).addEventListener('input', () => roofCalc());
+  $('roofAsym').addEventListener('change', () => roofLabels());
   function roofLabels() {
     const shed = $('roofType').value === 'shed', hip = $('roofType').value === 'hip', flat = $('roofType').value === 'flat';
     $('roofDirRow').hidden = hip || flat; $('roofPick').hidden = hip || flat; // 寄棟は形が自動で決まる
@@ -2379,6 +2408,7 @@ export function initFeatures(C) {
       $('roofType').value = rf.type; if (rf.type !== 'flat') { $('roofEave').value = rf.eave; $('roofRidge').value = rf.ridge; $('roofMode').value = rf.mode || 'h'; if (rf.sun) $('roofPitch').value = String(rf.sun); }
       $('roofDir').value = rf.type === 'hip' ? 'long' : (rf.dir || 'map');
       if (!roofLine && rf.dir === 'map') roofLine = { bid: b.id, p: rf.p, q: rf.q };
+      $('roofAsym').value = rf.type === 'gable' && rf.asym ? rf.asym : ''; if (rf.asym) { $('roofPitchA').value = String(rf.sA); $('roofPitchB').value = String(rf.sB); }
     } else {
       // 初期値：棟は実測高さ（最も高い部分）、軒はLOD1の高さ（屋根の中央値）が軒と棟の中ほどになるように
       const H = b.userItem ? b.H : b.lod1H;
@@ -2387,6 +2417,7 @@ export function initFeatures(C) {
       if (b.levelParts) { eave = b.levelParts[b.levelParts.length - 1].top - b.base; ridge = eave + 1.5; } // 階ごとの建物：最上階の天井が軒
       $('roofEave').value = eave.toFixed(1); $('roofRidge').value = ridge.toFixed(1);
       if (!roofLine) $('roofDir').value = 'long';
+      $('roofAsym').value = '';
     }
     roofLabels();
     $('roofClear').hidden = !rf;
@@ -2430,7 +2461,10 @@ export function initFeatures(C) {
     const type = $('roofType').value; let eave = Number($('roofEave').value), ridge = Number($('roofRidge').value);
     const keep = (sl) => ({ ...(isSlope(sl) ? { kind: sl.kind, north: sl.north, abs: sl.abs, ...(sl.road ? { road: sl.road } : {}), ...(sl.roadAz ? { roadAz: sl.roadAz } : {}) } : {}), ...(sl?.rail ? { rail: sl.rail } : {}) });
     if (type === 'flat') { setSlopeOf(b, { ...keep(b.slope), roof: { type: 'flat' } }); toast('陸屋根（平ら）にしました'); return; }
-    const mode = $('roofMode').value, sun = Number($('roofPitch').value);
+    const asym = type === 'gable' ? $('roofAsym').value : '';
+    let asymR = null;
+    if (asym) { asymR = roofCalc(); if (!asymR?.asym) { toast($('roofCalc').textContent || '左右の勾配から高さを出せませんでした'); return; } eave = asymR.eave; ridge = asymR.ridge; }
+    const mode = asym ? 'h' : $('roofMode').value, sun = Number($('roofPitch').value);
     if (mode !== 'h' && !(sun >= 0.5 && sun <= 20)) { toast('勾配は0.5〜20寸で入力してください'); return; }
     if (mode !== 'h') { const r = roofCalc(); if (!r) { toast('勾配から高さを出せませんでした（屋根の線を確認してください）'); return; } eave = r.eave; ridge = r.ridge; }
     if (!(eave >= 1 && eave <= 300)) { toast('軒の高さは1〜300mで入力してください'); return; }
@@ -2441,7 +2475,7 @@ export function initFeatures(C) {
       if (!roofLine || roofLine.bid !== b.id) { toast('「地図で線を指定（2点）」で線を指定してください'); return; }
       line = { p: roofLine.p, q: roofLine.q };
     } else line = autoRoofLine(b, dir, type);
-    const roof = { type, dir, p: line.p, q: line.q, eave: Math.round(eave * 100) / 100, ridge: Math.round(ridge * 100) / 100, ...(mode !== 'h' ? { mode, sun } : {}) };
+    const roof = { type, dir, p: line.p, q: line.q, eave: Math.round(eave * 100) / 100, ridge: Math.round(ridge * 100) / 100, ...(mode !== 'h' ? { mode, sun } : {}), ...(asymR ? { asym, sA: asymR.sA, sB: asymR.sB, kA: asymR.sA / 10, kB: asymR.sB / 10 } : {}) };
     const sl = b.slope;
     setSlopeOf(b, { ...keep(sl), roof });
     toast(`${ROOF_NAME[type]}の屋根を反映しました`);
@@ -2865,7 +2899,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=309`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=310`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2878,7 +2912,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=309`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=310`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3719,7 +3753,7 @@ export function initFeatures(C) {
         box.append(card);
         // 地図上の窓の印（壁の向きの矢印）
         const mk = el('div', 'win-marker'); mk.title = winLabel(w); mk.dataset.wid = w.id;
-        if (!S.viewOnly) mk.addEventListener('click', (e) => { e.stopPropagation(); openWindow(w.id); });
+        if (!S.viewOnly) mk.addEventListener('click', (e) => { if (S.drawMode) return; e.stopPropagation(); openWindow(w.id); });
         if (w.id === selWin) mk.classList.add('sel');
         winMarkers.push(new maplibregl.Marker({ element: mk, rotation: g.normalAz, rotationAlignment: 'map' }).setLngLat(S.proj.toLL(g.x, g.y)).addTo(map));
       } catch (e) { console.error(e); const card = el('div', 'win-card'); card.append(el('div', 'win-sum', `${winLabel(w)}：表示できませんでした（${e.message}）`)); box.append(card); } // 1つの窓で止まっても、ほかの窓は出す
@@ -3733,7 +3767,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=309`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=310`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;

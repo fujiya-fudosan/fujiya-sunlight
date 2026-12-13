@@ -655,8 +655,28 @@ export function roofPlanes(ring, roof) {
     const sgn = dPos >= dNeg ? 1 : -1, depth = Math.max(dPos, dNeg);
     return depth > 0.3 ? [side(sgn, depth)] : [];
   }
+  if (roof.type === 'gable' && (roof.asym === 'ridge' || roof.asym === 'eave') && roof.kA > 0 && roof.kB > 0) {
+    // 切妻で左右の勾配を変える：kA は線の左側（法線 n の向き）、kB は右側の勾配（水平1に対する立ち上がり）
+    // 'ridge'：棟は線の上・高さ ridge のまま（左右の軒の高さが変わる）／'eave'：左右の軒を eave にそろえ、棟の位置を線からずらす
+    const g = gableAsym(dPos, dNeg, roof);
+    const out = [];
+    for (const [sgn, k, dep] of [[1, roof.kA, dPos - g.r], [-1, roof.kB, dNeg + g.r]]) if (dep > 0.3) out.push({ a: g.ridge + sgn * k * (n0 + g.r), bx: -sgn * k * nx, by: -sgn * k * ny });
+    return out;
+  }
   const out = [];
   if (dPos > 0.3) out.push(side(1, dPos));
   if (dNeg > 0.3) out.push(side(-1, dNeg));
   return out;
+}
+/**
+ * 切妻で左右の勾配を変えるときの棟の位置と高さ・左右の軒の高さ。dPos・dNeg：線から左側・右側のいちばん遠い軒までの距離
+ * 返り値：{ r：棟の位置（線から左側へのずれ、右側はマイナス）, ridge：棟の高さ, eaveA：左側の軒, eaveB：右側の軒 }
+ */
+export function gableAsym(dPos, dNeg, roof) {
+  const kA = roof.kA, kB = roof.kB;
+  if (roof.asym === 'eave') {
+    const r = (kA * dPos - kB * dNeg) / (kA + kB), ridge = roof.eave + kA * (dPos - r);
+    return { r, ridge, eaveA: roof.eave, eaveB: roof.eave };
+  }
+  return { r: 0, ridge: roof.ridge, eaveA: roof.ridge - kA * dPos, eaveB: roof.ridge - kB * dNeg };
 }
