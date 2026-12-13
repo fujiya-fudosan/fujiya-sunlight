@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=307';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html } from './a3report.js?v=307';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=307';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=308';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html } from './a3report.js?v=308';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=308';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2865,7 +2865,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=307`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=308`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2878,7 +2878,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=307`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=308`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3733,7 +3733,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=307`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=308`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -4183,8 +4183,8 @@ export function initFeatures(C) {
     const kRow = row(), pRow = row(), uRow = row();
     const sync = () => { const used = v.kind === 'used', cu = v.kind === 'custom';
       pRow.replaceChildren(...(cu ? [inp('landP', '土地 ', '万円'), inp('landF', ' 諸費用 ', '万円'), inp('bldP', '　建物 ', '万円'), inp('bldF', ' 諸費用 ', '万円')] : [inp('propP', '物件価格 ', '万円'), inp('propF', ' 諸費用 ', '万円')]));
-      uRow.replaceChildren(...(used ? [inp('built', '建築年月 ', '（例 2008-03。入れると築年数は自動）', '7em', 'text'), inp('age0', '　購入時の築年数 ', '年', '60px'), inp('lastPaint', '　前回の外壁の修繕 築', '年（なしは0）', '60px'), inp('lastRoof', '　前回の屋根の修繕 築', '年（なしは0）', '60px'), inp('lastWater', '　前回の給湯器の交換 築', '年（なしは0）', '60px'), inp('lastWet', '　水回り（キッチン・浴室・洗面・トイレ）の前回の交換 築', '年（なしは0）', '60px')] : [sel('newRed', '新築の固定資産税の減額 ', [[3, '3年'], [5, '5年（3階建て以上の耐火・準耐火）'], [0, 'なし']])]));
-      uRow.hidden = false; };
+      uRow.replaceChildren(...(used ? [inp('built', '建築年月 ', '（例 2008-03。入れると築年数は自動）', '7em', 'text'), inp('age0', '　購入時の築年数 ', '年', '60px'), inp('lastPaint', '　前回の外壁の修繕 築', '年（なしは0）', '60px'), inp('lastRoof', '　前回の屋根の修繕 築', '年（なしは0）', '60px'), inp('lastWater', '　前回の給湯器の交換 築', '年（なしは0）', '60px'), inp('lastWet', '　水回り（キッチン・浴室・洗面・トイレ）の前回の交換 築', '年（なしは0）', '60px')] : [] /* 新築の固定資産税の軽減の年数は、階数・準耐火・長期優良から自動（下の「準耐火建築物」の欄に表示） */));
+      uRow.hidden = !used; };
     kRow.append(sel('kind', '物件の種類 ', [['custom', '注文住宅（土地＋建物）'], ['tateuri', '建売'], ['used', '中古']], sync), sel('water', '　給湯器 ', [['gas', 'ガス給湯器'], ['eco', 'エコキュート']]));
     sync();
     row().append(inp('down', '住宅ローン　自己資金 ', '万円'), inp('loanAmt', '　借入額 ', '万円（0は購入費用−自己資金）'));
@@ -4252,7 +4252,7 @@ export function initFeatures(C) {
       const EQ = [['kitchen', 'キッチン'], ['bath', '浴室'], ['senmen', '洗面化粧台'], ['toilet', 'トイレ（1台）'], ['gas', 'ガス給湯器'], ['eco', 'エコキュート']];
       const r = row(); r.append(el('span', null, '設備の交換の金額（直すと、どの物件でも使います）'));
       const r2 = row();
-      for (const [k, nm] of EQ) { const i = el('input'); i.type = 'number'; i.min = '0'; i.step = '10000'; i.value = u[k]; i.className = 'heat-eta'; i.style.width = '90px'; i.addEventListener('change', () => { if (i.value !== '' && Number(i.value) >= 0) { u[k] = Number(i.value); unitSaved[k] = u[k]; if (u[k] === A3_UNIT[k]) delete unitSaved[k]; save(A3U_KEY, unitSaved); } else i.value = u[k]; }); const l = el('label', 'inline', `${nm} `); l.append(i, el('span', 'heat-unit', '円')); r2.append(l); }
+      for (const [k, nm] of EQ) { const i = el('input'); i.type = 'number'; i.min = '0'; i.step = '0.1'; i.value = String(u[k] / 10000); i.className = 'heat-eta'; i.style.width = '6em'; i.addEventListener('change', () => { if (i.value !== '' && Number(i.value) >= 0) { u[k] = Math.round(Number(i.value) * 10000); unitSaved[k] = u[k]; if (u[k] === A3_UNIT[k]) delete unitSaved[k]; save(A3U_KEY, unitSaved); } else i.value = String(u[k] / 10000); }); const l = el('label', 'inline', `${nm} `); l.append(i, el('span', 'heat-unit', '万円')); // 金額は万円で入力（保存は円） r2.append(l); }
     }
     const EQK = new Set(['kitchen', 'bath', 'senmen', 'toilet', 'gas', 'eco']);
     const ud = el('details'); ud.append(el('summary', null, '単価（見積もりの単価。直すと、どの物件でも使います）'));
