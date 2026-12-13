@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=326';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html } from './a3report.js?v=326';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=326';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=327';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html } from './a3report.js?v=327';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=327';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -133,7 +133,7 @@ export function initFeatures(C) {
     const wtIn = (Array.isArray(d.wintypes) ? d.wintypes : []).filter(okWT);
     if (!nE && !scen.length && !extra.length && !nW && !nA && !nL && !wtIn.length) { toast('読み込める内容がありませんでした'); return; }
     Object.assign(loadStore, loadIn); if (nL) save(LOAD_KEY, loadStore);
-    if (isObj(d.season)) { for (const k of ['h1', 'h2', 'c1', 'c2', 'tH', 'tC']) if (Number.isFinite(d.season[k])) season[k] = d.season[k]; if (d.season.sv !== 3) { season.tH = 20; season.tC = 27; } season.sv = 3; save(SEASON_KEY, season); } // 以前に保存したファイルの設定温度も暖房20℃・冷房27℃にそろえる
+    if (isObj(d.season)) { for (const k of ['h1', 'h2', 'c1', 'c2', 'tH', 'tC']) if (Number.isFinite(d.season[k])) season[k] = d.season[k]; if (d.season.sv !== 4) { season.tH = 22; season.tC = 25; } season.sv = 4; save(SEASON_KEY, season); } // 以前に保存したファイルの設定温度も暖房22℃・冷房25℃にそろえる
     if (isObj(d.floors)) {
       if (okFlv(d.floors.g)) FLS.g = d.floors.g.slice();
       for (const [k, a] of Object.entries(isObj(d.floors.b) ? d.floors.b : {})) if (okFlv(a)) FLS.b[k] = a.slice();
@@ -2722,8 +2722,8 @@ export function initFeatures(C) {
   /** お客様用URLに入れる窓：対象建物・計画建物と、物件から30m以内の建物に付いた窓だけ（以前の別の物件の窓は入れない） */
   const VIEW_WIN_RANGE = 30;
   /** お客様用URLに入れる冷暖房負荷の設定（窓のある建物の分と、期間・室温） */
-  const viewLoad = () => { const h = viewHost(); return { pf: perfNow(), c: h ? { [h.id]: loadCfg(h) } : {}, s: { h1: season.h1, h2: season.h2, c1: season.c1, c2: season.c2, tH: season.tH, tC: season.tC, sv: 3 } }; };
-  const setViewLoad = (v) => { if (v && typeof v === 'object') { viewPerf = v.pf && typeof v.pf === 'object' ? { grade: String(v.pf.grade || ''), winU: Number(v.pf.winU) || undefined, doorU: Number(v.pf.doorU) || undefined, gl: typeof v.pf.gl === 'string' && GLASS[v.pf.gl] ? v.pf.gl : undefined } : null; if (v.c && typeof v.c === 'object') for (const [k, c] of Object.entries(v.c)) if (c && typeof c === 'object') loadStore[k] = c; if (v.s && typeof v.s === 'object') { for (const k of ['h1', 'h2', 'c1', 'c2', 'tH', 'tC']) if (Number.isFinite(v.s[k])) season[k] = v.s[k]; if (v.s.sv !== 3) { season.tH = 20; season.tC = 27; } } } }; // 以前に作ったお客様用URLの設定温度も暖房20℃・冷房27℃にそろえる
+  const viewLoad = () => { const h = viewHost(); return { pf: perfNow(), c: h ? { [h.id]: loadCfg(h) } : {}, s: { h1: season.h1, h2: season.h2, c1: season.c1, c2: season.c2, tH: season.tH, tC: season.tC, sv: 4 } }; };
+  const setViewLoad = (v) => { if (v && typeof v === 'object') { viewPerf = v.pf && typeof v.pf === 'object' ? { grade: String(v.pf.grade || ''), winU: Number(v.pf.winU) || undefined, doorU: Number(v.pf.doorU) || undefined, gl: typeof v.pf.gl === 'string' && GLASS[v.pf.gl] ? v.pf.gl : undefined } : null; if (v.c && typeof v.c === 'object') for (const [k, c] of Object.entries(v.c)) if (c && typeof c === 'object') loadStore[k] = c; if (v.s && typeof v.s === 'object') { for (const k of ['h1', 'h2', 'c1', 'c2', 'tH', 'tC']) if (Number.isFinite(v.s[k])) season[k] = v.s[k]; if (v.s.sv !== 4) { season.tH = 22; season.tC = 25; } } } }; // 以前に作ったお客様用URLの設定温度も暖房22℃・冷房25℃にそろえる
   const viewWindows = () => {
     const out = {};
     for (const [id, list] of Object.entries(S.windows || {})) {
@@ -2910,9 +2910,9 @@ export function initFeatures(C) {
   const GLASS_DEF = 'loweS';
   const winEta = (w) => (isDoor(w) ? 0 : Number.isFinite(w.eta) && w.eta > 0 && w.eta <= 1 ? w.eta : (GLASS[w.gl] || GLASS[perfNow()?.gl] || GLASS[GLASS_DEF]).eta); // 玄関ドアは日射熱0。ガラスを選んでいない窓は検討プランの初期値（等級4未満は一般複層）
   const SEASON_KEY = 'fujiya-sunlight-heat-season-v1';
-  // 設定温度の初期値は省エネ基準の計算条件（暖房20℃・冷房27℃）
-  const season = Object.assign({ h1: 11, h2: 4, c1: 6, c2: 9, tH: 20, tC: 27 }, load(SEASON_KEY, {}));
-  if (season.sv !== 3) { season.tH = 20; season.tC = 27; season.sv = 3; } // 保存済みの設定も含めて一度だけ暖房20℃・冷房27℃にそろえる（そのあとで変えた値はそのまま）
+  // 設定温度の初期値（暖房22℃・冷房25℃）
+  const season = Object.assign({ h1: 11, h2: 4, c1: 6, c2: 9, tH: 22, tC: 25 }, load(SEASON_KEY, {}));
+  if (season.sv !== 4) { season.tH = 22; season.tC = 25; season.sv = 4; } // 保存済みの設定も含めて一度だけ暖房22℃・冷房25℃にそろえる（そのあとで変えた値はそのまま）
   const U_DEF = 2.33; // 窓の熱貫流率 W/(㎡・K) の初期値
   // 窓のU値（LIXILビジネス情報「木造用 開口部（平成28年省エネ基準対応）」単体引違い窓の開口部の熱貫流率）
   const WIN_U = {
@@ -2935,7 +2935,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=326`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=327`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2948,7 +2948,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=326`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=327`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3859,7 +3859,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=326`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=327`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
