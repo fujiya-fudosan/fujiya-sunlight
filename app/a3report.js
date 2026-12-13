@@ -44,8 +44,8 @@ export const ROOF_MAT = {
   kawara: { name: '陶器瓦', cyc: 0, paint: false }, // 塗装しない（周期0＝修繕なしとして数える）
 };
 export const RENEW_NAME = { cover: ['カバー工法', 'カバー工法'], replace: ['張り替え', '葺き替え'] }; // [外壁, 屋根]
-const ALIGN = 3;
-export const REBUILD_GAP = 5; // 建て替えの目安まで、この年数を切ったら修繕・交換はしない // 片方の工事のときに、もう片方も周期まで3年以内ならまとめて行う
+const ALIGN = 3; // 片方の工事のときに、もう片方も周期まで3年以内ならまとめて行う
+export const REBUILD_GAP = 5; // 建て替えの目安まで、この年数を切ったら修繕・交換はしない
 export const A3_YEARS = 50;
 export const A3_MID = 35; // 途中の合計も出す年数
 // 地震保険の基本料率（保険金額1,000万円・1年あたり、東京都。財務省「地震保険の基本料率」令和4年10月1日以降）
@@ -96,7 +96,7 @@ export function loanOf(L, Y = A3_YEARS) {
   const interest = new Array(Y).fill(0), deduct = new Array(Y).fill(0);
   const tb = (LOAN_TAX[L?.used ? 'used' : 'new'] || {})[L?.cat] || [0, 0, 0], lim = (L?.kosodate ? tb[1] : tb[0]) * 10000, dy = tb[2];
   let bal = P;
-  for (let k = 0; k < n && bal > 0.5; k++) { const it = bal * r; interest[Math.floor(k / 12)] += it; bal -= pay - it; if (k % 12 === 11) { const y = Math.floor(k / 12); if (y < dy && y < Y) deduct[y] = Math.round(Math.min(Math.max(bal, 0), lim) * 0.007); } }
+  for (let k = 0; k < n && bal > 0.5; k++) { const it = bal * r; if (k < Y * 12) interest[Math.floor(k / 12)] += it; bal -= pay - it; /* 計算の年数（Y年）より後の利息は数えない */ if (k % 12 === 11) { const y = Math.floor(k / 12); if (y < dy && y < Y) deduct[y] = Math.round(Math.min(Math.max(bal, 0), lim) * 0.007); } }
   return { P, pay: Math.round(pay), n, total: Math.round(pay * n), interest: interest.map(Math.round), deduct, lim, dy, rate: L?.rate || 0, years: n / 12, cat: L?.cat, kosodate: !!L?.kosodate, used: !!L?.used };
 }
 
@@ -165,7 +165,7 @@ export function exteriorPlan(age0, last, mats, o = {}, Y = A3_YEARS) {
     const dw = need(a, lw, wC(), wRen(), 0), dr = roofOn() ? need(a, lr, rC(), rRen(), 0) : null;
     if (!dw && !dr) continue;
     const w = dw || need(a, lw, wC(), wRen(), ALIGN), r = roofOn() ? dr || need(a, lr, rC(), rRen(), ALIGN) : null;
-    if (o.rebuild && o.rebuild - a < REBUILD_GAP) break; // 建て替えの目安まで10年未満（それより後も）の外装工事は入れない
+    if (o.rebuild && o.rebuild - a < REBUILD_GAP) break; // 建て替えの目安まで REBUILD_GAP 年未満（それより後も）の外装工事は入れない
     ev.push({ y, w, r, wMat, rMat });
     if (w === 'renew') wMat = WALL_MAT[wMat].renew.to;
     if (r === 'renew') rMat = ROOF_MAT[rMat].renew.to;
@@ -179,7 +179,7 @@ export function quakeOf(p) {
   const amt = Math.min(50000000, Math.max(0, (p.fireAmt || 0) * 0.5));
   const rate = QUAKE_RATE[p.struct === 'i' ? 'i' : 'ro'];
   let best = null;
-  const cand = [p.seismic, p.used && p.after1981 ? 'year' : null, p.shindan ? 'shindan' : null].filter((k) => QUAKE_DISC[k]);
+  const cand = [p.seismic, !p.used || p.after1981 ? 'year' : null, p.shindan ? 'shindan' : null].filter((k) => QUAKE_DISC[k]);
   for (const k of cand) if (!best || QUAKE_DISC[k][1] > QUAKE_DISC[best][1]) best = k;
   const disc = best ? QUAKE_DISC[best][1] : 0;
   return { amt, rate, disc, discName: best ? QUAKE_DISC[best][0] : '', year: Math.round((amt / 10000000) * rate * (1 - disc)) };
@@ -211,7 +211,7 @@ export function computeMoney(p) {
   // もう一方の工法で更新した場合の、更新の時の工事の金額（A3資料に参考として並べる。合計には入れない）
   const renOther = ev.filter((e) => e.w === 'renew' || e.r === 'renew').map((e) => ({ y: e.y, cost: withK(sum([...partItems(p.q, u, otherOpt, 'c'), ...(e.w ? partItems(p.q, u, otherOpt, 'w', e.wMat, e.w) : []), ...(e.r ? partItems(p.q, u, otherOpt, 'r', e.rMat, e.r) : [])])) }));
   const water = p.water === 'eco' ? u.eco : u.gas;
-  // 設備の交換（建て替えの目安まで10年未満と、それより後は入れない）
+  // 設備の交換（建て替えの目安まで REBUILD_GAP 年未満と、それより後は入れない）
   const okY = (y) => rebuildAge - (age0 + y) >= REBUILD_GAP;
   const lastWet = used ? p.lastWet || 0 : 0;
   const equip = [
@@ -249,8 +249,9 @@ export function computeMoney(p) {
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const man = (v) => Math.floor(v / 10000 + 1e-9).toLocaleString('ja-JP'); // 万円（1万円未満は切り捨て）
+const man1 = (v) => (Math.floor(v / 1000 + 1e-9) / 10).toFixed(1); // 万円・小数1桁（月々の金額用。1,000円未満は切り捨て）
 const yen = (v) => `${Math.round(v).toLocaleString('ja-JP')}円`;
-const hm = (m) => `${Math.floor(m / 60)}時間${String(Math.round(m % 60)).padStart(2, '0')}分`;
+const hm = (m) => { const r = Math.round(m); return `${Math.floor(r / 60)}時間${String(r % 60).padStart(2, '0')}分`; };
 
 // フォント：Noto Sans JP（可変フォント）はChromeのPDF保存で文字が「Type 3」に分かれて重くなり、Googleドライブで開けない・粗くなるため使わない
 const CSS = `@page{size:A3 landscape;margin:0}*{box-sizing:border-box}body{margin:0;font-family:"Yu Gothic","YuGothic","Hiragino Sans","Hiragino Kaku Gothic ProN","Meiryo",sans-serif;font-weight:500;line-height:1.45;color:#222;-webkit-print-color-adjust:exact;print-color-adjust:exact;background:#888}
@@ -370,7 +371,7 @@ export function buildA3Html(d, m) {
     ['固定資産税・都市計画税（建物）', `評価額${man(m.bldVal1)}万円${d.bldAuto ? '（延床×10.7万円×補正率÷0.8）' : ''}×税率（${!m.used && d.newRed ? `新築${d.newRed}年は固定資産税1/2〈${esc(d.redWhy || '')}・120㎡まで〉、` : ''}築年数で下がる）`, m.bt, !m.used && m.red && m.bt0 > m.bt[0] ? `（軽減なし ${yen(m.bt0)}）` : ''],
     ['火災保険', `年 ${yen(m.fire)}（${esc(d.fireNote)}）`, new Array(m.Y).fill(m.fire)],
     ['地震保険（建物）', `${man(q.amt)}万円×${q.rate === QUAKE_RATE.i ? 'イ構造' : 'ロ構造'}${q.rate.toLocaleString()}円/千万円${q.disc ? `×（1−${q.disc * 100}%${q.discName.replace('割引', '').replace(/（.*）/, '')}）` : ''}`, new Array(m.Y).fill(q.year)],
-    ['冷暖房費の目安', `エアコンの電気代（${d.opL ? `間歇運転：${esc(d.opL)}、` : ''}${d.price || 32}円/kWh）。ガス代は含まない`, new Array(m.Y).fill(m.elec)],
+    ['冷暖房費の目安', `エアコンの電気代（${d.opL ? `間歇運転：${esc(d.opL)}、` : ''}${Number(d.price) || 32}円/kWh）。ガス代は含まない`, new Array(m.Y).fill(m.elec)],
   ];
   const sN = (a) => a.slice(0, m.N).reduce((t, v) => t + v, 0), sA = (a) => a.reduce((t, v) => t + v, 0);
   const run = runRows.map(([a, b, arr, y1]) => `<tr><td class="nw">${a}</td><td class="sm">${b}</td><td class="r nw">${yen(arr[0])}${y1 ? `<br><span class="sm">${y1}</span>` : ''}</td><td class="r nw">約${man(sN(arr))}万円</td><td class="r nw"><b>約${man(sA(arr))}万円</b></td></tr>`).join('') + `<tr class="tot"><td colspan="2">ランニングコストの合計</td><td class="r nw">${yen(m.run[0])}</td><td class="r nw">約${man(m.RUN35)}万円</td><td class="r nw"><b>約${man(m.RUN)}万円</b></td></tr>`;
@@ -392,19 +393,19 @@ ${d.img ? `<div class="img"><img src="${d.img}"><div class="cap">${esc(d.imgCap)
 <div class="legend"><span><b class="lg-on"></b>窓全体に日が当たる</span><span><b class="lg-pt"></b>窓の一部に日が当たる（斜線）</span><span><b class="lg-no"></b>日が当たらない</span><span>右の数字は1日の合計（一部を含む）</span></div>
 <div class="split2"><div><h3>毎月の冷暖房費の目安（万円）</h3>${monthSvg(d.monthly)}<div class="legend"><span><b style="background:#C8402A"></b>暖房</span><span><b style="background:repeating-linear-gradient(45deg,#2273B5 0 1.3px,#D6E8F7 1.3px 3px)"></b>冷房（斜線）</span>${d.opL ? `<span><b style="background:#fff;border:1px dashed #555"></b>24時間運転</span><span>年 約${man2(m.elec)}万円（24時間なら約${man2(d.elec24 || 0)}万円）</span>` : `<span>年 約${man2(m.elec)}万円</span>`}</div>${monthTable(d.monthly)}</div>
 <div><h3>外皮の部位別の熱損失（W/K）</h3><table class="loss">${d.loss.map(([n, v]) => `<tr><td class="nw">${esc(n)}</td><td class="bar"><div class="lb" style="width:${(v / d.lossMax * 100).toFixed(1)}%"></div></td><td class="r nw">${v.toFixed(1)}</td><td class="r nw sm">${Math.round(v / d.lossTot * 100)}%</td></tr>`).join('')}<tr class="tot"><td>合計</td><td class="sm">外皮面積 ${d.envTotal.toFixed(1)}㎡</td><td class="r">${d.lossTot.toFixed(1)}</td><td></td></tr></table>
-<div class="perf">${esc(d.perfLine)}　${esc(d.gradeName)}　UA値 <span class="big">${d.ua.toFixed(2)}</span>（熱損失の合計÷外皮面積）<br><span class="sm">${d.opL ? `冷暖房費は時間を決めてエアコンを運転した場合（${esc(d.opL)}）の電気代（${d.price || 32}円/kWh）。グラフの数字も同じ。点線の枠は24時間運転した場合` : `冷暖房費は24時間エアコンで冷暖房した場合の電気代（${d.price || 32}円/kWh）`}</span></div></div></div>
+<div class="perf">${esc(d.perfLine)}　${esc(d.gradeName)}　UA値 <span class="big">${d.ua.toFixed(2)}</span>（熱損失の合計÷外皮面積）<br><span class="sm">${d.opL ? `冷暖房費は時間を決めてエアコンを運転した場合（${esc(d.opL)}）の電気代（${Number(d.price) || 32}円/kWh）。グラフの数字も同じ。点線の枠は24時間運転した場合` : `冷暖房費は24時間エアコンで冷暖房した場合の電気代（${Number(d.price) || 32}円/kWh）`}</span></div></div></div>
 <p class="note">周辺の建物は国土交通省 PLATEAU の3D都市モデル、建物は販売チラシをもとに作成しているため、建物や窓の面積は実際と異なります。樹木・塀・看板などは含みません。日当たりは窓の面の一部にでも日が当たる時間を数えています。春分と秋分は太陽の通り道がほぼ同じなので、まとめて表示しています。</p>
 <h3>購入後にかかるお金の累計（住まいの維持費を積み上げ）</h3>${chartSvg(m)}
 <div class="legend lg1">${A3_SERIES.filter(([k]) => k !== 'loan' && m.cat[k].some((v) => v)).map(([k, n, , css]) => `<span><b style="background:${css}"></b>${n} ${m.Y}年 約${man(m.cat[k].reduce((t, v) => t + v, 0))}万円</span>`).join('')}</div>
 
 </section><section class="col"><h2>住まいにかかるお金のシミュレーション（購入後${m.Y}年間）</h2>
 <h3>購入費用（${kindLabel}）</h3><table><tr><th>項目</th><th class="r">価格</th><th class="r">諸費用</th><th class="r">計</th></tr>${buy}</table>
-${m.loan.P ? (() => { const L = m.loan, it = L.interest.reduce((t, v) => t + v, 0), dd = L.deduct.reduce((t, v) => t + v, 0); return `<table class="loan"><tr><td>住宅ローン</td><td class="sm">借入 ${man(L.P)}万円・年${L.rate}%（変動金利。金利は変わらない前提）・${L.years}年・元利均等・ボーナス払いなし。毎月 約${man(L.pay)}万円、総返済額 約${man(L.total)}万円</td><td class="r nw">利息 <b>約${man(it)}万円</b></td></tr><tr><td>住宅ローン減税</td><td class="sm">${L.lim ? `${LOAN_CAT[L.cat]}${L.used ? '（中古）' : '（新築）'}：年末の残高（${man(L.lim)}万円まで）×0.7%×${L.dy}年${L.kosodate ? '（子育て世帯・若者夫婦世帯）' : ''}。納める税金が控除額以上ある前提` : `${LOAN_CAT[L.cat] || ''}${L.used ? '（中古）' : '（新築）'}は対象外`}</td><td class="r nw"><b>−約${man(dd)}万円</b></td></tr></table>`; })() : ''}
+${m.loan.P ? (() => { const L = m.loan, it = L.interest.reduce((t, v) => t + v, 0), dd = L.deduct.reduce((t, v) => t + v, 0); return `<table class="loan"><tr><td>住宅ローン</td><td class="sm">借入 ${man(L.P)}万円・年${L.rate}%（変動金利。金利は変わらない前提）・${L.years}年・元利均等・ボーナス払いなし。毎月 約${man1(L.pay)}万円、総返済額 約${man(L.total)}万円</td><td class="r nw">利息 <b>約${man(it)}万円</b></td></tr><tr><td>住宅ローン減税</td><td class="sm">${L.lim ? `${LOAN_CAT[L.cat]}${L.used ? '（中古）' : '（新築）'}：年末の残高（${man(L.lim)}万円まで）×0.7%×${L.dy}年${L.kosodate ? '（子育て世帯・若者夫婦世帯）' : ''}。納める税金が控除額以上ある前提` : `${LOAN_CAT[L.cat] || ''}${L.used ? '（中古）' : '（新築）'}は対象外`}</td><td class="r nw"><b>−約${man(dd)}万円</b></td></tr></table>`; })() : ''}
 <div class="kpis">${kpis}</div>
-${m.used && m.soon ? `<div class="k2" style="color:#C0392B">購入後すぐ必要な修繕 約${man(m.soon)}万円（修繕費に含む）</div>` : ''}<div class="k2">購入後にかかるお金（修繕費＋ランニングコスト）：${m.N}年で約${man(m.R35 + m.RUN35)}万円（月 約${man((m.R35 + m.RUN35) / (m.N * 12))}万円）／${m.Y}年で約${man(m.R + m.RUN)}万円（月 約${man((m.R + m.RUN) / (m.Y * 12))}万円）</div>
+${m.used && m.soon ? `<div class="k2" style="color:#C0392B">購入後すぐ必要な修繕 約${man(m.soon)}万円（修繕費に含む）</div>` : ''}<div class="k2">購入後にかかるお金（修繕費＋ランニングコスト）：${m.N}年で約${man(m.R35 + m.RUN35)}万円（月 約${man1((m.R35 + m.RUN35) / (m.N * 12))}万円）／${m.Y}年で約${man(m.R + m.RUN)}万円（月 約${man1((m.R + m.RUN) / (m.Y * 12))}万円）</div>
 <h3>修繕費（外装の数量は建物の形から計算。建て替えの目安 築${m.rebuildAge}年）${m.used ? `　築${m.age0}年：${esc(d.histNote)}` : ''}</h3>
 <table class="rep"><colgroup><col style="width:44%"><col style="width:26%"><col style="width:14%"><col style="width:16%"></colgroup><tr><th>工事</th><th>時期</th><th class="r">1回の金額</th><th class="r">${m.Y}年の計</th></tr>${rep}</table>${ren}
 <h3>ランニングコスト（毎年かかるお金）</h3><table><tr><th>項目</th><th>計算のもと</th><th class="r">1年目</th><th class="r nw">${m.N}年の計</th><th class="r nw">${m.Y}年の計</th></tr>${run}</table>
-<p class="note">数量はこの建物の形（販売チラシをもとに作成）から計算しています（外周${d.q.perim.toFixed(1)}m・軒の高さ${d.q.eave.toFixed(1)}m・${d.q.floors}階建て）。単価は当社が取った2026年の見積もりから。${d.optNote}周期は外壁材・屋根材ごとの当社の目安で、3年以内に重なる工事は足場1回にまとめています。設備の交換の単価は相場から出した当社の目安です。建て替えの目安（築${m.rebuildAge}年）まで10年を切ってからの修繕・交換と、それより後の修繕・交換は入れていません。${m.used ? '中古は周期を過ぎた工事を「購入後すぐ」に入れています。' : ''}固定資産税・都市計画税は当社の資金計画シミュレーションと同じ計算（東京23区。建物の評価額は入力がなければ延床面積×10.7万円×木造の経年減点補正率÷0.8（築1年で10.7万円/㎡））で、実際の税額は都税事務所の評価で決まります。地震保険は財務省の基本料率（東京都、令和4年10月以降）で、長期契約の割引は含みません。物価の上昇（インフレ）による電気代・保険料・税額・工事費の値上がりは見込んでいません。</p>
+<p class="note">数量はこの建物の形（販売チラシをもとに作成）から計算しています（外周${d.q.perim.toFixed(1)}m・軒の高さ${d.q.eave.toFixed(1)}m・${d.q.floors}階建て）。単価は当社が取った2026年の見積もりから。${d.optNote}周期は外壁材・屋根材ごとの当社の目安で、3年以内に重なる工事は足場1回にまとめています。設備の交換の単価は相場から出した当社の目安です。建て替えの目安（築${m.rebuildAge}年）まで${REBUILD_GAP}年を切ってからの修繕・交換と、それより後の修繕・交換は入れていません。${m.used ? '中古は周期を過ぎた工事を「購入後すぐ」に入れています。' : ''}固定資産税・都市計画税は当社の資金計画シミュレーションと同じ計算（東京23区。建物の評価額は入力がなければ延床面積×10.7万円×木造の経年減点補正率÷0.8（築1年で10.7万円/㎡））で、実際の税額は都税事務所の評価で決まります。地震保険は財務省の基本料率（東京都、令和4年10月以降）で、長期契約の割引は含みません。物価の上昇（インフレ）による電気代・保険料・税額・工事費の値上がりは見込んでいません。</p>
 </section></div></div></body></html>`;
 }

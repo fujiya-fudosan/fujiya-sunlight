@@ -68,7 +68,7 @@ GitHubの「Actions」→「PLATEAU建物データの変換」→「Run workflow
 
 ## 使用ライブラリ
 
-- MapLibre GL JS 4.7.1（地図表示、BSD-3-Clause）
+- MapLibre GL JS 5.24.1（地図表示、BSD-3-Clause。URLに `?ml4=1` を付けると前の版 4.7.1 で開きます）
 - 太陽位置：NOAA（米国海洋大気庁）の太陽位置計算式を `app/sun.js` に実装。国立天文台の暦要項（二十四節気・東京の日出入）と照合済み
 
 本データはPLATEAUのデータを加工して作成したものです。

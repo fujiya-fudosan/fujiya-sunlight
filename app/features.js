@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=315';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html } from './a3report.js?v=315';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=315';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=316';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html } from './a3report.js?v=316';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=316';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -761,7 +761,7 @@ export function initFeatures(C) {
       const ui = b.userItem;
       if (patch.ring && ui.levels) { delete ui.levels; } // 外周を全部描き直したら、階ごとの形はやめて1つの形に戻す
       if (Number.isFinite(patch.H)) {
-        if (ui.levels?.length > 1) { const f = patch.H / ui.H; ui.levels.forEach((l) => { l.h = Math.round(l.h * f * 100) / 100; }); syncLevelItem(ui); } // 階ごとの建物：各階の高さを同じ割合で変える
+        if (ui.levels?.length > 1) { const f = patch.H / ui.H, h0 = ui.H; ui.levels.forEach((l) => { l.h = Math.round(l.h * f * 100) / 100; }); syncLevelItem(ui); shiftRoof(ui, ui.H - h0); } // 階ごとの建物：各階の高さを同じ割合で変える
         else { ui.H = patch.H; ui.floors = Math.max(1, Math.round(patch.H / 3)); }
       }
       if (patch.ring) { ui.ring = patch.ring; delete ui.rect; }
@@ -789,21 +789,44 @@ export function initFeatures(C) {
   }
 
   // 形状の操作（移動・回転）：平面座標の外周を変形して検討プランに保存
-  function transformSelected(fn) {
+  // pt：平面座標の1点を移す関数、deg：回した角度（時計回り。移動だけなら0）
+  function transformSelected(pt, deg = 0) {
     const b = S.selected; if (!b) return;
     if (!S.scenario && !b.userItem) { toast('既存建物の形や位置の変更は、検討プランを作成してから行ってください'); return; }
     const it = b.userItem;
-    if (it?.rect) { fn(null, it.rect); it.ring = ringLL(rectRing(it.rect.cx, it.rect.cy, it.rect.w, it.rect.d, it.rect.rot)); persist(b); C.applyHeights(); C.refreshAll(); return; }
-    const ring = ringLL(fn(b.xy.map((p) => p.slice()), null));
-    editBuilding(b, { ring });
+    if (!it) { editBuilding(b, { ring: ringLL(b.xy.map(([x, y]) => pt(x, y))) }); return; }
+    // 手で追加した建物：外周だけでなく、階ごとの形・一部の高さ・ガレージ・屋根の棟の線・下屋・窓・バルコニーも一緒に動かす
+    const LL = (ll) => { const [x, y] = S.proj.toXY(ll[0], ll[1]); return S.proj.toLL(...pt(x, y)); };
+    const ringT = (r) => r.map(LL);
+    const turn = (az) => Math.round(((((az + deg) % 360) + 360) % 360) * 10) / 10;
+    if (it.rect) {
+      [it.rect.cx, it.rect.cy] = pt(it.rect.cx, it.rect.cy); it.rect.rot = (it.rect.rot + deg + 360) % 360;
+      it.ring = ringLL(rectRing(it.rect.cx, it.rect.cy, it.rect.w, it.rect.d, it.rect.rot));
+    } else if (it.levels?.length) { it.levels.forEach((l) => { l.ring = ringT(l.ring); }); syncLevelItem(it); }
+    else it.ring = ringT(it.ring);
+    for (const c of it.cuts || []) if (Array.isArray(c.ring)) c.ring = ringT(c.ring);
+    for (const g of it.garages || []) if (Array.isArray(g.ring)) g.ring = ringT(g.ring);
+    const sl = it.slope;
+    if (sl?.roof && Array.isArray(sl.roof.p) && Array.isArray(sl.roof.q)) sl.roof = { ...sl.roof, p: LL(sl.roof.p), q: LL(sl.roof.q) };
+    if (deg && Array.isArray(sl?.roadAz)) sl.roadAz = sl.roadAz.map(turn);
+    if (roofLine?.bid === b.id) roofLine = null; // 屋根の欄は、動かしたあとの棟の線を読み直す
+    for (const a of S.attach?.[b.id] || []) {
+      if (Array.isArray(a.ring)) a.ring = ringT(a.ring);
+      if (Array.isArray(a.auto?.c)) a.auto.c = LL(a.auto.c);
+      if (deg && Number.isFinite(a.dir)) a.dir = turn(a.dir);
+      if (deg && Number.isFinite(a.az)) a.az = turn(a.az);
+    }
+    if (deg) for (const w of S.windows?.[b.id] || []) if (Number.isFinite(w.az)) w.az = turn(w.az);
+    saveAtt(); if (deg) saveWin();
+    persist(b); C.applyHeights(); C.refreshAll();
   }
-  const move = (dx, dy) => transformSelected((xy, rect) => { if (rect) { rect.cx += dx; rect.cy += dy; return; } return xy.map(([x, y]) => [x + dx, y + dy]); });
-  const rotate = (deg) => transformSelected((xy, rect) => {
-    if (rect) { rect.rot = (rect.rot + deg + 360) % 360; return; }
-    const cx = xy.reduce((s, p) => s + p[0], 0) / xy.length, cy = xy.reduce((s, p) => s + p[1], 0) / xy.length;
-    const r = (-deg * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
-    return xy.map(([x, y]) => [cx + (x - cx) * c - (y - cy) * s, cy + (x - cx) * s + (y - cy) * c]);
-  });
+  const move = (dx, dy) => transformSelected((x, y) => [x + dx, y + dy]);
+  const rotate = (deg) => {
+    const xy = S.selected?.xy; if (!xy?.length || !Number.isFinite(deg)) return;
+    const cx = xy.reduce((t, p) => t + p[0], 0) / xy.length, cy = xy.reduce((t, p) => t + p[1], 0) / xy.length;
+    const r = (-deg * Math.PI) / 180, c = Math.cos(r), sn = Math.sin(r);
+    transformSelected((x, y) => [cx + (x - cx) * c - (y - cy) * sn, cy + (x - cx) * sn + (y - cy) * c], deg);
+  };
   document.querySelectorAll('[data-move]').forEach((btn) => btn.addEventListener('click', () => {
     const [dx, dy] = btn.dataset.move.split(',').map(Number); const step = Number($('moveStep').value);
     if (!(step > 0 && step <= 100)) { toast('移動量は0.01〜100mで入力してください'); return; }
@@ -978,7 +1001,7 @@ export function initFeatures(C) {
       h.addEventListener('change', () => {
         const v = Number(h.value);
         if (!(v >= 2 && v <= 10)) { toast('階の高さは2〜10mで入力してください'); h.value = String(lv.h); return; }
-        lv.h = v; syncLevelItem(a); persist(b); C.applyHeights(); C.refreshAll();
+        const h0 = a.H; lv.h = v; syncLevelItem(a); shiftRoof(a, a.H - h0); persist(b); C.applyHeights(); C.refreshAll();
       });
       const redraw = el('button', 'mini', '外周を描き直す'); redraw.type = 'button';
       redraw.addEventListener('click', () => { startDraw('relevel', b.id, null, { li: i, ref: a.levels.filter((_, k) => k !== i).map((x) => x.ring) }); });
@@ -989,7 +1012,7 @@ export function initFeatures(C) {
         const del = el('button', 'mini', 'この階を削除'); del.type = 'button';
         del.addEventListener('click', () => {
           a.levels.splice(i, 1);
-          if (a.levels.length === 1) { a.H = a.levels[0].h; a.ring = a.levels[0].ring; delete a.levels; a.floors = 1; } else syncLevelItem(a);
+          if (a.levels.length === 1) { a.H = a.levels[0].h; a.ring = a.levels[0].ring; delete a.levels; a.floors = 1; } else { const h0 = a.H; syncLevelItem(a); shiftRoof(a, a.H - h0); }
           persist(b); C.applyHeights(); C.refreshAll(); C.selectBuilding(b.id);
         });
         li.append(del);
@@ -1118,6 +1141,13 @@ export function initFeatures(C) {
     startDraw('garage', b.id, h, { porch, ref: [outline1F(b).map(([x, y]) => S.proj.toLL(x, y))] }); // 新しく追加
   });
   /** 階ごとの値から、建物全体の外周（1階）・高さ・階数をそろえる */
+  /** 階の高さを変えて建物の高さが dH 変わったら、屋根の軒・棟の高さ（地盤面から）も同じだけ上下させる */
+  function shiftRoof(a, dH) {
+    const rf = a.slope?.roof;
+    if (!rf || rf.type === 'flat' || !Number.isFinite(dH) || Math.abs(dH) < 0.005) return;
+    if (Number.isFinite(rf.eave)) rf.eave = Math.round((rf.eave + dH) * 100) / 100;
+    if (Number.isFinite(rf.ridge)) rf.ridge = Math.round((rf.ridge + dH) * 100) / 100;
+  }
   function syncLevelItem(a) { a.ring = a.levels[0].ring; a.H = Math.round(a.levels.reduce((t, l) => t + l.h, 0) * 100) / 100; a.floors = a.levels.length; delete a.rect; }
   $('levelAdd').addEventListener('click', () => {
     const b = S.selected; const a = b?.userItem; if (!a?.levels) return;
@@ -1886,7 +1916,7 @@ export function initFeatures(C) {
       const snap = snapPlacements(b.id); // 形を変えていない場所の窓・バルコニーは、同じ壁の同じ位置のまま
       if (dm.kind === 'relevel') a.levels[dm.li].ring = ring;
       else a.levels.push({ ring, h: a.levels[a.levels.length - 1].h });
-      syncLevelItem(a); persist(b); C.applyHeights(); C.refreshAll(); restorePlacements(snap); C.refreshAll(); C.selectBuilding(b.id);
+      { const h0 = a.H; syncLevelItem(a); shiftRoof(a, a.H - h0); } persist(b); C.applyHeights(); C.refreshAll(); restorePlacements(snap); C.refreshAll(); C.selectBuilding(b.id);
       toast(dm.kind === 'relevel' ? `${dm.li + 1}階の外周を描き直しました` : `${a.levels.length}階を追加しました`);
       return;
     }
@@ -2595,7 +2625,7 @@ export function initFeatures(C) {
   function editText(ed, b) {
     const parts = [];
     if (ed.deleted) parts.push('除外中');
-    if (Number.isFinite(ed.H)) { const org = S.basis === 'measured' && b.r.h != null ? b.r.h : b.lod1H; parts.push(`高さ ${ed.H.toFixed(1)}m（元 ${Number.isFinite(org) ? org.toFixed(1) : '—'}m）`); }
+    if (Number.isFinite(ed.H)) { const org = !b ? NaN : S.basis === 'measured' && b.r.h != null ? b.r.h : b.lod1H; /* 読み込んでいない範囲の建物（別の物件のまわり）は元の高さが分からない */ parts.push(`高さ ${ed.H.toFixed(1)}m（元 ${Number.isFinite(org) ? org.toFixed(1) : '—'}m）`); }
     if (ed.ring) parts.push('建て替え（形を変更）');
     if (ed.cuts?.length) parts.push(`一部の高さ ${ed.cuts.length}か所`);
     if ([1, 2, 3].includes(ed.slope?.kind)) parts.push('斜線あり'); else if (ed.slope === 0) parts.push('斜線なし');
@@ -2668,7 +2698,11 @@ export function initFeatures(C) {
       saveScen();
       if (S.scenario?.id !== sc.id) toast(`検討プラン「${sc.name}」に戻しました（その検討プランを選ぶと表示されます）`);
     }
-    if (t.windows) { S.windows[t.item.id] = t.windows; saveWin(); }
+    if (t.windows) { // 窓は、建物を戻した検討プランに入れる（いま選んでいる検討プランではなく）
+      if (t.kind === 'extra' || S.scenario?.id === t.scenId) S.windows[t.item.id] = t.windows;
+      else { const st = WS.all(); ((st.scopes ||= {})[t.scenId] ||= {})[t.item.id] = t.windows; }
+      saveWin();
+    }
     S.trash = S.trash.filter((x) => x !== t); saveTrash();
     C.applyHeights(); C.refreshAll(); renderScenList(); toast('建物を戻しました');
   }
@@ -2899,7 +2933,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=315`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=316`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2912,7 +2946,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=315`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=316`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3620,12 +3654,14 @@ export function initFeatures(C) {
     const t = $('winType').value in WIN_TYPES ? $('winType').value : 'haki';
     const ww = Number($('winW').value), wh = Number($('winHt').value);
     if (!okDim(ww) || !okDim(wh)) { toast('窓の幅・高さは0.2〜10mで入力してください'); return; }
-    const nw = { id: uid('w'), name: ($('winName').value || '').trim().slice(0, 20) || `${dirName(az)}の${WIN_TYPES[t].name}${list.length + 1}`, t, h, az, pos: Math.max(0, Math.min(100, pos || 50)), edge: null, ww, wh, flv: 2 };
+    const nw = { id: uid('w'), name: ($('winName').value || '').trim().slice(0, 20) || `${dirName(az)}の${WIN_TYPES[t].name}${list.length + 1}`, t, h, az, pos: Math.max(0, Math.min(100, Number.isFinite(pos) ? pos : 50)), edge: null, ww, wh, flv: 2 };
     setWinWall(nw, wv);
     if (nw.gar) { const pw = porchWalls(b, null).find((x) => x.gi === nw.gar.gi && x.ei === nw.gar.ei); if (pw) { nw.az = Math.round(pw.az); if (!($('winName').value || '').trim()) nw.name = `${garLabel(b, pw.gi)}の${WIN_TYPES[t].name}`; } }
+    // 階ごとの建物に最初の窓を付けるとき：今の床の高さを「前回の床の高さ」として覚える（付けた直後に、初期値の床の高さから付け直されて窓がずれないように）
+    if (b.levelParts?.length && !S.viewOnly && !Object.values(WS.all().scopes || {}).some((sc) => sc?.[b.id]?.length)) { (FLS.last ||= {})[b.id] = lvOf(b).slice(); save(FLV_KEY, FLS); }
     list.push(nw);
     $('winName').value = ''; winHlOn = false; saveWin();
-    save(WIN_LAST_KEY, { az, t, top: Number($('winTop').value), pos: Math.max(0, Math.min(100, pos || 50)), f: winFloor });
+    save(WIN_LAST_KEY, { az, t, top: Number($('winTop').value), pos: Math.max(0, Math.min(100, Number.isFinite(pos) ? pos : 50)), f: winFloor });
     renderWindows(); C.scheduleDraw();
   });
   // 階のボタン：窓の種類に合った中心の高さを入れる。種類を変えたときも、今の階のまま高さを合わせる
@@ -3767,7 +3803,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=315`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=316`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -4267,7 +4303,7 @@ export function initFeatures(C) {
     const redNote = el('div', 'heat-sub');
     const syncRed = () => { redNote.textContent = `新築の固定資産税の軽減（1/2）：${redYears()}年（${redWhy()}）${v.taika && floors < 3 ? `。準耐火でも${floors}階建ては軽減が延びません（3階建以上だけ）` : ''}。中古は軽減なし`; };
     { const lab = chk('taika', '準耐火建築物（耐火を含む）'); lab.querySelector('input').addEventListener('change', syncRed); row().append(lab); box.append(redNote); syncRed(); }
-    row().append(chk('after1981', '1981年6月以降の新築（中古の建築年割引）'), chk('shindan', '耐震診断・耐震基準適合証明書あり'));
+    row().append(chk('after1981', '1981年6月以降の新築（中古の建築年割引。新築はいつも対象）'), chk('shindan', '耐震診断・耐震基準適合証明書あり'));
     row().append(inp('fireAmt', '火災保険の保険金額 ', '万円（空欄・0は建物価格。地震保険はこの50%）'));
     FR = evRow('fire', '火災保険料 年 ', () => `自動＝延床面積${(env.fa || 0).toFixed(1)}㎡×${FIRE_RATE[v.struct === 'i' ? 'i' : 'ro'].toLocaleString()}円（${v.struct === 'i' ? 'T構造：準耐火・省令準耐火' : 'H構造：木造'}。東京都・木造戸建て・家財500万円・水災込み、5年契約を1年あたりにした相場。地震保険を除く）`, 'fireManual', '円');
     recalc();
@@ -4351,8 +4387,8 @@ export function initFeatures(C) {
           q: { perim: r1(q.perim), eave: r1(q.eave), floors },
         };
         wnd.document.open(); wnd.document.write(buildA3Html(d, m)); wnd.document.close();
-        msg.textContent = '新しいタブに資料を出しました。';
-      } catch (e) { console.error(e); msg.textContent = '資料を作れませんでした'; try { wnd.document.body.textContent = '資料を作れませんでした'; } catch { /* 閉じられた */ } }
+        msg.textContent = '新しいタブに資料を出しました。'; toast('新しいタブにA3資料を出しました'); // 途中の描き直しで入力欄が作り直されるため、画面下の知らせにも出す
+      } catch (e) { console.error(e); msg.textContent = '資料を作れませんでした'; toast('A3資料を作れませんでした'); try { wnd.document.body.textContent = '資料を作れませんでした'; } catch { /* 閉じられた */ } }
     });
   }
   /** スライダーと数字を横に並べる */
@@ -5025,7 +5061,7 @@ export function initFeatures(C) {
       // 建物の画面上の範囲（地面の外周＋高さの分だけ上に）
       const pts = ll.map((q) => map.project(q));
       const c0 = map.unproject([cw / 2, ch / 2]), c1 = map.unproject([cw / 2 + 100, ch / 2]);
-      const mPerPx = (S.proj.toXY(c1.lng, c1.lat)[0] - S.proj.toXY(c0.lng, c0.lat)[0]) / 100 || 0.1;
+      const q0 = S.proj.toXY(c0.lng, c0.lat), q1 = S.proj.toXY(c1.lng, c1.lat), mPerPx = Math.hypot(q1[0] - q0[0], q1[1] - q0[1]) / 100 || 0.1; // 地図を回していても正しい長さになるよう、東西・南北の両方から求める
       const up = (hM / Math.abs(mPerPx)) * Math.sin((map.getPitch() * Math.PI) / 180) * 1.05;
       let x0 = Math.min(...pts.map((q) => q.x)), x1 = Math.max(...pts.map((q) => q.x)), y0 = Math.min(...pts.map((q) => q.y)) - up, y1 = Math.max(...pts.map((q) => q.y));
       const mx = (x1 - x0) * 0.45 + 30, my = (y1 - y0) * 0.25 + 20; x0 -= mx; x1 += mx; y0 -= my; y1 += my;
@@ -5062,7 +5098,7 @@ export function initFeatures(C) {
     x.restore(); x.fillStyle = '#c8102e'; x.font = 'bold 12px sans-serif'; x.textAlign = 'center'; x.fillText('N', 34, 26);
     // 縮尺
     const c0 = map.unproject([cw / 2, ch / 2]), c1 = map.unproject([cw / 2 + 100, ch / 2]);
-    const mPer100 = S.proj.toXY(c1.lng, c1.lat)[0] - S.proj.toXY(c0.lng, c0.lat)[0];
+    const q0 = S.proj.toXY(c0.lng, c0.lat), q1 = S.proj.toXY(c1.lng, c1.lat), mPer100 = Math.hypot(q1[0] - q0[0], q1[1] - q0[1]) || 1; // 地図を回していても正しい長さになるように
     const nice = [5, 10, 20, 25, 50, 100, 200, 250, 500].find((v) => (v / mPer100) * 100 >= 70) || 500;
     const px = (nice / mPer100) * 100;
     x.fillStyle = 'rgba(255,255,255,.9)'; x.fillRect(10, ch - 34, px + 20, 26);

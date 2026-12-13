@@ -409,5 +409,24 @@ function convexHullRef(pts) {
 }
   { const L = A3.loanOf({ amount: 40e6, rate: 3.85, years: 35, cat: 'zeh' }); check('A3 ローン 4,000万円・3.85%・35年は毎月約17.4万円', Math.abs(L.pay - 174000) < 1500, L.pay); check('A3 ローン減税 ZEH新築は13年・3,500万円まで', L.dy === 13 && L.lim === 35e6 && L.deduct[0] === Math.round(Math.min(35e6, 40e6) * 0.007) && L.deduct[13] === 0, L.deduct[0]); }
   { const L = A3.loanOf({ amount: 30e6, rate: 1.5, years: 35, cat: 'other', used: true }); check('A3 ローン減税 中古その他は10年・2,000万円', L.dy === 10 && L.lim === 20e6 && L.deduct[9] > 0 && L.deduct[10] === 0); }
+  { // 計算の年数（50年）より長いローンでも合計が数字になる（以前は51年以上で NaN）
+    const L = A3.loanOf({ amount: 40e6, rate: 1.5, years: 60, cat: 'zeh' });
+    check('A3 ローン 60年でも利息は50年分の数字', L.interest.length === 50 && L.interest.every(Number.isFinite), L.interest.length);
+    const q = { perim: 30, eave: 6, floors: 2, wall: 150, roof: 60, sloped: true, bal: 5, winPerim: 40, corner: 20 };
+    const m = A3.computeMoney({ kind: 'new', q, fa: 100, landArea: 80, rosenka: 400000, loan: { amount: 40e6, rate: 1.5, years: 60, cat: 'zeh' }, buy: [] });
+    check('A3 ローン 60年でも総計が数字', Number.isFinite(m.total) && Number.isFinite(m.LN), m.total);
+    // 建て替えの目安の何年前まで修繕・交換を入れるかは REBUILD_GAP（5年）。資料の注記も同じ年数で書く
+    const u = A3.computeMoney({ kind: 'used', age0: 30, rebuildAge: 50, lastPaint: 25, lastWet: 25, lastWater: 25, q, buy: [] });
+    check('A3 設備の交換は建て替えの5年前まで', u.equip.every((e) => e.ys.every((y) => 50 - (30 + y) >= A3.REBUILD_GAP)) && u.equip.some((e) => e.ys.includes(15)));
+    const html = A3.buildA3Html({ wins: [], dayNames: [], monthly: Array.from({ length: 12 }, (_, k) => ({ mo: k + 1, cost: 0 })), loss: [], lossTot: 1, lossMax: 1, envTotal: 1, ua: 0.5, buy: [], badges: [], q: { perim: 30, eave: 6, floors: 2 }, optNote: '', price: '<img src=x onerror=alert(1)>', perfLine: '', gradeName: '', fileTitle: 't', sub: '', staff: '', date: '' }, m);
+    check('A3 注記の年数は計算と同じ', html.includes(`まで${A3.REBUILD_GAP}年を切ってから`) && !html.includes('10年を切って'));
+    check('A3 電気の単価は数字だけを出す', !html.includes('<img src=x'));
+    check('A3 毎月の返済は万円・小数1桁', /毎月 約\d+\.\d万円/.test(html));
+    // 新築は建築年割引（10%）の対象
+    const qn = A3.quakeOf({ fireAmt: 20e6, struct: 'ro', used: false });
+    check('A3 地震保険 新築は建築年割引', qn.disc === 0.1 && qn.year === Math.round(41100 * 0.9), qn.year);
+    const qu = A3.quakeOf({ fireAmt: 20e6, struct: 'ro', used: true, after1981: false });
+    check('A3 地震保険 1981年5月以前の中古は割引なし', qu.disc === 0 && qu.year === 41100, qu.year);
+  }
 console.log(`\n結果: OK ${ok} / NG ${ng}`);
 process.exit(ng ? 1 : 0);
