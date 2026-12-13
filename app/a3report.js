@@ -22,6 +22,7 @@ export const A3_UNIT = {
   roofReplace: 24000, // 屋根葺き替え（既存の撤去・処分込み）円/㎡（仮。カバー工法の1.5倍）
   wallCover: 18000, // 外壁カバー工法（金属サイディング）円/㎡（仮）
   wallReplace: 27000, // 外壁張り替え（既存の撤去・処分込み）円/㎡（仮。カバー工法の1.5倍）
+  kawaraFix: 300000, // 瓦屋根の点検・補修（棟の積み直し・漆喰・ずれ直し）1式（仮）
   kitchen: 1000000, // キッチンの交換（築20年ごと）
   bath: 1500000, // 浴室（ユニットバス）の交換（築20年ごと）
   senmen: 150000, // 洗面化粧台の交換（築15年ごと）
@@ -34,14 +35,14 @@ export const A3_CYCLE = 15; // 給湯器の交換の周期（年）・外装の�
 // 外壁材・屋根材ごとのメンテナンスの周期（当社の設定。単価の欄で直せる）。paint：塗装するか、seal：外壁の目地のシーリングがあるか
 export const WALL_MAT = {
   siding: { name: '窯業系サイディング', cyc: 15, paint: true, seal: true, renew: { age: 30, to: 'metal' } },
-  metal: { name: '金属系サイディング（ガルバリウム鋼板）', cyc: 20, paint: true, seal: true },
+  metal: { name: '金属系サイディング（ガルバリウム鋼板）', cyc: 20, paint: true, seal: false }, // 板どうしは嵌合で、シーリングは窓まわりだけ
   nuri: { name: '塗り壁（モルタル・左官仕上げ）', cyc: 12, paint: true, seal: false },
   tile: { name: 'タイル', cyc: 15, paint: false, seal: true },
 };
 export const ROOF_MAT = {
   slate: { name: '化粧スレート', cyc: 15, paint: true, renew: { age: 30, to: 'galva' } },
   galva: { name: 'ガルバリウム鋼板', cyc: 20, paint: true },
-  kawara: { name: '陶器瓦', cyc: 0, paint: false }, // 塗装しない（周期0＝修繕なしとして数える）
+  kawara: { name: '陶器瓦', cyc: 20, paint: false, fix: true }, // 塗装はしないが、棟・漆喰・ずれの点検と補修を数える（周期0にすると修繕なし）
 };
 export const RENEW_NAME = { cover: ['カバー工法', 'カバー工法'], replace: ['張り替え', '葺き替え'] }; // [外壁, 屋根]
 const ALIGN = 3; // 片方の工事のときに、もう片方も周期まで3年以内ならまとめて行う
@@ -132,6 +133,9 @@ export function partItems(q, u, opt, part, matKey, act) {
     else if (act === 'renew') {
       if (opt.roofScaf) it.push(['屋根足場', '屋根の面積', q.roof, '㎡', u.roofScaf]);
       it.push([`屋根の${RENEW_NAME[method][1]}（ガルバリウム鋼板）`, `屋根の面積${method === 'replace' ? '（既存の撤去・処分込み）' : '（ルーフィング込み）'}`, q.roof, '㎡', method === 'replace' ? u.roofReplace : u.roofCover]);
+    } else if (rm.fix) {
+      if (opt.roofScaf) it.push(['屋根足場', '屋根の面積', q.roof, '㎡', u.roofScaf]);
+      it.push(['瓦屋根の点検・補修', '棟・漆喰・ずれ直し 1式', 1, '式', u.kawaraFix]);
     } else if (rm.paint) {
       if (opt.roofScaf) it.push(['屋根足場', '屋根の面積', q.roof, '㎡', u.roofScaf]);
       it.push(['高圧洗浄（屋根）', '屋根の面積', q.roof, '㎡', u.wash], ['屋根塗装（タスペーサー含む）', '屋根の面積（勾配どおり）', q.roof, '㎡', u.roof]);
@@ -152,14 +156,14 @@ export function repairItems(q, u = A3_UNIT, opt = {}) {
  *  片方の工事のときに、もう片方も3年以内に時期が来るならまとめて行う（足場1回）。[{ y, w, r, wMat, rMat }]（w・r は 'paint'・'renew'・null） */
 export function exteriorPlan(age0, last, mats, o = {}, Y = A3_YEARS) {
   const ev = []; let lw = last.w ?? 0, lr = last.r ?? 0, wMat = mats.w, rMat = mats.r;
-  // 更新（カバー工法・張り替え）したあとも、塗装の周期は更新前と同じ（例：15年ごと→築30年で更新→築45年で塗装）
-  const wC = () => o.cW || WALL_MAT[mats.w]?.cyc || 15;
-  const rC = () => (o.flat ? wC() : o.cR != null ? o.cR : (ROOF_MAT[mats.r]?.cyc ?? 15));
+  // 更新（カバー工法・張り替え）したあとの塗装の周期は、更新後の材料（金属サイディング・ガルバリウム鋼板）の周期。手で入れた周期は元の材料の間だけ使う
+  const wC = () => (wMat === mats.w && o.cW ? o.cW : WALL_MAT[wMat]?.cyc || 15);
+  const rC = () => (o.flat ? wC() : rMat === mats.r && o.cR != null ? o.cR : (ROOF_MAT[rMat]?.cyc ?? 15));
   const wRen = () => (o.renew !== false && WALL_MAT[wMat]?.renew ? (wMat === mats.w && o.wRenewAge ? o.wRenewAge : WALL_MAT[wMat].renew.age) : Infinity);
   const rRen = () => (o.renew !== false && !o.flat && ROOF_MAT[rMat]?.renew ? (rMat === mats.r && o.rRenewAge ? o.rRenewAge : ROOF_MAT[rMat].renew.age) : Infinity);
   const roofOn = () => o.hasRoof && (o.flat || rC() > 0 || rRen() < Infinity);
-  // 塗装の時期に、次の塗装までに更新の築年数が来るなら、塗装せずにその時に更新する
-  const need = (a, lastA, cyc, ren, slack) => (a >= ren - slack ? 'renew' : cyc > 0 && a - lastA >= cyc - slack ? (a + cyc > ren ? 'renew' : 'paint') : null);
+  // 塗装の時期でも、更新の築年数まで周期の半分以下なら塗装せずに更新を待つ（更新は決めた築年数に行い、前倒ししない）
+  const need = (a, lastA, cyc, ren, slack) => (a >= ren - slack ? 'renew' : cyc > 0 && a - lastA >= cyc - slack ? (ren - a <= cyc / 2 ? null : 'paint') : null);
   for (let y = 1; y <= Y; y++) {
     const a = age0 + y;
     const dw = need(a, lw, wC(), wRen(), 0), dr = roofOn() ? need(a, lr, rC(), rRen(), 0) : null;
@@ -412,6 +416,6 @@ ${m.used && m.soon ? `<div class="k2" style="color:#C0392B">購入後すぐ必�
 <h3>修繕費（外装の数量は建物の形から計算。建て替えの目安 築${m.rebuildAge}年）${m.used ? `　築${m.age0}年：${esc(d.histNote)}` : ''}</h3>
 <table class="rep"><colgroup><col style="width:44%"><col style="width:26%"><col style="width:14%"><col style="width:16%"></colgroup><tr><th>工事</th><th>時期</th><th class="r">1回の金額</th><th class="r">${m.Y}年の計</th></tr>${rep}</table>${ren}
 <h3>ランニングコスト（毎年かかるお金）</h3><table><tr><th>項目</th><th>計算のもと</th><th class="r">1年目</th><th class="r nw">${m.N}年の計</th><th class="r nw">${m.Y}年の計</th></tr>${run}</table>
-<p class="note">数量はこの建物の形（販売チラシをもとに作成）から計算しています（外周${d.q.perim.toFixed(1)}m・軒の高さ${d.q.eave.toFixed(1)}m・${d.q.floors}階建て）。単価は当社が取った2026年の見積もりから。${d.optNote}周期は外壁材・屋根材ごとの当社の目安で、3年以内に重なる工事は足場1回にまとめています。設備の交換の単価は相場から出した当社の目安です。建て替えの目安（築${m.rebuildAge}年）まで${REBUILD_GAP}年を切ってからの修繕・交換と、それより後の修繕・交換は入れていません。${m.used ? '中古は周期を過ぎた工事を「購入後すぐ」に入れています。' : ''}固定資産税・都市計画税は当社の資金計画シミュレーションと同じ計算（東京23区。建物の評価額は入力がなければ延床面積×10.7万円×木造の経年減点補正率÷0.8（築1年で10.7万円/㎡））で、実際の税額は都税事務所の評価で決まります。地震保険は財務省の基本料率（東京都、令和4年10月以降）で、長期契約の割引は含みません。物価の上昇（インフレ）による電気代・保険料・税額・工事費の値上がりは見込んでいません。</p>
+<p class="note">数量はこの建物の形（販売チラシをもとに作成）から計算しています（外周${d.q.perim.toFixed(1)}m・軒の高さ${d.q.eave.toFixed(1)}m・${d.q.floors}階建て）。単価は当社が取った2026年の見積もりから。${d.optNote}周期は外壁材・屋根材ごとの当社の目安で、3年以内に重なる工事は足場1回にまとめています。設備の交換の単価は相場から出した当社の目安です。建て替えの目安（築${m.rebuildAge}年）まで${REBUILD_GAP}年を切ってからの修繕・交換と、それより後の修繕・交換は入れていません。${m.used ? '中古は周期を過ぎた工事を「購入後すぐ」に入れています。' : ''}固定資産税・都市計画税は当社の資金計画シミュレーションと同じ計算（東京23区。建物の評価額は入力がなければ延床面積×10.7万円×木造の経年減点補正率÷0.8（築1年で10.7万円/㎡））で、実際の税額は都税事務所の評価で決まります。地震保険は財務省の基本料率（東京都、令和4年10月以降）で、長期契約の割引は含みません。修繕費に、付帯部（雨どい・軒天など）の塗装・防蟻処理・内装・エアコンの交換は含みません。物価の上昇（電気代・保険料・税額・工事費）は見込んでいません。</p>
 </section></div></div></body></html>`;
 }

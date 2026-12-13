@@ -394,11 +394,16 @@ function convexHullRef(pts) {
   const q = { perim: 36, eave: 6, floors: 3, wall: 180, roof: 60, sloped: true, bal: 3.6, lowerRoof: 0, winPerim: 50, corner: 36 };
   const m = computeMoney({ kind: 'custom', q, landVal: 28e6, bldVal: 14e6, newRed: 5, fire: 45000, elec: 49600, fireAmt: 28e6, struct: 'ro', seismic: 'g3', buy: [] });
   check('A3 外装1回あたり（見本と同じ）', m.pack === 2299924, m.pack); // 防護管・目隠しボードの初期値を0円にした（以前の見本は各3万円で2365924）
-  check('A3 新築は15年目・30年目・45年目', JSON.stringify(m.ev.map((e) => e.y)) === '[15,30,45]');
+  check('A3 新築は15年目に塗装・30年目に更新（更新後は金属の20年周期なので45年目の塗装はない）', JSON.stringify(m.ev.map((e) => e.y)) === '[15,30]');
   const u = computeMoney({ kind: 'used', age0: 18, lastPaint: 0, lastRoof: 0, lastWater: 10, q, landVal: 0, bldVal: 0, fire: 0, elec: 0, buy: [] });
   check('A3 中古の時期を過ぎた修繕は1年目', u.ev[0].y === 1 && u.soon === u.ev[0].cost + u.equip.reduce((t, q2) => t + (q2.ys[0] === 1 ? q2.amt : 0), 0) && JSON.stringify(u.wy) === '[7,22]', JSON.stringify(u.ev));
   check('A3 外壁12年・屋根20年は別の回', JSON.stringify(exteriorPlan(0, { w: 0, r: 0 }, { w: 'nuri', r: 'galva' }, { hasRoof: true }, 35).map((e) => [e.y, e.w, e.r])) === JSON.stringify([[12, 'paint', null], [20, null, 'paint'], [24, 'paint', null]]));
-  check('A3 スレート・サイディングは築30年でまとめて更新', JSON.stringify(exteriorPlan(0, { w: 0, r: 0 }, { w: 'siding', r: 'slate' }, { hasRoof: true }).map((e) => [e.y, e.w, e.r])) === JSON.stringify([[15, 'paint', 'paint'], [30, 'renew', 'renew'], [45, 'paint', 'paint']]));
+  check('A3 スレート・サイディングは築30年でまとめて更新', JSON.stringify(exteriorPlan(0, { w: 0, r: 0 }, { w: 'siding', r: 'slate' }, { hasRoof: true }).map((e) => [e.y, e.w, e.r])) === JSON.stringify([[15, 'paint', 'paint'], [30, 'renew', 'renew'], [50, 'paint', 'paint']]));
+  check('A3 周期を12年にしても更新は築30年（前倒ししない）', JSON.stringify(exteriorPlan(0, { w: 0, r: 0 }, { w: 'siding', r: 'slate' }, { hasRoof: true, cW: 12, cR: 12 }).map((e) => [e.y, e.w, e.r])) === JSON.stringify([[12, 'paint', 'paint'], [30, 'renew', 'renew'], [50, 'paint', 'paint']]));
+  check('A3 塗装が大きく遅れている中古は、更新を待たずに塗装', exteriorPlan(17, { w: 0, r: 0 }, { w: 'siding', r: 'slate' }, { hasRoof: true })[0].w === 'paint');
+  { const qk = { perim: 30, eave: 6, floors: 2, wall: 150, roof: 60, sloped: true, bal: 0, winPerim: 40, corner: 20 }; const mk = computeMoney({ kind: 'custom', q: qk, opt: { wallMat: 'metal', roofMat: 'kawara' }, landVal: 0, bldVal: 0, fire: 0, elec: 0, buy: [] });
+    check('A3 陶器瓦は20年ごとに点検・補修を数える', mk.ev.some((e) => e.r) && mk.items.some((x) => x.name === '瓦屋根の点検・補修' && x.amt === 300000));
+    check('A3 金属サイディングのシーリングは窓まわりだけ', mk.items.find((x) => x.name === 'シーリング打替え').qty === 40); }
   check('A3 中古築30年は購入後すぐ更新', computeMoney({ kind: 'used', age0: 30, lastPaint: 15, lastRoof: 15, q, landVal: 0, bldVal: 0, fire: 0, elec: 0, buy: [] }).ev[0].w === 'renew');
   check('A3 外壁15年・屋根15年は一緒', exteriorPlan(0, { w: 0, r: 0 }, { w: 'siding', r: 'slate' }, { hasRoof: true, renew: false }).every((e) => e.w && e.r));
   check('A3 dueYears', JSON.stringify(dueYears(18, 10)) === '[7,22,37]');
