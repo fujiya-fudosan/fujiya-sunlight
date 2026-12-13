@@ -5,8 +5,8 @@
 export const A3_UNIT = {
   scaf: 700, // 足場（養生ネット含む）円/㎡
   scaf3: 250, // 3階建ての足場追加 円/㎡
-  guard: 30000, // 防護管 1式
-  board: 30000, // 目隠しボード 1式
+  guard: 0, // 防護管 1式（初期値0円。必要なときは単価の欄で入れる）
+  board: 0, // 目隠しボード 1式（初期値0円）
   road: 40000, // 道路使用許可 1式
   man: 20000, // ガードマン 円/人
   roofScaf: 700, // 屋根足場 円/㎡
@@ -109,7 +109,7 @@ export function partItems(q, u, opt, part, matKey, act) {
     const scaf = (q.perim + 8) * (q.eave + 1);
     it.push(['足場（養生ネット含む）', '（外周＋8m）×（軒高＋1m）', scaf, '㎡', u.scaf]);
     if (q.floors >= 3) it.push(['3階建ての足場追加', '足場と同じ面積', scaf, '㎡', u.scaf3]);
-    it.push(['防護管・目隠しボード', '1式ずつ', 2, '式', (u.guard + u.board) / 2]);
+    if (u.guard + u.board > 0) it.push(['防護管・目隠しボード', '1式ずつ', 2, '式', (u.guard + u.board) / 2]); // 両方0円なら行を出さない
     if (opt.road && opt.men > 0) it.push(['道路使用許可・ガードマン', `許可1式＋ガードマン${opt.men}人`, 1, '式', u.road + u.man * opt.men]);
     else if (opt.road) it.push(['道路使用許可', '1式', 1, '式', u.road]);
     else if (opt.men > 0) it.push(['ガードマン', `${opt.men}人`, opt.men, '人', u.man]);

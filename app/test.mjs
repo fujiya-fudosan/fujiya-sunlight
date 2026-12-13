@@ -393,7 +393,7 @@ function convexHullRef(pts) {
   
   const q = { perim: 36, eave: 6, floors: 3, wall: 180, roof: 60, sloped: true, bal: 3.6, lowerRoof: 0, winPerim: 50, corner: 36 };
   const m = computeMoney({ kind: 'custom', q, landVal: 28e6, bldVal: 14e6, newRed: 5, fire: 45000, elec: 49600, fireAmt: 28e6, struct: 'ro', seismic: 'g3', buy: [] });
-  check('A3 外装1回あたり（見本と同じ）', m.pack === 2365924, m.pack);
+  check('A3 外装1回あたり（見本と同じ）', m.pack === 2299924, m.pack); // 防護管・目隠しボードの初期値を0円にした（以前の見本は各3万円で2365924）
   check('A3 新築は15年目・30年目・45年目', JSON.stringify(m.ev.map((e) => e.y)) === '[15,30,45]');
   const u = computeMoney({ kind: 'used', age0: 18, lastPaint: 0, lastRoof: 0, lastWater: 10, q, landVal: 0, bldVal: 0, fire: 0, elec: 0, buy: [] });
   check('A3 中古の時期を過ぎた修繕は1年目', u.ev[0].y === 1 && u.soon === u.ev[0].cost + u.equip.reduce((t, q2) => t + (q2.ys[0] === 1 ? q2.amt : 0), 0) && JSON.stringify(u.wy) === '[7,22]', JSON.stringify(u.ev));
