@@ -18,10 +18,10 @@ export const A3_UNIT = {
   bal: 8800, // バルコニー・屋上の防水（ウレタン）円/㎡
   waste: 40000, // 産業廃棄物処理 1式
   keihi: 10, // 諸経費 %
-  roofCover: 14000, // 屋根カバー工法（ガルバリウム鋼板・ルーフィング込み）円/㎡（相場から出した仮の単価）
-  roofReplace: 18000, // 屋根葺き替え（既存の撤去・処分込み）円/㎡（仮）
-  wallCover: 16000, // 外壁カバー工法（金属サイディング）円/㎡（仮）
-  wallReplace: 20000, // 外壁張り替え（既存の撤去・処分込み）円/㎡（仮）
+  roofCover: 18000, // 屋根カバー工法（ガルバリウム鋼板・ルーフィング込み）円/㎡（相場から出した仮の単価）
+  roofReplace: 27000, // 屋根葺き替え（既存の撤去・処分込み）円/㎡（仮。カバー工法の1.5倍）
+  wallCover: 20000, // 外壁カバー工法（金属サイディング）円/㎡（仮）
+  wallReplace: 30000, // 外壁張り替え（既存の撤去・処分込み）円/㎡（仮。カバー工法の1.5倍）
   kitchen: 1000000, // キッチンの交換（築20年ごと）
   bath: 1500000, // 浴室（ユニットバス）の交換（築20年ごと）
   senmen: 150000, // 洗面化粧台の交換（築15年ごと）
@@ -348,14 +348,14 @@ export function buildA3Html(d, m) {
   const sumC = (a) => a.reduce((t, e) => t + e.cost, 0);
   const row = (name, note, ys, one, tot) => `<tr${m.used && ys[0] === 1 ? ' class="soonrow"' : ''}><td>${name}${note ? `<span class="sm">　${note}</span>` : ''}</td><td class="sm">${ys.length ? ys.map(yl).join('・') : `${m.Y}年内なし`}</td><td class="r nw">${one ? yen(one) : '—'}</td><td class="r nw"><b>${tot ? `約${man(tot)}万円` : '—'}</b></td></tr>`;
   let rep = '';
-  rep += row('外装の塗装', `${m.cW}年ごと。足場・塗装・シーリング・防水込み`, paintEv.map((e) => e.y), paintEv[0]?.cost || m.pack, sumC(paintEv));
-  if (renEv.length || m.both) rep += row(`外装の更新（${RN[0]}${RN[1] !== RN[0] ? `・${RN[1]}` : ''}）`, `築${m.rRenAge || m.wRenAge}年が目安。足場込み`, renEv.map((e) => e.y), renEv[0]?.cost, sumC(renEv));
+  rep += row('外壁・屋根の塗装', `${m.cW}年ごと。足場・塗装・シーリング・防水込み`, paintEv.map((e) => e.y), paintEv[0]?.cost || m.pack, sumC(paintEv));
+  if (renEv.length || m.both) rep += row(`外壁・屋根の更新（${RN[0]}${RN[1] !== RN[0] ? `／${RN[1]}` : ''}）`, `築${m.rRenAge || m.wRenAge}年が目安。足場込み`, renEv.map((e) => e.y), renEv[0]?.cost, sumC(renEv));
   for (const q2 of m.equip) rep += row(q2.name + (q2.n > 1 ? ` ×${q2.n}台` : ''), `${q2.cyc}年ごと`, q2.ys, q2.amt, q2.amt * q2.ys.length);
   rep += `<tr class="tot"><td colspan="3">修繕費の合計（${m.N}年 約${man(m.R35)}万円）</td><td class="r nw"><b>約${man(m.R)}万円</b></td></tr>`;
   let ren = '';
   if (m.both) {
     const B = m.both, rows = B.cover.items.map((x, k) => [x, B.replace.items[k]]);
-    ren = `<div class="sm">外装の更新は「${m.renMethod === 'replace' ? '張り替え・葺き替え' : 'カバー工法'}」で計算。更新の単価は相場から出した仮の値です。</div>`;
+    ren = `<div class="sm">外壁・屋根の更新は「${m.renMethod === 'replace' ? '張り替え・葺き替え' : 'カバー工法'}」で計算。更新の単価は相場から出した仮の値です。</div>`;
   }
   const q = m.quake;
   const runRows = [
