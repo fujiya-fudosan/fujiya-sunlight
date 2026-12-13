@@ -423,6 +423,7 @@ function convexHullRef(pts) {
     { const base = { wins: [], dayNames: [], monthly: Array.from({ length: 12 }, (_, k) => ({ mo: k + 1, cost: 0 })), loss: [], lossTot: 1, lossMax: 1, envTotal: 1, ua: 0.5, buy: [], badges: [], q: { perim: 30, eave: 6, floors: 2 }, optNote: '', price: 32, perfLine: '', gradeName: '', fileTitle: 't', sub: '', staff: '', date: '' };
       const h2 = A3.buildA3Html({ ...base, cond: { tH: 20, tC: 27, copH: 4, copC: 4, h1: 11, h2: 4, c1: 6, c2: 9 } }, m);
       check('A3 冷暖房費の前提（設定温度・COP・期間）を書く', h2.includes('設定温度は暖房20℃・冷房27℃') && h2.includes('COPは暖房4・冷房4') && h2.includes('暖房11〜4月・冷房6〜9月') && h2.includes('家全体を冷暖房'));
+      check('A3 UA値は概算と書く', h2.includes('概算UA値') && !/[^算]UA値/.test(h2));
       check('A3 前提の値は数字だけを出す', !A3.buildA3Html({ ...base, cond: { tH: '<b>x', tC: 27 } }, m).includes('<b>x')); }
     check('A3 電気の単価は数字だけを出す', !html.includes('<img src=x'));
     check('A3 毎月の返済は万円・小数1桁', /毎月 約\d+\.\d万円/.test(html));
@@ -431,6 +432,16 @@ function convexHullRef(pts) {
     check('A3 地震保険 新築は建築年割引', qn.disc === 0.1 && qn.year === Math.round(41100 * 0.9), qn.year);
     const qu = A3.quakeOf({ fireAmt: 20e6, struct: 'ro', used: true, after1981: false });
     check('A3 地震保険 1981年5月以前の中古は割引なし', qu.disc === 0 && qu.year === 41100, qu.year);
+  }
+  { // ガラスの入射角特性
+    const { glassAngle, GLASS_DIFFUSE } = await import('./sun.js');
+    const g = (deg) => glassAngle(Math.cos((deg * Math.PI) / 180));
+    check('ガラスの入射角：正面は1、真横は0', Math.abs(g(0) - 1) < 1e-3 && g(90) < 1e-9);
+    check('ガラスの入射角：60°で約0.89、80°で約0.47', Math.abs(g(60) - 0.89) < 0.01 && Math.abs(g(80) - 0.47) < 0.01, [g(60), g(80)]);
+    let ok2 = true; for (let d = 0; d < 90; d++) if (g(d + 1) > g(d) + 1e-9) ok2 = false;
+    check('ガラスの入射角：斜めになるほど小さくなる', ok2);
+    let sInt = 0; const n = 20000; for (let k = 0; k < n; k++) { const t = ((k + 0.5) / n) * Math.PI / 2; sInt += glassAngle(Math.cos(t)) * Math.cos(t) * Math.sin(t) * (Math.PI / 2 / n); }
+    check('ガラスの入射角：散乱光の値は同じ式の全方向の平均', Math.abs(2 * sInt - GLASS_DIFFUSE) < 0.002, 2 * sInt);
   }
 console.log(`\n結果: OK ${ok} / NG ${ng}`);
 process.exit(ng ? 1 : 0);
