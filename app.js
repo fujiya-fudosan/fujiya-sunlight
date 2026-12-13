@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=315';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=315';
-import { initFeatures, noteSaved } from './features.js?v=315';
-import { createView3D, RADIUS_3D } from './view3d.js?v=315';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=326';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=326';
+import { initFeatures, noteSaved } from './features.js?v=326';
+import { createView3D, RADIUS_3D } from './view3d.js?v=326';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -232,6 +232,7 @@ map.on('mousemove', (e) => {
 // ---------- 対象地点の設定と建物の読み込み ----------
 const inArea = (lat, lng) => lat > 35.4 && lat < 36.0 && lng > 139.4 && lng < 140.1;
 
+let targetSeq = 0;
 async function setTarget(lat, lng, info = {}) {
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || !inArea(lat, lng)) { toast('東京23区周辺の地点を指定してください'); return; }
   S.target = { lat, lng, name: info.name || '対象物件', address: info.address || '', id: info.id || '' };
@@ -242,19 +243,23 @@ async function setTarget(lat, lng, info = {}) {
   targetMarker.setLngLat([lng, lat]).addTo(map);
   if (info.jump) map.jumpTo({ center: [lng, lat], zoom: Math.max(map.getZoom(), 17.3), padding: mapPadding() });
   else if (!info.keepView) map.easeTo({ center: [lng, lat], zoom: Math.max(map.getZoom(), 17.3), duration: 600, padding: mapPadding() });
+  const seq = ++targetSeq; // 続けて別の地点を指定したとき、先の問い合わせの結果で上書きしないための番号
   await loadBuildings();
+  if (seq !== targetSeq) return;
   S.groundZ = null;
-  await fetchGround(lat, lng);
+  await fetchGround(lat, lng, seq);
 }
 
-async function fetchGround(lat, lng) {
+async function fetchGround(lat, lng, seq = targetSeq) {
   // 対象地点が既存建物の中なら、その建物の地盤の標高（PLATEAU）を使う。建物外は国土地理院の標高を使う
   if (S.targetBldg && !S.targetBldg.userItem) { S.groundZ = S.targetBldg.base; S.groundSrc = '対象建物の地盤（PLATEAU）'; applyHeights(); refreshAll(); return; }
   try {
     const r = await (await fetch(`https://cyberjapandata2.gsi.go.jp/general/dem/scripts/getelevation.php?lon=${lng}&lat=${lat}&outtype=JSON`)).json();
+    if (seq !== targetSeq) return; // 待っている間に別の地点が指定された
     const z = Number(r.elevation);
     if (Number.isFinite(z)) { S.groundZ = z; S.groundSrc = `国土地理院 標高（${r.hsrc || ''}）`; }
   } catch { /* 下の代替値を使う */ }
+  if (seq !== targetSeq) return;
   if (S.groundZ == null) {
     const near = S.buildings.filter((b) => b.kind !== 'attach').map((b) => ({ b, d: Math.hypot(b.cx, b.cy) })).sort((a, b) => a.d - b.d).slice(0, 7).map((x) => x.b.base).sort((a, b) => a - b);
     S.groundZ = near.length ? near[near.length >> 1] : 0; S.groundSrc = '周辺建物の地盤（推定）'; // バルコニー・下屋などの宙に浮いた部分は除いて数える
@@ -1126,7 +1131,7 @@ async function applyUrlParams() {
   const q = new URLSearchParams(location.search);
   const text = (k, max = 100) => { const v = q.get(k); return v ? v.replace(/[\u0000-\u001f<>]/g, '').slice(0, max) : ''; };
   const date = q.get('date'), time = q.get('time'), height = q.get('height');
-  if (date && /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(jstDate(date, 0).getTime())) S.ymd = date;
+  if (date && /^\d{4}-\d{2}-\d{2}$/.test(date) && toJst(jstDate(date, 0)).ymd === date) S.ymd = date; // 2月31日のような実在しない日付は無視する
   if (time && /^\d{1,2}:\d{2}$/.test(time)) { const [h, m] = time.split(':').map(Number); if (h < 24 && m < 60) S.minutes = h * 60 + m; }
   if (height != null && height !== '') { const v = Number(height); if (Number.isFinite(v) && v >= 0 && v <= 100) S.hm = Math.round(v * 10) / 10; }
   const name = text('name'), id = text('id', 40), address = text('address', 200) || text('addr', 200);
