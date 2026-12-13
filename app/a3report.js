@@ -22,7 +22,6 @@ export const A3_UNIT = {
   roofReplace: 24000, // 屋根葺き替え（既存の撤去・処分込み）円/㎡（仮。カバー工法の1.5倍）
   wallCover: 18000, // 外壁カバー工法（金属サイディング）円/㎡（仮）
   wallReplace: 27000, // 外壁張り替え（既存の撤去・処分込み）円/㎡（仮。カバー工法の1.5倍）
-  kawaraFix: 300000, // 瓦屋根の点検・補修（棟の積み直し・漆喰・ずれ直し）1式（仮）
   kitchen: 1000000, // キッチンの交換（築20年ごと）
   bath: 1500000, // 浴室（ユニットバス）の交換（築20年ごと）
   senmen: 150000, // 洗面化粧台の交換（築15年ごと）
@@ -30,6 +29,7 @@ export const A3_UNIT = {
   kitchenCyc: 20, bathCyc: 20, senmenCyc: 15, toiletCyc: 15, waterCyc: 15, // 交換の周期（年）
   gas: 200000, // ガス給湯器の交換
   eco: 400000, // エコキュートの交換
+  ant: 150000, antCyc: 5, // 防蟻処理（床下の薬剤散布）1回の金額（仮）・周期（年）
 };
 export const A3_CYCLE = 15; // 給湯器の交換の周期（年）・外装の初期値
 // 外壁材・屋根材ごとのメンテナンスの周期（当社の設定。単価の欄で直せる）。paint：塗装するか、seal：外壁の目地のシーリングがあるか
@@ -42,11 +42,10 @@ export const WALL_MAT = {
 export const ROOF_MAT = {
   slate: { name: '化粧スレート', cyc: 15, paint: true, renew: { age: 30, to: 'galva' } },
   galva: { name: 'ガルバリウム鋼板', cyc: 20, paint: true },
-  kawara: { name: '陶器瓦', cyc: 20, paint: false, fix: true }, // 塗装はしないが、棟・漆喰・ずれの点検と補修を数える（周期0にすると修繕なし）
 };
 export const RENEW_NAME = { cover: ['カバー工法', 'カバー工法'], replace: ['張り替え', '葺き替え'] }; // [外壁, 屋根]
 const ALIGN = 3; // 片方の工事のときに、もう片方も周期まで3年以内ならまとめて行う
-export const REBUILD_GAP = 5; // 建て替えの目安まで、この年数を切ったら修繕・交換はしない
+export const REBUILD_GAP = 5; // 建て替えの目安まで、この年数以内になったら修繕・交換はしない（築50年が目安なら、築45年の工事は入れない）
 export const A3_YEARS = 50;
 export const A3_MID = 35; // 途中の合計も出す年数
 // 地震保険の基本料率（保険金額1,000万円・1年あたり、東京都。財務省「地震保険の基本料率」令和4年10月1日以降）
@@ -133,9 +132,6 @@ export function partItems(q, u, opt, part, matKey, act) {
     else if (act === 'renew') {
       if (opt.roofScaf) it.push(['屋根足場', '屋根の面積', q.roof, '㎡', u.roofScaf]);
       it.push([`屋根の${RENEW_NAME[method][1]}（ガルバリウム鋼板）`, `屋根の面積${method === 'replace' ? '（既存の撤去・処分込み）' : '（ルーフィング込み）'}`, q.roof, '㎡', method === 'replace' ? u.roofReplace : u.roofCover]);
-    } else if (rm.fix) {
-      if (opt.roofScaf) it.push(['屋根足場', '屋根の面積', q.roof, '㎡', u.roofScaf]);
-      it.push(['瓦屋根の点検・補修', '棟・漆喰・ずれ直し 1式', 1, '式', u.kawaraFix]);
     } else if (rm.paint) {
       if (opt.roofScaf) it.push(['屋根足場', '屋根の面積', q.roof, '㎡', u.roofScaf]);
       it.push(['高圧洗浄（屋根）', '屋根の面積', q.roof, '㎡', u.wash], ['屋根塗装（タスペーサー含む）', '屋根の面積（勾配どおり）', q.roof, '㎡', u.roof]);
@@ -169,7 +165,7 @@ export function exteriorPlan(age0, last, mats, o = {}, Y = A3_YEARS) {
     const dw = need(a, lw, wC(), wRen(), 0), dr = roofOn() ? need(a, lr, rC(), rRen(), 0) : null;
     if (!dw && !dr) continue;
     const w = dw || need(a, lw, wC(), wRen(), ALIGN), r = roofOn() ? dr || need(a, lr, rC(), rRen(), ALIGN) : null;
-    if (o.rebuild && o.rebuild - a < REBUILD_GAP) break; // 建て替えの目安まで REBUILD_GAP 年未満（それより後も）の外装工事は入れない
+    if (o.rebuild && o.rebuild - a <= REBUILD_GAP) break; // 建て替えの目安まで REBUILD_GAP 年以内（それより後も）の外装工事は入れない
     ev.push({ y, w, r, wMat, rMat });
     if (w === 'renew') wMat = WALL_MAT[wMat].renew.to;
     if (r === 'renew') rMat = ROOF_MAT[rMat].renew.to;
@@ -215,8 +211,8 @@ export function computeMoney(p) {
   // もう一方の工法で更新した場合の、更新の時の工事の金額（A3資料に参考として並べる。合計には入れない）
   const renOther = ev.filter((e) => e.w === 'renew' || e.r === 'renew').map((e) => ({ y: e.y, cost: withK(sum([...partItems(p.q, u, otherOpt, 'c'), ...(e.w ? partItems(p.q, u, otherOpt, 'w', e.wMat, e.w) : []), ...(e.r ? partItems(p.q, u, otherOpt, 'r', e.rMat, e.r) : [])])) }));
   const water = p.water === 'eco' ? u.eco : u.gas;
-  // 設備の交換（建て替えの目安まで REBUILD_GAP 年未満と、それより後は入れない）
-  const okY = (y) => rebuildAge - (age0 + y) >= REBUILD_GAP;
+  // 設備の交換（建て替えの目安まで REBUILD_GAP 年以内と、それより後は入れない）
+  const okY = (y) => rebuildAge - (age0 + y) > REBUILD_GAP;
   const lastWet = used ? p.lastWet || 0 : 0;
   const equip = [
     ['kitchen', 'キッチンの交換', 1, u.kitchen, u.kitchenCyc, lastWet],
@@ -224,6 +220,7 @@ export function computeMoney(p) {
     ['senmen', '洗面化粧台の交換', 1, u.senmen, u.senmenCyc, lastWet],
     ['toilet', 'トイレの交換', Math.max(0, p.toiletN ?? 1), u.toilet, u.toiletCyc, lastWet],
     ['water', `給湯器の交換（${p.water === 'eco' ? 'エコキュート' : 'ガス給湯器'}）`, 1, water, u.waterCyc || A3_CYCLE, used ? p.lastWater || 0 : 0],
+    ['ant', '防蟻処理（床下の薬剤散布）', u.antCyc > 0 ? 1 : 0, u.ant, u.antCyc || 5, used ? p.lastAnt || 0 : 0],
   ].filter((e) => e[2] > 0).map(([k, name, n, unit, cyc, last]) => ({ k, name, n, unit, cyc, ys: dueYears(age0, last, cyc).filter(okY), amt: unit * n }));
   const wy = equip.find((e) => e.k === 'water')?.ys || [];
   const rep = new Array(Y).fill(0);
@@ -359,7 +356,7 @@ export function buildA3Html(d, m) {
   const yl = (y) => (y === 1 && m.used ? '購入後すぐ' : `${y}年目`);
   const paintEv = m.ev.filter((e) => e.w !== 'renew' && e.r !== 'renew'), renEv = m.ev.filter((e) => e.w === 'renew' || e.r === 'renew');
   const sumC = (a) => a.reduce((t, e) => t + e.cost, 0);
-  const row = (name, note, ys, one, tot) => `<tr${m.used && ys[0] === 1 ? ' class="soonrow"' : ''}><td>${name}${note ? `<span class="sm">　${note}</span>` : ''}</td><td class="sm">${ys.length ? ys.map(yl).join('・') : `${m.Y}年内なし`}</td><td class="r nw">${one ? yen(one) : '—'}</td><td class="r nw"><b>${tot ? `約${man(tot)}万円` : '—'}</b></td></tr>`;
+  const row = (name, note, ys, one, tot, when) => `<tr${m.used && ys[0] === 1 ? ' class="soonrow"' : ''}><td>${name}${note ? `<span class="sm">　${note}</span>` : ''}</td><td class="sm">${when || (ys.length ? ys.map(yl).join('・') : `${m.Y}年内なし`)}</td><td class="r nw">${one ? yen(one) : '—'}</td><td class="r nw"><b>${tot ? `約${man(tot)}万円` : '—'}</b></td></tr>`;
   let rep = '';
   rep += row('外壁・屋根の塗装', `${m.cW}年ごと。足場・塗装・シーリング・防水込み`, paintEv.map((e) => e.y), paintEv[0]?.cost || m.pack, sumC(paintEv));
   if (renEv.length || m.both) rep += row(`外壁・屋根の更新（${RN[0]}${RN[1] !== RN[0] ? `／${RN[1]}` : ''}）`, `築${m.rRenAge || m.wRenAge}年が目安。足場込み`, renEv.map((e) => e.y), renEv[0]?.cost, sumC(renEv));
@@ -367,7 +364,7 @@ export function buildA3Html(d, m) {
     const RO = RENEW_NAME[m.renMethod === 'replace' ? 'cover' : 'replace'], o = m.renOther, oT = sumC(o);
     rep += `<tr class="ref"><td>外壁・屋根の更新（${RO[0]}${RO[1] !== RO[0] ? `／${RO[1]}` : ''}）<b class="refb">参考</b><span class="sm">　合計には入れていません</span></td><td class="sm">${o.map((e) => yl(e.y)).join('・')}</td><td class="r nw">（${yen(o[0].cost)}）</td><td class="r nw">（約${man(oT)}万円）</td></tr>`;
   }
-  for (const q2 of m.equip) rep += row(q2.name + (q2.n > 1 ? ` ×${q2.n}台` : ''), `${q2.cyc}年ごと`, q2.ys, q2.amt, q2.amt * q2.ys.length);
+  for (const q2 of m.equip) rep += row(q2.name + (q2.n > 1 ? ` ×${q2.n}台` : ''), `${q2.cyc}年ごと`, q2.ys, q2.amt, q2.amt * q2.ys.length, q2.ys.length > 5 ? `${yl(q2.ys[0])}から${q2.cyc}年ごと・${q2.ys.length}回` : '');
   rep += `<tr class="tot"><td colspan="3">修繕費の合計（${m.N}年 約${man(m.R35)}万円）</td><td class="r nw"><b>約${man(m.R)}万円</b></td></tr>`;
   let ren = '';
   if (m.both) {
@@ -416,6 +413,6 @@ ${m.used && m.soon ? `<div class="k2" style="color:#C0392B">購入後すぐ必�
 <h3>修繕費（外装の数量は建物の形から計算。建て替えの目安 築${m.rebuildAge}年）${m.used ? `　築${m.age0}年：${esc(d.histNote)}` : ''}</h3>
 <table class="rep"><colgroup><col style="width:44%"><col style="width:26%"><col style="width:14%"><col style="width:16%"></colgroup><tr><th>工事</th><th>時期</th><th class="r">1回の金額</th><th class="r">${m.Y}年の計</th></tr>${rep}</table>${ren}
 <h3>ランニングコスト（毎年かかるお金）</h3><table><tr><th>項目</th><th>計算のもと</th><th class="r">1年目</th><th class="r nw">${m.N}年の計</th><th class="r nw">${m.Y}年の計</th></tr>${run}</table>
-<p class="note">数量はこの建物の形（販売チラシをもとに作成）から計算しています（外周${d.q.perim.toFixed(1)}m・軒の高さ${d.q.eave.toFixed(1)}m・${d.q.floors}階建て）。単価は当社が取った2026年の見積もりから。${d.optNote}周期は外壁材・屋根材ごとの当社の目安で、3年以内に重なる工事は足場1回にまとめています。設備の交換の単価は相場から出した当社の目安です。建て替えの目安（築${m.rebuildAge}年）まで${REBUILD_GAP}年を切ってからの修繕・交換と、それより後の修繕・交換は入れていません。${m.used ? '中古は周期を過ぎた工事を「購入後すぐ」に入れています。' : ''}固定資産税・都市計画税は当社の資金計画シミュレーションと同じ計算（東京23区。建物の評価額は入力がなければ延床面積×10.7万円×木造の経年減点補正率÷0.8（築1年で10.7万円/㎡））で、実際の税額は都税事務所の評価で決まります。地震保険は財務省の基本料率（東京都、令和4年10月以降）で、長期契約の割引は含みません。修繕費に、付帯部（雨どい・軒天など）の塗装・防蟻処理・内装・エアコンの交換は含みません。物価の上昇（電気代・保険料・税額・工事費）は見込んでいません。</p>
+<p class="note">数量は販売チラシをもとに作成した建物の形から計算（外周${d.q.perim.toFixed(1)}m・軒の高さ${d.q.eave.toFixed(1)}m・${d.q.floors}階建て）。単価は当社が取った2026年の見積もりから。${d.optNote}周期は外壁材・屋根材ごとの当社の目安で、3年以内に重なる工事は足場1回にまとめています。設備の交換・防蟻処理の単価は当社の目安です。建て替えの目安（築${m.rebuildAge}年）まで${REBUILD_GAP}年以内と、それより後の修繕・交換は入れていません。${m.used ? '中古は周期を過ぎた工事を「購入後すぐ」に入れています。' : ''}税額は東京23区の計算で、実際は都税事務所の評価で決まります。地震保険は長期契約の割引を含みません。付帯部（雨どいなど）の塗装・内装・エアコンの交換は含みません。物価の上昇は見込んでいません。</p>
 </section></div></div></body></html>`;
 }

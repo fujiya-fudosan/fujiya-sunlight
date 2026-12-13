@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=323';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html } from './a3report.js?v=323';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=323';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=324';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html } from './a3report.js?v=324';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=324';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2935,7 +2935,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=323`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=324`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2948,7 +2948,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=323`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=324`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3859,7 +3859,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=323`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=324`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -4309,7 +4309,7 @@ export function initFeatures(C) {
   }
   // ---------- A3資料（日当たりと住まいにかかるお金） ----------
   const A3_KEY = 'fujiya-sunlight-a3', A3U_KEY = 'fujiya-sunlight-a3unit';
-  const A3_UNIT_NAME = { scaf: ['足場（養生ネット含む）', '円/㎡'], scaf3: ['3階建ての足場追加', '円/㎡'], guard: ['防護管', '円/式'], board: ['目隠しボード', '円/式'], road: ['道路使用許可', '円/式'], man: ['ガードマン', '円/人'], roofScaf: ['屋根足場', '円/㎡'], wash: ['高圧洗浄', '円/㎡'], wall: ['外壁塗装', '円/㎡'], roof: ['屋根塗装', '円/㎡'], seal: ['シーリング打替え', '円/m'], jointPerM2: ['外壁の目地の長さ', 'm/㎡'], bal: ['防水（ウレタン）', '円/㎡'], waste: ['産業廃棄物処理', '円/式'], keihi: ['諸経費', '%'], gas: ['ガス給湯器の交換', '円'], eco: ['エコキュートの交換', '円'], kitchen: ['キッチンの交換', '円'], bath: ['浴室の交換', '円'], senmen: ['洗面化粧台の交換', '円'], toilet: ['トイレの交換（1台）', '円'], kitchenCyc: ['キッチンの周期', '年'], bathCyc: ['浴室の周期', '年'], senmenCyc: ['洗面の周期', '年'], toiletCyc: ['トイレの周期', '年'], waterCyc: ['給湯器の周期', '年'], roofCover: ['屋根カバー工法（仮）', '円/㎡'], roofReplace: ['屋根葺き替え（仮）', '円/㎡'], wallCover: ['外壁カバー工法（仮）', '円/㎡'], wallReplace: ['外壁張り替え（仮）', '円/㎡'], kawaraFix: ['瓦屋根の点検・補修（仮）', '円/式'] };
+  const A3_UNIT_NAME = { scaf: ['足場（養生ネット含む）', '円/㎡'], scaf3: ['3階建ての足場追加', '円/㎡'], guard: ['防護管', '円/式'], board: ['目隠しボード', '円/式'], road: ['道路使用許可', '円/式'], man: ['ガードマン', '円/人'], roofScaf: ['屋根足場', '円/㎡'], wash: ['高圧洗浄', '円/㎡'], wall: ['外壁塗装', '円/㎡'], roof: ['屋根塗装', '円/㎡'], seal: ['シーリング打替え', '円/m'], jointPerM2: ['外壁の目地の長さ', 'm/㎡'], bal: ['防水（ウレタン）', '円/㎡'], waste: ['産業廃棄物処理', '円/式'], keihi: ['諸経費', '%'], gas: ['ガス給湯器の交換', '円'], eco: ['エコキュートの交換', '円'], kitchen: ['キッチンの交換', '円'], bath: ['浴室の交換', '円'], senmen: ['洗面化粧台の交換', '円'], toilet: ['トイレの交換（1台）', '円'], kitchenCyc: ['キッチンの周期', '年'], bathCyc: ['浴室の周期', '年'], senmenCyc: ['洗面の周期', '年'], toiletCyc: ['トイレの周期', '年'], waterCyc: ['給湯器の周期', '年'], roofCover: ['屋根カバー工法（仮）', '円/㎡'], roofReplace: ['屋根葺き替え（仮）', '円/㎡'], wallCover: ['外壁カバー工法（仮）', '円/㎡'], wallReplace: ['外壁張り替え（仮）', '円/㎡'], ant: ['防蟻処理（仮）', '円/回'], antCyc: ['防蟻処理の周期', '年'] };
   /** 窓の1日の日当たり：6:00〜18:00の30分ごとの状態（0当たらない・1一部・2全体）と、1日の合計（分） */
   function winDayA3(g, pts, ymd, lat, lng) {
     const t = sunTimes(ymd, lat, lng), cells = [];
@@ -4326,6 +4326,7 @@ export function initFeatures(C) {
     const eaveH = b.roof ? b.roof.eave : (b.levelParts ? b.levelParts[b.levelParts.length - 1].top - b.base : b.top - b.base);
     const floors = Math.max(1, Math.min(5, Math.round(eaveH / 3)));
     const v = { customer: '', staff: '山本 亮', kind: 'custom', landP: 0, landF: 0, bldP: 0, bldF: 0, propP: 0, propF: 0, age0: 0, lastPaint: 0, lastWater: 0, water: 'gas', landVal: 0, bldVal: 0, newRed: floors >= 3 ? 5 : 3, struct: 'ro', seismic: '', after1981: true, shindan: false, fireAmt: 0, fire: 0, fireNote: '', fireManual: false, road: false, men: 0, roofScaf: false, wallMat: 'siding', roofMat: 'slate', cW: 0, cR: -1, lastRoof: 0, down: 0, loanAmt: 0, rate: 1.5, years: 35, loanCat: 'sho', kosodate: false, renewMethod: 'cover', wRenewAge: 30, rRenewAge: 30, chouki: false, built: '', landArea: 0, rosenka: 0, propName: '', landValManual: false, bldValManual: false, rebuildAge: 50, toiletN: 1, lastWet: 0, ...(all[key] || {}) };
+    if (!ROOF_MAT[v.roofMat]) { v.roofMat = 'slate'; v.cR = -1; } if (!WALL_MAT[v.wallMat]) { v.wallMat = 'siding'; v.cW = 0; } // なくした材料（陶器瓦）で保存してある物件は初期値に
     if (v.chouki && v.rebuildAge === 50 && !v.choukiRb) { v.rebuildAge = 75; } v.choukiRb = true; // 長期優良の目安75年を入れる前に保存した物件も75年に（1回だけ）
     if (v.wRenewAge === 40) v.wRenewAge = 30; if (v.rRenewAge === 40) v.rRenewAge = 30; // 前の版の「築40年で更新」は築30年に
     { const sv = all[key] || {}; if (sv.landValManual === undefined && sv.landVal > 0) v.landValManual = true; if (sv.bldValManual === undefined && sv.bldVal > 0) v.bldValManual = true; if (sv.fireManual === undefined && sv.fire > 0 && sv.fire !== 45000) v.fireManual = true; } // 前の版で入れた金額は手入力として残す
@@ -4397,7 +4398,7 @@ export function initFeatures(C) {
     const cyIn = (k, def) => { const i = el('input'); i.type = 'number'; i.min = '0'; i.max = '60'; i.className = 'heat-eta'; i.style.width = '50px'; i.value = v[k] > 0 || (k === 'cR' && v[k] === 0) ? v[k] : def; i.addEventListener('input', () => { v[k] = i.value === '' ? (k === 'cR' ? -1 : 0) : Number(i.value); }); return i; };
     const mSync = () => { const wm = WALL_MAT[v.wallMat], rm = ROOF_MAT[v.roofMat];
       const lw = el('label', 'inline', '　周期 '), lr = el('label', 'inline', '　周期 ');
-      lw.append(cyIn('cW', wm.cyc), el('span', 'heat-unit', '年')); lr.append(cyIn('cR', rm.cyc), el('span', 'heat-unit', rm.paint ? '年' : '年（塗装はせず点検・補修。0＝なし）'));
+      lw.append(cyIn('cW', wm.cyc), el('span', 'heat-unit', '年')); lr.append(cyIn('cR', rm.cyc), el('span', 'heat-unit', rm.paint ? '年' : '年（0＝塗装なし）'));
       mRow.replaceChildren(sel('wallMat', '外壁材 ', Object.entries(WALL_MAT).map(([k, x]) => [k, x.name]), () => { v.cW = 0; mSync(); }), lw, sel('roofMat', '　屋根材 ', Object.entries(ROOF_MAT).map(([k, x]) => [k, x.name]), () => { v.cR = -1; mSync(); }), lr); };
     mSync();
     row().append(sel('renewMethod', '更新の工法 ', [['cover', 'カバー工法（重ね張り・重ね葺き）'], ['replace', '張り替え・葺き替え']]), inp('rRenewAge', '　化粧スレート屋根は築', '年で更新', '50px'), inp('wRenewAge', '　窯業系サイディングは築', '年で更新', '50px'));
