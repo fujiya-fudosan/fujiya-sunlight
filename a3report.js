@@ -377,7 +377,8 @@ export function buildA3Html(d, m) {
   const buy = d.buy.map((r) => `<tr><td>${esc(r.label)}</td><td class="r">${man(r.price)}万円</td><td class="r">${man(r.fee)}万円</td><td class="r">${man(r.price + r.fee)}万円</td></tr>`).join('') + `<tr class="tot"><td>購入費用の合計</td><td class="r">${man(d.buy.reduce((t, r) => t + r.price, 0))}万円</td><td class="r">${man(d.buy.reduce((t, r) => t + r.fee, 0))}万円</td><td class="r">${man(m.buy)}万円</td></tr>`;
   const kp = [['購入費用', man(m.buy), '']];
   const two = (a, b) => `<div class="v2"><span>${m.N}年</span>約${man(a)}<small>万円</small></div><div class="v2"><span>${m.Y}年</span>約${man(b)}<small>万円</small></div>`;
-  const kpis = kp.map(([k, v, c]) => `<div class="kpi ${c}"><div class="k">${k}</div><div class="v">${v}<small>万円</small></div></div>`).join('')
+  const bP = d.buy.reduce((t, r) => t + r.price, 0), bF = d.buy.reduce((t, r) => t + r.fee, 0); // 購入費用：価格と諸費用に分けて出す
+  const kpis = `<div class="kpi"><div class="k">購入費用（計 ${man(m.buy)}万円）</div><div class="v2"><span>価格</span>${man(bP)}<small>万円</small></div><div class="v2"><span>諸費用</span>${man(bF)}<small>万円</small></div></div>`
     + `<div class="kpi"><div class="k">修繕費</div>${two(m.R35, m.R)}</div><div class="kpi"><div class="k">ランニングコスト</div>${two(m.RUN35, m.RUN)}</div>${m.loan.P ? `<div class="kpi"><div class="k">ローンの利息−減税</div>${two(m.LN35, m.LN)}</div>` : ''}<div class="kpi main"><div class="k">総計（購入費用を含む）</div>${two(m.total35, m.total)}</div>`;
   const nK = kp.length + 3 + (m.loan.P ? 1 : 0);
   const kindLabel = d.kind === 'custom' ? '注文住宅：土地と建物' : d.kind === 'used' ? '中古：物件価格' : '建売：物件価格';
