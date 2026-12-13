@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=306';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html } from './a3report.js?v=306';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=306';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=307';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html } from './a3report.js?v=307';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=307';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2865,7 +2865,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=306`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=307`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2878,7 +2878,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=306`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=307`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3733,7 +3733,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=306`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=307`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -3751,22 +3751,27 @@ export function initFeatures(C) {
   const GRADE_SPEC = {
     // 等級4未満：大分県の省エネ改修資料「建設年代別既存住宅（6地域）」の1990年代（壁GW45mm U1.03・天井GW45mm U0.93）と2000年代（壁GW75mm U0.62・天井GW100mm U0.45）の間の仕様
     // （壁GW50〜55mm程度 U0.75・天井GW80mm程度 U0.55、床ポリスチレンフォーム1種40mm U0.85、アルミ枠複層A6 U4.65、アルミ製ドア U6.51）
-    g3: { name: '等級4未満', ua: 1.0, wall: 0.75, ceil: 0.55, floor: 0.85, win: 4.65, door: 6.51, cW: 10.375 },
-    g4: { name: '等級4', ua: 0.87, wall: 0.50, ceil: 0.23, floor: 0.43, win: 4.65, door: 2.04, cW: 10.375 },
-    g5: { name: '等級5', ua: 0.60, wall: 0.44, ceil: 0.23, floor: 0.43, win: 2.33, door: 2.04, cW: 10.375 },
-    g6: { name: '等級6', ua: 0.46, wall: 0.29, ceil: 0.18, floor: 0.28, win: 1.62, door: 1.11, cW: 16.59 },
+    g3: { name: '等級4未満', tb: 0.10, ua: 1.0, wall: 0.75, ceil: 0.55, floor: 0.85, win: 4.65, door: 6.51, cW: 10.375 },
+    g4: { name: '等級4', tb: 0.10, ua: 0.87, wall: 0.50, ceil: 0.23, floor: 0.43, win: 4.65, door: 2.04, cW: 10.375 },
+    g5: { name: '等級5', tb: 0.03, ua: 0.60, wall: 0.44, ceil: 0.23, floor: 0.43, win: 2.33, door: 2.04, cW: 10.375 },
+    g6: { name: '等級6', tb: 0.03, ua: 0.46, wall: 0.29, ceil: 0.18, floor: 0.28, win: 1.62, door: 1.11, cW: 16.59 },
   };
   // 熱容量（PASS環境デザインサポートの熱容量の計算と同じ）：天井7.885・床25.08 kJ/(㎡K)、間仕切り・床組など床面積×40、家具など躯体の2割
   const CAP_CEIL = 7.885, CAP_FLOOR = 25.08, CAP_IN = 40, CAP_FURN = 0.2, CAP_DOMA = 200; // 土間コンクリート100mm：200 kJ/(㎡K)
   const FLOOR_H = 0.7; // 床下に面する床の温度差係数（省エネ基準の外皮計算と同じ）
-  const TB_DU = 0.10; // 熱橋（梁・柱・金物・土間まわりなど）の割増 W/(㎡K)：外皮面積×0.10を熱損失に足す（欧州の簡易計算でよく使われる目安0.05〜0.10の上側）
+  // 熱橋の割増 W/(㎡K)：外皮面積×この値を熱損失に足す。壁などのU値は柱・間柱を含む平均の値なので、
+  // 等級5・6（新築）は梁・土台・金物・基礎まわりの分だけ 0.03、等級4以下（古い仕様・気流止めがないなど）は 0.10、手入力の断熱仕様は cfg.tbV（初期値0.10）
+  const TB_DEF = 0.10;
+  const tbOf = (c) => GRADE_SPEC[c.spec]?.tb ?? (c.tbV > 0 ? c.tbV : TB_DEF);
+  const tbName = (c) => (tbOf(c) <= 0.05 ? '熱橋（梁・土台・金物・基礎まわり）' : '熱橋（柱・梁・金物・気流止めなし等）');
   const loadCfg = (b) => {
     const g = GRADE_SPEC[perfNow()?.grade] ? perfNow().grade : 'g5'; // 部位のU値の初期値は検討プランの断熱等級
     const st = loadStore[b.id] || {};
-    const c = Object.assign({ ins: 'ceil', n: 4, app: 500, ach: 0.5, rhH: 40, rhC: 60, winAOv: null, copH: 3, copC: 3, price: 31, cap: 'std', capV: 90, tUp: 25 }, st);
+    const c = Object.assign({ ins: 'ceil', n: 4, app: 500, ach: 0.5, rhH: 40, rhC: 60, winAOv: null, copH: 3, copC: 3, price: 32, cap: 'std', capV: 90, tUp: 25 }, st);
     if (!okOp(c.opH)) c.opH = OP_DEF.map((x) => x.slice()); if (!okOp(c.opC)) c.opC = OP_DEF.map((x) => x.slice()); // 間歇運転の時間帯（暖房期・冷房期）
     if (st.spec && GRADE_SPEC[st.spec] && st.specV !== 3) { const G = GRADE_SPEC[st.spec]; c.uW = G.wall; c.uC = G.ceil; c.uR = G.ceil; c.uF = G.floor; } // 等級の値を見直したので、等級を選んでいる建物は新しい値に
     c.specV = 3;
+    if (c.priceV !== 2) { if (c.price === 31) c.price = 32; c.priceV = 2; } // 電気代の初期値を31→32円/kWhに（31円のままの建物は32円に）
     if (!('spec' in st)) { // 以前のUA値入力の設定は、等級の部位U値に置き換える
       c.spec = g; const G = GRADE_SPEC[g]; c.uW = G.wall; c.uC = G.ceil; c.uR = G.ceil; c.uF = G.floor;
       delete c.ua; delete c.uaMode; delete c.areaOv;
@@ -3882,7 +3887,8 @@ export function initFeatures(C) {
     const rTxt = (u) => (1 / u).toFixed(2);
     const uWi = num(rTxt(cfg.uW), '0.2', '20', '0.01'), uCi = num(rTxt(cfg.uC), '0.2', '20', '0.01'), uRi = num(rTxt(cfg.uR), '0.2', '20', '0.01'), uFi = num(rTxt(cfg.uF), '0.2', '20', '0.01');
     const uIns = [uWi, uCi, uRi, uFi];
-    const syncU = () => { const man = !ssel.value; for (const i of uIns) { i.disabled = !man; i.classList.toggle('ua-off', !man); } };
+    const tbi = num(String(tbOf(cfg)), '0', '0.5', '0.01');
+    const syncU = () => { const man = !ssel.value; for (const i of [...uIns, tbi]) { i.disabled = !man; i.classList.toggle('ua-off', !man); } tbi.value = String(tbOf(cfg)); };
     syncU();
     ssel.addEventListener('change', () => {
       cfg.spec = ssel.value;
@@ -3890,11 +3896,11 @@ export function initFeatures(C) {
       syncU(); saveLoadCfg(b, cfg); calc(); if (!ssel.value) uWi.focus();
     });
     const okR = (v) => v >= 0.2 && v <= 20;
-    liveIn(uWi, okR, (v) => { cfg.uW = 1 / v; }); liveIn(uCi, okR, (v) => { cfg.uC = 1 / v; }); liveIn(uRi, okR, (v) => { cfg.uR = 1 / v; }); liveIn(uFi, okR, (v) => { cfg.uF = 1 / v; });
+    liveIn(tbi, (v) => v >= 0 && v <= 0.5, (v) => { cfg.tbV = v; }); liveIn(uWi, okR, (v) => { cfg.uW = 1 / v; }); liveIn(uCi, okR, (v) => { cfg.uC = 1 / v; }); liveIn(uRi, okR, (v) => { cfg.uR = 1 / v; }); liveIn(uFi, okR, (v) => { cfg.uF = 1 / v; });
     const isel = el('select'); for (const [k, t] of [['ceil', '天井断熱'], ['roof', '屋根断熱']]) { const o = el('option', null, t); o.value = k; isel.append(o); }
     isel.value = cfg.ins; isel.addEventListener('change', () => { cfg.ins = isel.value; reopen(); });
     const r1 = el('div', 'row wrap heat-row ua-row'); r1.append(lab('断熱仕様 ', ssel), lab('断熱 ', isel));
-    const r1b = el('div', 'row wrap heat-row'); r1b.append(lab('熱抵抗R 壁 ', uWi), lab(cfg.ins === 'roof' ? '屋根 ' : '天井 ', cfg.ins === 'roof' ? uRi : uCi), lab('床 ', uFi, '㎡K/W（部位全体＝1÷U）'));
+    const r1b = el('div', 'row wrap heat-row'); r1b.append(lab('熱抵抗R 壁 ', uWi), lab(cfg.ins === 'roof' ? '屋根 ' : '天井 ', cfg.ins === 'roof' ? uRi : uCi), lab('床 ', uFi, '㎡K/W（部位全体＝1÷U）'), lab('熱橋の割増 ', tbi, 'W/㎡K（外皮面積に掛ける。等級5・6は0.03、等級4以下は0.10）'));
     const envLine = el('div', 'heat-sub', '外皮面積を計算中…');
     const ain = num('', '0.1', '10000', '0.1', '80px'); ain.placeholder = '自動';
     liveIn(ain, (v) => v > 0, (v) => { cfg.winAOv = v; });
@@ -3975,7 +3981,7 @@ export function initFeatures(C) {
           ovh: uC * env.ovh, // 張り出した床（ポーチの上など）：天井断熱の扱い・温度差係数1.0
           win: data.wins.reduce((t, x) => t + (sp ? sp.win : winU(x.w)) * x.area, 0) * kWin,
           door: data.doors.reduce((t, x) => t + (sp ? sp.door : winU(x.w)) * x.area, 0),
-          tb: TB_DU * env.total, // 熱橋の割増（外皮面積×TB_DU）
+          tb: (sp ? sp.tb : tbOf(cfg)) * env.total, // 熱橋の割増（外皮面積×等級ごとの値）
         };
         const tot = Object.values(parts).reduce((t, v) => t + v, 0);
         return { parts, tot, ua: tot / env.total };
@@ -4139,7 +4145,7 @@ export function initFeatures(C) {
       a3Btn.addEventListener('click', () => { a3Box.hidden = !a3Box.hidden; if (!a3Box.hidden && !a3Box.childElementCount) a3Form(a3Box, { b, env, data, cfg, LS, Y, aWin, aInW, aDoor, aInD, wallNet, gWallNet, monthly: mon.map((M, k) => { const mo = k + 1; if (roomTemp(mo) == null) return { mo, cool: false, cost: 0, costI: 0 }; const cool = isCoolM(mo), L = cool ? M.coolS + M.coolL : M.heat; const MI = monI[k], LI = cool ? MI.coolS + MI.coolL : MI.heat; return { mo, cool, cost: (cool ? L / cfg.copC : L / cfg.copH) * cfg.price, costI: (cool ? LI / cfg.copC : LI / cfg.copH) * cfg.price }; }), YI, opL }); });
       res.append(t3, t1, t2, el('div', 'heat-sub', '断熱等級（4未満・4・5・6）の比較（同じ建物・同じ窓の配置で、壁・天井・床・窓・ドアのU値だけその等級の値にしたとき）'), cmpTable(false), el('div', 'heat-sub', '月ごと（上＝冷房負荷：濃い色＝顕熱、薄い色＝潜熱／下＝暖房負荷：濃い色＝顕熱、薄い色＝加湿）'), bar, info, el('div', 'heat-sub', '月ごとの冷暖房負荷と電気代（エアコンの電気＝負荷÷COP）'), monTable(false), tw, ...(data.litMsg ? [el('div', 'heat-sub', data.litMsg)] : []), a3Btn, a3Box);
       const det = el('details', 'heat-note'); det.append(el('summary', null, '計算のしかた'));
-      det.append(el('p', 'hint', `1時間ごとに「外皮（部位ごとのU値×面積×温度差）＋換気（三種換気、${cfg.ach}回/h×気積、比容積0.83）＋窓の日射（この建物の${data.wins.length}か所の窓。影・付属部材込み）＋人（1人 顕熱${PSN_S}W・潜熱${PSN_L}W）＋家電」を足し、建物の熱容量で室温を1時間ずつ持ち越して計算します（室温＝（外気温＋発熱÷熱損失−前の室温）×（1−e^(−熱損失÷熱容量×時間)）＋前の室温、PASS環境デザインサポートの室温予測と同じ考え方）。暖房期は室温が${season.tH}℃を下回る分を暖房負荷とし、日射で上がった熱は${cfg.tUp}℃までためて夜に使います。冷房期は${season.tC}℃を上回る分を冷房負荷（冷房する時間は湿気の潜熱も）とします。熱容量は、天井7.9・外壁10.4（等級6は16.6）・床25.1 kJ/㎡K×各面積＋間仕切り・床組など延床面積×40 kJ/㎡K（蓄熱ありは1階に土間コンクリート100mm 200 kJ/㎡K）に、家具などの分として2割を足した値です。エアコンの電気量は負荷÷COP（暖房${cfg.copH}・冷房${cfg.copC}）、電気代は電気量×${cfg.price}円/kWhです（31円/kWhは家電の電気代表示に使われる目安単価）。「24時間」は暖房期・冷房期とも24時間ずっと室温を保つ前提なので、実際の使い方より大きめに出ます。「間歇」は、決めた時間帯（${opL}）だけ運転し、止めている時間は冷暖房せずに室温を成り行き（外気・日射・人・家電・熱容量で変化）にして計算します。運転を始めた時間は、下がった（上がった）室温を設定温度に戻す分（建物の熱容量×温度差）も負荷に入れています。エアコンの能力の上限は入れていません。除湿・加湿の潜熱も運転している時間だけ数えます。省エネ基準でルームエアコンに使う「居室間歇運転」に近い考え方ですが、冷暖房する範囲は家全体のままです。外皮の熱損失は、壁（窓・ドアを除く）・天井または屋根・下の階の屋上の天井・床（温度差係数0.7）・各窓・玄関ドアの「U値×面積」の合計に、熱橋（梁・柱・金物・土間まわりなど）の分として「外皮面積×${TB_DU}」を足したもので、UA値はそれを外皮面積で割った値です（熱橋は部位ごとに計算せず、外皮全体に一律で割増した概算です）。部位のU値の初期値は、等級4が仕様基準（天井0.24・壁0.53・床0.48、窓はアルミ＋一般複層 U4.65）、等級5がLIXILのモデル住宅（天井HG16-38 155mm・壁100mm・床XPS 60mm）、等級6がパラマウント硝子工業の等級6推奨仕様（天井200mm・壁105mm・床80mm）から計算した値です。外壁・屋根に当たる日射は入れていない概算です。気温・日射はNEDO METPV-20（平均年）「${st.name}」、湿度は気象庁「東京」の1時間ごとの蒸気圧（平均年と同じ年・月）から出した絶対湿度です。外皮面積は、天井断熱では最上階の天井と下の階の屋上の天井を平らな面積で、屋根断熱では最上階を屋根の勾配どおりの面積（妻壁を含む）で数え、パラペット・バルコニーは外皮に入れていません。`));
+      det.append(el('p', 'hint', `1時間ごとに「外皮（部位ごとのU値×面積×温度差）＋換気（三種換気、${cfg.ach}回/h×気積、比容積0.83）＋窓の日射（この建物の${data.wins.length}か所の窓。影・付属部材込み）＋人（1人 顕熱${PSN_S}W・潜熱${PSN_L}W）＋家電」を足し、建物の熱容量で室温を1時間ずつ持ち越して計算します（室温＝（外気温＋発熱÷熱損失−前の室温）×（1−e^(−熱損失÷熱容量×時間)）＋前の室温、PASS環境デザインサポートの室温予測と同じ考え方）。暖房期は室温が${season.tH}℃を下回る分を暖房負荷とし、日射で上がった熱は${cfg.tUp}℃までためて夜に使います。冷房期は${season.tC}℃を上回る分を冷房負荷（冷房する時間は湿気の潜熱も）とします。熱容量は、天井7.9・外壁10.4（等級6は16.6）・床25.1 kJ/㎡K×各面積＋間仕切り・床組など延床面積×40 kJ/㎡K（蓄熱ありは1階に土間コンクリート100mm 200 kJ/㎡K）に、家具などの分として2割を足した値です。エアコンの電気量は負荷÷COP（暖房${cfg.copH}・冷房${cfg.copC}）、電気代は電気量×${cfg.price}円/kWhです（初期値は32円/kWh）。「24時間」は暖房期・冷房期とも24時間ずっと室温を保つ前提なので、実際の使い方より大きめに出ます。「間歇」は、決めた時間帯（${opL}）だけ運転し、止めている時間は冷暖房せずに室温を成り行き（外気・日射・人・家電・熱容量で変化）にして計算します。運転を始めた時間は、下がった（上がった）室温を設定温度に戻す分（建物の熱容量×温度差）も負荷に入れています。エアコンの能力の上限は入れていません。除湿・加湿の潜熱も運転している時間だけ数えます。省エネ基準でルームエアコンに使う「居室間歇運転」に近い考え方ですが、冷暖房する範囲は家全体のままです。外皮の熱損失は、壁（窓・ドアを除く）・天井または屋根・下の階の屋上の天井・床（温度差係数0.7）・各窓・玄関ドアの「U値×面積」の合計に、熱橋の分として「外皮面積×割増」を足したもので（割増は等級5・6が0.03〈梁・土台・金物・基礎まわり。柱・間柱は壁のU値に含む〉、等級4以下が0.10〈古い仕様で気流止めがないなどの分を含む〉、手入力は${tbOf(cfg)}）、UA値はそれを外皮面積で割った値です（熱橋は部位ごとに計算せず、外皮全体に一律で割増した概算です）。部位のU値の初期値は、等級4が仕様基準（天井0.24・壁0.53・床0.48、窓はアルミ＋一般複層 U4.65）、等級5がLIXILのモデル住宅（天井HG16-38 155mm・壁100mm・床XPS 60mm）、等級6がパラマウント硝子工業の等級6推奨仕様（天井200mm・壁105mm・床80mm）から計算した値です。外壁・屋根に当たる日射は入れていない概算です。気温・日射はNEDO METPV-20（平均年）「${st.name}」、湿度は気象庁「東京」の1時間ごとの蒸気圧（平均年と同じ年・月）から出した絶対湿度です。外皮面積は、天井断熱では最上階の天井と下の階の屋上の天井を平らな面積で、屋根断熱では最上階を屋根の勾配どおりの面積（妻壁を含む）で数え、パラペット・バルコニーは外皮に入れていません。`));
       res.append(det);
     };
     if (box.open) { started = true; run(); }
@@ -4220,7 +4226,13 @@ export function initFeatures(C) {
     const CHOUKI_RB = 75, STD_RB = 50;
     { const lab = chk('chouki', '長期優良住宅（資料の上に大きく表示。建て替えの目安を築75年に）'); lab.querySelector('input').addEventListener('change', () => {
       if (v.chouki && v.rebuildAge === STD_RB) v.rebuildAge = CHOUKI_RB; else if (!v.chouki && v.rebuildAge === CHOUKI_RB) v.rebuildAge = STD_RB;
-      const ri = box.querySelector('input[data-k="rebuildAge"]'); if (ri) ri.value = v.rebuildAge; }); row().append(lab); }
+      const ri = box.querySelector('input[data-k="rebuildAge"]'); if (ri) ri.value = v.rebuildAge; syncRed(); }); row().append(lab); }
+    // 新築の固定資産税の軽減（1/2）の年数：一般3年・3階建以上の準耐火/耐火5年、長期優良住宅はそれぞれ+2年（地方税法附則15条の6・15条の7）
+    const redYears = () => (v.chouki ? 2 : 0) + (v.taika && floors >= 3 ? 5 : 3);
+    const redWhy = () => [v.taika && floors >= 3 ? '3階建以上の準耐火' : '', v.chouki ? '長期優良住宅' : ''].filter(Boolean).join('・') || '一般の住宅';
+    const redNote = el('div', 'heat-sub');
+    const syncRed = () => { redNote.textContent = `新築の固定資産税の軽減（1/2）：${redYears()}年（${redWhy()}）${v.taika && floors < 3 ? `。準耐火でも${floors}階建ては軽減が延びません（3階建以上だけ）` : ''}。中古は軽減なし`; };
+    { const lab = chk('taika', '準耐火建築物（耐火を含む）'); lab.querySelector('input').addEventListener('change', syncRed); row().append(lab); box.append(redNote); syncRed(); }
     row().append(chk('after1981', '1981年6月以降の新築（中古の建築年割引）'), chk('shindan', '耐震診断・耐震基準適合証明書あり'));
     row().append(inp('fireAmt', '火災保険の保険金額 ', '万円（空欄・0は建物価格。地震保険はこの50%）'));
     FR = evRow('fire', '火災保険料 年 ', () => `自動＝延床面積${(env.fa || 0).toFixed(1)}㎡×${FIRE_RATE[v.struct === 'i' ? 'i' : 'ro'].toLocaleString()}円（${v.struct === 'i' ? 'T構造：準耐火・省令準耐火' : 'H構造：木造'}。東京都・木造戸建て・家財500万円・水災込み、5年契約を1年あたりにした相場。地震保険を除く）`, 'fireManual', '円');
@@ -4236,9 +4248,16 @@ export function initFeatures(C) {
     row().append(el('span', 'heat-sub', '周期は当社の目安です（材料・塗料のグレード・保証で変わります）。陸屋根は屋上の防水として、外壁と同じ周期で数えます。'));
     row().append(inp('toiletN', 'トイレの台数 ', '台', '50px'), (() => { const l = inp('rebuildAge', '　建て替えの目安 築', '年（この5年前から後の修繕・交換は入れない。長期優良住宅は築75年）', '60px'); l.querySelector('input').dataset.k = 'rebuildAge'; return l; })());
     row().append(chk('road', '道路使用許可'), inp('men', '　ガードマン ', '人', '50px'), chk('roofScaf', '　屋根足場'));
+    { // 設備の交換の金額：直すとすぐ保存し、どの物件でも使う
+      const EQ = [['kitchen', 'キッチン'], ['bath', '浴室'], ['senmen', '洗面化粧台'], ['toilet', 'トイレ（1台）'], ['gas', 'ガス給湯器'], ['eco', 'エコキュート']];
+      const r = row(); r.append(el('span', null, '設備の交換の金額（直すと、どの物件でも使います）'));
+      const r2 = row();
+      for (const [k, nm] of EQ) { const i = el('input'); i.type = 'number'; i.min = '0'; i.step = '10000'; i.value = u[k]; i.className = 'heat-eta'; i.style.width = '90px'; i.addEventListener('change', () => { if (i.value !== '' && Number(i.value) >= 0) { u[k] = Number(i.value); unitSaved[k] = u[k]; if (u[k] === A3_UNIT[k]) delete unitSaved[k]; save(A3U_KEY, unitSaved); } else i.value = u[k]; }); const l = el('label', 'inline', `${nm} `); l.append(i, el('span', 'heat-unit', '円')); r2.append(l); }
+    }
+    const EQK = new Set(['kitchen', 'bath', 'senmen', 'toilet', 'gas', 'eco']);
     const ud = el('details'); ud.append(el('summary', null, '単価（見積もりの単価。直すと、どの物件でも使います）'));
     const ug = el('div', 'row wrap heat-row');
-    for (const [k, [nm, un]] of Object.entries(A3_UNIT_NAME)) { const i = el('input'); i.type = 'number'; i.value = u[k]; i.className = 'heat-eta'; i.style.width = '80px'; i.addEventListener('input', () => { if (i.value !== '' && Number(i.value) >= 0) u[k] = Number(i.value); }); const l = el('label', 'inline', `${nm} `); l.append(i, el('span', 'heat-unit', un)); ug.append(l); }
+    for (const [k, [nm, un]] of Object.entries(A3_UNIT_NAME)) { if (EQK.has(k)) continue; const i = el('input'); i.type = 'number'; i.value = u[k]; i.className = 'heat-eta'; i.style.width = '80px'; i.addEventListener('input', () => { if (i.value !== '' && Number(i.value) >= 0) u[k] = Number(i.value); }); const l = el('label', 'inline', `${nm} `); l.append(i, el('span', 'heat-unit', un)); ug.append(l); }
     const ur = el('button', 'mini', '見積もりの単価に戻す'); ur.type = 'button'; ur.addEventListener('click', () => { for (const k of Object.keys(u)) delete unitSaved[k]; save(A3U_KEY, {}); box.replaceChildren(); a3Form(box, X); });
     ud.append(ug, ur); box.append(ud);
     const go = el('button', 'a3-go', '計算する'); go.type = 'button'; go.title = 'A3資料を新しいタブで開きます';
@@ -4259,7 +4278,7 @@ export function initFeatures(C) {
         const wins = data.wins.filter((x) => x.g.normalAz >= 112.5 && x.g.normalAz <= 247.5).sort((p2, q2) => p2.g.z - q2.g.z || Math.abs(p2.g.normalAz - 180) - Math.abs(q2.g.normalAz - 180)).slice(0, A3_WIN_MAX).map((x) => { const pts = winSamples(x.g, winDims(x.w)); const dn = dirName(x.g.normalAz); return { name: `${winLabel(x.w)}${x.w.name.includes(dn) ? '' : ` ${dn}`}`, days: days.map((d2) => winDayA3(x.g, pts, d2, lat, lng)) }; });
         const r1 = (n) => Math.round(n * 10) / 10;
         const envRows = [[`外壁（窓・ドアを除く）`, X.wallNet], ['窓', X.aWin - X.aInW], ['玄関ドア', X.aDoor - X.aInD], [env.roofIns ? '屋根（勾配）' : '天井（屋根の下）', env.top], ['下の階の屋上の天井', env.lowerRoof], ['床', env.floor], ['張り出した床（ポーチの上など）', env.ovh], [`${garKinds(b) || 'ガレージ'}との間の壁・床`, env.gWall + env.gCeil]].filter(([, a]) => a > 0.05);
-        const LP = LS.parts, lossRows = [['外壁', LP.wall], ['窓', LP.win], ['玄関ドア', LP.door], [env.roofIns ? '屋根（勾配）' : '天井（屋根の下）', LP.top], ['下の階の屋上の天井', LP.lower], ['床', LP.floor], ['張り出した床', LP.ovh], [`${garKinds(b) || 'ガレージ'}との間`, LP.gWall + LP.gCeil], ['熱橋（柱・梁などの部分）', LP.tb]].filter(([, w]) => w > 0.05);
+        const LP = LS.parts, lossRows = [['外壁', LP.wall], ['窓', LP.win], ['玄関ドア', LP.door], [env.roofIns ? '屋根（勾配）' : '天井（屋根の下）', LP.top], ['下の階の屋上の天井', LP.lower], ['床', LP.floor], ['張り出した床', LP.ovh], [`${garKinds(b) || 'ガレージ'}との間`, LP.gWall + LP.gCeil], [tbName(cfg), LP.tb]].filter(([, w]) => w > 0.05);
         const sloped = env.sloped != null && !!b.roof && b.roof.type !== 'flat';
         const paint = Math.max(0, env.wallAll + (env.sloped != null ? env.gableA : 0) - X.aWin - X.aDoor);
         const roofA = env.sloped != null ? env.sloped : env.roofTopA;
@@ -4272,7 +4291,7 @@ export function initFeatures(C) {
         if (used && builtY) { v.age0 = Math.max(0, Math.floor(((nowD.getFullYear() - builtY) * 12 + (nowD.getMonth() + 1 - (builtM || 1))) / 12)); }
         const buy = v.kind === 'custom' ? [{ label: '土地', price: v.landP * M, fee: v.landF * M }, { label: '建物', price: v.bldP * M, fee: v.bldF * M }] : [{ label: '物件価格', price: v.propP * M, fee: v.propF * M }];
         const fireAmt = (v.fireAmt > 0 ? v.fireAmt : v.kind === 'custom' ? v.bldP : v.propP * 0.4) * M;
-        const p = { kind: v.kind, age0: v.age0, rebuildAge: v.rebuildAge, toiletN: v.toiletN, lastWet: v.lastWet, lastPaint: v.lastPaint, lastRoof: v.lastRoof, lastWater: v.lastWater, water: v.water, q, unit: u, opt: { road: v.road, men: v.men, roofScaf: v.roofScaf, wallMat: v.wallMat, roofMat: v.roofMat, cW: v.cW > 0 ? v.cW : undefined, cR: v.cR >= 0 ? v.cR : undefined, renewMethod: v.renewMethod, wRenewAge: v.wRenewAge > 0 ? v.wRenewAge : undefined, rRenewAge: v.rRenewAge > 0 ? v.rRenewAge : undefined }, landVal: v.landVal * M, landArea: v.landArea, rosenka: v.rosenka, fa: env.fa, bldVal: v.bldVal * M, newRed: used ? 0 : v.newRed, fire: v.fire, fireAmt, struct: v.struct, seismic: v.seismic, after1981: v.after1981, shindan: v.shindan, elec: (X.YI || Y).cost, buy }; // 冷暖房費は間歇運転の電気代
+        const p = { kind: v.kind, age0: v.age0, rebuildAge: v.rebuildAge, toiletN: v.toiletN, lastWet: v.lastWet, lastPaint: v.lastPaint, lastRoof: v.lastRoof, lastWater: v.lastWater, water: v.water, q, unit: u, opt: { road: v.road, men: v.men, roofScaf: v.roofScaf, wallMat: v.wallMat, roofMat: v.roofMat, cW: v.cW > 0 ? v.cW : undefined, cR: v.cR >= 0 ? v.cR : undefined, renewMethod: v.renewMethod, wRenewAge: v.wRenewAge > 0 ? v.wRenewAge : undefined, rRenewAge: v.rRenewAge > 0 ? v.rRenewAge : undefined }, landVal: v.landVal * M, landArea: v.landArea, rosenka: v.rosenka, fa: env.fa, bldVal: v.bldVal * M, newRed: used ? 0 : redYears(), fire: v.fire, fireAmt, struct: v.struct, seismic: v.seismic, after1981: v.after1981, shindan: v.shindan, elec: (X.YI || Y).cost, buy }; // 冷暖房費は間歇運転の電気代
         { const tot = buy.reduce((t, r) => t + r.price + r.fee, 0); p.loan = { amount: v.loanAmt > 0 ? v.loanAmt * M : Math.max(0, tot - v.down * M), rate: v.rate, years: v.years, cat: v.loanCat, kosodate: v.kosodate }; }
         const m = computeMoney(p);
         // 冬至12時の地図の画像（いまの視点のまま）
@@ -4290,9 +4309,9 @@ export function initFeatures(C) {
           sub: `${v.propName || S.target.name || S.target.address || ''}${b.userItem?.name && b.userItem.name !== S.target.name ? ` ${b.userItem.name}` : ''}${planName}${used ? `（築${v.age0}年）` : ''}`,
           customer: v.customer, staff: v.staff, date: dt, img, imgCap: `冬至（${md(sp.winter.ymd)}）12:00　太陽高度 ${alt.toFixed(1)}°`,
           dayNames: [`冬至（${md(sp.winter.ymd)}）`, `春分・秋分（${md(sp.spring.ymd)}・${md(sp.autumn.ymd)}）`, `夏至（${md(sp.summer.ymd)}）`], wins,
-          envTotal: env.total, loss: lossRows, lossTot: LS.tot, lossMax: Math.max(...lossRows.map((r) => r[1]), 1), monthly: X.monthly, opL: X.opL || '', elec24: Y.cost,
+          envTotal: env.total, loss: lossRows, lossTot: LS.tot, lossMax: Math.max(...lossRows.map((r) => r[1]), 1), monthly: X.monthly, opL: X.opL || '', elec24: Y.cost, price: cfg.price,
           badges: [v.seismic === 'menshin' ? '免震建築物' : v.seismic ? `耐震等級${v.seismic.slice(1)}` : '', v.chouki ? '長期優良住宅' : '', gName ? `断熱${gName}` : '', used ? `築${v.age0}年${builtY ? `（${builtY}年${builtM ? `${builtM}月` : ''}築）` : ''}` : ''].filter(Boolean), perfLine: `${floors}階建て・延床面積 約${Math.round(env.fa)}㎡`, gradeName: gName ? `断熱${gName}` : '断熱仕様（当社で設定）', ua: LS.ua,
-          kind: v.kind, buy, landVal: p.landVal, bldVal: p.bldVal, newRed: p.newRed, bldAuto: !v.bldValManual, landAuto: !v.landValManual, fireNote: v.fireManual ? '手入力：保険会社の見積もりなど' : `相場：${v.struct === 'i' ? 'T構造' : 'H構造'}・延床${Math.round(env.fa || 0)}㎡・家財・水災込み`, waterName: v.water === 'eco' ? 'エコキュート' : 'ガス給湯器',
+          kind: v.kind, buy, landVal: p.landVal, bldVal: p.bldVal, newRed: p.newRed, redWhy: redWhy(), bldAuto: !v.bldValManual, landAuto: !v.landValManual, fireNote: v.fireManual ? '手入力：保険会社の見積もりなど' : `相場：${v.struct === 'i' ? 'T構造' : 'H構造'}・延床${Math.round(env.fa || 0)}㎡・家財・水災込み`, waterName: v.water === 'eco' ? 'エコキュート' : 'ガス給湯器',
           histNote: `外壁の修繕は${v.lastPaint ? `築${v.lastPaint}年に実施` : '未実施'}、屋根は${v.lastRoof ? `築${v.lastRoof}年に実施` : '未実施'}、給湯器は${v.lastWater ? `築${v.lastWater}年で交換済み` : '交換なし'}`,
           optNote: `${[v.road ? '' : '道路使用許可', v.men > 0 ? '' : 'ガードマン', v.roofScaf ? '' : '屋根足場'].filter(Boolean).join('・')}${!v.road || !(v.men > 0) || !v.roofScaf ? 'は、必要な物件だけ加えます。' : ''}`,
           q: { perim: r1(q.perim), eave: r1(q.eave), floors },
