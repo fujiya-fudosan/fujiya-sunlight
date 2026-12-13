@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=308';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html } from './a3report.js?v=308';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=308';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes } from './sun.js?v=309';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html } from './a3report.js?v=309';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=309';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2865,7 +2865,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=308`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=309`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2878,7 +2878,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=308`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=309`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3733,7 +3733,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=308`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=309`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -4252,7 +4252,7 @@ export function initFeatures(C) {
       const EQ = [['kitchen', 'キッチン'], ['bath', '浴室'], ['senmen', '洗面化粧台'], ['toilet', 'トイレ（1台）'], ['gas', 'ガス給湯器'], ['eco', 'エコキュート']];
       const r = row(); r.append(el('span', null, '設備の交換の金額（直すと、どの物件でも使います）'));
       const r2 = row();
-      for (const [k, nm] of EQ) { const i = el('input'); i.type = 'number'; i.min = '0'; i.step = '0.1'; i.value = String(u[k] / 10000); i.className = 'heat-eta'; i.style.width = '6em'; i.addEventListener('change', () => { if (i.value !== '' && Number(i.value) >= 0) { u[k] = Math.round(Number(i.value) * 10000); unitSaved[k] = u[k]; if (u[k] === A3_UNIT[k]) delete unitSaved[k]; save(A3U_KEY, unitSaved); } else i.value = String(u[k] / 10000); }); const l = el('label', 'inline', `${nm} `); l.append(i, el('span', 'heat-unit', '万円')); // 金額は万円で入力（保存は円） r2.append(l); }
+      for (const [k, nm] of EQ) { const i = el('input'); i.type = 'number'; i.min = '0'; i.step = '0.1'; i.value = String(u[k] / 10000); i.className = 'heat-eta'; i.style.width = '6em'; i.addEventListener('change', () => { if (i.value !== '' && Number(i.value) >= 0) { u[k] = Math.round(Number(i.value) * 10000); unitSaved[k] = u[k]; if (u[k] === A3_UNIT[k]) delete unitSaved[k]; save(A3U_KEY, unitSaved); } else i.value = String(u[k] / 10000); }); const l = el('label', 'inline', `${nm} `); l.append(i, el('span', 'heat-unit', '万円')); r2.append(l); } // 金額は万円で入力（保存は円）
     }
     const EQK = new Set(['kitchen', 'bath', 'senmen', 'toilet', 'gas', 'eco']);
     const ud = el('details'); ud.append(el('summary', null, '単価（見積もりの単価。直すと、どの物件でも使います）'));
