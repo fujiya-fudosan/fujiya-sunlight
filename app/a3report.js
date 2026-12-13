@@ -338,6 +338,12 @@ function monthSvg(mon) {
   return `<svg viewBox="0 0 ${W} ${H}" class="mchart">${PAT}${s}</svg>`;
 }
 
+/** 冷暖房費の計算の前提（設定温度・エアコンの効率・期間）。数字だけを出す */
+const condNote = (c) => {
+  const n = (v) => (Number.isFinite(Number(v)) ? String(Number(v)) : null);
+  if (!c || n(c.tH) == null || n(c.tC) == null) return '';
+  return `冷暖房費の前提：家全体を冷暖房、設定温度は暖房${n(c.tH)}℃・冷房${n(c.tC)}℃${n(c.copH) != null && n(c.copC) != null ? `、エアコンのCOPは暖房${n(c.copH)}・冷房${n(c.copC)}` : ''}${n(c.h1) != null && n(c.c1) != null ? `、暖房${n(c.h1)}〜${n(c.h2)}月・冷房${n(c.c1)}〜${n(c.c2)}月` : ''}。`;
+};
 /** A3資料のHTML。d：画面から集めた値（日当たり・外皮・性能）と入力（お金）。m：computeMoney の結果 */
 export function buildA3Html(d, m) {
   const tl = (c) => `<div class="tl">${c.map((v) => `<i class="${v === 2 ? 'on' : v === 1 ? 'pt' : ''}"></i>`).join('')}</div>`;
@@ -394,7 +400,7 @@ ${d.img ? `<div class="img"><img src="${d.img}"><div class="cap">${esc(d.imgCap)
 <div class="split2"><div><h3>毎月の冷暖房費の目安（万円）</h3>${monthSvg(d.monthly)}<div class="legend"><span><b style="background:#C8402A"></b>暖房</span><span><b style="background:repeating-linear-gradient(45deg,#2273B5 0 1.3px,#D6E8F7 1.3px 3px)"></b>冷房（斜線）</span>${d.opL ? `<span><b style="background:#fff;border:1px dashed #555"></b>24時間運転</span><span>年 約${man2(m.elec)}万円（24時間なら約${man2(d.elec24 || 0)}万円）</span>` : `<span>年 約${man2(m.elec)}万円</span>`}</div>${monthTable(d.monthly)}</div>
 <div><h3>外皮の部位別の熱損失（W/K）</h3><table class="loss">${d.loss.map(([n, v]) => `<tr><td class="nw">${esc(n)}</td><td class="bar"><div class="lb" style="width:${(v / d.lossMax * 100).toFixed(1)}%"></div></td><td class="r nw">${v.toFixed(1)}</td><td class="r nw sm">${Math.round(v / d.lossTot * 100)}%</td></tr>`).join('')}<tr class="tot"><td>合計</td><td class="sm">外皮面積 ${d.envTotal.toFixed(1)}㎡</td><td class="r">${d.lossTot.toFixed(1)}</td><td></td></tr></table>
 <div class="perf">${esc(d.perfLine)}　${esc(d.gradeName)}　UA値 <span class="big">${d.ua.toFixed(2)}</span>（熱損失の合計÷外皮面積）<br><span class="sm">${d.opL ? `冷暖房費は時間を決めてエアコンを運転した場合（${esc(d.opL)}）の電気代（${Number(d.price) || 32}円/kWh）。グラフの数字も同じ。点線の枠は24時間運転した場合` : `冷暖房費は24時間エアコンで冷暖房した場合の電気代（${Number(d.price) || 32}円/kWh）`}</span></div></div></div>
-<p class="note">周辺の建物は国土交通省 PLATEAU の3D都市モデル、建物は販売チラシをもとに作成しているため、建物や窓の面積は実際と異なります。樹木・塀・看板などは含みません。日当たりは窓の面の一部にでも日が当たる時間を数えています。春分と秋分は太陽の通り道がほぼ同じなので、まとめて表示しています。</p>
+<p class="note">周辺の建物は国土交通省 PLATEAU の3D都市モデル、建物は販売チラシをもとに作成しているため、建物や窓の面積は実際と異なります。樹木・塀・看板などは含みません。日当たりは窓の面の一部にでも日が当たる時間を数えています。春分と秋分は太陽の通り道がほぼ同じなので、まとめて表示しています。${condNote(d.cond)}</p>
 <h3>購入後にかかるお金の累計（住まいの維持費を積み上げ）</h3>${chartSvg(m)}
 <div class="legend lg1">${A3_SERIES.filter(([k]) => k !== 'loan' && m.cat[k].some((v) => v)).map(([k, n, , css]) => `<span><b style="background:${css}"></b>${n} ${m.Y}年 約${man(m.cat[k].reduce((t, v) => t + v, 0))}万円</span>`).join('')}</div>
 

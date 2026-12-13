@@ -420,6 +420,10 @@ function convexHullRef(pts) {
     check('A3 設備の交換は建て替えの5年前まで', u.equip.every((e) => e.ys.every((y) => 50 - (30 + y) >= A3.REBUILD_GAP)) && u.equip.some((e) => e.ys.includes(15)));
     const html = A3.buildA3Html({ wins: [], dayNames: [], monthly: Array.from({ length: 12 }, (_, k) => ({ mo: k + 1, cost: 0 })), loss: [], lossTot: 1, lossMax: 1, envTotal: 1, ua: 0.5, buy: [], badges: [], q: { perim: 30, eave: 6, floors: 2 }, optNote: '', price: '<img src=x onerror=alert(1)>', perfLine: '', gradeName: '', fileTitle: 't', sub: '', staff: '', date: '' }, m);
     check('A3 注記の年数は計算と同じ', html.includes(`まで${A3.REBUILD_GAP}年を切ってから`) && !html.includes('10年を切って'));
+    { const base = { wins: [], dayNames: [], monthly: Array.from({ length: 12 }, (_, k) => ({ mo: k + 1, cost: 0 })), loss: [], lossTot: 1, lossMax: 1, envTotal: 1, ua: 0.5, buy: [], badges: [], q: { perim: 30, eave: 6, floors: 2 }, optNote: '', price: 32, perfLine: '', gradeName: '', fileTitle: 't', sub: '', staff: '', date: '' };
+      const h2 = A3.buildA3Html({ ...base, cond: { tH: 20, tC: 27, copH: 4, copC: 4, h1: 11, h2: 4, c1: 6, c2: 9 } }, m);
+      check('A3 冷暖房費の前提（設定温度・COP・期間）を書く', h2.includes('設定温度は暖房20℃・冷房27℃') && h2.includes('COPは暖房4・冷房4') && h2.includes('暖房11〜4月・冷房6〜9月') && h2.includes('家全体を冷暖房'));
+      check('A3 前提の値は数字だけを出す', !A3.buildA3Html({ ...base, cond: { tH: '<b>x', tC: 27 } }, m).includes('<b>x')); }
     check('A3 電気の単価は数字だけを出す', !html.includes('<img src=x'));
     check('A3 毎月の返済は万円・小数1桁', /毎月 約\d+\.\d万円/.test(html));
     // 新築は建築年割引（10%）の対象
