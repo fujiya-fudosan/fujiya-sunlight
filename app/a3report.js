@@ -308,14 +308,18 @@ function chartSvg(m) {
   for (const y of [1, 10, 20, 30, 40, 50]) s += `<text x="${x(y).toFixed(1)}" y="${H - 12}" class="ax" text-anchor="middle">${y}年目</text><text x="${x(y).toFixed(1)}" y="${H - 1}" class="ax2" text-anchor="middle">築${age0 + y}年</text>`;
   return `<svg viewBox="0 0 ${W} ${H}" class="chart">${PAT}${s}</svg>`;
 }
-/** 毎月の冷暖房費の棒グラフ（暖房：濃い塗り、冷房：斜線） */
+/** 毎月の冷暖房費の棒グラフ。左＝24時間運転（白抜きの枠）、右＝間歇運転（暖房：濃い塗り、冷房：斜線）。数字は間歇運転（千円） */
 function monthSvg(mon) {
-  const W = 330, H = 120, L = 6, R = 6, T = 14, B = 16, mx = Math.max(...mon.map((x) => x.cost), 1);
-  const bw = (W - L - R) / 12, yv = (v) => T + (1 - v / mx) * (H - T - B);
+  const W = 330, H = 120, L = 6, R = 6, T = 14, B = 16, ci = (x) => (x.costI ?? x.cost), mx = Math.max(...mon.map((x) => Math.max(x.cost, ci(x))), 1);
+  const bw = (W - L - R) / 12, yv = (v) => T + (1 - v / mx) * (H - T - B), w1 = bw * 0.36;
+  const two = mon.some((x) => x.costI != null);
   let s = `<line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" stroke="#888"/>`;
   mon.forEach((x, k) => {
     const cx = L + bw * (k + 0.5);
-    if (x.cost > 0) s += `<rect x="${(cx - bw * 0.32).toFixed(1)}" y="${yv(x.cost).toFixed(1)}" width="${(bw * 0.64).toFixed(1)}" height="${(H - B - yv(x.cost)).toFixed(1)}" fill="${x.cool ? 'url(#a3cool)' : '#C8402A'}" stroke="#222" stroke-width=".6"/><text x="${cx.toFixed(1)}" y="${(yv(x.cost) - 3).toFixed(1)}" class="mlab" text-anchor="middle">${(Math.floor(x.cost / 100) / 10).toFixed(1)}</text>`;
+    if (two && x.cost > 0) s += `<rect x="${(cx - w1 - 0.5).toFixed(1)}" y="${yv(x.cost).toFixed(1)}" width="${w1.toFixed(1)}" height="${(H - B - yv(x.cost)).toFixed(1)}" fill="#fff" stroke="#555" stroke-width=".6" stroke-dasharray="1.6 1"/>`;
+    const v = ci(x), xb = two ? cx + 0.5 : cx - bw * 0.32, wb = two ? w1 : bw * 0.64;
+    if (v > 0) s += `<rect x="${xb.toFixed(1)}" y="${yv(v).toFixed(1)}" width="${wb.toFixed(1)}" height="${(H - B - yv(v)).toFixed(1)}" fill="${x.cool ? 'url(#a3cool)' : '#C8402A'}" stroke="#222" stroke-width=".6"/>`;
+    if (v > 0 || x.cost > 0) s += `<text x="${cx.toFixed(1)}" y="${(yv(Math.max(v, two ? x.cost : 0)) - 3).toFixed(1)}" class="mlab" text-anchor="middle">${(Math.floor(v / 100) / 10).toFixed(1)}</text>`;
     s += `<text x="${cx.toFixed(1)}" y="${H - 4}" class="ax" text-anchor="middle">${k + 1}月</text>`;
   });
   return `<svg viewBox="0 0 ${W} ${H}" class="mchart">${PAT}${s}</svg>`;
@@ -349,7 +353,7 @@ export function buildA3Html(d, m) {
     ['固定資産税・都市計画税（建物）', `評価額${man(m.bldVal1)}万円${d.bldAuto ? '（延床×10.7万円×補正率÷0.8）' : ''}×税率（${!m.used && d.newRed ? `新築${d.newRed}年は固定1/2、` : ''}築年数で下がる）`, m.bt],
     ['火災保険', `年 ${yen(m.fire)}（${esc(d.fireNote)}）`, new Array(m.Y).fill(m.fire)],
     ['地震保険（建物）', `${man(q.amt)}万円×${q.rate === QUAKE_RATE.i ? 'イ構造' : 'ロ構造'}${q.rate.toLocaleString()}円/千万円${q.disc ? `×（1−${q.disc * 100}%${q.discName.replace('割引', '').replace(/（.*）/, '')}）` : ''}`, new Array(m.Y).fill(q.year)],
-    ['冷暖房費の目安', 'エアコンの電気代（31円/kWh）。ガス代は含まない', new Array(m.Y).fill(m.elec)],
+    ['冷暖房費の目安', `エアコンの電気代（${d.opL ? `間歇運転：${esc(d.opL)}、` : ''}31円/kWh）。ガス代は含まない`, new Array(m.Y).fill(m.elec)],
   ];
   const sN = (a) => a.slice(0, m.N).reduce((t, v) => t + v, 0), sA = (a) => a.reduce((t, v) => t + v, 0);
   const run = runRows.map(([a, b, arr]) => `<tr><td class="nw">${a}</td><td class="sm">${b}</td><td class="r nw">${yen(arr[0])}</td><td class="r nw">約${man(sN(arr))}万円</td><td class="r nw"><b>約${man(sA(arr))}万円</b></td></tr>`).join('') + `<tr class="tot"><td colspan="2">ランニングコストの合計</td><td class="r nw">${yen(m.run[0])}</td><td class="r nw">約${man(m.RUN35)}万円</td><td class="r nw"><b>約${man(m.RUN)}万円</b></td></tr>`;
@@ -368,9 +372,9 @@ ${d.img ? `<div class="img"><img src="${d.img}"><div class="cap">${esc(d.imgCap)
 <h3>窓ごとの日当たり（南・南東・南西向きの窓、6:00〜18:00、30分ごと）</h3>
 <table class="sun"><tr><th>窓</th>${d.dayNames.map((n) => `<th>${esc(n)}${ax}</th><th class="r"></th>`).join('')}</tr>${sun}</table>
 <div class="legend"><span><b class="lg-on"></b>窓全体に日が当たる</span><span><b class="lg-pt"></b>窓の一部に日が当たる（斜線）</span><span><b class="lg-no"></b>日が当たらない</span><span>右の数字は1日の合計（一部を含む）</span></div>
-<div class="split2"><div><h3>毎月の冷暖房費の目安（千円）</h3>${monthSvg(d.monthly)}<div class="legend"><span><b style="background:#C8402A"></b>暖房</span><span><b style="background:repeating-linear-gradient(45deg,#2273B5 0 1.3px,#D6E8F7 1.3px 3px)"></b>冷房（斜線）</span><span>年 約${man(m.elec)}万円</span></div></div>
+<div class="split2"><div><h3>毎月の冷暖房費の目安（千円）</h3>${monthSvg(d.monthly)}<div class="legend"><span><b style="background:#C8402A"></b>暖房</span><span><b style="background:repeating-linear-gradient(45deg,#2273B5 0 1.3px,#D6E8F7 1.3px 3px)"></b>冷房（斜線）</span>${d.opL ? `<span><b style="background:#fff;border:1px dashed #555"></b>24時間運転</span><span>年 約${man(m.elec)}万円（24時間なら約${man(d.elec24 || 0)}万円）</span>` : `<span>年 約${man(m.elec)}万円</span>`}</div></div>
 <div><h3>外皮の部位別の熱損失（W/K）</h3><table class="loss">${d.loss.map(([n, v]) => `<tr><td class="nw">${esc(n)}</td><td class="bar"><div class="lb" style="width:${(v / d.lossMax * 100).toFixed(1)}%"></div></td><td class="r nw">${v.toFixed(1)}</td><td class="r nw sm">${Math.round(v / d.lossTot * 100)}%</td></tr>`).join('')}<tr class="tot"><td>合計</td><td class="sm">外皮面積 ${d.envTotal.toFixed(1)}㎡</td><td class="r">${d.lossTot.toFixed(1)}</td><td></td></tr></table>
-<div class="perf">${esc(d.perfLine)}　${esc(d.gradeName)}　UA値 <span class="big">${d.ua.toFixed(2)}</span>（熱損失の合計÷外皮面積）<br><span class="sm">冷暖房費は24時間エアコンで冷暖房した場合の電気代（31円/kWh）</span></div></div></div>
+<div class="perf">${esc(d.perfLine)}　${esc(d.gradeName)}　UA値 <span class="big">${d.ua.toFixed(2)}</span>（熱損失の合計÷外皮面積）<br><span class="sm">${d.opL ? `冷暖房費は時間を決めてエアコンを運転した場合（${esc(d.opL)}）の電気代（31円/kWh）。グラフの数字も同じ。点線の枠は24時間運転した場合` : '冷暖房費は24時間エアコンで冷暖房した場合の電気代（31円/kWh）'}</span></div></div></div>
 <p class="note">周辺の建物は国土交通省 PLATEAU の3D都市モデル、建物は販売チラシをもとに作成しているため、建物や窓の面積は実際と異なります。樹木・塀・看板などは含みません。日当たりは窓の面の一部にでも日が当たる時間を数えています。春分と秋分は太陽の通り道がほぼ同じなので、まとめて表示しています。</p>
 <h3>購入後にかかるお金の累計（住まいの維持費を積み上げ）</h3>${chartSvg(m)}
 <div class="legend lg1">${A3_SERIES.filter(([k]) => k !== 'loan' && m.cat[k].some((v) => v)).map(([k, n, , css]) => `<span><b style="background:${css}"></b>${n} ${m.Y}年 約${man(m.cat[k].reduce((t, v) => t + v, 0))}万円</span>`).join('')}</div>
