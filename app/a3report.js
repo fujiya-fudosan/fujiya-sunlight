@@ -221,7 +221,8 @@ export function computeMoney(p) {
     ['toilet', 'トイレの交換', Math.max(0, p.toiletN ?? 1), u.toilet, u.toiletCyc, lastWet],
     ['water', `給湯器の交換（${p.water === 'eco' ? 'エコキュート' : 'ガス給湯器'}）`, 1, water, u.waterCyc || A3_CYCLE, used ? p.lastWater || 0 : 0],
     ['ant', '防蟻処理（床下の薬剤散布）', u.antCyc > 0 ? 1 : 0, u.ant, u.antCyc || 5, used ? p.lastAnt || 0 : 0],
-  ].filter((e) => e[2] > 0).map(([k, name, n, unit, cyc, last]) => ({ k, name, n, unit, cyc, ys: dueYears(age0, last, cyc).filter(okY), amt: unit * n }));
+  ].filter((e) => e[2] > 0).map(([k, name, n, unit, cyc, last]) => ({ k, name, n, unit, cyc, ys: dueYears(age0, last, cyc).filter(okY), amt: unit * n }))
+    .map((e) => (e.k === 'ant' && p.noAnt ? { ...e, ys: [], amt: 0, note: 'ホウ酸処理のため再処理は不要' } : e)); // ホウ酸処理（高耐久仕様）は防蟻の再処理をしない
   const wy = equip.find((e) => e.k === 'water')?.ys || [];
   const rep = new Array(Y).fill(0);
   for (const e of ev) rep[e.y - 1] += e.cost;
@@ -356,7 +357,7 @@ export function buildA3Html(d, m) {
   const yl = (y) => (y === 1 && m.used ? '購入後すぐ' : `${y}年目`);
   const paintEv = m.ev.filter((e) => e.w !== 'renew' && e.r !== 'renew'), renEv = m.ev.filter((e) => e.w === 'renew' || e.r === 'renew');
   const sumC = (a) => a.reduce((t, e) => t + e.cost, 0);
-  const row = (name, note, ys, one, tot, when) => `<tr${m.used && ys[0] === 1 ? ' class="soonrow"' : ''}><td>${name}${note ? `<span class="sm">　${note}</span>` : ''}</td><td class="sm">${when || (ys.length ? ys.map(yl).join('・') : `${m.Y}年内なし`)}</td><td class="r nw">${one ? yen(one) : '—'}</td><td class="r nw"><b>${tot ? `約${man(tot)}万円` : '—'}</b></td></tr>`;
+  const row = (name, note, ys, one, tot, when) => `<tr${m.used && ys[0] === 1 ? ' class="soonrow"' : ''}><td>${name}${note ? `<span class="sm">　${note}</span>` : ''}</td><td class="sm">${when || (ys.length ? ys.map(yl).join('・') : one || tot ? `${m.Y}年内なし` : 'なし')}</td><td class="r nw">${one ? yen(one) : '—'}</td><td class="r nw"><b>${tot ? `約${man(tot)}万円` : '—'}</b></td></tr>`;
   let rep = '';
   rep += row('外壁・屋根の塗装', `${m.cW}年ごと。足場・塗装・シーリング・防水込み`, paintEv.map((e) => e.y), paintEv[0]?.cost || m.pack, sumC(paintEv));
   if (renEv.length || m.both) rep += row(`外壁・屋根の更新（${RN[0]}${RN[1] !== RN[0] ? `／${RN[1]}` : ''}）`, `築${m.rRenAge || m.wRenAge}年が目安。足場込み`, renEv.map((e) => e.y), renEv[0]?.cost, sumC(renEv));
@@ -364,7 +365,7 @@ export function buildA3Html(d, m) {
     const RO = RENEW_NAME[m.renMethod === 'replace' ? 'cover' : 'replace'], o = m.renOther, oT = sumC(o);
     rep += `<tr class="ref"><td>外壁・屋根の更新（${RO[0]}${RO[1] !== RO[0] ? `／${RO[1]}` : ''}）<b class="refb">参考</b><span class="sm">　合計には入れていません</span></td><td class="sm">${o.map((e) => yl(e.y)).join('・')}</td><td class="r nw">（${yen(o[0].cost)}）</td><td class="r nw">（約${man(oT)}万円）</td></tr>`;
   }
-  for (const q2 of m.equip) rep += row(q2.name + (q2.n > 1 ? ` ×${q2.n}台` : ''), `${q2.cyc}年ごと`, q2.ys, q2.amt, q2.amt * q2.ys.length, q2.ys.length > 5 ? `${yl(q2.ys[0])}から${q2.cyc}年ごと・${q2.ys.length}回` : '');
+  for (const q2 of m.equip) rep += row(q2.name + (q2.n > 1 ? ` ×${q2.n}台` : ''), q2.note || `${q2.cyc}年ごと`, q2.ys, q2.amt, q2.amt * q2.ys.length, q2.ys.length > 5 ? `${yl(q2.ys[0])}から${q2.cyc}年ごと・${q2.ys.length}回` : '');
   rep += `<tr class="tot"><td colspan="3">修繕費の合計（${m.N}年 約${man(m.R35)}万円）</td><td class="r nw"><b>約${man(m.R)}万円</b></td></tr>`;
   let ren = '';
   if (m.both) {

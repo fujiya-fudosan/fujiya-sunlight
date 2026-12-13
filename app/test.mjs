@@ -402,6 +402,7 @@ function convexHullRef(pts) {
   check('A3 周期を12年にしても更新は築30年（前倒ししない）', JSON.stringify(exteriorPlan(0, { w: 0, r: 0 }, { w: 'siding', r: 'slate' }, { hasRoof: true, cW: 12, cR: 12 }).map((e) => [e.y, e.w, e.r])) === JSON.stringify([[12, 'paint', 'paint'], [30, 'renew', 'renew'], [50, 'paint', 'paint']]));
   check('A3 塗装が大きく遅れている中古は、更新を待たずに塗装', exteriorPlan(17, { w: 0, r: 0 }, { w: 'siding', r: 'slate' }, { hasRoof: true })[0].w === 'paint');
   { const qk = { perim: 30, eave: 6, floors: 2, wall: 150, roof: 60, sloped: true, bal: 0, winPerim: 40, corner: 20 }; const mk = computeMoney({ kind: 'custom', q: qk, opt: { wallMat: 'metal', roofMat: 'galva' }, landVal: 0, bldVal: 0, fire: 0, elec: 0, buy: [] });
+    { const mh = computeMoney({ kind: 'custom', noAnt: true, q: qk, opt: {}, landVal: 0, bldVal: 0, fire: 0, elec: 0, buy: [] }), ah = mh.equip.find((e) => e.k === 'ant'); check('A3 ホウ酸処理は防蟻の再処理0円', ah.ys.length === 0 && ah.amt === 0 && mh.R === mk.R - 150000 * 8 + (mh.ev.reduce((t, e) => t + e.cost, 0) - mk.ev.reduce((t, e) => t + e.cost, 0))); }
     check('A3 防蟻処理は5年ごと（新築50年・建て替え5年以内は入れない）', JSON.stringify(mk.equip.find((e) => e.k === 'ant').ys) === '[5,10,15,20,25,30,35,40]' && mk.equip.find((e) => e.k === 'ant').amt === 150000);
     check('A3 金属サイディングのシーリングは窓まわりだけ', mk.items.find((x) => x.name === 'シーリング打替え').qty === 40); }
   check('A3 中古築30年は購入後すぐ更新', computeMoney({ kind: 'used', age0: 30, lastPaint: 15, lastRoof: 15, q, landVal: 0, bldVal: 0, fire: 0, elec: 0, buy: [] }).ev[0].w === 'renew');
