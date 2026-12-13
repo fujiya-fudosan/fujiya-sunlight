@@ -2,7 +2,7 @@ const A3 = await import('./a3report.js');
 // 計算の自動検証（依頼書「17．動作確認」と国立天文台の暦要項との照合）
 // 実行: node app/test.mjs
 import { sunPosition, sunTimes, seasonalPoints, jstDate, fmtTime, sunLight } from './sun.js';
-import { makeProjector, shadowExtent, isSunlit, shadowPolygons, pointInRing, pointInShadow, placeWindow, windowSunlit, rectRing, attachPieces, azDiff, sunBlocker, minRect, heightLimit, slopeParts, buildingShadow, splitByConvex, ringArea, northWalls, slopePlanes, slopeLayers, roofFacets, roofZ, planeZ, roofPlanes, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js';
+import { makeProjector, shadowExtent, isSunlit, shadowPolygons, pointInRing, pointInShadow, placeWindow, windowSunlit, rectRing, attachPieces, azDiff, sunBlocker, minRect, heightLimit, slopeParts, buildingShadow, splitByConvex, ringArea, northWalls, slopePlanes, slopeLayers, roofFacets, roofZ, planeZ, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js';
 import { parseCityGml } from '../converter/parse.mjs';
 
 let ok = 0, ng = 0;
@@ -376,6 +376,16 @@ function convexHullRef(pts) {
   const tall = bl.filter((p) => near(p.z1 - p.z0, 2.4, 1e-9)), rails = bl.filter((p) => near(p.z1 - p.z0, 1.1, 1e-9));
   // 外から（南から）見て左＝西側（x の小さい側）
   check('バルコニーの左の袖壁', tall.length === 1 && rails.length === 2 && Math.max(...tall[0].xy.map((p) => p[0])) < 4);
+}
+// 切妻で左右の勾配を変える（10m×8mの建物、棟の線は y=3、北側（上）5m・南側（下）3m）
+{
+  const ring = [[0, 0], [10, 0], [10, 8], [0, 8]], zAt = (pls, x, y) => Math.min(...pls.map((pl) => pl.a + pl.bx * x + pl.by * y));
+  const e = roofPlanes(ring, { type: 'gable', p: [0, 3], q: [10, 3], asym: 'eave', kA: 0.6, kB: 0.3, eave: 6, ridge: 99 });
+  const g = gableAsym(5, 3, { asym: 'eave', kA: 0.6, kB: 0.3, eave: 6 });
+  check('切妻 軒をそろえる：両側の軒が6m', near(zAt(e, 5, 8), 6, 1e-9) && near(zAt(e, 5, 0), 6, 1e-9), `${zAt(e, 5, 8).toFixed(3)} / ${zAt(e, 5, 0).toFixed(3)}`);
+  check('切妻 軒をそろえる：棟は線から北へ2.33m・高さ7.6m', near(g.r, 7 / 3, 1e-9) && near(g.ridge, 7.6, 1e-9) && near(zAt(e, 5, 3 + g.r), 7.6, 1e-9), `r=${g.r.toFixed(3)} 棟=${g.ridge.toFixed(3)}`);
+  const r = roofPlanes(ring, { type: 'gable', p: [0, 3], q: [10, 3], asym: 'ridge', kA: 0.6, kB: 0.3, eave: 1, ridge: 8 });
+  check('切妻 棟はそのまま：棟8m・北の軒5m・南の軒7.1m', near(zAt(r, 5, 3), 8, 1e-9) && near(zAt(r, 5, 8), 5, 1e-9) && near(zAt(r, 5, 0), 7.1, 1e-9));
 }
 // ---------- A3資料のお金の計算 ----------
 {
