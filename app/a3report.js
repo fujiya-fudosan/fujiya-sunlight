@@ -448,7 +448,7 @@ export function buildA3Html(d, m) {
   return `<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>${esc(d.fileTitle)}</title><style>${CSS}.kpis{grid-template-columns:repeat(${nK - 1},minmax(0,1fr)) minmax(0,1.35fr)}</style></head><body>
 <div class="topbar">A3横で印刷します。印刷の画面で「PDFに保存」を選ぶとPDFになります（用紙 A3・横、余白なし、背景のグラフィックをオン）。<button onclick="print()">印刷・PDFに保存</button></div>
 <div class="page"><header><div>${d.propTitle ? `<div class="pname">${esc(d.propTitle)}</div>` : ''}<h1>日当たりと住まいにかかるお金のシミュレーション</h1><div class="sub">${esc(d.sub)}${d.customer ? `　${esc(d.customer)}様` : ''}</div>${d.badges.length ? `<div class="badges">${d.badges.map((b2, k) => `<span class="badge${k === 0 ? ' dark' : ''}">${esc(b2)}</span>`).join('')}</div>` : ''}</div><div class="meta">作成日 ${esc(d.date)}<br>株式会社富士屋不動産　担当 ${esc(d.staff)}</div></header>
-<div class="cols"><section class="col"><div class="fit"><h2>日当たりのシミュレーション</h2>
+<div class="cols"><section class="col"><div class="fit"><h2>日当たりと冷暖房費のシミュレーション</h2>
 ${d.img ? `<div class="img"><img src="${d.img}"><div class="cap">${esc(d.imgCap)}</div></div>` : ''}
 <h3>窓ごとの日当たり（南・南東・南西向きの窓、6:00〜18:00、30分ごと）</h3>
 <table class="sun"><tr><th>窓</th>${d.dayNames.map((n) => `<th>${esc(n)}${ax}</th><th class="r"></th>`).join('')}</tr>${sun}</table>
