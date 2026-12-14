@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=339';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html } from './a3report.js?v=339';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=339';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=340';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html } from './a3report.js?v=340';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=340';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2935,7 +2935,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=339`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=340`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2948,7 +2948,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=339`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=340`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3530,9 +3530,15 @@ export function initFeatures(C) {
     bar.style.bottom = `${Math.round(Math.max(10, Math.min(pb + 10, H - bar.offsetHeight - 70)))}px`; // 上にはみ出さないように
   }
   window.addEventListener('resize', () => { lookPos(); if (LK) setTimeout(() => { map.resize(); lookApply(); }, 80); }); // 向きを変えたら景色を描き直す
+  /** 操作盤と方位の印を描き直させる（3Dの地図の上で、まれに表示されないことがあるため。視点を動かすたびに行う） */
+  function lookRepaint() {
+    for (const id of ['lookBar', 'north']) { const e = $(id); if (!e || e.hidden) continue; e.style.display = 'none'; void e.offsetHeight; e.style.display = ''; }
+  }
+  map.on('moveend', () => { if (LK) lookRepaint(); });
   function lookInfo() {
     if (!LK) return;
     if ($('lookBar').hidden) $('lookBar').hidden = false; // 眺めている間は操作盤を必ず出す
+    lookRepaint();
     lookPos();
     const az = ((LK.az % 360) + 360) % 360, tilt = Math.round(LK.p - 90);
     const hf = LK.z - LK.floor, tl = tilt === 0 ? '水平' : tilt > 0 ? `${tilt}°見上げ` : `${-tilt}°見下ろし`;
@@ -3936,7 +3942,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=339`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=340`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
