@@ -29,6 +29,8 @@ export const A3_UNIT = {
   kitchenCyc: 20, bathCyc: 20, senmenCyc: 15, toiletCyc: 15, waterCyc: 15, // 交換の周期（年）
   gas: 200000, // ガス給湯器の交換
   eco: 400000, // エコキュートの交換
+  plasterPatch: 2500, // スイス漆喰の簡易補修（ひび割れ・汚れの補修＋漆喰塗料）外壁1㎡あたり（仮）
+  plasterCoat: 8000, // スイス漆喰の塗り替え（全面に塗り重ね）円/㎡（仮）
   ant: 150000, antCyc: 5, // 防蟻処理（床下の薬剤散布）1回の金額（仮）・周期（年）
 };
 export const A3_CYCLE = 15; // 給湯器の交換の周期（年）・外装の初期値
@@ -38,10 +40,11 @@ export const WALL_MAT = {
   metal: { name: '金属系サイディング（ガルバリウム鋼板）', cyc: 20, paint: true, seal: false }, // 板どうしは嵌合で、シーリングは窓まわりだけ
   nuri: { name: '塗り壁（モルタル・左官仕上げ）', cyc: 12, paint: true, seal: false },
   tile: { name: 'タイル', cyc: 15, paint: false, seal: true },
+  swiss: { name: 'スイス漆喰（モルタル下地）', cyc: 15, paint: true, seal: false, alt: true }, // alt：15年ごとに簡易補修と塗り替えを交互に（15年 簡易補修・30年 塗り替え・45年 簡易補修）
 };
 export const ROOF_MAT = {
   slate: { name: '化粧スレート', cyc: 15, paint: true, renew: { age: 30, to: 'galva' } },
-  galva: { name: 'ガルバリウム鋼板', cyc: 20, paint: true },
+  galva: { name: 'ガルバリウム鋼板', cyc: 30, paint: true, renew: { age: 50, to: 'galva' } }, // 30年で塗装、葺いてから50年で葺き替え（当社の目安）
 };
 export const RENEW_NAME = { cover: ['カバー工法', 'カバー工法'], replace: ['張り替え', '葺き替え'] }; // [外壁, 屋根]
 const ALIGN = 3; // 片方の工事のときに、もう片方も周期まで3年以内ならまとめて行う
@@ -119,6 +122,10 @@ export function partItems(q, u, opt, part, matKey, act) {
     if (act === 'renew') {
       it.push([`外壁の${RENEW_NAME[method][0]}（金属サイディング）`, `外壁の面積${method === 'replace' ? '（既存の撤去・処分込み）' : ''}`, q.wall, '㎡', method === 'replace' ? u.wallReplace : u.wallCover]);
       it.push(['シーリング打替え', '窓まわり', q.winPerim, 'm', u.seal]);
+    } else if (wm.alt) { // スイス漆喰：高圧洗浄はしない（漆喰を傷めるため）
+      if (act === 'patch') it.push(['外壁の簡易補修（漆喰）', 'ひび割れ・汚れの補修＋漆喰塗料。外壁の面積', q.wall, '㎡', u.plasterPatch ?? A3_UNIT.plasterPatch]);
+      else it.push(['外壁の塗り替え（漆喰）', '全面に塗り重ね。外壁の面積', q.wall, '㎡', u.plasterCoat ?? A3_UNIT.plasterCoat]);
+      it.push(['シーリング打替え', '窓まわり', q.winPerim, 'm', u.seal]);
     } else {
       it.push(['高圧洗浄（外壁）', '外壁の面積', q.wall, '㎡', u.wash]);
       if (wm.paint) it.push(['外壁塗装（水性無機）', '外壁の面積（窓・ドア除く）', q.wall, '㎡', u.wall]);
@@ -151,12 +158,13 @@ export function repairItems(q, u = A3_UNIT, opt = {}) {
 /** 外装の修繕の予定。外壁・屋根それぞれ、周期ごとの塗装と、決まった築年数での更新（カバー工法・張り替え）。
  *  片方の工事のときに、もう片方も3年以内に時期が来るならまとめて行う（足場1回）。[{ y, w, r, wMat, rMat }]（w・r は 'paint'・'renew'・null） */
 export function exteriorPlan(age0, last, mats, o = {}, Y = A3_YEARS) {
-  const ev = []; let lw = last.w ?? 0, lr = last.r ?? 0, wMat = mats.w, rMat = mats.r;
+  const ev = []; let lw = last.w ?? 0, lr = last.r ?? 0, wMat = mats.w, rMat = mats.r, wIn = 0, rIn = 0; // wIn・rIn：その材料を張った（葺いた）築年数
   // 更新（カバー工法・張り替え）したあとの塗装の周期は、更新後の材料（金属サイディング・ガルバリウム鋼板）の周期。手で入れた周期は元の材料の間だけ使う
   const wC = () => (wMat === mats.w && o.cW ? o.cW : WALL_MAT[wMat]?.cyc || 15);
   const rC = () => (o.flat ? wC() : rMat === mats.r && o.cR != null ? o.cR : (ROOF_MAT[rMat]?.cyc ?? 15));
-  const wRen = () => (o.renew !== false && WALL_MAT[wMat]?.renew ? (wMat === mats.w && o.wRenewAge ? o.wRenewAge : WALL_MAT[wMat].renew.age) : Infinity);
-  const rRen = () => (o.renew !== false && !o.flat && ROOF_MAT[rMat]?.renew ? (rMat === mats.r && o.rRenewAge ? o.rRenewAge : ROOF_MAT[rMat].renew.age) : Infinity);
+  // 更新の時期：張ってからの年数で決める。手で入れた築年数（窯業系サイディング・化粧スレートの欄）は、その材料のときだけ使う
+  const wRen = () => (o.renew !== false && WALL_MAT[wMat]?.renew ? (wMat === mats.w && wMat === 'siding' && o.wRenewAge ? o.wRenewAge : wIn + WALL_MAT[wMat].renew.age) : Infinity);
+  const rRen = () => (o.renew !== false && !o.flat && ROOF_MAT[rMat]?.renew ? (rMat === mats.r && rMat === 'slate' && o.rRenewAge ? o.rRenewAge : rIn + ROOF_MAT[rMat].renew.age) : Infinity);
   const roofOn = () => o.hasRoof && (o.flat || rC() > 0 || rRen() < Infinity);
   // 塗装の時期でも、更新の築年数まで周期の半分以下なら塗装せずに更新を待つ（更新は決めた築年数に行い、前倒ししない）
   const need = (a, lastA, cyc, ren, slack) => (a >= ren - slack ? 'renew' : cyc > 0 && a - lastA >= cyc - slack ? (ren - a <= cyc / 2 ? null : 'paint') : null);
@@ -164,11 +172,12 @@ export function exteriorPlan(age0, last, mats, o = {}, Y = A3_YEARS) {
     const a = age0 + y;
     const dw = need(a, lw, wC(), wRen(), 0), dr = roofOn() ? need(a, lr, rC(), rRen(), 0) : null;
     if (!dw && !dr) continue;
-    const w = dw || need(a, lw, wC(), wRen(), ALIGN), r = roofOn() ? dr || need(a, lr, rC(), rRen(), ALIGN) : null;
+    let w = dw || need(a, lw, wC(), wRen(), ALIGN); const r = roofOn() ? dr || need(a, lr, rC(), rRen(), ALIGN) : null;
     if (o.rebuild && o.rebuild - a <= REBUILD_GAP) break; // 建て替えの目安まで REBUILD_GAP 年以内（それより後も）の外装工事は入れない
+    if (w === 'paint' && WALL_MAT[wMat]?.alt && Math.round((a - wIn) / wC()) % 2 === 1) w = 'patch'; // スイス漆喰：15年目は簡易補修、30年目は塗り替え、45年目は簡易補修
     ev.push({ y, w, r, wMat, rMat });
-    if (w === 'renew') wMat = WALL_MAT[wMat].renew.to;
-    if (r === 'renew') rMat = ROOF_MAT[rMat].renew.to;
+    if (w === 'renew') { wMat = WALL_MAT[wMat].renew.to; wIn = a; }
+    if (r === 'renew') { rMat = ROOF_MAT[rMat].renew.to; rIn = a; }
     if (w) lw = a; if (r) lr = a;
   }
   return ev;
@@ -359,7 +368,7 @@ export function buildA3Html(d, m) {
   const sumC = (a) => a.reduce((t, e) => t + e.cost, 0);
   const row = (name, note, ys, one, tot, when) => `<tr${m.used && ys[0] === 1 ? ' class="soonrow"' : ''}><td>${name}${note ? `<span class="sm">　${note}</span>` : ''}</td><td class="sm">${when || (ys.length ? ys.map(yl).join('・') : one || tot ? `${m.Y}年内なし` : 'なし')}</td><td class="r nw">${one ? yen(one) : '—'}</td><td class="r nw"><b>${tot ? `約${man(tot)}万円` : '—'}</b></td></tr>`;
   let rep = '';
-  rep += row('外壁・屋根の塗装', `${m.cW}年ごと。足場・塗装・シーリング・防水込み`, paintEv.map((e) => e.y), paintEv[0]?.cost || m.pack, sumC(paintEv));
+  rep += row(paintEv.some((e) => e.w === 'patch') ? '外壁・屋根の塗装・補修' : '外壁・屋根の塗装', paintEv.some((e) => e.w === 'patch') ? '外壁は15年目に簡易補修・30年目に塗り替え（漆喰）。足場・シーリング・防水込み' : `${m.cW}年ごと。足場・塗装・シーリング・防水込み`, paintEv.map((e) => e.y), paintEv[0]?.cost || m.pack, sumC(paintEv));
   if (renEv.length || m.both) rep += row(`外壁・屋根の更新（${RN[0]}${RN[1] !== RN[0] ? `／${RN[1]}` : ''}）`, `築${m.rRenAge || m.wRenAge}年が目安。足場込み`, renEv.map((e) => e.y), renEv[0]?.cost, sumC(renEv));
   if (renEv.length && m.renOther?.length) { // もう一方の工法（参考。合計には入れない）
     const RO = RENEW_NAME[m.renMethod === 'replace' ? 'cover' : 'replace'], o = m.renOther, oT = sumC(o);
