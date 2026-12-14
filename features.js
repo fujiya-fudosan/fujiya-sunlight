@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=334';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html } from './a3report.js?v=334';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=334';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=335';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html } from './a3report.js?v=335';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=335';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2935,7 +2935,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=334`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=335`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2948,7 +2948,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=334`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=335`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3936,7 +3936,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=334`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=335`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -4449,7 +4449,7 @@ export function initFeatures(C) {
     const inp = (k, label, unit, w = '90px', type = 'number') => { const i = el('input'); i.type = type; i.value = v[k]; i.className = 'heat-eta'; i.style.width = w; i.addEventListener('input', () => { v[k] = type === 'number' ? Number(i.value) || 0 : i.value; }); const l = el('label', 'inline', label); l.append(i); if (unit) l.append(el('span', 'heat-unit', unit)); return l; };
     const sel = (k, label, opts, onch) => { const s2 = el('select'); for (const [val, t] of opts) { const o = el('option', null, t); o.value = String(val); s2.append(o); } s2.value = String(v[k]); s2.addEventListener('change', () => { v[k] = /^\d+$/.test(s2.value) ? Number(s2.value) : s2.value; onch?.(); }); const l = el('label', 'inline', label); l.append(s2); return l; };
     let antBox = null; const antSync = () => { if (antBox) antBox.checked = typeof v.housan === 'boolean' ? v.housan : v.kind === 'custom'; };
-    const chk = (k, label) => { const c = el('input'); c.type = 'checkbox'; c.checked = !!v[k]; c.addEventListener('change', () => { v[k] = c.checked; }); const l = el('label', 'inline'); l.append(c, label); return l; };
+    const chk = (k, label) => { const c = el('input'); c.type = 'checkbox'; c.checked = !!v[k]; c.addEventListener('change', () => { v[k] = c.checked; }); const l = el('label', 'a3chk'); l.append(c, el('span', null, label)); return l; }; // □の右に文字（長い文字は□の右で折り返す）
     box.append(el('div', 'heat-sub', 'A3横1枚の資料（左：日当たり、右：住まいにかかるお金）を新しいタブに出します。入力はこの物件ごとにこのブラウザに保存します。'));
     row().append(inp('customer', 'お客様名 ', '様', '140px', 'text'), inp('staff', '担当 ', '', '100px', 'text'));
     const kRow = row(), pRow = row(), uRow = row();
@@ -4518,8 +4518,10 @@ export function initFeatures(C) {
     mSync();
     row().append(sel('renewMethod', '更新の工法 ', [['cover', 'カバー工法（重ね張り・重ね葺き）'], ['replace', '張り替え・葺き替え']]), inp('rRenewAge', '　化粧スレート屋根は築', '年で更新', '50px'), inp('wRenewAge', '　窯業系サイディングは築', '年で更新', '50px'));
     row().append(el('span', 'heat-sub', '周期は当社の目安です（材料・塗料のグレード・保証で変わります）。陸屋根は屋上の防水として、外壁と同じ周期で数えます。'));
-    row().append(inp('toiletN', 'トイレの台数 ', '台', '50px'), (() => { const l = inp('rebuildAge', '　建て替えの目安 築', '年（この5年前から後の修繕・交換は入れない。長期優良住宅は築75年）', '60px'); l.querySelector('input').dataset.k = 'rebuildAge'; return l; })());
-    row().append(chk('road', '道路使用許可'), inp('men', '　ガードマン ', '人', '50px'), chk('roofScaf', '　屋根足場'), chk('hiSeal', '　高耐久シーリング（KMEWシール30・40など。光セラで15年目のシーリングを入れない）'));
+    row().append(inp('toiletN', 'トイレの台数 ', '台', '50px'), (() => { const l = inp('rebuildAge', '建て替えの目安 築', '年', '60px'); l.querySelector('input').dataset.k = 'rebuildAge'; return l; })());
+    box.append(el('div', 'heat-sub', '建て替えの目安の5年前から後の修繕・交換は入れません。長期優良住宅は築75年。'));
+    row().append(chk('road', '道路使用許可'), inp('men', '　ガードマン ', '人', '50px'), chk('roofScaf', '屋根足場'));
+    row().append(chk('hiSeal', '高耐久シーリング（KMEWシール30・40など。光セラで15年目のシーリング工事を入れない）'));
     // ホウ酸処理（高耐久仕様）：防蟻の再処理をしない（0円）。選んでいなければ、注文住宅はあり・建売と中古はなし
     const noAnt = () => (typeof v.housan === 'boolean' ? v.housan : v.kind === 'custom');
     { const lab = chk('housan', 'ホウ酸処理（防蟻の再処理は不要・0円。外すと5年ごとの防蟻処理を入れます）'); antBox = lab.querySelector('input'); antBox.checked = noAnt(); row().append(lab); }
@@ -4532,7 +4534,7 @@ export function initFeatures(C) {
     const EQK = new Set(['kitchen', 'bath', 'senmen', 'toilet', 'gas', 'eco']);
     const ud = el('details'); ud.append(el('summary', null, '単価（見積もりの単価。直すと、どの物件でも使います）'));
     const ug = el('div', 'row wrap heat-row');
-    for (const [k, [nm, un]] of Object.entries(A3_UNIT_NAME)) { if (EQK.has(k)) continue; const i = el('input'); i.type = 'number'; i.value = u[k]; i.className = 'heat-eta'; i.style.width = '80px'; i.addEventListener('input', () => { if (i.value !== '' && Number(i.value) >= 0) u[k] = Number(i.value); }); const l = el('label', 'inline', `${nm} `); l.append(i, el('span', 'heat-unit', un)); ug.append(l); }
+    for (const [k, [nm, un]] of Object.entries(A3_UNIT_NAME)) { if (EQK.has(k)) continue; const i = el('input'); i.type = 'number'; i.value = u[k]; i.className = 'heat-eta'; i.style.width = '7.5em'; i.addEventListener('input', () => { if (i.value !== '' && Number(i.value) >= 0) u[k] = Number(i.value); }); const l = el('label', 'inline', `${nm} `); l.append(i, el('span', 'heat-unit', un)); ug.append(l); }
     const ur = el('button', 'mini', '見積もりの単価に戻す'); ur.type = 'button'; ur.addEventListener('click', () => { for (const k of Object.keys(u)) delete unitSaved[k]; save(A3U_KEY, {}); box.replaceChildren(); a3Form(box, X); });
     ud.append(ug, ur); box.append(ud);
     const go = el('button', 'a3-go', '計算する'); go.type = 'button'; go.title = 'A3資料を新しいタブで開きます';
