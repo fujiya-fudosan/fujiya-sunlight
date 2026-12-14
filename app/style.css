@@ -589,6 +589,6 @@ html, body, button, a, label, select, input { touch-action: manipulation; }
 .target-name-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .rename-target { font-size: 12px; padding: 2px 8px; }
 
-/* 仕様（建売仕様・アセットフォー仕様）から変えた欄 */
+/* 仕様（建売仕様・高性能仕様）から変えた欄 */
 select.pre-diff { background: #fff1e3; border: 2px solid #ef8a3a; font-weight: 700; }
 .preset-diff { color: #b45309; font-weight: 700; }

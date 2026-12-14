@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=340';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html } from './a3report.js?v=340';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=340';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=341';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html } from './a3report.js?v=341';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=341';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2935,7 +2935,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=340`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=341`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2948,7 +2948,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=340`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=341`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3942,7 +3942,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=340`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=341`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -3973,11 +3973,11 @@ export function initFeatures(C) {
   const TB_DEF = 0.10;
   const tbOf = (c) => GRADE_SPEC[c.spec]?.tb ?? (c.tbV > 0 ? c.tbV : TB_DEF);
   const tbName = (c) => (tbOf(c) <= 0.05 ? '熱橋（梁・土台・金物・基礎まわり）' : '熱橋（柱・梁・金物・気流止めなし等）');
-  // ---------- 仕様のひな形（建売仕様・アセットフォー仕様） ----------
-  // 断熱等級・C値（冷暖房負荷の欄）と外壁材・屋根材（修繕の欄）をまとめて入れる。注文住宅はアセットフォー仕様、建売は建売仕様、中古は指定なし
+  // ---------- 仕様のひな形（建売仕様・高性能仕様） ----------
+  // 断熱等級・C値（冷暖房負荷の欄）と外壁材・屋根材（修繕の欄）をまとめて入れる。注文住宅は高性能仕様、建売は建売仕様、中古は指定なし
   const PRESETS = {
     tateuri: { name: '建売仕様', grade: 'g5', cval: 2.0, wallMat: 'siding', roofMat: 'slate' },
-    asset: { name: 'アセットフォー仕様', grade: 'g6', cval: 0.5, wallMat: 'swiss', roofMat: 'galva' },
+    asset: { name: '高性能仕様', grade: 'g6', cval: 0.5, wallMat: 'swiss', roofMat: 'galva' },
   };
   const presetForKind = (k) => (k === 'used' ? '' : k === 'tateuri' ? 'tateuri' : 'asset');
   const a3K = () => (S.target ? `${S.target.lat.toFixed(5)},${S.target.lng.toFixed(5)}` : 'x');
@@ -4022,7 +4022,7 @@ export function initFeatures(C) {
     // pg：最後に合わせた検討プランの等級。建物の欄で等級を選び直した値は、検討プランの等級が変わるまでそのまま
     const pg = perfNow()?.grade;
     if (pg && GRADE_SPEC[pg] && c.spec && c.pg !== pg) { const G = GRADE_SPEC[pg]; c.spec = pg; c.uW = G.wall; c.uC = G.ceil; c.uR = G.ceil; c.uF = G.floor; c.pg = pg; }
-    // 仕様：まだ決めていない建物（今ある建物も）は、A3資料の物件の種類で決めて値を入れ替える（注文住宅→アセットフォー仕様、建売→建売仕様、中古→指定なし）
+    // 仕様：まだ決めていない建物（今ある建物も）は、A3資料の物件の種類で決めて値を入れ替える（注文住宅→高性能仕様、建売→建売仕様、中古→指定なし）
     if (!c.presetV && !S.viewOnly) applyPreset(b, c, presetForKind(a3Get()?.kind || 'custom'));
     return c;
   };
@@ -4509,7 +4509,7 @@ export function initFeatures(C) {
       pRow.replaceChildren(...(cu ? [inp('landP', '土地 ', '万円'), inp('landF', ' 諸費用 ', '万円'), inp('bldP', '　建物 ', '万円'), inp('bldF', ' 諸費用 ', '万円')] : [inp('propP', '物件価格 ', '万円'), inp('propF', ' 諸費用 ', '万円')]));
       uRow.replaceChildren(...(used ? [inp('built', '建築年月 ', '（例 2008-03。入れると築年数は自動）', '7em', 'text'), inp('age0', '　購入時の築年数 ', '年', '60px'), inp('lastPaint', '　前回の外壁の修繕 築', '年（なしは0）', '60px'), inp('lastRoof', '　前回の屋根の修繕 築', '年（なしは0）', '60px'), inp('lastWater', '　前回の給湯器の交換 築', '年（なしは0）', '60px'), inp('lastWet', '　水回り（キッチン・浴室・洗面・トイレ）の前回の交換 築', '年（なしは0）', '60px')] : [] /* 新築の固定資産税の軽減の年数は、階数・準耐火・長期優良から自動（下の「準耐火建築物」の欄に表示） */));
       uRow.hidden = !used; if (typeof antSync === 'function') antSync(); };
-    // 仕様（建売仕様・アセットフォー仕様）：選ぶと外壁材・屋根材と、冷暖房負荷の断熱等級・C値を入れ替える
+    // 仕様（建売仕様・高性能仕様）：選ぶと外壁材・屋根材と、冷暖房負荷の断熱等級・C値を入れ替える
     const setPreset = (p) => {
       const P = PRESETS[p]; if (P) Object.assign(v, { wallMat: P.wallMat, roofMat: P.roofMat, cW: 0, cR: -1 });
       all[key] = v; save(A3_KEY, all); applyPreset(X.b, X.cfg, p);
