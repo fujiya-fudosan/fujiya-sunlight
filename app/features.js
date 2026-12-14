@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=335';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html } from './a3report.js?v=335';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=335';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=336';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html } from './a3report.js?v=336';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=336';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2935,7 +2935,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=335`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=336`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2948,7 +2948,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=335`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=336`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3936,7 +3936,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=335`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=336`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -4446,10 +4446,11 @@ export function initFeatures(C) {
     { const sv = all[key] || {}; if (sv.landValManual === undefined && sv.landVal > 0) v.landValManual = true; if (sv.bldValManual === undefined && sv.bldVal > 0) v.bldValManual = true; if (sv.fireManual === undefined && sv.fire > 0 && sv.fire !== 45000) v.fireManual = true; } // 前の版で入れた金額は手入力として残す
     const u = { ...A3_UNIT, ...unitSaved };
     const row = () => { const r = el('div', 'row wrap heat-row'); box.append(r); return r; };
-    const inp = (k, label, unit, w = '90px', type = 'number') => { const i = el('input'); i.type = type; i.value = v[k]; i.className = 'heat-eta'; i.style.width = w; i.addEventListener('input', () => { v[k] = type === 'number' ? Number(i.value) || 0 : i.value; }); const l = el('label', 'inline', label); l.append(i); if (unit) l.append(el('span', 'heat-unit', unit)); return l; };
-    const sel = (k, label, opts, onch) => { const s2 = el('select'); for (const [val, t] of opts) { const o = el('option', null, t); o.value = String(val); s2.append(o); } s2.value = String(v[k]); s2.addEventListener('change', () => { v[k] = /^\d+$/.test(s2.value) ? Number(s2.value) : s2.value; onch?.(); }); const l = el('label', 'inline', label); l.append(s2); return l; };
+    const inp = (k, label, unit, w = '90px', type = 'number') => { const i = el('input'); i.type = type; i.value = v[k]; i.className = 'heat-eta'; i.style.width = w; i.addEventListener('input', () => { v[k] = type === 'number' ? Number(i.value) || 0 : i.value; keep(); }); const l = el('label', 'inline', label); l.append(i); if (unit) l.append(el('span', 'heat-unit', unit)); return l; };
+    const keep = () => { all[key] = v; save(A3_KEY, all); }; // 変えるたびに保存（「1つ戻す」で戻せるように）
+    const sel = (k, label, opts, onch) => { const s2 = el('select'); for (const [val, t] of opts) { const o = el('option', null, t); o.value = String(val); s2.append(o); } s2.value = String(v[k]); s2.addEventListener('change', () => { v[k] = /^\d+$/.test(s2.value) ? Number(s2.value) : s2.value; onch?.(); keep(); }); const l = el('label', 'inline', label); l.append(s2); return l; };
     let antBox = null; const antSync = () => { if (antBox) antBox.checked = typeof v.housan === 'boolean' ? v.housan : v.kind === 'custom'; };
-    const chk = (k, label) => { const c = el('input'); c.type = 'checkbox'; c.checked = !!v[k]; c.addEventListener('change', () => { v[k] = c.checked; }); const l = el('label', 'a3chk'); l.append(c, el('span', null, label)); return l; }; // □の右に文字（長い文字は□の右で折り返す）
+    const chk = (k, label) => { const c = el('input'); c.type = 'checkbox'; c.checked = !!v[k]; c.addEventListener('change', () => { v[k] = c.checked; keep(); }); const l = el('label', 'a3chk'); l.append(c, el('span', null, label)); return l; }; // □の右に文字（長い文字は□の右で折り返す）
     box.append(el('div', 'heat-sub', 'A3横1枚の資料（左：日当たり、右：住まいにかかるお金）を新しいタブに出します。入力はこの物件ごとにこのブラウザに保存します。'));
     row().append(inp('customer', 'お客様名 ', '様', '140px', 'text'), inp('staff', '担当 ', '', '100px', 'text'));
     const kRow = row(), pRow = row(), uRow = row();
@@ -5393,8 +5394,8 @@ export function initFeatures(C) {
   // ---------- 1つ戻す ----------
   // 保存するデータ（建物の修正・検討プラン・地図にない建物・窓・バルコニー・庇・削除した建物）を、変わる前の状態で最大30回分残す。
   // 1秒以内に続けた変更（スライダーを動かす・移動ボタンを続けて押すなど）は1回分にまとめる
-  const UNDO_LABEL = { edits: '建物の修正', scenarios: '検討プラン', extra: '地図にない建物', windows: '窓', attach: 'バルコニー・庇' };
-  const snapOf = () => ({ edits: JSON.stringify(S.edits || {}), scenarios: JSON.stringify(S.scenarios || []), extra: JSON.stringify(S.extra || []), windows: WS.dump(), attach: AS.dump(), trash: JSON.stringify(S.trash || []) });
+  const UNDO_LABEL = { edits: '建物の修正', scenarios: '検討プラン', extra: '地図にない建物', windows: '窓', attach: 'バルコニー・庇', load: '冷暖房の設定（断熱等級など）', a3: 'A3資料の入力（外壁・屋根の材料など）' };
+  const snapOf = () => ({ edits: JSON.stringify(S.edits || {}), scenarios: JSON.stringify(S.scenarios || []), extra: JSON.stringify(S.extra || []), windows: WS.dump(), attach: AS.dump(), trash: JSON.stringify(S.trash || []), load: JSON.stringify(loadStore), a3: localStorage.getItem(A3_KEY) || '{}' });
   const undoStack = [];
   let lastSnap = snapOf(), lastAt = 0, restoring = false;
   const undoBtn = $('undoBtn');
@@ -5417,6 +5418,10 @@ export function initFeatures(C) {
       S.edits = JSON.parse(prev.edits); S.scenarios = JSON.parse(prev.scenarios); S.extra = JSON.parse(prev.extra);
       WS.restore(prev.windows); AS.restore(prev.attach); S.trash = JSON.parse(prev.trash);
       C.saveEdits(); saveScen(); saveExtra(); saveWin(); saveAtt(); saveTrash();
+      // 冷暖房の設定・A3資料の入力：変わっていれば戻して、欄を作り直す
+      if (prev.load !== cur.load) { const o = JSON.parse(prev.load || '{}'); for (const k of Object.keys(loadStore)) delete loadStore[k]; Object.assign(loadStore, o); save(LOAD_KEY, loadStore); }
+      if (prev.a3 !== cur.a3) { try { localStorage.setItem(A3_KEY, prev.a3); } catch { /* 保存できない環境 */ } }
+      if (prev.load !== cur.load || prev.a3 !== cur.a3) { const ro = $('repairWrap')?.querySelector('details.repair-box')?.open; renderWindows(); if (ro) setTimeout(() => document.querySelector('#loadWrap .load-box')?._start?.(), 0); }
     } finally { restoring = false; }
     lastSnap = prev; lastAt = 0;
     if (S.scenario) S.scenario = S.scenarios.find((x) => x.id === S.scenario.id) || null;
