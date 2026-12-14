@@ -213,11 +213,12 @@ export function quakeOf(p) {
   return { amt, rate, disc, discName: best ? QUAKE_DISC[best][0] : '', year: Math.round((amt / 10000000) * rate * (1 - disc)) };
 }
 
-/** お金の計算（50年） */
+/** お金の計算（50年。建て替えの目安が購入後50年より先なら、その年まで。長期優良住宅＝築75年なら75年） */
 export function computeMoney(p) {
-  const Y = A3_YEARS, u = { ...A3_UNIT, ...(p.unit || {}) };
+  const u = { ...A3_UNIT, ...(p.unit || {}) };
   const used = p.kind === 'used', age0 = used ? Math.max(0, p.age0 || 0) : 0;
   const opt = p.opt || {}, items = repairItems(p.q, u, opt), rebuildAge = p.rebuildAge > 0 ? p.rebuildAge : 50;
+  const Y = Math.max(A3_YEARS, Math.min(100, Math.round(rebuildAge - age0)));
   const wm = WALL_MAT[opt.wallMat] || WALL_MAT.siding, rm = ROOF_MAT[opt.roofMat] || ROOF_MAT.slate;
   const flat = !p.q.sloped, cW = opt.cW || wm.cyc, cR = flat ? cW : (opt.cR ?? rm.cyc);
   const withK = (v) => v + Math.round((v * u.keihi) / 100);
@@ -226,7 +227,7 @@ export function computeMoney(p) {
   const sub = sum(items), keihi = Math.round((sub * u.keihi) / 100), pack = sub + keihi;
   const evItems = (e) => [...partItems(p.q, u, opt, 'c'), ...(e.w ? partItems(p.q, u, opt, 'w', e.wMat, e.w) : []), ...(e.r ? partItems(p.q, u, opt, 'r', e.rMat, e.r) : [])];
   const evCost = (e) => withK(sum(evItems(e)));
-  const plan = (o2) => exteriorPlan(age0, { w: used ? p.lastPaint : 0, r: used ? (p.lastRoof ?? p.lastPaint) : 0 }, { w: opt.wallMat || 'siding', r: opt.roofMat || 'slate' }, { cW: opt.cW, cR: flat ? undefined : opt.cR, flat, hasRoof, wRenewAge: opt.wRenewAge, rRenewAge: opt.rRenewAge, hiSeal: opt.hiSeal, rebuild: rebuildAge, ...o2 });
+  const plan = (o2) => exteriorPlan(age0, { w: used ? p.lastPaint : 0, r: used ? (p.lastRoof ?? p.lastPaint) : 0 }, { w: opt.wallMat || 'siding', r: opt.roofMat || 'slate' }, { cW: opt.cW, cR: flat ? undefined : opt.cR, flat, hasRoof, wRenewAge: opt.wRenewAge, rRenewAge: opt.rRenewAge, hiSeal: opt.hiSeal, rebuild: rebuildAge, ...o2 }, Y);
   const ev = plan({}).map((e) => ({ ...e, cost: evCost(e) }));
   // 更新（カバー工法・張り替え）の工事の内訳と、もう一方の工法の場合の金額
   const renW = ev.find((e) => e.w === 'renew'), renR = ev.find((e) => e.r === 'renew');
@@ -249,7 +250,7 @@ export function computeMoney(p) {
     ['toilet', 'トイレの交換', Math.max(0, p.toiletN ?? 1), u.toilet, u.toiletCyc, lastWet],
     ['water', `給湯器の交換（${p.water === 'eco' ? 'エコキュート' : 'ガス給湯器'}）`, 1, water, u.waterCyc || A3_CYCLE, used ? p.lastWater || 0 : 0],
     ['ant', '防蟻処理（床下の薬剤散布）', u.antCyc > 0 ? 1 : 0, u.ant, u.antCyc || 5, used ? p.lastAnt || 0 : 0],
-  ].filter((e) => e[2] > 0).map(([k, name, n, unit, cyc, last]) => ({ k, name, n, unit, cyc, ys: dueYears(age0, last, cyc).filter(okY), amt: unit * n }))
+  ].filter((e) => e[2] > 0).map(([k, name, n, unit, cyc, last]) => ({ k, name, n, unit, cyc, ys: dueYears(age0, last, cyc, Y).filter(okY), amt: unit * n }))
     .map((e) => (e.k === 'ant' && p.noAnt ? { ...e, ys: [], amt: 0, note: 'ホウ酸処理のため再処理は不要' } : e)); // ホウ酸処理（高耐久仕様）は防蟻の再処理をしない
   const wy = equip.find((e) => e.k === 'water')?.ys || [];
   const rep = new Array(Y).fill(0);
@@ -338,7 +339,8 @@ function chartSvg(m) {
   const ln = cat.loan.reduce((t, v) => t + v, 0);
   if (ln) s += `<text x="${L + 8}" y="${T + 4}" class="lab2" text-anchor="start">ローンの利息−減税 ${Y}年 約${man(ln)}万円（グラフには含まず別途。右の総計には含む）</text>`;
   if (used && m.soon) s += `<text x="${x(1).toFixed(1)}" y="${(yv(top[0]) - 6).toFixed(1)}" class="barlab" text-anchor="start">購入後すぐの修繕 約${man(m.soon)}万</text>`;
-  for (const y of [1, 10, 20, 30, 40, 50]) s += `<text x="${x(y).toFixed(1)}" y="${H - 12}" class="ax" text-anchor="middle">${y}年目</text><text x="${x(y).toFixed(1)}" y="${H - 1}" class="ax2" text-anchor="middle">築${age0 + y}年</text>`;
+  const tk = [1]; for (let y = 10; y <= Y - 6; y += 10) tk.push(y); tk.push(Y); // 10年ごと＋最後の年（75年なら 60年目の次が75年目）
+  for (const y of tk) s += `<text x="${x(y).toFixed(1)}" y="${H - 12}" class="ax" text-anchor="middle">${y}年目</text><text x="${x(y).toFixed(1)}" y="${H - 1}" class="ax2" text-anchor="middle">築${age0 + y}年</text>`;
   return `<svg viewBox="0 0 ${W} ${H}" class="chart">${PAT}${s}</svg>`;
 }
 /** 気密（C値）による冷暖房費の違いの説明（右下の注記に入れる） */

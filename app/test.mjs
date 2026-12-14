@@ -430,6 +430,12 @@ function convexHullRef(pts) {
     // 建て替えの目安の何年前まで修繕・交換を入れるかは REBUILD_GAP（5年）。資料の注記も同じ年数で書く
     const u = A3.computeMoney({ kind: 'used', age0: 30, rebuildAge: 50, lastPaint: 25, lastWet: 25, lastWater: 25, q, buy: [] });
     check('A3 設備の交換は建て替えの5年前より前まで', u.equip.every((e) => e.ys.every((y) => 50 - (30 + y) > A3.REBUILD_GAP)) && u.equip.some((e) => e.ys.includes(10)));
+    // 建て替えの目安が購入後50年より先なら、その年まで計算する（長期優良住宅：築75年）
+    { const m75 = A3.computeMoney({ kind: 'custom', rebuildAge: 75, q, fa: 100, landArea: 80, rosenka: 400000, fire: 45000, elec: 50000, opt: { wallMat: 'swiss', roofMat: 'galvaHi' }, buy: [] });
+      check('A3 長期優良（築75年）は75年まで計算', m75.Y === 75 && m75.cat.rep.length === 75 && m75.cum.length === 75 && m75.cum.every(Number.isFinite), m75.Y);
+      check('A3 75年：51年目以降の外装工事が入り、目安の5年前より後は入らない', m75.ev.some((e) => e.y > 50) && m75.ev.every((e) => 75 - e.y > A3.REBUILD_GAP), m75.ev.map((e) => e.y).join());
+      check('A3 目安50年は50年のまま', m.Y === 50 && A3.computeMoney({ kind: 'used', age0: 30, rebuildAge: 75, q, buy: [] }).Y === 50);
+    }
     const html = A3.buildA3Html({ wins: [], dayNames: [], monthly: Array.from({ length: 12 }, (_, k) => ({ mo: k + 1, cost: 0 })), loss: [], lossTot: 1, lossMax: 1, envTotal: 1, ua: 0.5, buy: [], badges: [], q: { perim: 30, eave: 6, floors: 2 }, optNote: '', price: '<img src=x onerror=alert(1)>', perfLine: '', gradeName: '', fileTitle: 't', sub: '', staff: '', date: '' }, m);
     check('A3 注記の年数は計算と同じ', html.includes(`まで${A3.REBUILD_GAP}年以内と、`) && !html.includes('10年を切って'));
     { const base = { wins: [], dayNames: [], monthly: Array.from({ length: 12 }, (_, k) => ({ mo: k + 1, cost: 0 })), loss: [], lossTot: 1, lossMax: 1, envTotal: 1, ua: 0.5, buy: [], badges: [], q: { perim: 30, eave: 6, floors: 2 }, optNote: '', price: 32, perfLine: '', gradeName: '', fileTitle: 't', sub: '', staff: '', date: '' };
