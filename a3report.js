@@ -51,6 +51,7 @@ export const WALL_MAT = {
 export const ROOF_MAT = {
   slate: { name: '化粧スレート', cyc: 15, paint: true, renew: { age: 30, to: 'galva' } },
   galva: { name: 'ガルバリウム鋼板', cyc: 30, paint: true, renew: { age: 30, to: 'galva' } }, // 葺いてから30年で更新（葺き替え・カバー工法。塗装はせずに更新。当社の目安）
+  galvaHi: { name: 'ガルバリウム鋼板（高耐久の防水シート・更新なし）', cyc: 30, paint: true }, // 高性能仕様：防水シートは80年耐久を想定。30年ごとに塗装だけ、葺き替え・カバー工法は入れない
 };
 export const RENEW_NAME = { cover: ['カバー工法', 'カバー工法'], replace: ['張り替え', '葺き替え'] }; // [外壁, 屋根]
 const ALIGN = 3; // 片方の工事のときに、もう片方も周期まで3年以内ならまとめて行う
