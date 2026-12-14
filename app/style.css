@@ -28,6 +28,8 @@ h2 { margin: 0 0 10px; font-size: 14px; color: var(--green-dark); font-weight: 7
 .row.wrap { flex-wrap: wrap; }
 .row > input { flex: 1; }
 label.inline { display: flex; gap: 8px; align-items: center; margin-top: 8px; font-size: 14px; flex-wrap: wrap; }
+.a3-form label.a3chk { display: flex; gap: 6px; align-items: flex-start; margin-top: 8px; font-size: 14px; } /* A3資料の入力欄のチェック：□の右に文字 */
+.a3-form label.a3chk input { flex: none; margin-top: 3px; }
 label.check { display: flex; gap: 8px; align-items: center; margin-top: 10px; font-size: 14px; }
 
 input, select, button { font: inherit; font-size: 16px; color: inherit; }
