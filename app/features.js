@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=333';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html } from './a3report.js?v=333';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=333';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=334';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html } from './a3report.js?v=334';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=334';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2935,7 +2935,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=333`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=334`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2948,7 +2948,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=333`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=334`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3113,12 +3113,24 @@ export function initFeatures(C) {
    * 外壁は階ごと・辺ごとに6点、屋根は建物の上の5点で、周りの建物の影を窓と同じ方法で求める。
    */
   let opaqueCache = new Map(), opaqueRef = null;
+  // ---------- 外壁・屋根の日射（1年分）をブラウザ（IndexedDB）に保存して使い回す ----------
+  // 建物の形・高さ・屋根と、100m以内の建物（バルコニー・庇なども）が同じなら、前回の結果を使う
+  let opqDb = null;
+  const opqOpen = () => (opqDb ||= new Promise((res, rej) => { const r = indexedDB.open('fujiya-sunlight-cache', 1); r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains('opq')) r.result.createObjectStore('opq'); }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+  async function opqGet(k) { try { const db = await opqOpen(); return await new Promise((res) => { const q = db.transaction('opq').objectStore('opq').get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch { return null; } }
+  async function opqPut(k, v) { try { const db = await opqOpen(); db.transaction('opq', 'readwrite').objectStore('opq').put({ ...v, t: Date.now() }, k); } catch { /* 保存できない環境 */ } }
+  function opqKey(b, st) {
+    const bb = b.bbox || [0, 0, 0, 0], g = { x: (bb[0] + bb[2]) / 2, y: (bb[1] + bb[3]) / 2, z: (S.groundZ ?? 0) - 50 }; // 低い建物も含めるため z を下げる
+    return `opq1|${st.code}|${b.id}|${litEnvSig(g, { h: 0 })}`;
+  }
   function opaqueRun(b, st, onProgress) {
     if (opaqueRef !== S.buildings) { opaqueCache = new Map(); opaqueRef = S.buildings; }
     const key = `${st.code}|${b.id}`;
     if (opaqueCache.has(key)) return opaqueCache.get(key);
-    const ref = S.buildings;
+    const ref = S.buildings, pk = opqKey(b, st);
     const job = (async () => {
+      const saved = await opqGet(pk);
+      if (saved?.wall?.length === 8760 && saved?.roof?.length === 8760) return { wall: saved.wall, roof: saved.roof, n: saved.n, areaAll: saved.areaAll, cached: true }; // 前回と同じ条件：保存した結果
       const data = await loadMetpv(st.code);
       const lv = (b.levelParts || [{ xy: b.xy, base: b.base, top: b.roof ? b.base + b.roof.eave : b.top }]);
       let faces = [];
@@ -3165,7 +3177,9 @@ export function initFeatures(C) {
         }
         if (doy % 10 === 9) { onProgress?.(doy + 1); await new Promise((res) => setTimeout(res, 0)); if (S.buildings !== ref) throw new Error('stale'); }
       }
-      return { wall, roof, n: faces.length, areaAll };
+      const out = { wall, roof, n: faces.length, areaAll };
+      opqPut(pk, out);
+      return out;
     })();
     job.catch(() => { opaqueCache.delete(key); });
     opaqueCache.set(key, job);
@@ -3922,7 +3936,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=333`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=334`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -4173,7 +4187,7 @@ export function initFeatures(C) {
       saveWin();
       res.replaceChildren(el('div', 'heat-sub', '外壁・屋根の日射を計算中…'));
       const opq = await opaqueRun(b, st, (n) => { if (box.isConnected) res.replaceChildren(el('div', 'heat-sub', `外壁・屋根の日射を計算中… ${Math.round((n / 365) * 100)}%`)); });
-      data = { opq, temp, hum, wins, doors, litMsg: litStat.hit + litStat.miss ? `窓の1年分の日当たり：保存した結果を使用 ${litStat.hit}か所／計算 ${litStat.miss}か所（このブラウザに保存）` : '' };
+      data = { opq, temp, hum, wins, doors, litMsg: `${litStat.hit + litStat.miss ? `窓の1年分の日当たり：保存した結果を使用 ${litStat.hit}か所／計算 ${litStat.miss}か所。` : ''}外壁・屋根の日射：${opq.cached ? '保存した結果を使用' : '計算して保存'}（このブラウザに保存。建物・周りの建物・付属物を変えると計算し直します）` };
       if (box.isConnected) calc();
     };
     const calc = () => {
