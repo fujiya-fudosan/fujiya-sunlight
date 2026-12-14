@@ -397,13 +397,13 @@ function convexHullRef(pts) {
   check('A3 新築は15年目に塗装・30年目に更新（更新後は金属の20年周期なので45年目の塗装はない）', JSON.stringify(m.ev.map((e) => e.y)) === '[15,30]');
   const u = computeMoney({ kind: 'used', age0: 18, lastPaint: 0, lastRoof: 0, lastWater: 10, q, landVal: 0, bldVal: 0, fire: 0, elec: 0, buy: [] });
   check('A3 中古の時期を過ぎた修繕は1年目', u.ev[0].y === 1 && u.soon === u.ev[0].cost + u.equip.reduce((t, q2) => t + (q2.ys[0] === 1 ? q2.amt : 0), 0) && JSON.stringify(u.wy) === '[7,22]', JSON.stringify(u.ev));
-  check('A3 外壁12年・屋根（ガルバ）30年は別の回', JSON.stringify(exteriorPlan(0, { w: 0, r: 0 }, { w: 'nuri', r: 'galva' }, { hasRoof: true }, 35).map((e) => [e.y, e.w, e.r])) === JSON.stringify([[12, 'paint', null], [24, 'paint', null], [30, null, 'paint']]));
+  check('A3 外壁12年・屋根（ガルバ）30年で更新は別の回', JSON.stringify(exteriorPlan(0, { w: 0, r: 0 }, { w: 'nuri', r: 'galva' }, { hasRoof: true }, 35).map((e) => [e.y, e.w, e.r])) === JSON.stringify([[12, 'paint', null], [24, 'paint', null], [30, null, 'renew']]));
   { const f = (w, o = {}) => JSON.stringify(exteriorPlan(0, { w: 0, r: 0 }, { w, r: 'galva' }, { hasRoof: true, ...o }).map((e) => [e.y, e.w, e.r]));
-    check('A3 親水コート16mm：15年・25年に塗装、30年に更新', f('sinsui16') === JSON.stringify([[15, 'paint', null], [25, 'paint', null], [30, 'renew', 'paint'], [50, 'paint', 'renew']]), f('sinsui16'));
-    check('A3 親水パワーコート：18年に塗装、30年に更新', f('power') === JSON.stringify([[18, 'paint', null], [30, 'renew', 'paint'], [50, 'paint', 'renew']]), f('power'));
-    check('A3 光セラ：15年 シーリングのみ、30年 専用下塗りで塗装、45年 塗装', f('hikari') === JSON.stringify([[15, 'seal', null], [30, 'paintS', 'paint'], [45, 'paint', null], [50, null, 'renew']]), f('hikari'));
-    check('A3 光セラ＋高耐久シーリング：15年のシーリングなし', f('hikari', { hiSeal: true }) === JSON.stringify([[30, 'paintS', 'paint'], [45, 'paint', null], [50, null, 'renew']]), f('hikari', { hiSeal: true })); }
-  check('A3 スイス漆喰・ガルバ屋根：15年 簡易補修、30年 塗り替え＋屋根塗装、45年 簡易補修、50年 屋根の葺き替え', JSON.stringify(exteriorPlan(0, { w: 0, r: 0 }, { w: 'swiss', r: 'galva' }, { hasRoof: true, rebuild: 75 }).map((e) => [e.y, e.w, e.r])) === JSON.stringify([[15, 'patch', null], [30, 'paint', 'paint'], [45, 'patch', null], [50, null, 'renew']]));
+    check('A3 親水コート16mm：15年・25年に塗装、30年に更新', f('sinsui16') === JSON.stringify([[15, 'paint', null], [25, 'paint', null], [30, 'renew', 'renew'], [50, 'paint', null]]), f('sinsui16'));
+    check('A3 親水パワーコート：18年に塗装、30年に更新', f('power') === JSON.stringify([[18, 'paint', null], [30, 'renew', 'renew'], [50, 'paint', null]]), f('power'));
+    check('A3 光セラ：15年 シーリングのみ、30年 専用下塗りで塗装、45年 塗装', f('hikari') === JSON.stringify([[15, 'seal', null], [30, 'paintS', 'renew'], [45, 'paint', null]]), f('hikari'));
+    check('A3 光セラ＋高耐久シーリング：15年のシーリングなし', f('hikari', { hiSeal: true }) === JSON.stringify([[30, 'paintS', 'renew'], [45, 'paint', null]]), f('hikari', { hiSeal: true })); }
+  check('A3 スイス漆喰・ガルバ屋根：15年 簡易補修、30年 塗り替え＋屋根の更新、45年 簡易補修、60年 塗り替え＋屋根の更新', JSON.stringify(exteriorPlan(0, { w: 0, r: 0 }, { w: 'swiss', r: 'galva' }, { hasRoof: true, rebuild: 75 }, 60).map((e) => [e.y, e.w, e.r])) === JSON.stringify([[15, 'patch', null], [30, 'paint', 'renew'], [45, 'patch', null], [60, 'paint', 'renew']]));
   check('A3 スレート・サイディングは築30年でまとめて更新', JSON.stringify(exteriorPlan(0, { w: 0, r: 0 }, { w: 'siding', r: 'slate' }, { hasRoof: true }).map((e) => [e.y, e.w, e.r])) === JSON.stringify([[15, 'paint', 'paint'], [30, 'renew', 'renew'], [50, 'paint', null]]));
   check('A3 周期を12年にしても更新は築30年（前倒ししない）', JSON.stringify(exteriorPlan(0, { w: 0, r: 0 }, { w: 'siding', r: 'slate' }, { hasRoof: true, cW: 12, cR: 12 }).map((e) => [e.y, e.w, e.r])) === JSON.stringify([[12, 'paint', 'paint'], [30, 'renew', 'renew'], [50, 'paint', null]]));
   check('A3 塗装が大きく遅れている中古は、更新を待たずに塗装', exteriorPlan(17, { w: 0, r: 0 }, { w: 'siding', r: 'slate' }, { hasRoof: true })[0].w === 'paint');
