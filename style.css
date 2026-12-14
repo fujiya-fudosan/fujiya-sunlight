@@ -418,7 +418,8 @@ details.heat-box:not([open]) { padding-bottom: 0; }
 body.viewer .heat-box.load-box { display: block !important; }
 .load-ro .load-big { font-size: 15px; }
 #panelNav .nav-load { background: #fff1e3; border-color: #ef8a3a; color: #b45309; font-weight: 700; }
-body.viewer #navLoad { display: none; }
+body.viewer #navLoad, body.viewer #navRepair, body.viewer #repairWrap { display: none; }
+.repair-box > summary .load-sumval { font-weight: 400; }
 .ua-row .ua-in { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .ua-row select { max-width: 150px; }
 .heat-eta.ua-off { background: #f0f0f0; color: #888; }
