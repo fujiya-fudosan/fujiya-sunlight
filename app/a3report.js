@@ -345,7 +345,7 @@ function cvNote(d) {
   if (!d.cvCosts?.length || d.cval == null) return '';
   const f = (v) => (Math.round(v / 100) / 100).toFixed(2), k = d.opL ? 'costI' : 'cost';
   const lo = d.cvCosts[0], hi = d.cvCosts[d.cvCosts.length - 1];
-  return `冷暖房費は気密性能（C値${Number(d.cval).toFixed(1)}・${esc(d.ventName || '')}）のすき間風を含めて計算しています（すき間風の量は、C値と1時間ごとの室内外の温度差から出しています。風の強さは含みません）。この建物でC値だけを変えた場合の年間の冷暖房費の目安は、${d.cvCosts.map((r) => `C値${r.c.toFixed(1)}で約${f(r[k])}万円`).join('、')}（C値${lo.c.toFixed(1)}と${hi.c.toFixed(1)}の差は年 約${f(hi[k] - lo[k])}万円）。`;
+  return `冷暖房費は気密性能（C値${Number(d.cval).toFixed(1)}）のすき間風を含めて計算しています（すき間風の量は、C値×床面積と、1時間ごとの室内外の温度差、気象庁の東京の月ごとの平均風速から出しています。立地は市街密集地）。この建物でC値だけを変えた場合の年間の冷暖房費の目安は、${d.cvCosts.map((r) => `C値${r.c.toFixed(1)}で約${f(r[k])}万円`).join('、')}（C値${lo.c.toFixed(1)}と${hi.c.toFixed(1)}の差は年 約${f(hi[k] - lo[k])}万円）。`;
 }
 const man2 = (v) => (Math.round((v || 0) / 100) / 100).toFixed(2);
 /** 毎月の冷暖房費の表（万円）：24時間（連続）・間歇の2行、12か月＋年の合計 */
