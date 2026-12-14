@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=341';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html } from './a3report.js?v=341';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=341';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=342';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html } from './a3report.js?v=342';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=342';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2935,7 +2935,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=341`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=342`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2948,7 +2948,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=341`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=342`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3942,7 +3942,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=341`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=342`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -4369,8 +4369,9 @@ export function initFeatures(C) {
       const t3 = el('div', 'load-year', ro ? `1年の冷暖房の電気代　時間を決めて運転 約${yen(YI.cost)}／24時間つけっぱなし 約${yen(Y.cost)}` : `1年の冷暖房の電気代　24時間 約${yen(Y.cost)}（電気 ${kwh(eH + eC)} kWh）／間歇 約${yen(YI.cost)}（電気 ${kwh(YI.eH + YI.eC)} kWh）`);
       sumVal.textContent = ro ? `年 約${yen(YI.cost)}（24時間なら 約${yen(Y.cost)}）` : `電気代 年 24時間 約${yen(Y.cost)}・間歇 約${yen(YI.cost)}`;
       // 気密：すき間風の年平均と、C値を変えたときの電気代（当社用）
+      const cvCosts = []; // C値ごとの年間の電気代（A3資料の説明にも使う）
       const leakLine = ro ? null : (() => {
-        const c0 = cfg.cval, rows = [0.5, 1.0, 2.0].map((c) => { cfg.cval = c; try { const a = year(LS.tot, capNow, false), bI = year(LS.tot, capNow, false, true); return `C値${c.toFixed(1)}：24時間 約${yen(a.cost)}・間歇 約${yen(bI.cost)}`; } finally { cfg.cval = c0; } });
+        const c0 = cfg.cval, rows = [0.5, 1.0, 2.0].map((c) => { cfg.cval = c; try { const a = year(LS.tot, capNow, false), bI = year(LS.tot, capNow, false, true); cvCosts.push({ c, cost: a.cost, costI: bI.cost }); return `C値${c.toFixed(1)}：24時間 約${yen(a.cost)}・間歇 約${yen(bI.cost)}`; } finally { cfg.cval = c0; } });
         return el('div', 'heat-sub', `すき間風（C値${cfg.cval.toFixed(1)}・${cfg.vent === 1 ? `第一種${cfg.hx > 0 ? `・熱交換${cfg.hx}%` : ''}` : '第三種'}）：冷暖房する月の平均 約${Y.leakAvg.toFixed(2)}回/h（計画換気 ${cfg.ach}回/hに加わる）／${rows.join('　')}`);
       })();
       t1.append(el('div', 'load-int', `間歇運転（${opTxt(cfg.opH)}）：暖房負荷 ${kwh(YI.H)} kWh → 電気 ${kwh(YI.eH)} kWh・電気代 約${yen(YI.eH * cfg.price)}（1日あたり 約${yen((YI.eH / dH) * cfg.price)}）`));
@@ -4451,7 +4452,7 @@ export function initFeatures(C) {
       }
       // A3資料（日当たりと住まいのお金）：入力欄を開いて「作る」で新しいタブに出す
       // 修繕・住まいのお金（A3資料）：「修繕」の見出しの欄に出す（冷暖房負荷の欄とは分ける）
-      const a3X = () => ({ b, env, data, cfg, LS, Y, aWin, aInW, aDoor, aInD, wallNet, gWallNet, monthly: mon.map((M, k) => { const mo = k + 1; if (roomTemp(mo) == null) return { mo, cool: false, cost: 0, costI: 0 }; const cool = isCoolM(mo), L = cool ? M.coolS + M.coolL : M.heat; const MI = monI[k], LI = cool ? MI.coolS + MI.coolL : MI.heat; return { mo, cool, cost: (cool ? L / cfg.copC : L / cfg.copH) * cfg.price, costI: (cool ? LI / cfg.copC : LI / cfg.copH) * cfg.price }; }), YI, opL });
+      const a3X = () => ({ b, env, data, cfg, LS, Y, aWin, aInW, aDoor, aInD, wallNet, gWallNet, monthly: mon.map((M, k) => { const mo = k + 1; if (roomTemp(mo) == null) return { mo, cool: false, cost: 0, costI: 0 }; const cool = isCoolM(mo), L = cool ? M.coolS + M.coolL : M.heat; const MI = monI[k], LI = cool ? MI.coolS + MI.coolL : MI.heat; return { mo, cool, cost: (cool ? L / cfg.copC : L / cfg.copH) * cfg.price, costI: (cool ? LI / cfg.copC : LI / cfg.copH) * cfg.price }; }), YI, opL, cvCosts });
       const rw = $('repairWrap');
       if (rw) {
         const was = rw.querySelector('details.repair-box');
@@ -4653,7 +4654,7 @@ export function initFeatures(C) {
           sub: `${v.propName ? S.target.address || S.target.name || '' : S.target.name || S.target.address || ''}${b.userItem?.name && b.userItem.name !== S.target.name ? ` ${b.userItem.name}` : ''}${planName}${used ? `（築${v.age0}年）` : ''}`,
           customer: v.customer, staff: v.staff, date: dt, img, imgCap: `冬至（${md(sp.winter.ymd)}）12:00　太陽高度 ${alt.toFixed(1)}°`,
           dayNames: [`冬至（${md(sp.winter.ymd)}）`, `春分・秋分（${md(sp.spring.ymd)}・${md(sp.autumn.ymd)}）`, `夏至（${md(sp.summer.ymd)}）`], wins,
-          envTotal: env.total, loss: lossRows, lossTot: LS.tot, lossMax: Math.max(...lossRows.map((r) => r[1]), 1), monthly: X.monthly, opL: X.opL || '', elec24: Y.cost, price: cfg.price, cond: { tH: season.tH, tC: season.tC, copH: cfg.copH, copC: cfg.copC, h1: season.h1, h2: season.h2, c1: season.c1, c2: season.c2 },
+          envTotal: env.total, loss: lossRows, lossTot: LS.tot, lossMax: Math.max(...lossRows.map((r) => r[1]), 1), monthly: X.monthly, opL: X.opL || '', cval: cfg.cval, ventName: cfg.vent === 1 ? `第一種換気${cfg.hx > 0 ? `（熱交換${cfg.hx}%）` : ''}` : '第三種換気', cvCosts: X.cvCosts || [], elec24: Y.cost, price: cfg.price, cond: { tH: season.tH, tC: season.tC, copH: cfg.copH, copC: cfg.copC, h1: season.h1, h2: season.h2, c1: season.c1, c2: season.c2 },
           badges: [v.seismic === 'menshin' ? '免震建築物' : v.seismic ? `耐震等級${v.seismic.slice(1)}` : '', v.chouki ? '長期優良住宅' : '', gName ? `断熱${gName}` : '', used ? `築${v.age0}年${builtY ? `（${builtY}年${builtM ? `${builtM}月` : ''}築）` : ''}` : ''].filter(Boolean), perfLine: `${PRESETS[cfg.preset] ? `${PRESETS[cfg.preset].name}${presetDiff(cfg, v).length ? `（${presetDiff(cfg, v).join('・')}を変更）` : ''}・` : ''}${floors}階建て・延床面積 約${Math.round(env.fa)}㎡`, gradeName: gName ? `断熱${gName}` : '断熱仕様（当社で設定）', ua: LS.ua,
           kind: v.kind, buy, landVal: p.landVal, bldVal: p.bldVal, newRed: p.newRed, redWhy: redWhy(), bldAuto: !v.bldValManual, landAuto: !v.landValManual, fireNote: v.fireManual ? '手入力：保険会社の見積もりなど' : `相場：${v.struct === 'i' ? 'T構造' : 'H構造'}・延床${Math.round(env.fa || 0)}㎡・家財・水災込み`, waterName: v.water === 'eco' ? 'エコキュート' : 'ガス給湯器',
           histNote: `外壁の修繕は${v.lastPaint ? `築${v.lastPaint}年に実施` : '未実施'}、屋根は${v.lastRoof ? `築${v.lastRoof}年に実施` : '未実施'}、給湯器は${v.lastWater ? `築${v.lastWater}年で交換済み` : '交換なし'}`,

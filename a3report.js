@@ -340,6 +340,13 @@ function chartSvg(m) {
   for (const y of [1, 10, 20, 30, 40, 50]) s += `<text x="${x(y).toFixed(1)}" y="${H - 12}" class="ax" text-anchor="middle">${y}年目</text><text x="${x(y).toFixed(1)}" y="${H - 1}" class="ax2" text-anchor="middle">築${age0 + y}年</text>`;
   return `<svg viewBox="0 0 ${W} ${H}" class="chart">${PAT}${s}</svg>`;
 }
+/** 気密（C値）による冷暖房費の違いの説明（右下の注記に入れる） */
+function cvNote(d) {
+  if (!d.cvCosts?.length || d.cval == null) return '';
+  const f = (v) => (Math.round(v / 100) / 100).toFixed(2), k = d.opL ? 'costI' : 'cost';
+  const lo = d.cvCosts[0], hi = d.cvCosts[d.cvCosts.length - 1];
+  return `冷暖房費は気密性能（C値${Number(d.cval).toFixed(1)}・${esc(d.ventName || '')}）のすき間風を含めて計算しています（すき間風の量は、C値と1時間ごとの室内外の温度差から出しています。風の強さは含みません）。この建物でC値だけを変えた場合の年間の冷暖房費の目安は、${d.cvCosts.map((r) => `C値${r.c.toFixed(1)}で約${f(r[k])}万円`).join('、')}（C値${lo.c.toFixed(1)}と${hi.c.toFixed(1)}の差は年 約${f(hi[k] - lo[k])}万円）。`;
+}
 const man2 = (v) => (Math.round((v || 0) / 100) / 100).toFixed(2);
 /** 毎月の冷暖房費の表（万円）：24時間（連続）・間歇の2行、12か月＋年の合計 */
 function monthTable(mon) {
@@ -446,7 +453,7 @@ ${m.used && m.soon ? `<div class="k2" style="color:#C0392B">購入後すぐ必�
 <h3>修繕費（外装の数量は建物の形から計算。建て替えの目安 築${m.rebuildAge}年）${m.used ? `　築${m.age0}年：${esc(d.histNote)}` : ''}</h3>
 <table class="rep"><colgroup><col style="width:44%"><col style="width:26%"><col style="width:14%"><col style="width:16%"></colgroup><tr><th>工事</th><th>時期</th><th class="r">1回の金額</th><th class="r">${m.Y}年の計</th></tr>${rep}</table>${ren}
 <h3>ランニングコスト（毎年かかるお金）</h3><table><tr><th>項目</th><th>計算のもと</th><th class="r">1年目</th><th class="r nw">${m.N}年の計</th><th class="r nw">${m.Y}年の計</th></tr>${run}</table>
-<p class="note">数量は販売チラシをもとに作成した建物の形から計算（外周${d.q.perim.toFixed(1)}m・軒の高さ${d.q.eave.toFixed(1)}m・${d.q.floors}階建て）。単価は当社が取った2026年の見積もりから。${d.optNote}周期は外壁材・屋根材ごとの当社の目安で、3年以内に重なる工事は足場1回にまとめています。設備の交換・防蟻処理の単価は当社の目安です。建て替えの目安（築${m.rebuildAge}年）まで${REBUILD_GAP}年以内と、それより後の修繕・交換は入れていません。${m.used ? '中古は周期を過ぎた工事を「購入後すぐ」に入れています。' : ''}税額は東京23区の計算で、実際は都税事務所の評価で決まります。地震保険は長期契約の割引を含みません。付帯部（雨どいなど）の塗装・内装・エアコンの交換は含みません。物価の上昇は見込んでいません。</p>
+<p class="note">数量は販売チラシをもとに作成した建物の形から計算（外周${d.q.perim.toFixed(1)}m・軒の高さ${d.q.eave.toFixed(1)}m・${d.q.floors}階建て）。単価は当社が取った2026年の見積もりから。${d.optNote}周期は外壁材・屋根材ごとの当社の目安で、3年以内に重なる工事は足場1回にまとめています。設備の交換・防蟻処理の単価は当社の目安です。${cvNote(d)}建て替えの目安（築${m.rebuildAge}年）まで${REBUILD_GAP}年以内と、それより後の修繕・交換は入れていません。${m.used ? '中古は周期を過ぎた工事を「購入後すぐ」に入れています。' : ''}税額は東京23区の計算で、実際は都税事務所の評価で決まります。地震保険は長期契約の割引を含みません。付帯部（雨どいなど）の塗装・内装・エアコンの交換は含みません。物価の上昇は見込んでいません。</p>
 </div></section></div></div><script>(function(){
 /* 列の中身がA3の1枚に入りきらないときだけ、その列を必要な分だけ縮小して収める（文字が切れないように） */
 function fit(){document.querySelectorAll('.col').forEach(function(c){var f=c.querySelector('.fit');if(!f)return;f.style.transform='';f.style.width='';var H=c.clientHeight,h=f.scrollHeight;if(h>H+1){var k=Math.max(0.6,(H-2)/h);f.style.transform='scale('+k+')';f.style.width=(100/k)+'%';}});}
