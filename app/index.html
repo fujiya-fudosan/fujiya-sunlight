@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=332" rel="stylesheet">
+<link href="style.css?v=333" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -28,6 +28,7 @@
       <button type="button" data-go="timeSection">日付・時刻・再生</button>
       <button type="button" data-go="winDetails" data-open="1">窓・面ごとの日照</button>
       <button type="button" id="navLoad" class="nav-load">冷暖房負荷</button>
+      <button type="button" id="navRepair" class="nav-load">修繕</button>
       <button type="button" data-go="attDetails" data-open="1">バルコニー・庇</button>
       <button type="button" data-go="bldgSection" id="navBldg" hidden>選択した建物</button>
       <button type="button" data-go="addSection">建物の追加</button>
@@ -544,6 +545,7 @@
           <p class="hint">階のボタンを押すと高さの目安が入ります（バルコニーの床：2階3.5m・3階6.5m、庇：窓の上で1階2.7m・2階5.7m・3階8.7m）。バルコニーは床板（厚さ15cm）と手すり、庇は厚さ10cmの板として、宙に浮いた形で日影を計算します。袖壁は、壁から直角に出る厚さ15cmの壁です（玄関ポーチの横など。下端の高さは1階の床からで、地面からにするときは1階の床の高さ分マイナスにします）。バルコニーの「袖壁」を選ぶと、手すり壁の左右の一面を、床から入れた高さの壁にします。下屋は、選んだ壁の位置を水上（その階の床からの高さ）にして、出幅の先の軒へ勾配（寸）で下がる厚さ12cmの屋根です（1階の屋上に付けるときは、2階の壁を選び、階は「2階」にします）。パラペットは、選んだ壁の前の「幅×出幅」の範囲を囲む前と左右の立ち上がりの壁で、高さはその階の床（屋上）からです。窓ごとの日当たり、面ごと・階ごとの表、地図の影、3D表示に反映されます。</p>
         </details>
         <div id="loadWrap"></div>
+        <div id="repairWrap"></div>
         <p class="hint">窓の判定は、窓の中の9点（横3×縦3）それぞれについて、太陽の方向が周辺建物にもその建物自身にも遮られないかを調べます。9点すべてに当たれば「窓全体」、3点以上なら「一部」、2点以下（角をかすめる程度）は「当たらない」とします。太陽が壁の正面から80°以上ずれているとき（壁とほぼ平行な光）も「当たらない」とします。庇・バルコニー・軒の出による影は含みません。</p>
       </section>
 
@@ -668,6 +670,6 @@
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=332"></script>
+<script type="module" src="app.js?v=333"></script>
 </body>
 </html>

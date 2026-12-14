@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=332';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=332';
-import { initFeatures, noteSaved } from './features.js?v=332';
-import { createView3D, RADIUS_3D } from './view3d.js?v=332';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=333';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=333';
+import { initFeatures, noteSaved } from './features.js?v=333';
+import { createView3D, RADIUS_3D } from './view3d.js?v=333';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -973,6 +973,26 @@ $('navLoad').addEventListener('click', () => {
     if (lb) { if (!lb.open) lb.querySelector('summary')?.click(); lb.scrollIntoView({ block: 'start', behavior: 'smooth' }); if (st === 'switched') toast(`窓を付けた「${$('winHost').textContent}」の冷暖房負荷を出します`); }
     else { wd?.scrollIntoView({ block: 'start', behavior: 'smooth' }); toast('窓を付けた建物がありません。建物を選んで窓を1か所以上付けると、冷暖房負荷が出ます'); }
   });
+});
+
+// 修繕：冷暖房負荷の計算（A3資料の冷暖房費に使う）を始めて、修繕・住まいのお金の欄を開く
+$('navRepair').addEventListener('click', () => {
+  openSheet(true);
+  const wd = $('winAdd').closest('details'); if (wd) wd.open = true;
+  setNavH();
+  const st = F.ensureLoadHost();
+  if (st === 'ok' && !document.querySelector('#loadWrap .load-box')) F.onRefresh();
+  const lb = document.querySelector('#loadWrap .load-box');
+  if (!lb) { wd?.scrollIntoView({ block: 'start', behavior: 'smooth' }); toast('窓を付けた建物がありません。建物を選んで窓を1か所以上付けると、修繕・住まいのお金の欄が出ます'); return; }
+  lb._start?.();
+  let n = 0;
+  const go = () => {
+    const rd = document.querySelector('#repairWrap .repair-box');
+    if (rd) { if (!rd.open) rd.querySelector('summary')?.click(); requestAnimationFrame(() => rd.scrollIntoView({ block: 'start', behavior: 'smooth' })); return; }
+    if (++n === 1) toast('冷暖房費を計算しています…');
+    if (n < 60) setTimeout(go, 250);
+  };
+  go();
 });
 
 // ---------- データ情報・共有 ----------
