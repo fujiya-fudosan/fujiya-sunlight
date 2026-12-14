@@ -399,10 +399,14 @@ export function buildA3Html(d, m) {
   const pName = paintEv.some((e) => e.w === 'patch') ? '外壁・屋根の塗装・補修' : paintEv.some((e) => e.w === 'seal') ? '外壁・屋根の塗装・シーリング' : '外壁・屋根の塗装';
   const pNote = odd ? `外壁：${paintEv.filter((e) => e.w).map((e) => `${yl(e.y)} ${WN[e.w] || '塗装'}`).join('・')}。足場・防水込み` : `${m.cW}年ごと。足場・塗装・シーリング・防水込み`;
   rep += row(pName, pNote, paintEv.map((e) => e.y), paintEv[0]?.cost || m.pack, sumC(paintEv));
-  if (renEv.length || m.both) rep += row(`外壁・屋根の更新（${RN[0]}${RN[1] !== RN[0] ? `／${RN[1]}` : ''}）`, `築${m.rRenAge || m.wRenAge}年が目安。足場込み`, renEv.map((e) => e.y), renEv[0]?.cost, sumC(renEv));
+  // 更新するのが外壁か屋根か（スイス漆喰などは外壁を更新しないので、屋根だけの名前にする）
+  const renW = renEv.some((e) => e.w === 'renew') || !renEv.length, renR = renEv.some((e) => e.r === 'renew') || !renEv.length;
+  const renPart = renW && renR ? '外壁・屋根' : renW ? '外壁' : '屋根';
+  const renNm = (N) => (renW && renR ? `${N[0]}${N[1] !== N[0] ? `／${N[1]}` : ''}` : renW ? N[0] : N[1]);
+  if (renEv.length || m.both) rep += row(`${renPart}の更新（${renNm(RN)}）`, `築${m.rRenAge || m.wRenAge}年が目安。足場込み`, renEv.map((e) => e.y), renEv[0]?.cost, sumC(renEv));
   if (renEv.length && m.renOther?.length) { // もう一方の工法（参考。合計には入れない）
     const RO = RENEW_NAME[m.renMethod === 'replace' ? 'cover' : 'replace'], o = m.renOther, oT = sumC(o);
-    rep += `<tr class="ref"><td>外壁・屋根の更新（${RO[0]}${RO[1] !== RO[0] ? `／${RO[1]}` : ''}）<b class="refb">参考</b><span class="sm">　合計には入れていません</span></td><td class="sm">${o.map((e) => yl(e.y)).join('・')}</td><td class="r nw">（${yen(o[0].cost)}）</td><td class="r nw">（約${man(oT)}万円）</td></tr>`;
+    rep += `<tr class="ref"><td>${renPart}の更新（${renNm(RO)}）<b class="refb">参考</b><span class="sm">　合計には入れていません</span></td><td class="sm">${o.map((e) => yl(e.y)).join('・')}</td><td class="r nw">（${yen(o[0].cost)}）</td><td class="r nw">（約${man(oT)}万円）</td></tr>`;
   }
   for (const q2 of m.equip) rep += row(q2.name + (q2.n > 1 ? ` ×${q2.n}台` : ''), q2.note || `${q2.cyc}年ごと`, q2.ys, q2.amt, q2.amt * q2.ys.length, q2.ys.length > 5 ? `${yl(q2.ys[0])}から${q2.cyc}年ごと・${q2.ys.length}回` : '');
   rep += `<tr class="tot"><td colspan="3">修繕費の合計（${m.N}年 約${man(m.R35)}万円）</td><td class="r nw"><b>約${man(m.R)}万円</b></td></tr>`;
@@ -410,7 +414,7 @@ export function buildA3Html(d, m) {
   if (m.both) {
     const B = m.both, rows = B.cover.items.map((x, k) => [x, B.replace.items[k]]);
     const oc = m.renOther?.[0]?.cost;
-    ren = `<div class="sm">外壁・屋根の更新は「${m.renMethod === 'replace' ? '張り替え・葺き替え' : 'カバー工法'}」で計算${oc ? `。${m.renMethod === 'replace' ? 'カバー工法' : '張り替え・葺き替え'}にした場合は1回 約${man(oc)}万円（参考）` : ''}。更新の単価は相場から出した仮の値です。</div>`;
+    ren = `<div class="sm">${renPart}の更新は「${renNm(RN)}」で計算${oc ? `。${renNm(RENEW_NAME[m.renMethod === 'replace' ? 'cover' : 'replace'])}にした場合は1回 約${man(oc)}万円（参考）` : ''}。更新の単価は相場から出した仮の値です。</div>`;
   }
   const q = m.quake;
   const runRows = [
