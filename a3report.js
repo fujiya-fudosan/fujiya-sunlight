@@ -50,7 +50,7 @@ export const WALL_MAT = {
 };
 export const ROOF_MAT = {
   slate: { name: '化粧スレート', cyc: 15, paint: true, renew: { age: 30, to: 'galva' } },
-  galva: { name: 'ガルバリウム鋼板', cyc: 30, paint: true, renew: { age: 50, to: 'galva' } }, // 30年で塗装、葺いてから50年で葺き替え（当社の目安）
+  galva: { name: 'ガルバリウム鋼板', cyc: 30, paint: true, renew: { age: 30, to: 'galva' } }, // 葺いてから30年で更新（葺き替え・カバー工法。塗装はせずに更新。当社の目安）
 };
 export const RENEW_NAME = { cover: ['カバー工法', 'カバー工法'], replace: ['張り替え', '葺き替え'] }; // [外壁, 屋根]
 const ALIGN = 3; // 片方の工事のときに、もう片方も周期まで3年以内ならまとめて行う
