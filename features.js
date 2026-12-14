@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=329';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html } from './a3report.js?v=329';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=329';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=331';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html } from './a3report.js?v=331';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=331';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2935,7 +2935,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=329`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=331`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2948,7 +2948,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=329`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=331`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3922,7 +3922,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=329`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=331`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -3956,7 +3956,9 @@ export function initFeatures(C) {
   const loadCfg = (b) => {
     const g = GRADE_SPEC[perfNow()?.grade] ? perfNow().grade : 'g5'; // 部位のU値の初期値は検討プランの断熱等級
     const st = loadStore[b.id] || {};
-    const c = Object.assign({ ins: 'ceil', n: 4, app: 500, ach: 0.5, rhH: 40, rhC: 60, winAOv: null, copH: 4, copC: 4, price: 32, cap: 'std', capV: 90, tUp: 25 }, st);
+    const c = Object.assign({ ins: 'ceil', n: 4, app: 500, ach: 0.5, vent: 3, hx: 0, rhH: 40, rhC: 60, winAOv: null, copH: 4, copC: 4, price: 32, cap: 'std', capV: 90, tUp: 25 }, st);
+    // C値：自分で選んでいなければ、A3資料の種類で決める（注文住宅0.5、建売・中古2.0）
+    if (!c.cvalSet) { let kd = 'custom'; try { const a3 = (JSON.parse(localStorage.getItem('fujiya-sunlight-a3') || '{}') || {})[S.target ? `${S.target.lat.toFixed(5)},${S.target.lng.toFixed(5)}` : 'x']; if (a3?.kind) kd = a3.kind; } catch { /* 読めなければ注文住宅 */ } c.cval = kd === 'custom' ? 0.5 : 2.0; }
     if (!okOp(c.opH)) c.opH = OP_DEF.map((x) => x.slice()); if (!okOp(c.opC)) c.opC = OP_DEF.map((x) => x.slice()); // 間歇運転の時間帯（暖房期・冷房期）
     if (st.spec && GRADE_SPEC[st.spec] && st.specV !== 3) { const G = GRADE_SPEC[st.spec]; c.uW = G.wall; c.uC = G.ceil; c.uR = G.ceil; c.uF = G.floor; } // 等級の値を見直したので、等級を選んでいる建物は新しい値に
     c.specV = 3;
@@ -4120,7 +4122,15 @@ export function initFeatures(C) {
     const capLine = el('div', 'heat-sub', '');
     const nin = num(String(cfg.n), '0', '20', '1'), apin = num(String(cfg.app), '0', '5000', '10', '70px'), achin = num(String(cfg.ach), '0.1', '3', '0.1');
     liveIn(nin, (v) => v >= 0 && v <= 20, (v) => { cfg.n = v; }); liveIn(apin, (v) => v >= 0 && v <= 5000, (v) => { cfg.app = v; }); liveIn(achin, (v) => v > 0 && v <= 3, (v) => { cfg.ach = v; });
-    const r3 = el('div', 'row wrap heat-row'); r3.append(lab('人数 ', nin, '人'), lab('家電 ', apin, 'W'), lab('換気（三種） ', achin, '回/h'));
+    // 気密（C値）と換気の方式：すき間風の量を「max{b1×C×√温度差−b2, 0}」で1時間ごとに出す
+    const cvsel = el('select'); for (const c of [0.5, 1.0, 2.0]) { const o = el('option', null, c.toFixed(1)); o.value = String(c); cvsel.append(o); }
+    cvsel.value = String(cfg.cval); cvsel.addEventListener('change', () => { cfg.cval = Number(cvsel.value); cfg.cvalSet = true; saveLoadCfg(b, cfg); calc(); });
+    const vsel = el('select'); for (const [k, t] of [[3, '第三種'], [1, '第一種']]) { const o = el('option', null, t); o.value = String(k); vsel.append(o); }
+    vsel.value = String(cfg.vent); const hxin = num(String(cfg.hx), '0', '95', '5'), hxl = lab('熱交換の効率 ', hxin, '%（0＝熱交換なし）');
+    const syncV = () => { hxl.hidden = cfg.vent !== 1; }; syncV();
+    vsel.addEventListener('change', () => { cfg.vent = Number(vsel.value); syncV(); saveLoadCfg(b, cfg); calc(); });
+    liveIn(hxin, (v) => v >= 0 && v <= 95, (v) => { cfg.hx = v; });
+    const r3 = el('div', 'row wrap heat-row'); r3.append(lab('人数 ', nin, '人'), lab('家電 ', apin, 'W'), lab('換気 ', vsel, ''), lab('', achin, '回/h'), hxl, lab('　気密 C値 ', cvsel, 'cm²/㎡'));
     const rhH = num(String(cfg.rhH), '10', '90', '5'), rhC = num(String(cfg.rhC), '10', '90', '5');
     liveIn(rhH, (v) => v >= 10 && v <= 90, (v) => { cfg.rhH = v; }); liveIn(rhC, (v) => v >= 10 && v <= 90, (v) => { cfg.rhC = v; });
     const r4 = el('div', 'row wrap heat-row'); r4.append(el('span', null, `室内：暖房期 ${season.tH}℃`), lab(' 湿度 ', rhH, '％'), el('span', null, `　冷房期 ${season.tC}℃`), lab(' 湿度 ', rhC, '％'));
@@ -4168,6 +4178,10 @@ export function initFeatures(C) {
     const calc = () => {
       if (!data || !env) return;
       const V = env.vol, Q = cfg.ach * V, m = Q / 0.83; // 換気量 ㎥/h、空気 kg/h（比容積0.83）
+      // すき間風（漏気）：n = max{b1×C値×√温度差 − b2, 0}（b1：平屋0.022・2階建て以上0.020、b2：第一種0、第三種 平屋0.28・2階建て以上0.13）
+      const flN = env.fa1 > 0 ? Math.max(1, Math.round(env.fa / env.fa1)) : 2, LB1 = flN === 1 ? 0.022 : 0.020, LB2 = cfg.vent === 1 ? 0 : flN === 1 ? 0.28 : 0.13;
+      const leakN = (dT) => Math.max(0, LB1 * cfg.cval * Math.sqrt(Math.abs(dT)) - LB2), leakM = (dT) => (leakN(dT) * V) / 0.83; // 回/h、kg/h
+      const mS = m * (cfg.vent === 1 ? 1 - cfg.hx / 100 : 1); // 換気のうち顕熱で効く量（第一種の熱交換の分を引く）
       for (const x of data.wins) x.acc = accOf(x.w, x.g.normalAz); // カーテン・すだれなどは、いまの設定で
       // 窓・ドアの面積（窓面積を手で直したときは、付けた窓の割合で増減する）
       const aWin0 = data.wins.reduce((t, x) => t + x.area, 0), kWin = cfg.winAOv && aWin0 > 0 ? cfg.winAOv / aWin0 : 1;
@@ -4220,12 +4234,12 @@ export function initFeatures(C) {
       const hour = (i, Hc = LS.tot) => {
         const mo = DOY_MONTH[Math.floor(i / 24)], tr = roomTemp(mo); if (tr == null) return null;
         const cool = isCoolM(mo), to = data.temp[i], xo = data.hum[i], xi = cool ? xiC : xiH;
-        const cond = Hc * (to - tr), vent = (m * 1.006 * (to - tr)) / 3.6;
+        const mL = leakM(to - tr), cond = Hc * (to - tr), vent = ((mS + mL) * 1.006 * (to - tr)) / 3.6;
         const sol = solArr[i], opq = opqArr[i];
         const inS = cfg.n * PSN_S + cfg.app, inL = cfg.n * PSN_L;
         const sens = cond + vent + sol + opq + inS;
-        const ventL = (m * 2501 * (xo - xi)) / 1000 / 3.6; // W（＋は外から湿気が入る）
-        const r = { mo, cool, to, xo, xi, tr, cond, vent, sol, opq, inS, inL, ventL, heat: 0, coolS: 0, coolL: 0, hum: 0 };
+        const ventL = ((m + mL) * 2501 * (xo - xi)) / 1000 / 3.6; // W（＋は外から湿気が入る。すき間風の分も）
+        const r = { mo, cool, to, xo, xi, tr, cond, vent, leak: leakN(to - tr), sol, opq, inS, inL, ventL, heat: 0, coolS: 0, coolL: 0, hum: 0 };
         if (cool) { if (sens > 0) { r.coolS = sens; r.coolL = Math.max(0, ventL + inL); } }
         else { r.heat = Math.max(0, -sens); r.hum = Math.max(0, -ventL - inL); }
         return r;
@@ -4238,17 +4252,18 @@ export function initFeatures(C) {
       };
       const capNow = capOf(GRADE_SPEC[cfg.spec]?.cW ?? 10.375);
       capLine.textContent = `熱容量 ${Math.round(capNow).toLocaleString()} kJ/K（延床面積 約${env.fa.toFixed(0)}㎡あたり ${(capNow / env.fa).toFixed(0)} kJ/㎡K。一般的な木造住宅は70〜90程度、日射熱を活かす目安は170）`;
-      const Hv = (m * 1.006) / 3.6; // 換気 W/K
       /** 1年分を1時間ずつ計算する（室温を熱容量で持ち越す）。keep：1時間ごとの値も残す */
       const year = (Hc, capKJ, keep, op) => { // op：true＝間歇運転（cfg.opH・opC の時間帯だけ運転）
         const mo = Array.from({ length: 12 }, () => ({ heat: 0, coolS: 0, coolL: 0, hum: 0 }));
-        const Ht = Hc + Hv, Cj = capKJ * 1000, ex = Math.exp((-3600 * Ht) / Cj), dt = 3600;
+        const Cj = capKJ * 1000, dt = 3600; let leakSum = 0, leakCnt = 0;
         const inS = cfg.n * PSN_S + cfg.app, inL = cfg.n * PSN_L;
         const tin = keep ? new Float32Array(8760) : null, hA = keep ? new Float32Array(8760) : null, cA = keep ? new Float32Array(8760) : null;
         let T = season.tH;
         for (let pass = 0; pass < 2; pass++) { // 1回目は年初の室温を決めるための助走
           for (let i = 0; i < 8760; i++) {
             const mon0 = DOY_MONTH[Math.floor(i / 24)], tr = roomTemp(mon0), cool = isCoolM(mon0), to = data.temp[i];
+            const mL = leakM(T - to), Ht = Hc + ((mS + mL) * 1.006) / 3.6, ex = Math.exp((-3600 * Ht) / Cj), mLat = m + mL; // すき間風はその時間の室温と外気温の差で
+            if (pass === 1 && tr != null) { leakSum += leakN(T - to); leakCnt++; }
             const Teq = to + (solArr[i] + opqArr[i] + inS) / Ht; // 冷暖房しないときに近づく室温
             const Tf = Teq + (T - Teq) * ex; // 1時間後の室温（冷暖房なし）
             let heat = 0, coolS = 0, coolL = 0, hum = 0;
@@ -4258,9 +4273,9 @@ export function initFeatures(C) {
             else if (tr != null && !cool) { // 暖房期
               if (Tf < season.tH) { heat = Math.max(0, Ht * (season.tH - Teq) + (Cj * (season.tH - T)) / dt); T = season.tH; }
               else T = Math.min(Tf, Math.max(season.tH, cfg.tUp)); // 日射で上がった分はためる（上限より上は窓を開けるなどで逃がす）
-              const xi = xiH, ventL = (m * 2501 * (data.hum[i] - xi)) / 1000 / 3.6; hum = Math.max(0, -ventL - inL);
+              const xi = xiH, ventL = (mLat * 2501 * (data.hum[i] - xi)) / 1000 / 3.6; hum = Math.max(0, -ventL - inL);
             } else if (tr != null && cool) { // 冷房期
-              if (Tf > season.tC) { coolS = Math.max(0, Ht * (Teq - season.tC) + (Cj * (T - season.tC)) / dt); T = season.tC; const ventL = (m * 2501 * (data.hum[i] - xiC)) / 1000 / 3.6; coolL = Math.max(0, ventL + inL); }
+              if (Tf > season.tC) { coolS = Math.max(0, Ht * (Teq - season.tC) + (Cj * (T - season.tC)) / dt); T = season.tC; const ventL = (mLat * 2501 * (data.hum[i] - xiC)) / 1000 / 3.6; coolL = Math.max(0, ventL + inL); }
               else T = Tf;
             } else T = Math.min(Tf, Math.max(season.tC, to)); // 冷暖房しない月：成り行き。冷房の設定温度より上がる分は窓を開けて逃がす（外気温より下には下がらない）
             if (pass === 1) {
@@ -4272,7 +4287,7 @@ export function initFeatures(C) {
         const sm = (key, a, b2) => mo.reduce((s2, M, k) => s2 + (inMonths(k + 1, a, b2) ? M[key] : 0), 0);
         const H = sm('heat', season.h1, season.h2), HU = sm('hum', season.h1, season.h2), CS = sm('coolS', season.c1, season.c2), CL = sm('coolL', season.c1, season.c2);
         const eH = H / cfg.copH, eC = (CS + CL) / cfg.copC;
-        return { mon: mo, H, HU, CS, CL, eH, eC, cost: (eH + eC) * cfg.price, tin, hA, cA };
+        return { mon: mo, H, HU, CS, CL, eH, eC, cost: (eH + eC) * cfg.price, tin, hA, cA, leakAvg: leakCnt ? leakSum / leakCnt : 0 };
       };
       const Y = year(LS.tot, capNow, true), mon = Y.mon, { H, HU, CS, CL } = Y;
       const YI = year(LS.tot, capNow, true, true), monI = YI.mon; // 間歇運転
@@ -4288,6 +4303,11 @@ export function initFeatures(C) {
       const t2 = el('div', 'heat-tot load-tot cool'); t2.append(el('b', null, `冷房期（${season.c1}〜${season.c2}月・${dC}日）`), el('div', 'load-big', `24時間：冷房負荷 ${kwh(CS + CL)} kWh → 電気 ${kwh(eC)} kWh・電気代 約${yen(eC * cfg.price)}`), el('div', null, `1日あたり 負荷 ${kwh((CS + CL) / dC)} kWh・電気 ${kwh(eC / dC)} kWh・約${yen((eC / dC) * cfg.price)}（COP ${cfg.copC}）`), el('div', 'heat-sub', `顕熱 ${kwh(CS)} kWh・潜熱（除湿） ${kwh(CL)} kWh`));
       const t3 = el('div', 'load-year', ro ? `1年の冷暖房の電気代　時間を決めて運転 約${yen(YI.cost)}／24時間つけっぱなし 約${yen(Y.cost)}` : `1年の冷暖房の電気代　24時間 約${yen(Y.cost)}（電気 ${kwh(eH + eC)} kWh）／間歇 約${yen(YI.cost)}（電気 ${kwh(YI.eH + YI.eC)} kWh）`);
       sumVal.textContent = ro ? `年 約${yen(YI.cost)}（24時間なら 約${yen(Y.cost)}）` : `電気代 年 24時間 約${yen(Y.cost)}・間歇 約${yen(YI.cost)}`;
+      // 気密：すき間風の年平均と、C値を変えたときの電気代（当社用）
+      const leakLine = ro ? null : (() => {
+        const c0 = cfg.cval, rows = [0.5, 1.0, 2.0].map((c) => { cfg.cval = c; try { const a = year(LS.tot, capNow, false), bI = year(LS.tot, capNow, false, true); return `C値${c.toFixed(1)}：24時間 約${yen(a.cost)}・間歇 約${yen(bI.cost)}`; } finally { cfg.cval = c0; } });
+        return el('div', 'heat-sub', `すき間風（C値${cfg.cval.toFixed(1)}・${cfg.vent === 1 ? `第一種${cfg.hx > 0 ? `・熱交換${cfg.hx}%` : ''}` : '第三種'}）：冷暖房する月の平均 約${Y.leakAvg.toFixed(2)}回/h（計画換気 ${cfg.ach}回/hに加わる）／${rows.join('　')}`);
+      })();
       t1.append(el('div', 'load-int', `間歇運転（${opTxt(cfg.opH)}）：暖房負荷 ${kwh(YI.H)} kWh → 電気 ${kwh(YI.eH)} kWh・電気代 約${yen(YI.eH * cfg.price)}（1日あたり 約${yen((YI.eH / dH) * cfg.price)}）`));
       t2.append(el('div', 'load-int', `間歇運転（${opTxt(cfg.opC)}）：冷房負荷 ${kwh(YI.CS + YI.CL)} kWh → 電気 ${kwh(YI.eC)} kWh・電気代 約${yen(YI.eC * cfg.price)}（1日あたり 約${yen((YI.eC / dC) * cfg.price)}）`));
       // 月別（上＝冷房：顕熱＋潜熱、下＝暖房：顕熱＋加湿）
@@ -4368,9 +4388,9 @@ export function initFeatures(C) {
       const a3Btn = el('button', null, 'A3資料（日当たりと住まいのお金）を作る'); a3Btn.type = 'button';
       const a3Box = el('div', 'a3-form'); a3Box.hidden = true;
       a3Btn.addEventListener('click', () => { a3Box.hidden = !a3Box.hidden; if (!a3Box.hidden && !a3Box.childElementCount) a3Form(a3Box, { b, env, data, cfg, LS, Y, aWin, aInW, aDoor, aInD, wallNet, gWallNet, monthly: mon.map((M, k) => { const mo = k + 1; if (roomTemp(mo) == null) return { mo, cool: false, cost: 0, costI: 0 }; const cool = isCoolM(mo), L = cool ? M.coolS + M.coolL : M.heat; const MI = monI[k], LI = cool ? MI.coolS + MI.coolL : MI.heat; return { mo, cool, cost: (cool ? L / cfg.copC : L / cfg.copH) * cfg.price, costI: (cool ? LI / cfg.copC : LI / cfg.copH) * cfg.price }; }), YI, opL }); });
-      res.append(t3, t1, t2, el('div', 'heat-sub', '断熱等級（4未満・4・5・6）の比較（同じ建物・同じ窓の配置で、壁・天井・床・窓・ドアのU値と窓ガラスの種類をその等級の値にしたとき。等級4・5・6は、UA値がその等級の基準（0.87・0.60・0.46）を超えるときは基準値に合わせる。ガラスは等級4以下＝一般複層、等級5・6＝Low-E複層・日射遮蔽型。ガラスを選んである窓はそのまま）'), cmpTable(false), el('div', 'heat-sub', '月ごと（上＝冷房負荷：濃い色＝顕熱、薄い色＝潜熱／下＝暖房負荷：濃い色＝顕熱、薄い色＝加湿）'), bar, info, el('div', 'heat-sub', '月ごとの冷暖房負荷と電気代（エアコンの電気＝負荷÷COP）'), monTable(false), tw, ...(data.litMsg ? [el('div', 'heat-sub', data.litMsg)] : []), a3Btn, a3Box);
+      res.append(t3, leakLine, t1, t2, el('div', 'heat-sub', '断熱等級（4未満・4・5・6）の比較（同じ建物・同じ窓の配置で、壁・天井・床・窓・ドアのU値と窓ガラスの種類をその等級の値にしたとき。等級4・5・6は、UA値がその等級の基準（0.87・0.60・0.46）を超えるときは基準値に合わせる。ガラスは等級4以下＝一般複層、等級5・6＝Low-E複層・日射遮蔽型。ガラスを選んである窓はそのまま）'), cmpTable(false), el('div', 'heat-sub', '月ごと（上＝冷房負荷：濃い色＝顕熱、薄い色＝潜熱／下＝暖房負荷：濃い色＝顕熱、薄い色＝加湿）'), bar, info, el('div', 'heat-sub', '月ごとの冷暖房負荷と電気代（エアコンの電気＝負荷÷COP）'), monTable(false), tw, ...(data.litMsg ? [el('div', 'heat-sub', data.litMsg)] : []), a3Btn, a3Box);
       const det = el('details', 'heat-note'); det.append(el('summary', null, '計算のしかた'));
-      det.append(el('p', 'hint', `1時間ごとに「外皮（部位ごとのU値×面積×温度差）＋換気（三種換気、${cfg.ach}回/h×気積、比容積0.83）＋窓の日射（この建物の${data.wins.length}か所の窓。影・付属部材・ガラスの入射角の補正込み。散乱光は窓から見える空の割合、照り返しは窓から見える地面に日が当たっている割合を掛ける）＋外壁・屋根の日射（0.034×U値×面積×その面の日射量。周りの建物の影込み。屋根は水平面の日射量）＋人（1人 顕熱${PSN_S}W・潜熱${PSN_L}W）＋家電」を足し、建物の熱容量で室温を1時間ずつ持ち越して計算します（室温＝（外気温＋発熱÷熱損失−前の室温）×（1−e^(−熱損失÷熱容量×時間)）＋前の室温、PASS環境デザインサポートの室温予測と同じ考え方）。暖房期は室温が${season.tH}℃を下回る分を暖房負荷とし、日射で上がった熱は${cfg.tUp}℃までためて夜に使います。冷房期は${season.tC}℃を上回る分を冷房負荷（冷房する時間は湿気の潜熱も）とします。熱容量は、天井7.9・外壁10.4（等級6は16.6）・床25.1 kJ/㎡K×各面積＋間仕切り・床組など延床面積×40 kJ/㎡K（蓄熱ありは1階に土間コンクリート100mm 200 kJ/㎡K）に、家具などの分として2割を足した値です。エアコンの電気量は負荷÷COP（暖房${cfg.copH}・冷房${cfg.copC}）、電気代は電気量×${cfg.price}円/kWhです（初期値は32円/kWh）。「24時間」は暖房期・冷房期とも24時間ずっと室温を保つ前提なので、実際の使い方より大きめに出ます。「間歇」は、決めた時間帯（${opL}）だけ運転し、止めている時間は冷暖房せずに室温を成り行き（外気・日射・人・家電・熱容量で変化）にして計算します。運転を始めた時間は、下がった（上がった）室温を設定温度に戻す分（建物の熱容量×温度差）も負荷に入れています。エアコンの能力の上限は入れていません。除湿・加湿の潜熱も運転している時間だけ数えます。省エネ基準でルームエアコンに使う「居室間歇運転」に近い考え方ですが、冷暖房する範囲は家全体のままです。外皮の熱損失は、壁（窓・ドアを除く）・天井または屋根・下の階の屋上の天井・床（温度差係数0.7）・各窓・玄関ドアの「U値×面積」の合計に、熱橋の分として「外皮面積×割増」を足したもので（割増は等級5・6が0.03〈梁・土台・金物・基礎まわり。柱・間柱は壁のU値に含む〉、等級4以下が0.10〈古い仕様で気流止めがないなどの分を含む〉、手入力は${tbOf(cfg)}）、UA値はそれを外皮面積で割った値です（熱橋は部位ごとに計算せず、外皮全体に一律で割増した概算です）。部位のU値の初期値は、等級4が仕様基準（天井0.24・壁0.53・床0.48、窓はアルミ＋一般複層 U4.65）、等級5がLIXILのモデル住宅（天井HG16-38 155mm・壁100mm・床XPS 60mm）、等級6がパラマウント硝子工業の等級6推奨仕様（天井200mm・壁105mm・床80mm）から計算した値です。外壁・屋根に当たる日射は入れていない概算です。気温・日射はNEDO METPV-20（平均年）「${st.name}」、湿度は気象庁「東京」の1時間ごとの蒸気圧（平均年と同じ年・月）から出した絶対湿度です。外皮面積は、天井断熱では最上階の天井と下の階の屋上の天井を平らな面積で、屋根断熱では最上階を屋根の勾配どおりの面積（妻壁を含む）で数え、パラペット・バルコニーは外皮に入れていません。`));
+      det.append(el('p', 'hint', `1時間ごとに「外皮（部位ごとのU値×面積×温度差）＋換気（${cfg.vent === 1 ? `第一種換気、${cfg.ach}回/h×気積${cfg.hx > 0 ? `、熱交換${cfg.hx}%` : ''}` : `第三種換気、${cfg.ach}回/h×気積`}、比容積0.83）＋すき間風（C値${cfg.cval}から「max{b1×C値×√室内外の温度差−b2, 0}」回/h。b1：平屋0.022・2階建て以上0.020、b2：第一種0・第三種 平屋0.28・2階建て以上0.13。1時間ごとの室温と外気温の差で出す）＋窓の日射（この建物の${data.wins.length}か所の窓。影・付属部材・ガラスの入射角の補正込み。散乱光は窓から見える空の割合、照り返しは窓から見える地面に日が当たっている割合を掛ける）＋外壁・屋根の日射（0.034×U値×面積×その面の日射量。周りの建物の影込み。屋根は水平面の日射量）＋人（1人 顕熱${PSN_S}W・潜熱${PSN_L}W）＋家電」を足し、建物の熱容量で室温を1時間ずつ持ち越して計算します（室温＝（外気温＋発熱÷熱損失−前の室温）×（1−e^(−熱損失÷熱容量×時間)）＋前の室温、PASS環境デザインサポートの室温予測と同じ考え方）。暖房期は室温が${season.tH}℃を下回る分を暖房負荷とし、日射で上がった熱は${cfg.tUp}℃までためて夜に使います。冷房期は${season.tC}℃を上回る分を冷房負荷（冷房する時間は湿気の潜熱も）とします。熱容量は、天井7.9・外壁10.4（等級6は16.6）・床25.1 kJ/㎡K×各面積＋間仕切り・床組など延床面積×40 kJ/㎡K（蓄熱ありは1階に土間コンクリート100mm 200 kJ/㎡K）に、家具などの分として2割を足した値です。エアコンの電気量は負荷÷COP（暖房${cfg.copH}・冷房${cfg.copC}）、電気代は電気量×${cfg.price}円/kWhです（初期値は32円/kWh）。「24時間」は暖房期・冷房期とも24時間ずっと室温を保つ前提なので、実際の使い方より大きめに出ます。「間歇」は、決めた時間帯（${opL}）だけ運転し、止めている時間は冷暖房せずに室温を成り行き（外気・日射・人・家電・熱容量で変化）にして計算します。運転を始めた時間は、下がった（上がった）室温を設定温度に戻す分（建物の熱容量×温度差）も負荷に入れています。エアコンの能力の上限は入れていません。除湿・加湿の潜熱も運転している時間だけ数えます。省エネ基準でルームエアコンに使う「居室間歇運転」に近い考え方ですが、冷暖房する範囲は家全体のままです。外皮の熱損失は、壁（窓・ドアを除く）・天井または屋根・下の階の屋上の天井・床（温度差係数0.7）・各窓・玄関ドアの「U値×面積」の合計に、熱橋の分として「外皮面積×割増」を足したもので（割増は等級5・6が0.03〈梁・土台・金物・基礎まわり。柱・間柱は壁のU値に含む〉、等級4以下が0.10〈古い仕様で気流止めがないなどの分を含む〉、手入力は${tbOf(cfg)}）、UA値はそれを外皮面積で割った値です（熱橋は部位ごとに計算せず、外皮全体に一律で割増した概算です）。部位のU値の初期値は、等級4が仕様基準（天井0.24・壁0.53・床0.48、窓はアルミ＋一般複層 U4.65）、等級5がLIXILのモデル住宅（天井HG16-38 155mm・壁100mm・床XPS 60mm）、等級6がパラマウント硝子工業の等級6推奨仕様（天井200mm・壁105mm・床80mm）から計算した値です。外壁・屋根に当たる日射は入れていない概算です。気温・日射はNEDO METPV-20（平均年）「${st.name}」、湿度は気象庁「東京」の1時間ごとの蒸気圧（平均年と同じ年・月）から出した絶対湿度です。外皮面積は、天井断熱では最上階の天井と下の階の屋上の天井を平らな面積で、屋根断熱では最上階を屋根の勾配どおりの面積（妻壁を含む）で数え、パラペット・バルコニーは外皮に入れていません。`));
       res.append(det);
     };
     if (box.open) { started = true; run(); }
@@ -4535,8 +4555,9 @@ export function initFeatures(C) {
         const today = new Date(), dt = `${today.getFullYear()}年${today.getMonth() + 1}月${today.getDate()}日`;
         const planName = S.scenario ? `（検討プラン「${S.scenario.name}」）` : '';
         const d = {
-          fileTitle: `A3資料_${(S.target.name || '物件').replace(/[\\/:*?"<>|\s]/g, '')}${v.customer ? `_${v.customer}様` : ''}`,
-          sub: `${v.propName || S.target.name || S.target.address || ''}${b.userItem?.name && b.userItem.name !== S.target.name ? ` ${b.userItem.name}` : ''}${planName}${used ? `（築${v.age0}年）` : ''}`,
+          fileTitle: `A3資料_${(v.propName || S.target.name || '物件').replace(/[\\/:*?"<>|\s]/g, '')}${v.customer ? `_${v.customer}様` : ''}`,
+          propTitle: v.propName || '', // 物件名（入れたときは題の上に大きく出す）
+          sub: `${v.propName ? S.target.address || S.target.name || '' : S.target.name || S.target.address || ''}${b.userItem?.name && b.userItem.name !== S.target.name ? ` ${b.userItem.name}` : ''}${planName}${used ? `（築${v.age0}年）` : ''}`,
           customer: v.customer, staff: v.staff, date: dt, img, imgCap: `冬至（${md(sp.winter.ymd)}）12:00　太陽高度 ${alt.toFixed(1)}°`,
           dayNames: [`冬至（${md(sp.winter.ymd)}）`, `春分・秋分（${md(sp.spring.ymd)}・${md(sp.autumn.ymd)}）`, `夏至（${md(sp.summer.ymd)}）`], wins,
           envTotal: env.total, loss: lossRows, lossTot: LS.tot, lossMax: Math.max(...lossRows.map((r) => r[1]), 1), monthly: X.monthly, opL: X.opL || '', elec24: Y.cost, price: cfg.price, cond: { tH: season.tH, tC: season.tC, copH: cfg.copH, copC: cfg.copC, h1: season.h1, h2: season.h2, c1: season.c1, c2: season.c2 },
