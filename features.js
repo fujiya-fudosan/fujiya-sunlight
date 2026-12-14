@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=336';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html } from './a3report.js?v=336';
-import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=336';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=337';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html } from './a3report.js?v=337';
+import { buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=337';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2935,7 +2935,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=336`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=337`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -2948,7 +2948,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=336`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=337`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3936,7 +3936,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=336`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=337`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -3967,6 +3967,36 @@ export function initFeatures(C) {
   const TB_DEF = 0.10;
   const tbOf = (c) => GRADE_SPEC[c.spec]?.tb ?? (c.tbV > 0 ? c.tbV : TB_DEF);
   const tbName = (c) => (tbOf(c) <= 0.05 ? '熱橋（梁・土台・金物・基礎まわり）' : '熱橋（柱・梁・金物・気流止めなし等）');
+  // ---------- 仕様のひな形（建売仕様・アセットフォー仕様） ----------
+  // 断熱等級・C値（冷暖房負荷の欄）と外壁材・屋根材（修繕の欄）をまとめて入れる。注文住宅はアセットフォー仕様、建売は建売仕様、中古は指定なし
+  const PRESETS = {
+    tateuri: { name: '建売仕様', grade: 'g5', cval: 2.0, wallMat: 'siding', roofMat: 'slate' },
+    asset: { name: 'アセットフォー仕様', grade: 'g6', cval: 0.5, wallMat: 'swiss', roofMat: 'galva' },
+  };
+  const presetForKind = (k) => (k === 'used' ? '' : k === 'tateuri' ? 'tateuri' : 'asset');
+  const a3K = () => (S.target ? `${S.target.lat.toFixed(5)},${S.target.lng.toFixed(5)}` : 'x');
+  const a3All = () => { try { return JSON.parse(localStorage.getItem('fujiya-sunlight-a3') || '{}') || {}; } catch { return {}; } };
+  const a3Get = () => a3All()[a3K()] || null;
+  const a3Patch = (o) => { const all = a3All(); all[a3K()] = { ...(all[a3K()] || {}), ...o }; save('fujiya-sunlight-a3', all); };
+  /** 仕様の値と違う項目の名前（断熱等級・C値・外壁材・屋根材） */
+  const presetDiff = (c, a3 = a3Get()) => {
+    const P = PRESETS[c?.preset]; if (!P) return [];
+    const w = a3?.wallMat || 'siding', r = a3?.roofMat || 'slate';
+    return [c.spec !== P.grade ? '断熱等級' : '', Math.abs((c.cval ?? 0) - P.cval) > 1e-9 ? 'C値' : '', w !== P.wallMat ? '外壁材' : '', r !== P.roofMat ? '屋根材' : ''].filter(Boolean);
+  };
+  /** 仕様を選ぶ（値を入れ替える）。検討プランの断熱等級（窓・ドアのU値）もそろえる */
+  function applyPreset(b, c, p) {
+    c.preset = p; c.presetV = 1;
+    const P = PRESETS[p];
+    if (P) {
+      const G = GRADE_SPEC[P.grade]; c.spec = P.grade; c.uW = G.wall; c.uC = G.ceil; c.uR = G.ceil; c.uF = G.floor; c.pg = P.grade;
+      c.cval = P.cval; c.cvalSet = true;
+      a3Patch({ wallMat: P.wallMat, roofMat: P.roofMat, cW: 0, cR: -1 });
+      if (S.scenario && $('curGrade') && (S.scenario.perf?.grade || 'g5') !== P.grade) setTimeout(() => { $('curGrade').value = P.grade; $('curGrade').dispatchEvent(new Event('change')); }, 0);
+    }
+    loadStore[b.id] = c; save(LOAD_KEY, loadStore);
+  }
+  let repairOpen = false; // 修繕の欄を開いていたか（欄を作り直しても開いたままにする）
   const loadCfg = (b) => {
     const g = GRADE_SPEC[perfNow()?.grade] ? perfNow().grade : 'g5'; // 部位のU値の初期値は検討プランの断熱等級
     const st = loadStore[b.id] || {};
@@ -3986,6 +4016,8 @@ export function initFeatures(C) {
     // pg：最後に合わせた検討プランの等級。建物の欄で等級を選び直した値は、検討プランの等級が変わるまでそのまま
     const pg = perfNow()?.grade;
     if (pg && GRADE_SPEC[pg] && c.spec && c.pg !== pg) { const G = GRADE_SPEC[pg]; c.spec = pg; c.uW = G.wall; c.uC = G.ceil; c.uR = G.ceil; c.uF = G.floor; c.pg = pg; }
+    // 仕様：まだ決めていない建物（今ある建物も）は、A3資料の物件の種類で決めて値を入れ替える（注文住宅→アセットフォー仕様、建売→建売仕様、中古→指定なし）
+    if (!c.presetV && !S.viewOnly) applyPreset(b, c, presetForKind(a3Get()?.kind || 'custom'));
     return c;
   };
   // 間歇運転：運転する時間帯（[開始, 終了] 時、2つまで。開始＝終了はその枠を使わない。終了は0〜24）。平日・休日は分けない
@@ -4092,7 +4124,8 @@ export function initFeatures(C) {
     let started = false;
     const reopen = () => { saveLoadCfg(b, cfg); heatOpen.add('load:' + b.id); const nb = loadPanel(b, list); box.replaceWith(nb); };
     box.addEventListener('toggle', () => { if (box.open) heatOpen.add('load:' + b.id); else heatOpen.delete('load:' + b.id); if (box.open && !started) { started = true; run(); } });
-    box._start = () => { if (!started) { started = true; run(); } }; // 「修繕」の欄から、冷暖房負荷の欄を開かずに計算だけ始める
+    box._start = () => { if (!started) { started = true; run(); } };
+    if (repairOpen && !S.viewOnly) setTimeout(() => box._start(), 0); // 修繕の欄を開いていたら、作り直したあとも計算して出す // 「修繕」の欄から、冷暖房負荷の欄を開かずに計算だけ始める
     box.addEventListener('click', (ev) => ev.stopPropagation());
     const num = (v, min, max, step, w2) => { const i = el('input'); i.type = 'number'; i.min = min; i.max = max; i.step = step; i.value = v; i.className = 'heat-eta'; if (w2) i.style.width = w2; return i; };
     const lab = (t, x, u) => { const l = el('label', 'inline', t); l.append(x); if (u) l.append(el('span', 'heat-unit', u)); return l; };
@@ -4101,6 +4134,17 @@ export function initFeatures(C) {
     const ssel = el('select'); for (const [k, v] of Object.entries(GRADE_SPEC)) { const o = el('option', null, v.name); o.value = k; ssel.append(o); }
     { const o = el('option', null, '手入力'); o.value = ''; ssel.append(o); }
     ssel.value = cfg.spec;
+    // 仕様の欄：選ぶと断熱等級・C値・外壁材・屋根材を入れ替える。仕様と違う値にした欄は色を付ける
+    const psel = el('select'); for (const [k, t] of [['tateuri', PRESETS.tateuri.name], ['asset', PRESETS.asset.name], ['', '指定なし']]) { const o = el('option', null, t); o.value = k; psel.append(o); }
+    psel.value = cfg.preset || '';
+    const pDiff = el('span', 'heat-sub preset-diff'), pBack = el('button', 'mini', '仕様に戻す'); pBack.type = 'button';
+    const markDiff = () => {
+      const d = presetDiff(cfg); pDiff.textContent = PRESETS[cfg.preset] ? (d.length ? `仕様から変えた項目：${d.join('・')}` : '仕様のとおり') : ''; pBack.hidden = !d.length;
+      ssel.classList.toggle('pre-diff', d.includes('断熱等級')); box.querySelector('.cval-sel')?.classList.toggle('pre-diff', d.includes('C値'));
+    };
+    psel.addEventListener('change', () => { applyPreset(b, cfg, psel.value); reopen(); });
+    pBack.addEventListener('click', () => { applyPreset(b, cfg, cfg.preset); reopen(); });
+    const rPre = el('div', 'row wrap heat-row'); rPre.append(lab('仕様 ', psel, ''), pDiff, pBack);
     // 壁・天井・屋根・床は部位全体の熱抵抗 R（＝1÷U、㎡K/W）で表示・入力する（計算はU値）
     const rTxt = (u) => (1 / u).toFixed(2);
     const uWi = num(rTxt(cfg.uW), '0.2', '20', '0.01'), uCi = num(rTxt(cfg.uC), '0.2', '20', '0.01'), uRi = num(rTxt(cfg.uR), '0.2', '20', '0.01'), uFi = num(rTxt(cfg.uF), '0.2', '20', '0.01');
@@ -4109,7 +4153,7 @@ export function initFeatures(C) {
     const syncU = () => { const man = !ssel.value; for (const i of [...uIns, tbi]) { i.disabled = !man; i.classList.toggle('ua-off', !man); } tbi.value = String(tbOf(cfg)); };
     syncU();
     ssel.addEventListener('change', () => {
-      cfg.spec = ssel.value;
+      cfg.spec = ssel.value; setTimeout(markDiff, 0);
       if (ssel.value) { const G = GRADE_SPEC[ssel.value]; cfg.uW = G.wall; cfg.uC = G.ceil; cfg.uR = G.ceil; cfg.uF = G.floor; uWi.value = rTxt(G.wall); uCi.value = rTxt(G.ceil); uRi.value = rTxt(G.ceil); uFi.value = rTxt(G.floor); }
       syncU(); saveLoadCfg(b, cfg); calc(); if (!ssel.value) uWi.focus();
     });
@@ -4138,8 +4182,8 @@ export function initFeatures(C) {
     const nin = num(String(cfg.n), '0', '20', '1'), apin = num(String(cfg.app), '0', '5000', '10', '70px'), achin = num(String(cfg.ach), '0.1', '3', '0.1');
     liveIn(nin, (v) => v >= 0 && v <= 20, (v) => { cfg.n = v; }); liveIn(apin, (v) => v >= 0 && v <= 5000, (v) => { cfg.app = v; }); liveIn(achin, (v) => v > 0 && v <= 3, (v) => { cfg.ach = v; });
     // 気密（C値）と換気の方式：すき間風の量を「max{b1×C×√温度差−b2, 0}」で1時間ごとに出す
-    const cvsel = el('select'); for (const c of [0.5, 1.0, 2.0]) { const o = el('option', null, c.toFixed(1)); o.value = String(c); cvsel.append(o); }
-    cvsel.value = String(cfg.cval); cvsel.addEventListener('change', () => { cfg.cval = Number(cvsel.value); cfg.cvalSet = true; saveLoadCfg(b, cfg); calc(); });
+    const cvsel = el('select'); cvsel.className = 'cval-sel'; for (const c of [0.5, 1.0, 2.0]) { const o = el('option', null, c.toFixed(1)); o.value = String(c); cvsel.append(o); }
+    cvsel.value = String(cfg.cval); cvsel.addEventListener('change', () => { cfg.cval = Number(cvsel.value); cfg.cvalSet = true; saveLoadCfg(b, cfg); markDiff(); calc(); });
     const vsel = el('select'); for (const [k, t] of [[3, '第三種'], [1, '第一種']]) { const o = el('option', null, t); o.value = String(k); vsel.append(o); }
     vsel.value = String(cfg.vent); const hxin = num(String(cfg.hx), '0', '95', '5'), hxl = lab('熱交換の効率 ', hxin, '%（0＝熱交換なし）');
     const syncV = () => { hxl.hidden = cfg.vent !== 1; }; syncV();
@@ -4166,7 +4210,7 @@ export function initFeatures(C) {
     };
     const r7 = opRow('opH', '間歇運転の時間帯：暖房'), r7c = opRow('opC', '　冷房');
     const r7n = el('div', 'heat-sub', '平日・休日は分けません。開始と終了を同じにすると、その枠は使いません（例：12〜12）。23〜6のように日をまたぐ時間帯も入れられます。');
-    if (ro) { box.classList.add('load-ro'); sumMain.textContent = '冷暖房の電気代の目安'; box.append(res); } else box.append(res, r1, r1b, envLine, r2, r6, capLine, r3, r4, r5, r7, r7c, r7n);
+    if (ro) { box.classList.add('load-ro'); sumMain.textContent = '冷暖房の電気代の目安'; box.append(res); } else { box.append(res, rPre, r1, r1b, envLine, r2, r6, capLine, r3, r4, r5, r7, r7c, r7n); markDiff(); }
     let data = null, env = null;
     const run = async () => {
       res.replaceChildren(el('div', 'heat-sub', '計算中…'));
@@ -4405,11 +4449,11 @@ export function initFeatures(C) {
       const rw = $('repairWrap');
       if (rw) {
         const was = rw.querySelector('details.repair-box');
-        const rd = el('details', 'heat-box load-box repair-box'); rd.open = !!was?.open;
+        const rd = el('details', 'heat-box load-box repair-box'); rd.open = repairOpen || !!was?.open;
         const rs = el('summary', 'heat-title load-title'); rs.append(el('span', null, '修繕費・住まいのお金（A3資料）'), el('span', 'load-sumval', `建物：${b.userItem?.name || b.id}`)); rd.append(rs);
         const fb = el('div', 'a3-form'); rd.append(el('p', 'hint', '外壁・屋根・設備の修繕、税金・保険、ローン、冷暖房費（「冷暖房負荷」の計算を使います）をまとめて、A3資料を作ります。'), fb);
         const fill = () => { if (!fb.childElementCount) a3Form(fb, a3X()); };
-        rd.addEventListener('toggle', () => { if (rd.open) fill(); }); rd.addEventListener('click', (ev) => ev.stopPropagation());
+        rd.addEventListener('toggle', () => { repairOpen = rd.open; if (rd.open) fill(); }); rd.addEventListener('click', (ev) => ev.stopPropagation());
         if (rd.open) fill();
         rw.replaceChildren(rd);
       }
@@ -4447,7 +4491,8 @@ export function initFeatures(C) {
     const u = { ...A3_UNIT, ...unitSaved };
     const row = () => { const r = el('div', 'row wrap heat-row'); box.append(r); return r; };
     const inp = (k, label, unit, w = '90px', type = 'number') => { const i = el('input'); i.type = type; i.value = v[k]; i.className = 'heat-eta'; i.style.width = w; i.addEventListener('input', () => { v[k] = type === 'number' ? Number(i.value) || 0 : i.value; keep(); }); const l = el('label', 'inline', label); l.append(i); if (unit) l.append(el('span', 'heat-unit', unit)); return l; };
-    const keep = () => { all[key] = v; save(A3_KEY, all); }; // 変えるたびに保存（「1つ戻す」で戻せるように）
+    const keep = () => { all[key] = v; save(A3_KEY, all); };
+    const preDiffEl = el('span', 'heat-sub preset-diff'); let preBack = null; // 変えるたびに保存（「1つ戻す」で戻せるように）
     const sel = (k, label, opts, onch) => { const s2 = el('select'); for (const [val, t] of opts) { const o = el('option', null, t); o.value = String(val); s2.append(o); } s2.value = String(v[k]); s2.addEventListener('change', () => { v[k] = /^\d+$/.test(s2.value) ? Number(s2.value) : s2.value; onch?.(); keep(); }); const l = el('label', 'inline', label); l.append(s2); return l; };
     let antBox = null; const antSync = () => { if (antBox) antBox.checked = typeof v.housan === 'boolean' ? v.housan : v.kind === 'custom'; };
     const chk = (k, label) => { const c = el('input'); c.type = 'checkbox'; c.checked = !!v[k]; c.addEventListener('change', () => { v[k] = c.checked; keep(); }); const l = el('label', 'a3chk'); l.append(c, el('span', null, label)); return l; }; // □の右に文字（長い文字は□の右で折り返す）
@@ -4458,7 +4503,17 @@ export function initFeatures(C) {
       pRow.replaceChildren(...(cu ? [inp('landP', '土地 ', '万円'), inp('landF', ' 諸費用 ', '万円'), inp('bldP', '　建物 ', '万円'), inp('bldF', ' 諸費用 ', '万円')] : [inp('propP', '物件価格 ', '万円'), inp('propF', ' 諸費用 ', '万円')]));
       uRow.replaceChildren(...(used ? [inp('built', '建築年月 ', '（例 2008-03。入れると築年数は自動）', '7em', 'text'), inp('age0', '　購入時の築年数 ', '年', '60px'), inp('lastPaint', '　前回の外壁の修繕 築', '年（なしは0）', '60px'), inp('lastRoof', '　前回の屋根の修繕 築', '年（なしは0）', '60px'), inp('lastWater', '　前回の給湯器の交換 築', '年（なしは0）', '60px'), inp('lastWet', '　水回り（キッチン・浴室・洗面・トイレ）の前回の交換 築', '年（なしは0）', '60px')] : [] /* 新築の固定資産税の軽減の年数は、階数・準耐火・長期優良から自動（下の「準耐火建築物」の欄に表示） */));
       uRow.hidden = !used; if (typeof antSync === 'function') antSync(); };
-    kRow.append(sel('kind', '物件の種類 ', [['custom', '注文住宅（土地＋建物）'], ['tateuri', '建売'], ['used', '中古']], sync), sel('water', '　給湯器 ', [['gas', 'ガス給湯器'], ['eco', 'エコキュート']]));
+    // 仕様（建売仕様・アセットフォー仕様）：選ぶと外壁材・屋根材と、冷暖房負荷の断熱等級・C値を入れ替える
+    const setPreset = (p) => {
+      const P = PRESETS[p]; if (P) Object.assign(v, { wallMat: P.wallMat, roofMat: P.roofMat, cW: 0, cR: -1 });
+      all[key] = v; save(A3_KEY, all); applyPreset(X.b, X.cfg, p);
+      setTimeout(() => { box.replaceChildren(); a3Form(box, X); document.querySelector('#loadWrap .load-box')?._recalc?.(); }, 0);
+    };
+    kRow.append(sel('kind', '物件の種類 ', [['custom', '注文住宅（土地＋建物）'], ['tateuri', '建売'], ['used', '中古']], () => { sync(); const p = presetForKind(v.kind); if (p !== (X.cfg.preset || '')) setPreset(p); }), sel('water', '　給湯器 ', [['gas', 'ガス給湯器'], ['eco', 'エコキュート']]));
+    { const r = row(), ps = el('select'); for (const [k, t] of [['tateuri', PRESETS.tateuri.name], ['asset', PRESETS.asset.name], ['', '指定なし']]) { const o = el('option', null, t); o.value = k; ps.append(o); }
+      ps.value = X.cfg.preset || ''; ps.addEventListener('change', () => setPreset(ps.value));
+      const bk = el('button', 'mini', '仕様に戻す'); bk.type = 'button'; bk.addEventListener('click', () => setPreset(X.cfg.preset || ''));
+      const lb = el('label', 'inline', '仕様 '); lb.append(ps); r.append(lb, preDiffEl, bk); preBack = bk; }
     sync();
     row().append(inp('down', '住宅ローン　自己資金 ', '万円'), inp('loanAmt', '　借入額 ', '万円（0は購入費用−自己資金）'));
     row().append(inp('rate', '金利 年 ', '%（変動・金利は変わらない前提）', '60px'), inp('years', '　返済期間 ', '年（元利均等）', '50px'));
@@ -4515,7 +4570,11 @@ export function initFeatures(C) {
     const mSync = () => { const wm = WALL_MAT[v.wallMat], rm = ROOF_MAT[v.roofMat];
       const lw = el('label', 'inline', '　周期 '), lr = el('label', 'inline', '　周期 ');
       lw.append(cyIn('cW', wm.cyc), el('span', 'heat-unit', '年')); lr.append(cyIn('cR', rm.cyc), el('span', 'heat-unit', rm.paint ? '年' : '年（0＝塗装なし）'));
-      mRow.replaceChildren(sel('wallMat', '外壁材 ', Object.entries(WALL_MAT).map(([k, x]) => [k, x.name]), () => { v.cW = 0; mSync(); }), lw, sel('roofMat', '　屋根材 ', Object.entries(ROOF_MAT).map(([k, x]) => [k, x.name]), () => { v.cR = -1; mSync(); }), lr); };
+      const wS = sel('wallMat', '外壁材 ', Object.entries(WALL_MAT).map(([k, x]) => [k, x.name]), () => { v.cW = 0; mSync(); }), rS = sel('roofMat', '　屋根材 ', Object.entries(ROOF_MAT).map(([k, x]) => [k, x.name]), () => { v.cR = -1; mSync(); });
+      const P = PRESETS[X.cfg.preset], d = presetDiff(X.cfg, v);
+      wS.querySelector('select').classList.toggle('pre-diff', !!P && v.wallMat !== P.wallMat); rS.querySelector('select').classList.toggle('pre-diff', !!P && v.roofMat !== P.roofMat);
+      preDiffEl.textContent = P ? (d.length ? `仕様から変えた項目：${d.join('・')}` : '仕様のとおり') : ''; if (preBack) preBack.hidden = !d.length;
+      mRow.replaceChildren(wS, lw, rS, lr); };
     mSync();
     row().append(sel('renewMethod', '更新の工法 ', [['cover', 'カバー工法（重ね張り・重ね葺き）'], ['replace', '張り替え・葺き替え']]), inp('rRenewAge', '　化粧スレート屋根は築', '年で更新', '50px'), inp('wRenewAge', '　窯業系サイディングは築', '年で更新', '50px'));
     row().append(el('span', 'heat-sub', '周期は当社の目安です（材料・塗料のグレード・保証で変わります）。陸屋根は屋上の防水として、外壁と同じ周期で数えます。'));
@@ -4589,7 +4648,7 @@ export function initFeatures(C) {
           customer: v.customer, staff: v.staff, date: dt, img, imgCap: `冬至（${md(sp.winter.ymd)}）12:00　太陽高度 ${alt.toFixed(1)}°`,
           dayNames: [`冬至（${md(sp.winter.ymd)}）`, `春分・秋分（${md(sp.spring.ymd)}・${md(sp.autumn.ymd)}）`, `夏至（${md(sp.summer.ymd)}）`], wins,
           envTotal: env.total, loss: lossRows, lossTot: LS.tot, lossMax: Math.max(...lossRows.map((r) => r[1]), 1), monthly: X.monthly, opL: X.opL || '', elec24: Y.cost, price: cfg.price, cond: { tH: season.tH, tC: season.tC, copH: cfg.copH, copC: cfg.copC, h1: season.h1, h2: season.h2, c1: season.c1, c2: season.c2 },
-          badges: [v.seismic === 'menshin' ? '免震建築物' : v.seismic ? `耐震等級${v.seismic.slice(1)}` : '', v.chouki ? '長期優良住宅' : '', gName ? `断熱${gName}` : '', used ? `築${v.age0}年${builtY ? `（${builtY}年${builtM ? `${builtM}月` : ''}築）` : ''}` : ''].filter(Boolean), perfLine: `${floors}階建て・延床面積 約${Math.round(env.fa)}㎡`, gradeName: gName ? `断熱${gName}` : '断熱仕様（当社で設定）', ua: LS.ua,
+          badges: [v.seismic === 'menshin' ? '免震建築物' : v.seismic ? `耐震等級${v.seismic.slice(1)}` : '', v.chouki ? '長期優良住宅' : '', gName ? `断熱${gName}` : '', used ? `築${v.age0}年${builtY ? `（${builtY}年${builtM ? `${builtM}月` : ''}築）` : ''}` : ''].filter(Boolean), perfLine: `${PRESETS[cfg.preset] ? `${PRESETS[cfg.preset].name}${presetDiff(cfg, v).length ? `（${presetDiff(cfg, v).join('・')}を変更）` : ''}・` : ''}${floors}階建て・延床面積 約${Math.round(env.fa)}㎡`, gradeName: gName ? `断熱${gName}` : '断熱仕様（当社で設定）', ua: LS.ua,
           kind: v.kind, buy, landVal: p.landVal, bldVal: p.bldVal, newRed: p.newRed, redWhy: redWhy(), bldAuto: !v.bldValManual, landAuto: !v.landValManual, fireNote: v.fireManual ? '手入力：保険会社の見積もりなど' : `相場：${v.struct === 'i' ? 'T構造' : 'H構造'}・延床${Math.round(env.fa || 0)}㎡・家財・水災込み`, waterName: v.water === 'eco' ? 'エコキュート' : 'ガス給湯器',
           histNote: `外壁の修繕は${v.lastPaint ? `築${v.lastPaint}年に実施` : '未実施'}、屋根は${v.lastRoof ? `築${v.lastRoof}年に実施` : '未実施'}、給湯器は${v.lastWater ? `築${v.lastWater}年で交換済み` : '交換なし'}`,
           optNote: `${[v.road ? '' : '道路使用許可', v.men > 0 ? '' : 'ガードマン', v.roofScaf ? '' : '屋根足場'].filter(Boolean).join('・')}${!v.road || !(v.men > 0) || !v.roofScaf ? 'は、必要な物件だけ加えます。' : ''}`,
