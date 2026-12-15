@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=363" rel="stylesheet">
+<link href="style.css?v=364" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -420,7 +420,7 @@
               <button id="slopeApply" type="button" class="primary">斜線を反映</button>
               <button id="slopeClear" type="button">斜線を外す</button>
             </div>
-            <p class="hint">北を向いた壁（外側の向きが真北から70°未満の壁）ごとに、その壁と平行な隣地境界線があるとみなし、壁から直角に測った距離を入れます。各壁の線上で軒の高さをそろえ、壁と直角の方向に上がる斜めの屋根にします（北を向いた壁が2面あれば2方向の屋根）。上限は真北方向の距離 d で第1種 0.6d＋5m、第2種 8mまで 1.25d＋5m・8m超 0.6(d−8)＋15m、第3種 8mまで 1.25d＋10m・8m超 0.6(d−8)＋20m です。壁が真北から θ ずれていると d は壁からの距離÷cosθ になるため、勾配は 1.25÷cosθ（8m超は 0.6÷cosθ）になります。北を向いた壁が道路に面しているときは、その壁の「道路に面する」にチェックを入れると、その壁からは高度地区の斜線をかけません（ほかの北を向いた壁には今までどおりかかります）。水面・線路などに面する場合の緩和や、境界線が壁と平行でない敷地は含みません。</p>
+            <p class="hint">北を向いた壁（外側の向きが真北から70°未満の壁）ごとに、その壁と平行な隣地境界線があるとみなし、壁から直角に測った距離を入れます。各壁の線上で軒の高さをそろえ、壁と直角の方向に上がる斜めの屋根にします（北を向いた壁が2面あれば2方向の屋根）。上限は真北方向の距離 d で第1種 0.6d＋5m、第2種 8mまで 1.25d＋5m・8m超 0.6(d−8)＋15m、第3種 8mまで 1.25d＋10m・8m超 0.6(d−8)＋20m です。壁が真北から θ ずれていると d は壁からの距離÷cosθ になるため、勾配は 1.25÷cosθ（8m超は 0.6÷cosθ）になります。北を向いた壁が道路に面しているときは、その壁の「道路に面する」にチェックを入れると、その壁からは高度地区の斜線をかけません（ほかの北を向いた壁には今までどおりかかります）。水面・線路などに面する場合の緩和や、境界線が壁と平行でない敷地は含みません。階ごとの形の建物（チラシの間取り図から作った建物など）は、1階の外周の北を向いた壁から境界線までの距離を入れます。</p>
           </div>
         </div>
         <p class="hint">現況のデータ修正は、このブラウザだけに保存されます（PLATEAUのデータそのものは変わりません）。検討プランを選んでいるときの変更（高さ・除外・一部の高さ・斜線・建て替え）は、その検討プランだけに保存され、ほかの検討プランには反映しません。</p>
@@ -676,6 +676,6 @@
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=363"></script>
+<script type="module" src="app.js?v=364"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=363';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=363';
-import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=363';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=364';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=364';
+import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=364';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -302,6 +302,28 @@ export function initFeatures(C) {
     }
     // 3D表示：下の階は平らな箱（下屋は屋根の面）、最上階は屋根の面で描く
     if (anyShed || topPiece.planes.length) nb.roofPieces = lowPieces.concat([topPiece]);
+    // 高度地区の斜線：1階の外周の北を向いた壁から境界線の位置を決め、その上限の面で全部の階を切る（道路に面する壁からはかけない）
+    if (slope && [1, 2, 3].includes(slope.kind)) {
+      const isRoad = (az) => slope.road === true || (slope.roadAz || []).some((r) => azDiff(r, az) < 12);
+      const sp = slopePlanes(nb.xy, slope.kind, slope.north).filter((pl) => !isRoad(pl.wall.az));
+      const cap = slope.abs || Infinity, np = [], rp3 = [];
+      for (const q of lowPieces.concat([topPiece])) {
+        const b0 = q.base - nb.base, h = Math.min(q.h, cap);
+        if (h <= b0 + 0.02) { nb.slopeCut = true; continue; } // 絶対高さより上の階
+        const own = q.planes.length ? capLevel(q.xy, b0, h, q.planes) : null; // 屋根の形だけで切ったとき
+        const r = capLevel(q.xy, b0, h, q.planes.concat(sp));
+        if (h < q.h - 1e-6 || (own ? JSON.stringify(own.parts) !== JSON.stringify(r.parts) : r.cut)) nb.slopeCut = true;
+        for (const l of r.parts) np.push({ xy: l.xy, base: q.base, top: nb.base + l.h, bbox: bbox(l.xy) });
+        if (r.piece) rp3.push({ ...r.piece, base: q.base });
+      }
+      if (np.length) { nb.parts = np; nb.roofPieces = rp3; }
+      // 壁ごとの軒の高さ（その壁の所に建っている、いちばん上の階の高さより低くなったときだけ）
+      nb.slopeWalls = northWalls(nb.xy).filter((w) => !isRoad(w.az)).map((w) => {
+        const mx = (w.p0[0] + w.p1[0]) / 2, my = (w.p0[1] + w.p1[1]) / 2, ix = mx - w.nx * 0.3, iy = my - w.ny * 0.3;
+        const hw = Math.max(0, ...parts.filter((p) => pointInRing(ix, iy, p.xy)).map((p) => p.top - nb.base));
+        return { az: w.az, deg: Math.acos(Math.min(1, w.cos)) * 180 / Math.PI, eave: roofZ(sp, mx, my, hw), len: w.len, hw };
+      }).filter((w) => w.eave < w.hw - 0.005);
+    }
     nb.top = Math.max(...nb.parts.map((p) => p.top));
     // 外接矩形は全部の階を含める（張り出した階の影や選択の判定のため）
     nb.bbox = [Math.min(...parts.map((p) => p.bbox[0])), Math.min(...parts.map((p) => p.bbox[1])), Math.max(...parts.map((p) => p.bbox[2])), Math.max(...parts.map((p) => p.bbox[3]))];
@@ -2490,7 +2512,16 @@ export function initFeatures(C) {
     $('slopeClear').hidden = !sl;
     const DIR8 = ['北', '北東', '東', '南東', '南', '南西', '西', '北西'];
     const wallTxt = (b.slopeWalls || []).map((w) => `${DIR8[Math.round(w.az / 45) % 8]}向きの壁（真北から${w.deg.toFixed(0)}°）軒の高さ ${w.eave.toFixed(2)}m`).join('、');
-    $('slopeNote').textContent = sl ? `反映中：${wallTxt || '斜線は効いていません'}。最も高い部分 ${(b.top - b.base).toFixed(1)}m（入力した高さ ${b.H.toFixed(1)}m）` : ([1, 2, 3].includes(dk) ? `この場所は建物データでは第${dk}種高度地区です。` : dk === 4 ? 'この場所は建物データでは斜線のない高度地区（最高限度・最低限度の指定のみ）です。' : '');
+    $('slopeNote').textContent = sl ? `反映中：${wallTxt || (b.slopeCut ? '上の階の一部を斜線で切っています' : '斜線は効いていません')}。最も高い部分 ${(b.top - b.base).toFixed(1)}m（入力した高さ ${b.H.toFixed(1)}m）` : ([1, 2, 3].includes(dk) ? `この場所は建物データでは第${dk}種高度地区です。` : dk === 4 ? 'この場所は建物データでは斜線のない高度地区（最高限度・最低限度の指定のみ）です。' : '');
+    if (sl && b.levelParts && b.slopeCut) { // 斜線で切った部分に残っている窓
+      const hit = (S.windows?.[b.id] || []).filter((w) => {
+        const g = windowGeom(b, w); if (!g) return false;
+        const a = (g.normalAz * Math.PI) / 180, x = g.x - Math.sin(a) * 0.5, y = g.y - Math.cos(a) * 0.5;
+        const zt = Math.max(0, ...b.parts.filter((p) => pointInRing(x, y, p.xy)).map((p) => p.top - b.base));
+        return w.h + winDims(w).h / 2 > zt + 0.35;
+      });
+      if (hit.length) $('slopeNote').textContent += `。斜線で切った部分にかかる窓が${hit.length}か所あります（${hit.slice(0, 4).map((w) => w.name).join('、')}${hit.length > 4 ? ' ほか' : ''}）。境界線までの距離や道路に面する壁の設定を確かめ、合っていれば窓の高さを下げるか削除してください`;
+    }
     $('editTarget').textContent = b.kind === 'plan' ? `計画建物（検討プラン「${S.scenario?.name}」）` : b.kind === 'extra' ? (b.userItem.ex ? `地図にない既存建物（検討プラン「${S.scenario?.name}」だけ）` : '地図にない既存建物（現況に追加、すべての検討プランに反映）') : S.scenario ? `検討プラン「${S.scenario.name}」だけに保存（ほかの検討プランには反映しません）` : '現況のデータ修正（すべての検討プランに反映されます）';
     renderLevels(b);
     renderGarages(b);
@@ -3269,7 +3300,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=363`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=364`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3282,7 +3313,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=363`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=364`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -4276,7 +4307,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=363`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=364`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -4408,7 +4439,7 @@ export function initFeatures(C) {
     });
     ceilFlat = roofTop;
     // 屋根の面（勾配）
-    const rp = (b.roofPieces || []).find((x) => x.planes?.length);
+    const rp = (b.roofPieces || []).slice().reverse().find((x) => x.planes?.length); // 階ごとの建物は、最後（最上階）が屋根
     let sloped = null;
     if (rp && b.roof) {
       const ring = b.levelParts ? lv[lv.length - 1].xy : b.xy, eaveRel = b.roof.eave, ridge = b.roof.ridge;

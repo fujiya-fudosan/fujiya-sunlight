@@ -539,6 +539,18 @@ export function slopeLayers(xy, H, planes, step = 0.25) {
   return parts;
 }
 
+/**
+ * 階ごとの建物の1つの階（床の高さ base〜上端 h、地盤面から）を、上限の面 planes の下に収める。
+ * 返り値：{ parts：計算用の層 [{ xy, h }], piece：3D用 { xy, h, planes, base }（全部切られたら null）, cut：切られたか }
+ */
+export function capLevel(xy, base, h, planes) {
+  const zmin = Math.min(...xy.map(([x, y]) => roofZ(planes, x, y, h)));
+  if (zmin >= h - 1e-6) return { parts: [{ xy, h }], piece: { xy, h, planes: [], base }, cut: false };
+  let reg = xy;
+  for (const pl of planes) { reg = clipLinear(reg, (x, y) => planeZ(pl, x, y) - base - 0.02); if (!reg) return { parts: [], piece: null, cut: true }; } // 床より下まで切られる範囲は、この階がない
+  return { parts: slopeLayers(reg, h, planes).filter((l) => l.h > base + 0.01), piece: { xy: reg, h, planes, base }, cut: true };
+}
+
 /** 3D 用：屋根を面ごとの領域に分ける。返り値：[{ xy, pl }]（pl が null なら高さ H の平らな屋根） */
 export function roofFacets(xy, H, planes) {
   const all = planes.map((pl) => ({ pl, f: (x, y) => planeZ(pl, x, y) })).concat([{ pl: null, f: () => H }]);
