@@ -699,9 +699,9 @@ export function parsePlan(d) {
   const n = d.floors.length, okF = (f) => Number.isInteger(f) && f >= 0 && f < n, str = (v, k) => (typeof v === 'string' ? v.slice(0, k) : '');
   const arr = (v) => (Array.isArray(v) ? v.slice(0, 100) : []);
   return {
-    name: str(d.name, 30) || '間取り図の建物', up: num(d.up) ? ((d.up % 360) + 360) % 360 : 0,
+    name: str(d.name, 30) || '間取り図の建物', up: num(d.up) ? ((d.up % 360) + 360) % 360 : num(d.road) ? null : 0, road: num(d.road) ? ((d.road % 360) + 360) % 360 : null,
     floors: d.floors.map((f) => ({ ring: f.ring.map((p) => [...p]), area: num(f.area) ? f.area : null })),
-    windows: arr(d.windows).filter((w) => okF(w?.f) && isPt([w.x, w.y]) && num(w.w) && w.w >= 200 && w.w <= 10000).map((w) => ({ f: w.f, x: w.x, y: w.y, w: w.w, t: ['haki', 'koshi', 'tate', 'door'].includes(w.t) ? w.t : 'koshi', name: str(w.name, 20) || '窓' })),
+    windows: arr(d.windows).filter((w) => okF(w?.f) && isPt([w.x, w.y]) && num(w.w) && w.w >= 200 && w.w <= 10000).map((w) => ({ f: w.f, x: w.x, y: w.y, w: w.w, t: ['haki', 'koshi', 'tate', 'door'].includes(w.t) ? w.t : 'koshi', name: str(w.name, 20) || '窓', ...(w.auto === true ? { auto: true } : {}) })),
     garages: arr(d.garages).filter((g) => isRing(g?.ring)).map((g) => ({ ring: g.ring.map((p) => [...p]), open: Number.isInteger(g.open) && g.open >= -1 && g.open < g.ring.length ? g.open : null })),
     balconies: arr(d.balconies).filter((b) => okF(b?.f) && isPt([b.x, b.y]) && b.w >= 300 && b.w <= 50000 && b.d >= 100 && b.d <= 5000).map((b) => ({ f: b.f, x: b.x, y: b.y, w: b.w, d: b.d })),
   };
@@ -712,6 +712,13 @@ export function planToXY(plan, up, cx, cy) {
   const r = plan.floors[0].ring, xs = r.map((p) => p[0]), ys = r.map((p) => p[1]);
   const ox = (Math.min(...xs) + Math.max(...xs)) / 2, oy = (Math.min(...ys) + Math.max(...ys)) / 2, a = (up * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
   return ([x, y]) => { const u = (x - ox) / 1000, v = (oy - y) / 1000; return [cx + u * c + v * s, cy - u * s + v * c]; };
+}
+
+/** 道路の線 a→b の方位（北＝y の正から時計回り°）。建物のある側 s が進む向きの右になるように向きを決める。s が線の上なら null。座標は y が上向き */
+export function roadBearing(a, b, s) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy); if (!(L > 0)) return null;
+  const c = (dx * (s[1] - a[1]) - dy * (s[0] - a[0])) / L; if (Math.abs(c) < 1e-6) return null; // 正なら左側
+  return (((Math.atan2(dx, dy) * 180) / Math.PI + (c > 0 ? 180 : 0)) % 360 + 360) % 360;
 }
 
 /** 建物の外形を囲む長方形の傾き rot（°）のうち、図面の方位 up にいちばん近い向き（90°ごと）を返す */
