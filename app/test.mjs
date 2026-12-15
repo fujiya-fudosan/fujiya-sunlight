@@ -442,9 +442,9 @@ function convexHullRef(pts) {
       check('A3 75年の計を出さない', [h50, h75, hu, ho].every((h) => !h.includes('75年の計') && !h.includes('75年で') && !h.includes('＋建替え費用') && h.includes('50年の計') && !/undefined|NaN/.test(h)));
       check('A3 築50年が目安の家：グラフに線・文章で検討時期', h50.includes('建て替え？（築50年）') && h50.includes('築50年ごろ（購入から50年後）が建て替えの検討時期です。建替え費用は総計に含みません。') && hu.includes('購入から20年後') && hu.includes('住み続けた場合の金額'));
       check('A3 長期優良：線は出さず、築75年は文章で', !h75.includes('建て替え？') && h75.includes('長期優良住宅のため、築75年が建て替えの目安です') && h75.includes('その費用は総計に含みません'));
-      { const ax = (h) => [...h.matchAll(/class="ax" text-anchor="end">([\d,]+)万</g)].map((x) => x[1]).join(' '), six = '0 1,000 2,000 3,000 4,000 5,000 6,000';
+      { const ax = (h) => [...h.matchAll(/class="ax" text-anchor="end">([\d,]+)万</g)].map((x) => x[1]).join(' '), four = '0 1,000 2,000 3,000 4,000';
         const big = A3.buildA3Html(base, mk({ kind: 'custom', rebuildAge: 50, elec: 1.2e6 }));
-        check('A3 グラフの縦軸は全物件6,000万円まで（超える物件だけ伸ばす）', ax(h50) === six && ax(h75) === six && ax(hu) === six && ax(big).startsWith('0 2,000 4,000 6,000 8,000'), `${ax(h50)} / ${ax(big)}`); }
+        check('A3 グラフの縦軸は全物件4,000万円まで（超える物件だけ伸ばす）', ax(h50) === four && ax(h75) === four && ax(hu) === four && ax(big).startsWith('0 2,000 4,000 6,000 8,000'), `${ax(h50)} / ${ax(big)}`); }
       check('A3 目安の築年数を過ぎた中古', ho.includes('目安（築50年）を過ぎています') && !ho.includes('建て替え？')); }
     const html = A3.buildA3Html({ wins: [], dayNames: [], monthly: Array.from({ length: 12 }, (_, k) => ({ mo: k + 1, cost: 0 })), loss: [], lossTot: 1, lossMax: 1, envTotal: 1, ua: 0.5, buy: [], badges: [], q: { perim: 30, eave: 6, floors: 2 }, optNote: '', price: '<img src=x onerror=alert(1)>', perfLine: '', gradeName: '', fileTitle: 't', sub: '', staff: '', date: '' }, m);
     check('A3 注記の年数は計算と同じ', html.includes(`${m.Y}年後の工事は${m.Y}年の計に含みません`) && html.includes('15年後') && !/\d年目/.test(html.replace(/>1年目</g, '')));
