@@ -527,5 +527,16 @@ function convexHullRef(pts) {
     let sInt = 0; const n = 20000; for (let k = 0; k < n; k++) { const t = ((k + 0.5) / n) * Math.PI / 2; sInt += glassAngle(Math.cos(t)) * Math.cos(t) * Math.sin(t) * (Math.PI / 2 / n); }
     check('ガラスの入射角：散乱光の値は同じ式の全方向の平均', Math.abs(2 * sInt - GLASS_DIFFUSE) < 0.002, 2 * sInt);
   }
+// 画面側のファイル（このテストでは読み込まないもの）の構文チェック。エラーがあると公開されず、開かなくなるのを防ぐ
+{
+  const { execFileSync } = await import('node:child_process'), fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
+  const here = path.dirname(new URL(import.meta.url).pathname), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'syn-'));
+  for (const f of ['features.js', 'view3d.js', 'app.js', 'a3report.js', 'shadow.js', 'sun.js']) {
+    const t = path.join(tmp, f.replace('.js', '.mjs')); fs.copyFileSync(path.join(here, f), t);
+    let err = ''; try { execFileSync(process.execPath, ['--check', t], { stdio: 'pipe' }); } catch (e) { err = String(e.stderr || e.message).split('\n').slice(0, 4).join(' / '); }
+    check(`構文 ${f}`, !err, err);
+  }
+}
+
 console.log(`\n結果: OK ${ok} / NG ${ng}`);
 process.exit(ng ? 1 : 0);
