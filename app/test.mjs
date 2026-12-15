@@ -2,7 +2,7 @@ const A3 = await import('./a3report.js');
 // 計算の自動検証（依頼書「17．動作確認」と国立天文台の暦要項との照合）
 // 実行: node app/test.mjs
 import { sunPosition, sunTimes, seasonalPoints, jstDate, fmtTime, sunLight } from './sun.js';
-import { makeProjector, shadowExtent, isSunlit, shadowPolygons, pointInRing, pointInShadow, placeWindow, windowSunlit, rectRing, attachPieces, azDiff, sunBlocker, minRect, heightLimit, slopeParts, buildingShadow, splitByConvex, ringArea, northWalls, slopePlanes, slopeLayers, roofFacets, roofZ, planeZ, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js';
+import { makeProjector, shadowExtent, isSunlit, shadowPolygons, pointInRing, pointInShadow, placeWindow, windowSunlit, rectRing, attachPieces, azDiff, sunBlocker, minRect, heightLimit, slopeParts, buildingShadow, splitByConvex, ringArea, northWalls, slopePlanes, slopeLayers, roofFacets, capLevel, roofZ, planeZ, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js';
 import { parseCityGml } from '../converter/parse.mjs';
 
 let ok = 0, ng = 0;
@@ -240,6 +240,16 @@ check('東京 2026-06-20 日の出 4:25・日の入り 19:00', fmtTime(tokyo2.su
   check('2つの壁の軒の高さは同じ（10＋1.25×0.5÷cos45°）', eaves.every((e) => near(e, 10 + 0.625 / Math.SQRT1_2, 1e-6)), eaves.map((e) => e.toFixed(3) + 'm').join('・'));
 }
 
+
+// 階ごとの建物の斜線：低い階は変わらず、上の階だけ上限の面の下に収まる
+{
+  const r = rectRing(0, 0, 6, 10, 0), pl = slopePlanes(r, 2, 0.5); // 北の壁の上限は 5＋1.25×0.5＝5.625m
+  const f1 = capLevel(r, 0, 3.15, pl), f2 = capLevel(r, 3.15, 5.85, pl), f3 = capLevel(r, 5.85, 8.55, pl);
+  check('斜線（階ごと）：1階は切られず、2・3階は切られる', !f1.cut && f2.cut && f3.cut);
+  check('斜線（階ごと）：どの層も上限の面の下・その階の床より上', [[f2, 3.15], [f3, 5.85]].every(([f, b]) => f.parts.length && f.parts.every((p) => p.h > b && p.xy.every(([x, y]) => p.h <= roofZ(pl, x, y) + 1e-6))));
+  check('斜線（階ごと）：3階は北の壁から約0.2m後退する', near(Math.max(...f3.piece.xy.map((p) => p[1])), 5 - (5.87 - 5.625) / 1.25, 0.01), Math.max(...f3.piece.xy.map((p) => p[1])).toFixed(3));
+  check('斜線（階ごと）：全部が上限より上の階はなくなる', capLevel(r, 30, 33, pl).piece === null);
+}
 
 // 17) LOD2の屋根面から高さの違う部分を取り出す（サンシャインシティのように低層部とタワーが1つの箱になっている建物）
 {
