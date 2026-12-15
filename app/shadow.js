@@ -711,7 +711,7 @@ export function parsePlan(d) {
   const n = d.floors.length, okF = (f) => Number.isInteger(f) && f >= 0 && f < n, str = (v, k) => (typeof v === 'string' ? v.slice(0, k) : '');
   const arr = (v) => (Array.isArray(v) ? v.slice(0, 100) : []);
   return {
-    name: str(d.name, 30) || '間取り図の建物', up: num(d.up) ? ((d.up % 360) + 360) % 360 : num(d.road) ? null : 0, road: num(d.road) ? ((d.road % 360) + 360) % 360 : null, pin: isPt(d.pin) ? [...d.pin] : null,
+    name: str(d.name, 30) || '間取り図の建物', up: num(d.up) ? ((d.up % 360) + 360) % 360 : num(d.road) ? null : 0, road: num(d.road) ? ((d.road % 360) + 360) % 360 : null, pin: isPt(d.pin) ? [...d.pin] : null, pin2: isPt(d.pin) && isPt(d.pin2) && Math.hypot(d.pin[0] - d.pin2[0], d.pin[1] - d.pin2[1]) >= 500 ? [...d.pin2] : null,
     floors: d.floors.map((f) => ({ ring: f.ring.map((p) => [...p]), area: num(f.area) ? f.area : null })),
     windows: arr(d.windows).filter((w) => okF(w?.f) && isPt([w.x, w.y]) && num(w.w) && w.w >= 200 && w.w <= 10000).map((w) => ({ f: w.f, x: w.x, y: w.y, w: w.w, t: ['haki', 'koshi', 'tate', 'door'].includes(w.t) ? w.t : 'koshi', name: str(w.name, 20) || '窓', ...(w.auto === true ? { auto: true } : {}) })),
     garages: arr(d.garages).filter((g) => isRing(g?.ring)).map((g) => ({ ring: g.ring.map((p) => [...p]), open: Number.isInteger(g.open) && g.open >= -1 && g.open < g.ring.length ? g.open : null })),
@@ -728,6 +728,18 @@ export function planToXY(plan, up, cx, cy) {
 
 /** 図面の点 pin（mm。なければ1階の外形の中心）が、平面座標の p に来るときの、1階の外形の中心の位置 */
 export function pinCenter(plan, up, p) { const q = plan.pin ? planToXY(plan, up, 0, 0)(plan.pin) : [0, 0]; return [p[0] - q[0], p[1] - q[1]]; }
+
+/**
+ * 図面の目印1・目印2（plan.pin・plan.pin2）が、平面座標の a・b に来る置き方。2点の真ん中どうしを合わせ、向きは a→b に合わせる。
+ * 返り値：{ up（図面の上の方位）, c（1階の外形の中心）, dPlan・dMap（2点の間の長さ m） }
+ */
+export function pinPlace(plan, a, b, flip = false) {
+  const T0 = planToXY(plan, 0, 0, 0), p = T0(plan.pin), q = T0(plan.pin2);
+  const brg = (u, v) => (Math.atan2(v[0] - u[0], v[1] - u[1]) * 180) / Math.PI;
+  const up = (((brg(a, b) - brg(p, q) + (flip ? 180 : 0)) % 360) + 360) % 360;
+  const m = planToXY(plan, up, 0, 0)([(plan.pin[0] + plan.pin2[0]) / 2, (plan.pin[1] + plan.pin2[1]) / 2]);
+  return { up, c: [(a[0] + b[0]) / 2 - m[0], (a[1] + b[1]) / 2 - m[1]], dPlan: Math.hypot(q[0] - p[0], q[1] - p[1]), dMap: Math.hypot(b[0] - a[0], b[1] - a[1]) };
+}
 
 /** 道路の線 a→b の方位（北＝y の正から時計回り°）。建物のある側 s が進む向きの右になるように向きを決める。s が線の上なら null。座標は y が上向き */
 export function roadBearing(a, b, s) {
