@@ -403,6 +403,7 @@ function convexHullRef(pts) {
   { // 道路の線：図面（上が338°）でなぞった線と、地図の同じ線から、図面の上の方位を出す。なぞる順番は逆でもよい
     const A = [0, 9000], B = [9100, 9300], Z = [4000, 3000], F0 = (p) => [p[0], -p[1]], im = SH.roadBearing(F0(A), F0(B), F0(Z)), g = (q) => SH.roadBearing(...q.map(T)), ok = (v) => near((((v - im) % 360) + 360) % 360, 338, 1e-6);
     check('間取り 道路の線から向きを出す（なぞる順番・建物のある側）', ok(g([A, B, Z])) && ok(g([B, A, Z])) && SH.roadBearing([0, 0], [1, 1], [2, 2]) === null); }
+  { const Q = SH.parsePlan({ ...raw, pin: [-1000, 7000] }), p = [12, -7], c = SH.pinCenter(Q, 333, p), z = SH.planToXY(Q, 333, ...c)([-1000, 7000]); check('間取り 基準点が、地図でクリックした場所に来る', near(z[0], 12, 1e-9) && near(z[1], -7, 1e-9) && SH.pinCenter(P, 333, p)[0] === 12); }
   check('間取り 向きは、建物の傾きの90°ごとのうち近い方に合わせる', near(SH.alignUp(338, 70), 340, 1e-9) && near(SH.alignUp(10, 355), 355, 1e-9));
 }
 // ---------- 間取り図（画像）の読み取り ----------

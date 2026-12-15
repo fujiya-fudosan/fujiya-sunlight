@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=361';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=361';
-import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=361';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=362';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=362';
+import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=362';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -974,12 +974,12 @@ export function initFeatures(C) {
   }
   function fprStart(page, title) {
     const ov = el('div', 'fpr'), left = el('div', 'fpr-view'), side = el('div', 'fpr-side'), cv = el('canvas'), cx = cv.getContext('2d'); left.append(cv); ov.append(left, side); document.body.append(ov);
-    const F = [], hist = [], memo = {}; let cur = -1, tool = 'crop', drag = null, up = null, upPts = [], road = null, zoom = 1; // cur：見ている階（-1 はチラシ全体）
+    const F = [], hist = [], memo = {}; let cur = -1, tool = 'crop', drag = null, up = null, upPts = [], road = null, pin = null, zoom = 1; // cur：見ている階（-1 はチラシ全体）
     const M = 910, fl = () => F[cur], close = () => { ov.remove(); document.removeEventListener('keydown', onKey, true); };
     const onKey = (e) => { if (ov.hidden) return; if (e.key === 'Escape' && drag) { drag = null; draw(); } if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.stopImmediatePropagation(); undo(); } }; document.addEventListener('keydown', onKey, true);
     /** 変える前の状態を覚える（「1つ戻す」用。画像はそのまま使い回す） */
-    const mark = () => { hist.push({ F: F.map((f) => ({ ...f, st: f.st.map((p) => ({ ...p })), walls: f.walls.slice(), ops: f.ops.slice(), add: f.add.slice(), del: f.del.slice() })), cur, tool, up, upPts: upPts.slice(), road: road && { ...road } }); if (hist.length > 200) hist.shift(); };
-    const undo = () => { const h = hist.pop(); if (!h) return; F.splice(0, F.length, ...h.F); ({ cur, tool, up, upPts, road } = h); drag = null; panel(); draw(); };
+    const mark = () => { hist.push({ F: F.map((f) => ({ ...f, st: f.st.map((p) => ({ ...p })), walls: f.walls.slice(), ops: f.ops.slice(), add: f.add.slice(), del: f.del.slice() })), cur, tool, up, upPts: upPts.slice(), road: road && { ...road }, pin }); if (hist.length > 200) hist.shift(); };
+    const undo = () => { const h = hist.pop(); if (!h) return; F.splice(0, F.length, ...h.F); ({ cur, tool, up, upPts, road, pin } = h); drag = null; panel(); draw(); };
     const img = () => (cur < 0 ? page : fl().cv);
     /** 囲んだ範囲を1つの階として切り出す */
     function addFloor(a, b) {
@@ -1012,7 +1012,7 @@ export function initFeatures(C) {
     function draw() {
       const k = fit(), i = img(); cx.imageSmoothingQuality = 'high'; cx.drawImage(i, 0, 0, cv.width, cv.height);
       const P = (p) => [p[0] * k, p[1] * k], line = (a, b, c, w) => { cx.strokeStyle = c; cx.lineWidth = w; cx.beginPath(); cx.moveTo(...P(a)); cx.lineTo(...P(b)); cx.stroke(); }, dot = (p, c) => { cx.fillStyle = c; cx.strokeStyle = '#fff'; cx.lineWidth = 2; cx.beginPath(); cx.arc(...P(p), 6, 0, 7); cx.fill(); cx.stroke(); }, text = (t, p, c) => { cx.font = 'bold 14px sans-serif'; cx.lineWidth = 4; cx.strokeStyle = '#fff'; cx.strokeText(t, ...p); cx.fillStyle = c; cx.fillText(t, ...p); };
-      if (cur < 0) { F.forEach((f, n) => { const [x, y, w, h] = f.box; cx.strokeStyle = '#1e7bd6'; cx.lineWidth = 3; cx.strokeRect(x * k, y * k, w * k, h * k); text(`${n + 1}階`, [x * k + 6, y * k + 18], '#1e7bd6'); }); if (upPts.length === 2) { line(upPts[0], upPts[1], '#c8102e', 4); dot(upPts[1], '#c8102e'); } else if (upPts.length) dot(upPts[0], '#c8102e'); if (road) { line(road.a, road.b, '#7a4fa0', 5); if (road.side) { dot(road.side, '#7a4fa0'); text('建物の側', [road.side[0] * k + 10, road.side[1] * k + 5], '#7a4fa0'); } } }
+      if (cur < 0) { F.forEach((f, n) => { const [x, y, w, h] = f.box; cx.strokeStyle = '#1e7bd6'; cx.lineWidth = 3; cx.strokeRect(x * k, y * k, w * k, h * k); text(`${n + 1}階`, [x * k + 6, y * k + 18], '#1e7bd6'); }); if (upPts.length === 2) { line(upPts[0], upPts[1], '#c8102e', 4); dot(upPts[1], '#c8102e'); } else if (upPts.length) dot(upPts[0], '#c8102e'); if (road) { line(road.a, road.b, '#7a4fa0', 5); if (road.side) { dot(road.side, '#7a4fa0'); text('建物の側', [road.side[0] * k + 10, road.side[1] * k + 5], '#7a4fa0'); } } if (pin) { const [x, y] = P(pin); cx.strokeStyle = '#fff'; cx.lineWidth = 7; const cr = () => { cx.beginPath(); cx.moveTo(x - 12, y); cx.lineTo(x + 12, y); cx.moveTo(x, y - 12); cx.lineTo(x, y + 12); cx.stroke(); }; cr(); cx.strokeStyle = '#c8102e'; cx.lineWidth = 3; cr(); text('基準点', [x + 12, y - 8], '#c8102e'); } }
       else {
         const f = fl();
         if (f.res?.ring) {
@@ -1028,7 +1028,12 @@ export function initFeatures(C) {
     const at = (e) => { const r = cv.getBoundingClientRect(), i = img(); return [((e.clientX - r.left) / r.width) * i.width, ((e.clientY - r.top) / r.height) * i.height]; };
     cv.addEventListener('pointerdown', (e) => {
       const p = at(e); e.preventDefault();
-      if (tool === 'side') { mark(); road = { ...road, side: p }; tool = 'crop'; if (roadBearing(...[road.a, road.b, road.side].map(([x, y]) => [x, -y])) == null) { road.side = null; tool = 'side'; } panel(); draw(); return; }
+      if (tool === 'side') { mark(); road = { ...road, side: p }; tool = pin ? 'crop' : 'pin'; if (roadBearing(...[road.a, road.b, road.side].map(([x, y]) => [x, -y])) == null) { road.side = null; tool = 'side'; } panel(); draw(); return; }
+      if (tool === 'pin') {
+        const b = F[0]?.box; if (!b) { toast('先に、1階の間取り図を囲んでください'); tool = 'crop'; panel(); return; }
+        const mg = 0.35 * Math.max(b[2], b[3]); if (p[0] < b[0] - mg || p[0] > b[0] + b[2] + mg || p[1] < b[1] - mg || p[1] > b[1] + b[3] + mg) { toast('1階の間取り図から離れすぎています。1階の間取り図と同じ図の中の点（敷地の角、または建物の角）を選んでください'); return; }
+        mark(); pin = p; tool = 'crop'; panel(); draw(); return;
+      }
       if (tool === 'north') { mark(); if (upPts.length === 2) upPts = []; upPts.push(p); if (upPts.length === 2) { const a = (Math.atan2(upPts[1][0] - upPts[0][0], upPts[0][1] - upPts[1][1]) * 180) / Math.PI; up = Math.round((360 - a) % 360); road = null; tool = 'crop'; } panel(); draw(); return; }
       if (['crop', 'plus', 'minus', 'wall', 'win', 'road'].includes(tool)) { drag = { a: p, b: p }; cv.setPointerCapture(e.pointerId); return; }
       const f = fl(); if (!f) return; if (tool === 'stair' || tool === 'ref') mark();
@@ -1053,10 +1058,11 @@ export function initFeatures(C) {
       { const b = bt(`↶ 1つ戻す${hist.length ? `（${hist.length}）` : ''}`, undo); b.disabled = !hist.length; row(b, el('span', 'heat-sub', 'Ctrl＋Z でも戻せます')); }
       row(bt('拡大', () => { zoom = Math.min(4, zoom * 1.4); draw(); }, 'mini'), bt('縮小', () => { zoom = Math.max(1, zoom / 1.4); draw(); }, 'mini'));
       if (!f) {
-        hint({ north: upPts.length === 1 ? '次に、Nの先をクリックしてください。' : '方位記号の根元をクリックしてください。', road: '配置図の道路の線（敷地と道路の境の線）を、端から端までドラッグしてなぞってください。長くなぞるほど正確です。', side: 'なぞった線の、建物がある側をクリックしてください。' }[tool] || (F.length < 5 ? `${F.length + 1}階の間取り図を、ドラッグして四角で囲んでください（1階から順に。まわりに少し余白を入れます）。${F.length ? '全部囲んだら、下の「向き」を決めます。' : ''}` : '5階まで囲みました。'), 'fpr-do');
-        side.append(el('b', null, `向き${road?.side ? '：道路の線で決めます' : up != null ? `：図面の上が${dirName(up)}（${up}°・方位記号から）` : ''}`));
-        row(bt('道路の線をなぞる', () => { tool = 'road'; panel(); draw(); }, tool === 'road' || tool === 'side' ? 'on' : ''));
-        hint('このあと地図でも同じ道路をなぞると、向きがぴったり合います。配置図と間取り図が同じ向きで描かれているチラシで使えます。');
+        hint({ north: upPts.length === 1 ? '次に、Nの先をクリックしてください。' : '方位記号の根元をクリックしてください。', road: '配置図の道路の線（敷地と道路の境の線）を、端から端までドラッグしてなぞってください。長くなぞるほど正確です。', side: 'なぞった線の、建物がある側をクリックしてください。', pin: '基準点をクリックしてください。地図でも場所が分かる点を選びます（敷地の角など）。配置図が1階の間取り図と別に描かれているチラシでは、1階の間取り図の建物の角を選んでください。' }[tool] || (F.length < 5 ? `${F.length + 1}階の間取り図を、ドラッグして四角で囲んでください（1階から順に。まわりに少し余白を入れます）。${F.length ? '全部囲んだら、下の「地図に置くための目印」を入れます。' : ''}` : '5階まで囲みました。'), 'fpr-do');
+        side.append(el('b', null, '地図に置くための目印'));
+        row(bt(`① 道路の線${road?.side ? ' ✓' : ''}`, () => { tool = 'road'; panel(); draw(); }, tool === 'road' || tool === 'side' ? 'on' : ''), bt(`② 基準点${pin ? ' ✓' : ''}`, () => { tool = 'pin'; panel(); draw(); }, tool === 'pin' ? 'on' : ''));
+        hint('このあと地図でも同じ基準点と道路の線を入れると、建物の位置と向きが合います。細かい所は「拡大」を押すと合わせやすくなります。');
+        if (up != null && !road?.side) hint(`向き：図面の上が${dirName(up)}（${up}°・方位記号から）`);
         row(bt('方位記号から決める（おおよそ）', () => { tool = 'north'; upPts = []; panel(); draw(); }, `mini${tool === 'north' ? ' on' : ''}`));
       } else {
         const todo = { stair: f.st.length === 1 ? '階段の幅の、もう片方の壁をクリックしてください。' : '① 階段の幅を決めます。階段の片方の壁をクリックしてください。', ref: '② 階を重ねる目印の角をクリックしてください（全部の階で同じ位置にある、階段の角など）。', view: '青い線が外周、オレンジが窓・ドア（横幅mm）です。違うところは下のボタンで直します。', plus: '外周に足す範囲を、ドラッグして四角で囲んでください。', minus: '外周から引く範囲を、ドラッグして四角で囲んでください。', wall: '途切れている外壁の上を、端から端までドラッグしてください。', win: '窓を足す所を、窓の幅だけ壁に沿ってドラッグしてください。', del: '消す窓・ドアをクリックしてください。' }[tool]; hint(todo, 'fpr-do');
@@ -1078,56 +1084,75 @@ export function initFeatures(C) {
           if (f.ops.length + f.walls.length + f.add.length + f.del.length) row(bt('この階の直しをすべて取り消す', () => { mark(); f.ops = []; f.walls = []; f.add = []; f.del = []; read(f); panel(); draw(); }, 'mini'));
         }
       }
-      const dirOk = up != null || !!road?.side, ok = F.length && F.every((x) => x.res?.ring) && dirOk; side.append(el('hr'));
-      if (!ok) hint(`残り：${[!F.length && '階を囲む', ...F.map((x, i) => !x.res?.ring && `${i + 1}階の外周`), !dirOk && '向き（チラシ全体の画面で）'].filter(Boolean).join('・')}`);
-      const go = bt('次へ（窓の高さを入れる）', () => { const d = fprData(F, up, road, title); ov.hidden = true; fpForm(parsePlan(d), { memo, show: () => { ov.hidden = false; panel(); draw(); }, end: close }); }, 'primary'), sv = bt('データを保存', () => { const d = fprData(F, up, road, title), a = el('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 1)], { type: 'application/json' })); a.download = `間取りデータ_${title.replace(/[\\/:*?"<>|\s]/g, '').slice(0, 40)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 30000); }); go.disabled = sv.disabled = !ok;
+      const dirOk = up != null || (!!road?.side && !!pin), ok = F.length && F.every((x) => x.res?.ring) && dirOk; side.append(el('hr'));
+      if (!ok) hint(`残り：${[!F.length && '階を囲む', ...F.map((x, i) => !x.res?.ring && `${i + 1}階の外周`), !dirOk && `${road?.side ? '' : '道路の線・'}${pin ? '' : '基準点'}（チラシ全体の画面で）`.replace('・（', '（')].filter(Boolean).join('・')}`);
+      const go = bt('次へ（窓の高さを入れる）', () => { const d = fprData(F, up, road, title, pin); ov.hidden = true; fpForm(parsePlan(d), { memo, show: () => { ov.hidden = false; panel(); draw(); }, end: close }); }, 'primary'), sv = bt('データを保存', () => { const d = fprData(F, up, road, title, pin), a = el('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 1)], { type: 'application/json' })); a.download = `間取りデータ_${title.replace(/[\\/:*?"<>|\s]/g, '').slice(0, 40)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 30000); }); go.disabled = sv.disabled = !ok;
       row(go, sv, bt('やめる', close));
     }
     addEventListener('resize', function rs() { if (!ov.isConnected) removeEventListener('resize', rs); else if (!ov.hidden) draw(); });
     panel(); draw(); toast('1階から順に、間取り図を囲んでください');
   }
   /** 読み取った階を、間取りデータの形にする */
-  function fprData(F, up, road, title) {
-    const mm = (v) => Math.round(v * 9100) / 10, cnt = {};
-    return { app: 'fujiya-sunlight-plan', format: 1, name: title.slice(0, 30), ...(road?.side ? { road: Math.round(roadBearing(...[road.a, road.b, road.side].map(([x, y]) => [x, -y])) * 100) / 100 } : { up }), floors: F.map((f) => ({ ring: f.res.ring.map((p) => p.map(mm)), ...(Number(f.area) > 0 ? { area: Number(f.area) } : {}) })),
+  function fprData(F, up, road, title, pin = null) {
+    const mm = (v) => Math.round(v * 9100) / 10, cnt = {}; let pn = null;
+    if (pin) { // 基準点を1階の座標（mm）に直す。建物の角のすぐ近くなら、角に合わせる
+      const f = F[0], m = (Math.hypot(f.st[0].x - f.st[1].x, f.st[0].y - f.st[1].y) / f.n) * f.k; pn = [(pin[0] - f.box[0] - f.ref.x) / m, (pin[1] - f.box[1] - f.ref.y) / m];
+      const c = f.res.ring.reduce((a, b) => (Math.hypot(a[0] - pn[0], a[1] - pn[1]) <= Math.hypot(b[0] - pn[0], b[1] - pn[1]) ? a : b)); if (Math.hypot(c[0] - pn[0], c[1] - pn[1]) < 0.3) pn = c;
+    }
+    return { app: 'fujiya-sunlight-plan', format: 1, name: title.slice(0, 30), ...(road?.side ? { road: Math.round(roadBearing(...[road.a, road.b, road.side].map(([x, y]) => [x, -y])) * 100) / 100 } : { up }), ...(pn ? { pin: pn.map(mm) } : {}), floors: F.map((f) => ({ ring: f.res.ring.map((p) => p.map(mm)), ...(Number(f.area) > 0 ? { area: Number(f.area) } : {}) })),
       windows: F.flatMap((f, i) => f.res.wins.map((w) => { const r = f.res.ring, p = r[w.edge], q = r[(w.edge + 1) % r.length], ar = r.reduce((t, a, k) => { const b = r[(k + 1) % r.length]; return t + a[0] * b[1] - b[0] * a[1]; }, 0), sg = ar > 0 ? 1 : -1, ex = q[0] - p[0], ey = q[1] - p[1], dn = ['上', '右', '下', '左'][Math.round((((Math.atan2(sg * ey, sg * ex) * 180) / Math.PI) + 360) % 360 / 90) % 4], key = `${i}${dn}`; cnt[key] = (cnt[key] || 0) + 1; return { f: i, x: mm(w.x), y: mm(w.y), w: w.w, t: w.w >= 1500 ? 'haki' : w.w >= 600 ? 'koshi' : 'tate', name: `図面の${dn}側の窓${cnt[key]}`, auto: true }; })) };
   }
   /** 読み込んだ間取りの確認と、窓の高さの入力欄 */
   let roadPick = null; // 地図で道路の線をなぞっている間の状態 { pts, hover, done }
   const fpDraft = (features = []) => map.getSource('draft')?.setData({ type: 'FeatureCollection', features });
-  /** 間取りを置く向きと中心。old：位置を合わせる計画建物 */
-  function fpPlace(P, up, old) {
-    if (!old) return { up, c: [0, 0] };
-    const r = minRect((old.levels?.[0]?.ring || old.ring).map((q) => S.proj.toXY(...q))); return { up: alignUp(up, r.rot), c: [r.cx, r.cy] };
+  /** 間取りを置く向きと中心。spot：地図で決めた { up, c }、old：位置を合わせる計画建物 */
+  function fpPlace(P, spot, old) {
+    if (spot) return spot;
+    if (!old) return { up: P.up, c: [0, 0] };
+    const r = minRect((old.levels?.[0]?.ring || old.ring).map((q) => S.proj.toXY(...q))); return { up: alignUp(P.up, r.rot), c: [r.cx, r.cy] };
   }
-  /** 地図に、置いたときの1階の外周と道路の線を見せる */
-  function fpPreview(P, up, old, pts = []) {
+  /** 地図に、置いたときの1階の外周と、基準点・道路の線を見せる */
+  function fpPreview(P, pl, pts = [], line = []) {
     const fs = [];
-    if (up != null) { const pl = fpPlace(P, up, old), r = ringLL(P.floors[0].ring.map(planToXY(P, pl.up, ...pl.c))); fs.push({ type: 'Feature', properties: { prev: 1 }, geometry: { type: 'Polygon', coordinates: [[...r, r[0]]] } }, { type: 'Feature', properties: { acc: 1 }, geometry: { type: 'LineString', coordinates: [...r, r[0]] } }); }
-    if (pts.length > 1) fs.push({ type: 'Feature', properties: { sel: 1 }, geometry: { type: 'LineString', coordinates: pts } });
+    if (pl) { const r = ringLL(P.floors[0].ring.map(planToXY(P, pl.up, ...pl.c))); fs.push({ type: 'Feature', properties: { prev: 1 }, geometry: { type: 'Polygon', coordinates: [[...r, r[0]]] } }, { type: 'Feature', properties: { acc: 1 }, geometry: { type: 'LineString', coordinates: [...r, r[0]] } }); }
+    if (line.length > 1) fs.push({ type: 'Feature', properties: { sel: 1 }, geometry: { type: 'LineString', coordinates: line } });
     for (const p of pts) fs.push({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: p } });
     fpDraft(fs);
   }
-  /** 地図で道路の線を2点で決める。done(方位 または null) */
-  function fpRoadPick(P, old, done) {
+  /** 地図で基準点（と道路の線）を入れて、間取りの位置と向きを決める。done({ up, c, pin（経度・緯度） } または null) */
+  function fpSpotPick(P, done) {
     const was3d = S.view3d; if (was3d) $('view3d').click();
     for (const id of ['draft-fill', 'draft-acc', 'draft-sel', 'draft-line', 'draft-pt']) if (map.getLayer(id)) map.moveLayer(id); // 建物の下に隠れないように手前に出す
     const bar = el('div', 'fp-bar'), msg = el('b'), mk = (t, fn, c) => { const b = el('button', c || null, t); b.type = 'button'; b.addEventListener('click', fn); return b; };
-    const end = (up) => { roadPick = null; bar.remove(); fpDraft(); if (was3d && !S.view3d) $('view3d').click(); done(up); };
-    const st = { pts: [], up: null };
-    const ok = mk('この向きにする', () => end(st.up), 'primary'), back = mk('1点戻す', () => { st.pts.pop(); st.up = null; upd(); });
-    const upd = (hover) => {
-      if (!hover) { ok.hidden = st.up == null; back.disabled = !st.pts.length; msg.textContent = st.up != null ? `図面の上は${dirName(st.up)}（${st.up.toFixed(1)}°）。緑の形の向きが合っていれば「この向きにする」` : st.pts.length ? '同じ道路の線の、もう片方の端をクリックしてください' : 'チラシでなぞったのと同じ道路の線の、片方の端をクリックしてください'; }
-      fpPreview(P, st.up, old, hover && st.pts.length === 1 ? [st.pts[0], hover] : st.pts);
+    const need = P.road != null ? 3 : 1, what = P.pin ? '基準点（チラシで選んだ点）' : '建物の真ん中を置く場所', pts = []; let pl = null, flip = false;
+    const end = (v) => { roadPick = null; bar.remove(); fpDraft(); if (was3d && !S.view3d) $('view3d').click(); C.openSheet?.(true); done(v); };
+    const ok = mk('ここに配置する', () => end({ ...pl, pin: pts[0] }), 'primary'), back = mk('1点戻す', () => { pts.pop(); flip = false; upd(); }), rev = mk('反対側に向ける', () => { flip = !flip; upd(); });
+    const calc = () => {
+      pl = null; if (pts.length < need) return;
+      const p = S.proj.toXY(...pts[0]); let up = P.up;
+      if (P.road != null) { // 建物のある側：基準点が道路の線から離れていればその側、線の近くなら対象物件の地点の側（違えば「反対側に向ける」）
+        const [a, b] = [pts[1], pts[2]].map((q) => S.proj.toXY(...q)), L = Math.hypot(b[0] - a[0], b[1] - a[1]), off = (q) => Math.abs((b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0])) / L;
+        const az = roadBearing(a, b, off(p) > 1.5 ? p : off([0, 0]) > 1 ? [0, 0] : [a[0] + (b[1] - a[1]), a[1] - (b[0] - a[0])]); up = (((az - P.road + (flip ? 180 : 0)) % 360) + 360) % 360;
+      }
+      pl = { up, c: pinCenter(P, up, p) };
     };
-    roadPick = { move: (p) => { if (st.pts.length === 1) upd(p); }, click: (p) => {
-      if (st.pts.length === 2) { st.pts = []; st.up = null; }
-      st.pts.push(p);
-      if (st.pts.length === 2) { const [a, b] = st.pts.map((q) => S.proj.toXY(...q)), c = old ? fpPlace(P, 0, old).c : [0, 0], az = Math.hypot(a[0] - b[0], a[1] - b[1]) < 2 ? null : roadBearing(a, b, c); if (az == null) { st.pts.pop(); toast('もう少し離れた所をクリックしてください'); } else st.up = (((az - P.road) % 360) + 360) % 360; }
-      upd();
+    const upd = (hover) => {
+      if (!hover) { calc(); ok.hidden = !pl; rev.hidden = !pl || P.road == null; back.disabled = !pts.length; msg.textContent = pl ? `緑の形の所に配置します（図面の上は${dirName(pl.up)}）。よければ「ここに配置する」${P.road != null ? '、建物が道路の反対側に出たら「反対側に向ける」' : ''}` : [`① ${what}をクリックしてください。地図はドラッグで動かせます。`, '② チラシでなぞったのと同じ道路の線の、片方の端をクリックしてください。', '③ その道路の線の、もう片方の端をクリックしてください。'][pts.length]; }
+      const ln = pts.slice(1); if (hover && pts.length === 2) ln.push(hover); fpPreview(P, pl, pts, ln);
+    };
+    roadPick = { move: (p) => { if (pts.length === 2 && need === 3) upd(p); }, click: (p) => {
+      if (pts.length >= need) { if (need === 1) pts.length = 0; else { toast('直すときは「1点戻す」を押してください'); return; } }
+      if (pts.length === 2) { const [a, b] = [pts[1], p].map((q) => S.proj.toXY(...q)); if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 2) { toast('もう少し離れた所をクリックしてください'); return; } }
+      pts.push(p); upd();
     } };
-    bar.append(msg, ok, back, mk('やめる', () => end(null))); document.body.append(bar); upd();
+    bar.append(msg, ok, rev, back, mk('やめる', () => end(null))); document.body.append(bar); upd();
     map.easeTo({ center: [S.target.lng, S.target.lat], zoom: Math.max(map.getZoom(), 19), pitch: 0, bearing: 0, duration: 400 }); C.openSheet?.(false);
+  }
+  /** 検討プランの対象物件の地点（日影の計算の中心）を移し、A3資料の入力も新しい地点に合わせる */
+  async function moveTarget(sc, ll) {
+    const all = a3All(), v = all[`${a3Loc()}|${sc.id}`], t = { name: S.target.name, address: S.target.address, keepView: true };
+    sc.target = { ...(sc.target || {}), lat: ll[1], lng: ll[0] }; saveScen();
+    await C.setTarget(ll[1], ll[0], t); if (v) { all[`${a3Loc()}|${sc.id}`] = JSON.parse(JSON.stringify(v)); save('fujiya-sunlight-a3', all); }
   }
   /** 選んでいる建物を、地図でクリックした場所へ移す（建物の真ん中がクリックした所に来る。向きは変えない） */
   function placePick() {
@@ -1144,9 +1169,7 @@ export function initFeatures(C) {
       const p = S.proj.toXY(...to), dx = p[0] - c0[0], dy = p[1] - c0[1], mv = !tl.hidden && tg.checked; ok.disabled = true;
       S.selected = S.byId.get(id); transformSelected((x, y) => [x + dx, y + dy]);
       if (mv) { // 対象物件の地点（日影の計算の中心・住所の地点）とA3資料の入力も、新しい地点に合わせる
-        const all = a3All(), v = a3Of(all), t = { name: S.target.name, address: S.target.address, keepView: true };
-        sc.target = { ...(sc.target || {}), lat: to[1], lng: to[0] }; saveScen();
-        await C.setTarget(to[1], to[0], t); if (v) { all[a3K()] = JSON.parse(JSON.stringify(v)); save('fujiya-sunlight-a3', all); }
+        await moveTarget(sc, to);
       }
       end(); C.selectBuilding(id);
       toast(`建物を移しました（約${Math.hypot(dx, dy).toFixed(1)}m）${mv ? '。住所が違うときは「対象物件」の「名前を変える」「所在地を変える」で直してください' : ''}`);
@@ -1172,16 +1195,22 @@ export function initFeatures(C) {
     const of1 = Number.isFinite(old?.fl1) ? old.fl1 : Number($('planFl1').value) || 0.45, oh = old?.levels?.length > 1 ? old.levels[1].h : null, ch0 = Number($('planCeil').value) || 2.3;
     const f1 = inp(mm.f1 ?? of1, '0.01', '4.5em'), ch = inp(mm.ch ?? ch0, '0.01', '4.5em'), fk = inp(mm.fk ?? (oh && oh - ch0 >= 0 && oh - ch0 <= 2 ? Math.round((oh - ch0) * 1000) / 1000 : Number($('planFuk').value) || 0.4), '0.01', '4.5em');
     row(lab('1階の床（地面から） ', f1, 'm'), lab(' 天井高 ', ch, 'm'), lab(' ふところ ', fk, 'm'));
-    const at = el('select'); if (old) { const o = el('option', null, `「${src.name}」の計画建物の位置・向きに合わせる`); o.value = 'old'; at.append(o); } { const o = el('option', null, '対象物件の地点に、チラシの方位で置く'); o.value = 'target'; at.append(o); }
+    const at = el('select'), opt = (v, t) => { const o = el('option', null, t); o.value = v; at.append(o); };
+    opt('spot', P.road != null ? '地図で基準点と道路の線を入れて置く' : '地図で場所をクリックして置く');
+    if (P.up != null) { if (old) opt('old', `「${src.name}」の計画建物の位置・向きに合わせる`); opt('target', '対象物件の地点に、チラシの方位で置く'); }
     if (mm.at && [...at.options].some((o) => o.value === mm.at)) at.value = mm.at;
     row(lab('置く場所 ', at));
-    // 向き：チラシでなぞった道路の線を、地図の同じ道路に合わせる
-    const useOld = () => (at.value === 'old' ? old : null), upT = el('b'); let upV = P.road != null ? (mm.road === P.road ? mm.up ?? null : null) : P.up;
-    const dir = el('button', P.road != null ? 'primary' : null, '地図で道路の線をなぞる'), showUp = () => { upT.textContent = upV == null ? '向き：まだ決まっていません' : `向き：図面の上が${dirName(upV)}（${upV.toFixed(1)}°）`; dir.textContent = upV == null ? '地図で道路の線をなぞる' : '地図でなぞり直す'; if (upV != null) fpPreview(P, upV, useOld()); };
-    dir.type = 'button'; dir.addEventListener('click', () => fpRoadPick(P, useOld(), (v) => { if (v != null) upV = v; showUp(); C.openSheet?.(true); box.scrollIntoView({ block: 'start' }); }));
-    at.addEventListener('change', showUp); if (P.road != null) row(upT, dir); else row(upT); showUp();
+    const same = JSON.stringify([P.road, P.pin, P.floors[0].ring]); let spot = mm.same === same ? mm.spot || null : null; // チラシの画面で目印や1階の形を直したら、地図で入れ直す
+    const upT = el('b'), pick = el('button', 'primary', '地図に目印を入れて配置する'), place = () => (at.value === 'spot' ? spot && { up: spot.up, c: pinCenter(P, spot.up, S.proj.toXY(...spot.pin)) } : fpPlace(P, null, at.value === 'old' ? old : null));
+    const far = () => { const p = place(); return p ? Math.hypot(...p.c) : 0; };
+    const showUp = () => { const p = place(); pick.hidden = at.value !== 'spot'; pick.textContent = spot ? '場所を入れ直す' : P.road != null ? '地図で基準点と道路の線を入れる' : '地図で場所をクリックする'; upT.textContent = p ? `場所：決まりました（図面の上が${dirName(p.up)}）` : '場所：まだ決まっていません'; if (cpS && p && !cpS.touched) cpS.checked = far() <= 30; tgL.hidden = !(p && far() > 10); fpPreview(P, p); };
+    pick.type = 'button'; pick.addEventListener('click', () => fpSpotPick(P, (v) => { if (v) spot = { up: v.up, pin: v.pin }; showUp(); box.scrollIntoView({ block: 'start' }); }));
+    const tg = el('input'), tgL = el('label', 'check'); tg.type = 'checkbox'; tg.checked = true; tgL.append(tg, ' 対象物件の地点（赤い印）も建物の場所に移す');
+    let cpS = null; if (src) { cpS = el('input'); cpS.type = 'checkbox'; cpS.checked = true; cpS.addEventListener('change', () => { cpS.touched = true; }); }
+    at.addEventListener('change', showUp); row(upT, pick); box.append(tgL);
     const bal = el('input'); bal.type = 'checkbox'; bal.checked = true; if (P.balconies.length) { const l = el('label', 'check'); l.append(bal, ` バルコニーも入れる（${P.balconies.length}か所・手すり1.1m）`); box.append(l); }
-    if (src) box.append(el('div', 'heat-sub', `「${src.name}」はそのまま残します。周りの建物の修正・断熱の設定・A3資料の入力は、新しい検討プランに写します。`));
+    if (src) { const l = el('label', 'check'); l.append(cpS, ` 「${src.name}」の設定を写す（周りの建物の修正・断熱・A3資料の入力）。別の物件ならチェックを外します`); box.append(l, el('div', 'heat-sub', `「${src.name}」はそのまま残ります。`)); }
+    showUp();
     // 窓の一覧：横幅は図面から、高さは手入力
     box.append(el('div', 'heat-sub', `窓・ドア ${P.windows.length}か所：横幅は図面から拾った値です。高さを入力してください。外す窓はチェックを外します。`));
     const rows = P.windows.map((w) => {
@@ -1197,14 +1226,16 @@ export function initFeatures(C) {
     fill.addEventListener('click', () => { const v = Number(allH.value); if (!okDim(v)) { toast('高さは0.2〜10mで入力してください'); return; } for (const x of rows) if (x.on.checked && !x.dr() && x.wh.value === '') x.wh.value = String(v); });
     row(lab('同じ高さをまとめて ', allH, 'm'), fill);
     for (const x of rows) box.append(x.r);
-    const go = el('button', 'primary', 'この内容で検討プランを作る'), no = el('button', null, 'やめる'); go.type = no.type = 'button';
+    const go = el('button', 'primary', 'この内容で配置する'), now = el('button', null, '窓の高さはあとで直し、今すぐ配置する'), no = el('button', null, 'やめる'); go.type = now.type = no.type = 'button';
+    now.title = '空欄の高さに、窓の種類ごとの仮の値（掃き出し窓2.0m・腰窓と縦すべり出し窓1.1m・ドア2.0m）を入れます';
+    now.addEventListener('click', () => { if (!place()) { go.click(); return; } let n = 0; for (const x of rows) if (x.on.checked && x.wh.value === '') { x.wh.value = String(x.dr() ? 2.0 : Math.min(x.t.value === 'haki' ? 2.0 : 1.1, Number(x.top.value) || 2)); n++; } go.click(); if (n) toast(`配置しました。${n}か所の窓の高さは仮の値です。「窓・面ごとの日照」の窓の一覧で直してください`); });
     no.addEventListener('click', () => { from?.end(); quit(); });
     /** 入れた内容を覚えて、チラシの画面に戻る（窓の高さは、同じ位置の窓に入れ直す） */
-    const keep = () => Object.assign(mm, { name: nm.value, f1: f1.value, ch: ch.value, fk: fk.value, at: at.value, road: P.road, up: upV, win: rows.map((x) => ({ f: x.w.f, x: x.w.x, y: x.w.y, w: x.w.w, on: x.on.checked, t: x.t.value, ww: x.ww.value, wh: x.wh.value, top: x.top.value })) });
+    const keep = () => Object.assign(mm, { name: nm.value, f1: f1.value, ch: ch.value, fk: fk.value, at: at.value, same, spot, win: rows.map((x) => ({ f: x.w.f, x: x.w.x, y: x.w.y, w: x.w.w, on: x.on.checked, t: x.t.value, ww: x.ww.value, wh: x.wh.value, top: x.top.value })) });
     const bk = () => { const b = el('button', null, '← チラシの画面に戻って直す'); b.type = 'button'; b.addEventListener('click', () => { if (rows.length && rows[0].r.isConnected) keep(); quit(); from.show(); }); return b; };
     if (from) box.insertBefore(bk(), box.children[1] || null);
     go.addEventListener('click', () => {
-      if (upV == null) { toast('「地図で道路の線をなぞる」で、向きを決めてください'); dir.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+      const pl = place(); if (!pl) { toast(`先に「${pick.textContent}」で、置く場所を決めてください`); pick.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
       const a1 = Number(f1.value), h = Math.round((Number(ch.value) + Number(fk.value)) * 1000) / 1000;
       if (!(a1 >= 0 && a1 <= 2) || !(h >= 1.8 && h <= 7)) { toast('1階の床・天井高・ふところを確認してください'); return; }
       const use = rows.filter((x) => x.on.checked);
@@ -1212,17 +1243,17 @@ export function initFeatures(C) {
       const bad = use.filter((x) => !okDim(Number(x.ww.value)) || x.wh.value === '' || !okDim(Number(x.wh.value)) || (!x.dr() && !(Number(x.top.value) >= Number(x.wh.value) - 1e-6 && Number(x.top.value) <= 6)));
       if (bad.length) { for (const x of bad) x.r.classList.add('bad'); bad[0].r.scrollIntoView({ block: 'center', behavior: 'smooth' }); toast(`${bad.length}か所の窓の高さを確認してください（空欄、または高さが窓上の高さを超えています）`); return; }
       if (from) keep();
-      fpBuild(P, { up: upV, name: nm.value.trim().slice(0, 40) || P.name, a1, h, old: at.value === 'old' ? old : null, bal: bal.checked, wins: use.map((x) => ({ ...x.w, t: x.t.value, ww: Number(x.ww.value), wh: Number(x.wh.value), top: x.dr() ? Number(x.wh.value) : Number(x.top.value) })) });
+      fpBuild(P, { pl, copy: !!cpS?.checked, target: !tgL.hidden && tg.checked, name: nm.value.trim().slice(0, 40) || P.name, a1, h, bal: bal.checked, wins: use.map((x) => ({ ...x.w, t: x.t.value, ww: Number(x.ww.value), wh: Number(x.wh.value), top: x.dr() ? Number(x.wh.value) : Number(x.top.value) })) });
       quit();
       if (from) { box.hidden = false; box.append(el('div', 'heat-sub', `「${P.name}」から検討プランを作りました。違っていたら、入れた内容を残したままチラシの画面に戻れます（もう一度作ると、別の検討プランになります）。`)); const mv = el('button', 'primary', '建物の場所を地図で移す'); mv.type = 'button'; mv.addEventListener('click', placePick); box.append(mv, bk()); const e2 = el('button', 'mini', '閉じる'); e2.type = 'button'; e2.addEventListener('click', () => { from.end(); quit(); }); box.append(e2); }
     });
-    row(go, no); if (from) row(bk());
+    row(go); row(now); row(no); if (from) row(bk());
     box.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
   /** 間取りデータから新しい検討プランを作る（今の検討プランは変えない） */
   function fpBuild(P, o) {
-    const src = S.scenario, cp = (v) => JSON.parse(JSON.stringify(v)), h1 = Math.round((o.a1 + o.h) * 1000) / 1000;
-    const { up, c } = fpPlace(P, o.up, o.old), cnt = {};
+    const src = o.copy ? S.scenario : null, cp = (v) => JSON.parse(JSON.stringify(v)), h1 = Math.round((o.a1 + o.h) * 1000) / 1000;
+    const { up, c } = o.pl, cnt = {};
     const T = planToXY(P, up, c[0], c[1]), rings = P.floors.map((f) => f.ring.map(T)), LLs = rings.map((r) => ringLL(r)), n = rings.length;
     const a = { id: uid('plan'), name: '計画建物1', ring: LLs[0], H: Math.round((h1 + o.h * (n - 1)) * 1000) / 1000, floors: n, demolish: true, fl1: o.a1 };
     if (n > 1) a.levels = LLs.map((ring, i) => ({ ring, h: i === 0 ? h1 : o.h }));
@@ -1242,6 +1273,7 @@ export function initFeatures(C) {
     S.scenarios.push(sc); saveScen(); saveWin(); saveAtt();
     setScenario(sc.id); focusScenario(sc); C.selectBuilding(a.id);
     toast(`検討プラン「${sc.name}」を作りました（窓・ドア${o.wins.length}か所）。位置と向きは「選択した建物」の移動・回転で直せます`);
+    if (o.target) { const ll = S.proj.toLL(...c); moveTarget(sc, ll).then(() => C.selectBuilding(a.id)); }
   }
   const levelMode = () => $('planLevels').checked && addKind() === 'plan';
   // 計画建物の高さは、階数・1階の床・天井高・ふところから出す（高さの入力欄は地図にない既存建物だけ）
@@ -3237,7 +3269,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=361`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=362`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3250,7 +3282,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=361`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=362`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -4244,7 +4276,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=361`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=362`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
