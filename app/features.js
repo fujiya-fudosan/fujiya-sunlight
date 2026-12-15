@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=375';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=375';
-import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=375';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=377';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=377';
+import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=377';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -3351,7 +3351,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=375`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=377`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3364,7 +3364,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=375`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=377`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3705,8 +3705,8 @@ export function initFeatures(C) {
   /** 夏の日射の対策のおすすめ（文） */
   function summerAdvice(s) {
     const r = (k) => s.rows.find((x) => x.k === k), y = (v) => `約${Math.round(v / 10) * 10}円`;
-    if (s.level === 2) return `外側で遮るのが効きます。すだれ・オーニングを付けると、この窓から入る夏の熱が約${Math.round(r('sudare').cut * 100)}%減ります（冷房費 最大${y(r('sudare').yen)}）。室内のカーテンだけだと約${Math.round(r('lace').cut * 100)}%です。`;
-    if (s.level === 1) return `レースカーテンを閉めると約${Math.round(r('lace').cut * 100)}%、すだれ・オーニングなら約${Math.round(r('sudare').cut * 100)}%減ります（冷房費 最大${y(r('sudare').yen)}）。`;
+    if (s.level === 2) return `外側で遮るのが効きます。すだれ・オーニングを付けると、この窓から入る夏の熱が約${Math.round(r('sudare').cut * 100)}%減ります（冷房費 ひと夏で最大${y(r('sudare').yen)}）。室内のカーテンだけだと約${Math.round(r('lace').cut * 100)}%です。`;
+    if (s.level === 1) return `レースカーテンを閉めると約${Math.round(r('lace').cut * 100)}%、すだれ・オーニングなら約${Math.round(r('sudare').cut * 100)}%減ります（冷房費 ひと夏で最大${y(r('sudare').yen)}）。`;
     return '夏に入る熱は小さい窓です。特別な対策はいりません。';
   }
   /** 夏の日射と対策の欄（窓1つ分） */
@@ -3714,10 +3714,10 @@ export function initFeatures(C) {
     const box = el('div', 'heat-tot cool summer-box');
     box.append(el('b', null, `夏の日射と対策（冷房期 ${season.c1}〜${season.c2}月）`));
     box.append(el('div', null, `何も付けないときに入る熱 ${kwh(s.g0)} kWh（窓1㎡あたり ${kwh(s.per)} kWh）：${SUMMER_LV[s.level]}${s.peak ? `・日がいちばん入るのは ${s.peak[0]}〜${s.peak[1]}時` : ''}`));
-    const tb = el('table', 'load-table'), hd = el('tr'); for (const t of ['対策', '入る熱 kWh', '減る割合', '冷房費の差（最大）']) hd.append(el('th', null, t)); tb.append(hd);
+    const tb = el('table', 'load-table'), hd = el('tr'); for (const t of ['対策', '入る熱 kWh', '減る割合', `冷房費の差（${season.c1}〜${season.c2}月の合計・最大）`]) hd.append(el('th', null, t)); tb.append(hd);
     for (const r of s.rows) { const tr = el('tr'); for (const t of [r.name, kwh(r.kwh), `${Math.round(r.cut * 100)}%`, `約${Math.round(r.yen / 10) * 10}円`]) tr.append(el('td', null, t)); tb.append(tr); }
     const wr = el('div', 'load-table-wrap'); wr.append(tb);
-    box.append(wr, el('div', 'heat-net', summerAdvice(s)), el('div', 'heat-sub', `今の設定で入る熱 ${kwh(s.cur)} kWh。冷房費の差は、入った熱をすべて冷房で取り除くとした場合の上限です（時間を決めて運転する場合は、これより小さくなります）。すだれ・外付けブラインドは夏の昼だけ閉める前提です。`));
+    box.append(wr, el('div', 'heat-net', summerAdvice(s)), el('div', 'heat-sub', `今の設定で入る熱 ${kwh(s.cur)} kWh。冷房費の差は冷房期の合計で、入った熱をすべて冷房で取り除くとした場合の上限です（時間を決めて運転する場合は、これより小さくなります）。すだれ・外付けブラインドは夏の昼だけ閉める前提です。`));
     return box;
   }
   /** その時間に日射熱に掛ける倍率：昼の内側（1年中）、外側のすだれ・外付けブラインドは冷房期の昼だけ */
@@ -3946,7 +3946,7 @@ export function initFeatures(C) {
   /** その場所（平面座標 x,y と対象地点の地面からの高さ z）に立って、az の向きを水平に見る。3D表示でなければ3D表示にする */
   // ---------- 窓・バルコニーから眺める（小窓で見回す・立つ位置を動かす） ----------
   let lookSaved = null; // 眺める前の視点（「元の視点に戻る」で戻す）
-  let lookFov0 = null, lookFov = 60; // 眺める前の画角（縦・度）と、眺めるときの画角
+  let lookFov0 = null, lookFov = 80; // 眺める前の画角（縦・度）と、眺めるときの画角
   let LK = null; // 眺めている視点：{ x, y（平面座標）, z（対象地点の地面からの目の高さ）, az（向き）, p（傾き 90＝水平）, az0（正面）, what }
   function lookEnd(restore, why) {
     if (!restore && LK && why) toast(`${why}ので、眺めるのを終えました`); // 自動で終えたときは理由を出す（操作盤が急に消えたように見えないように）
@@ -4081,7 +4081,7 @@ export function initFeatures(C) {
   /** 窓を選ぶだけ（3Dで窓をダブルクリックしたとき）：その建物を選び、窓を青くする。窓がなければ false */
   function pickWin(wid) {
     const bid = Object.keys(S.windows || {}).find((k) => (S.windows[k] || []).some((x) => x.id === wid)); if (!bid) return false;
-    if (winHost()?.id !== bid) C.selectBuilding(bid);
+    if (!S.viewOnly && winHost()?.id !== bid) C.selectBuilding(bid);
     setSelWin(wid);
     document.querySelectorAll('#winList .win-card').forEach((c) => c.classList.toggle('sel', c.dataset.wid === wid));
     document.querySelector(`#winList .win-card[data-wid="${wid}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -4390,7 +4390,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=375`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=377`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -4903,6 +4903,32 @@ export function initFeatures(C) {
         }
         const w = el('div', 'load-table-wrap'); w.append(tb); return w;
       };
+      /** 夏の日射が大きい窓と対策（家全体のまとめ）。forView：お客様用（やさしい言葉・行を押すとその窓から眺める） */
+      const summerSum = (forView) => {
+        const ss = data.wins.filter((x) => !isDoor(x.w)).map((x) => ({ x, s: summerOf(x.w, x.g, x.hr, x.area, cfg) })).sort((p, q) => q.s.g0 - p.s.g0);
+        const hot = ss.filter((o) => o.s.level >= 1), cutOf = (o) => o.s.rows.find((r) => r.k === 'sudare'), term = `${season.c1}〜${season.c2}月`, y10 = (v) => `約${(Math.round(v / 10) * 10).toLocaleString()}円`;
+        const sb = el('div', 'heat-tot cool summer-box'); sb.append(el('b', null, forView ? '夏の日差しが強い窓と対策' : `夏の日射が大きい窓と対策（冷房期 ${term}）`));
+        if (!hot.length) { sb.append(el('div', null, forView ? '夏の日差しが特に強い窓はありません。' : '夏に入る熱が大きい窓はありません。')); return sb; }
+        const tb = el('table', 'load-table'), hd = el('tr');
+        for (const t of forView ? ['窓', '向き', '日差し', '日が入る時間', 'すだれ・オーニングを付けると'] : ['窓', '向き', '入る熱 kWh', '大きさ', '日が入る時間', 'すだれ・オーニングで']) hd.append(el('th', null, t)); tb.append(hd);
+        for (const o of hot.slice(0, 5)) {
+          const r = cutOf(o), tr = el('tr'), pk = o.s.peak ? `${o.s.peak[0]}〜${o.s.peak[1]}時` : '';
+          const cells = forView ? [winLabel(o.x.w), dirName(o.x.g.normalAz), o.s.level === 2 ? '強い' : 'やや強い', pk, `入る熱が約${Math.round(r.cut * 100)}%減（冷房費 ひと夏で最大${y10(r.yen)}）`]
+            : [winLabel(o.x.w), dirName(o.x.g.normalAz), kwh(o.s.g0), SUMMER_LV[o.s.level], pk, `−${kwh(o.s.g0 - r.kwh)} kWh（ひと夏で最大${y10(r.yen)}）`];
+          for (const t of cells) tr.append(el('td', null, t));
+          if (forView) { tr.style.cursor = 'pointer'; tr.title = 'この窓から外を眺める'; tr.addEventListener('click', () => lookWindow(o.x.w.id)); }
+          tb.append(tr);
+        }
+        const wr = el('div', 'load-table-wrap'); wr.append(tb);
+        const big = ss.filter((o) => o.s.level === 2), tk = big.reduce((t, o) => t + o.s.g0 - cutOf(o).kwh, 0), ty = big.reduce((t, o) => t + cutOf(o).yen, 0), all = ss.reduce((t, o) => t + o.s.g0, 0), pct = Math.round((tk / Math.max(1e-9, all)) * 100), y100 = `約${(Math.round(ty / 100) * 100).toLocaleString()}円`;
+        sb.append(wr, el('div', 'heat-net', forView
+          ? (big.length ? `日差しが「強い」窓${big.length}か所の外側にすだれ・オーニングを付けると、家じゅうの窓から入る夏の熱が約${pct}%減ります。冷房費は、ひと夏（${term}の合計）で最大${y100}の差です。` : '日差しが「やや強い」窓は、レースカーテンを閉めるだけでも入る熱が半分になります。')
+          : (big.length ? `「大きい」の窓${big.length}か所にすだれ・オーニングを付けると、窓から入る夏の熱が ${kwh(tk)} kWh（家全体の窓の約${pct}%）減ります。冷房費は、ひと夏（${term}の合計）で最大${y100}の差です。` : '「大きい」の窓はありません。「ふつう」の窓は、レースカーテンを閉めるだけでも入る熱が半分になります。')));
+        sb.append(el('div', 'heat-sub', forView
+          ? `金額は${term}の合計で、窓から入った熱をすべて冷房で取り除くとした場合の上限です。すだれ・オーニングは夏の昼だけ使い、冬は外して日差しを入れる前提です。表の行を押すと、その窓から外を眺められます。`
+          : `大きさは、何も付けないときにその窓から入る熱で分けています（100kWh以上＝大きい、40kWh以上＝ふつう）。冷房費の差は${term}の合計で、入った熱をすべて冷房で取り除くとした場合の上限です。窓ごとの対策の比較は、「窓・面ごとの日照」の各窓の「窓の熱の出入り」に出ます。`));
+        return sb;
+      };
       // 選んでいる時刻（W）
       const tw = el('div', 'heat-w');
       const renderW = () => {
@@ -4923,7 +4949,7 @@ export function initFeatures(C) {
         const v2 = el('div', 'heat-tot load-tot cool'); v2.append(el('b', null, `夏（冷房期 ${season.c1}〜${season.c2}月）`), el('div', 'load-big', `時間を決めて運転（${opTxt(cfg.opC)}） 約${yen(YI.eC * cfg.price)}（1日あたり 約${yen((YI.eC / dC) * cfg.price)}）`), el('div', null, `24時間つけっぱなし 約${yen(eC * cfg.price)}（1日あたり 約${yen((eC / dC) * cfg.price)}）`));
         const gName = GRADE_SPEC[cfg.spec]?.name; // お客様用の画面は、当社用で設定した断熱仕様ひとつだけ（等級ごとの比較は出さない）
         const gLine = el('div', 'heat-sub', gName ? `断熱${gName}を想定した目安です` : `当社で設定した断熱仕様（概算UA値${LS.ua.toFixed(2)}）を想定した目安です`);
-        res.append(gLine, t3, v1, v2, el('div', 'heat-sub', '月ごとの冷暖房の量（上＝冷房、下＝暖房）'), bar, info, el('div', 'heat-sub', '月ごとの電気代'), monTable(true), el('p', 'hint', `「時間を決めて運転」は${opL}だけエアコンを運転し、ほかの時間は止めた場合、「24時間つけっぱなし」はずっと運転した場合の目安です（室温 冬${season.tH}℃・夏${season.tC}℃、エアコンの効率COP ${cfg.copH}、電気代${cfg.price}円/kWh）。グラフは24時間つけっぱなしの場合です。実際の電気代は、使う時間・人数・設定温度・建物の性能などで大きく変わります。`));
+        res.append(gLine, t3, v1, v2, el('div', 'heat-sub', '月ごとの冷暖房の量（上＝冷房、下＝暖房）'), bar, info, el('div', 'heat-sub', '月ごとの電気代'), monTable(true), summerSum(true), el('p', 'hint', `「時間を決めて運転」は${opL}だけエアコンを運転し、ほかの時間は止めた場合、「24時間つけっぱなし」はずっと運転した場合の目安です（室温 冬${season.tH}℃・夏${season.tC}℃、エアコンの効率COP ${cfg.copH}、電気代${cfg.price}円/kWh）。グラフは24時間つけっぱなしの場合です。実際の電気代は、使う時間・人数・設定温度・建物の性能などで大きく変わります。`));
         return;
       }
       // A3資料（日当たりと住まいのお金）：入力欄を開いて「作る」で新しいタブに出す
@@ -4941,21 +4967,7 @@ export function initFeatures(C) {
         rw.replaceChildren(rd);
       }
       res.append(t3, leakLine, t1, t2, el('div', 'heat-sub', '断熱等級（4未満・4・5・6）の比較（同じ建物・同じ窓の配置で、壁・天井・床・窓・ドアのU値と窓ガラスの種類をその等級の値にしたとき。等級4・5・6は、UA値がその等級の基準（0.87・0.60・0.46）を超えるときは基準値に合わせる。ガラスは等級4以下＝一般複層、等級5・6＝Low-E複層・日射遮蔽型。ガラスを選んである窓はそのまま）'), cmpTable(false), el('div', 'heat-sub', '月ごと（上＝冷房負荷：濃い色＝顕熱、薄い色＝潜熱／下＝暖房負荷：濃い色＝顕熱、薄い色＝加湿）'), bar, info, el('div', 'heat-sub', '月ごとの冷暖房負荷と電気代（エアコンの電気＝負荷÷COP）'), monTable(false), tw, ...(data.litMsg ? [el('div', 'heat-sub', data.litMsg)] : []));
-      { // 夏の日射が大きい窓と対策（家全体のまとめ）
-        const ss = data.wins.filter((x) => !isDoor(x.w)).map((x) => ({ x, s: summerOf(x.w, x.g, x.hr, x.area, cfg) })).sort((p, q) => q.s.g0 - p.s.g0);
-        const hot = ss.filter((o) => o.s.level >= 1), cutOf = (o) => o.s.rows.find((r) => r.k === 'sudare');
-        const sb = el('div', 'heat-tot cool summer-box'); sb.append(el('b', null, `夏の日射が大きい窓と対策（冷房期 ${season.c1}〜${season.c2}月）`));
-        if (!hot.length) sb.append(el('div', null, '夏に入る熱が大きい窓はありません。'));
-        else {
-          const tb = el('table', 'load-table'), hd = el('tr'); for (const t of ['窓', '向き', '入る熱 kWh', '大きさ', '日が入る時間', 'すだれ・オーニングで']) hd.append(el('th', null, t)); tb.append(hd);
-          for (const o of hot.slice(0, 5)) { const r = cutOf(o), tr = el('tr'); for (const t of [winLabel(o.x.w), dirName(o.x.g.normalAz), kwh(o.s.g0), SUMMER_LV[o.s.level], o.s.peak ? `${o.s.peak[0]}〜${o.s.peak[1]}時` : '', `−${kwh(o.s.g0 - r.kwh)} kWh（最大 約${Math.round(r.yen / 10) * 10}円）`]) tr.append(el('td', null, t)); tb.append(tr); }
-          const wr = el('div', 'load-table-wrap'); wr.append(tb);
-          const big = ss.filter((o) => o.s.level === 2), tk = big.reduce((t, o) => t + o.s.g0 - cutOf(o).kwh, 0), ty = big.reduce((t, o) => t + cutOf(o).yen, 0), all = ss.reduce((t, o) => t + o.s.g0, 0);
-          sb.append(wr, el('div', 'heat-net', big.length ? `「大きい」の窓${big.length}か所にすだれ・オーニングを付けると、窓から入る夏の熱が ${kwh(tk)} kWh（家全体の窓の約${Math.round((tk / Math.max(1e-9, all)) * 100)}%）減ります。冷房費は最大で夏に約${Math.round(ty / 100) * 100}円の差です。` : '「大きい」の窓はありません。「ふつう」の窓は、レースカーテンを閉めるだけでも入る熱が半分になります。'));
-        }
-        sb.append(el('div', 'heat-sub', `大きさは、何も付けないときにその窓から入る熱で分けています（100kWh以上＝大きい、40kWh以上＝ふつう）。冷房費の差は、入った熱をすべて冷房で取り除くとした場合の上限です。窓ごとの対策の比較は、「窓・面ごとの日照」の各窓の「窓の熱の出入り」に出ます。`));
-        res.append(sb);
-      }
+      res.append(summerSum(false));
       const det = el('details', 'heat-note'); det.append(el('summary', null, '計算のしかた'));
       det.append(el('p', 'hint', `1時間ごとに「外皮（部位ごとのU値×面積×温度差）＋換気（${cfg.vent === 1 ? `第一種換気、${cfg.ach}回/h×気積${cfg.hx > 0 ? `、熱交換${cfg.hx}%` : ''}` : `第三種換気、${cfg.ach}回/h×気積`}、比容積0.83）＋すき間風（㎥/h＝C値×床面積×(0.0144×Cp×風速²＋0.0049×室内外の温度差)^(1/1.5)。Cp＝0.1〈市街密集地〉、風速は気象庁の東京の平年値〈1991〜2020年〉の月ごとの平均、温度差は1時間ごと。趙・荏原・吉野 1998の簡易予測式）＋窓の日射（この建物の${data.wins.length}か所の窓。影・付属部材・ガラスの入射角の補正込み。散乱光は窓から見える空の割合、照り返しは窓から見える地面に日が当たっている割合を掛ける）＋外壁・屋根の日射（0.034×U値×面積×その面の日射量。周りの建物の影込み。屋根は水平面の日射量）＋人（1人 顕熱${PSN_S}W・潜熱${PSN_L}W）＋家電」を足し、建物の熱容量で室温を1時間ずつ持ち越して計算します（室温＝（外気温＋発熱÷熱損失−前の室温）×（1−e^(−熱損失÷熱容量×時間)）＋前の室温、PASS環境デザインサポートの室温予測と同じ考え方）。暖房期は室温が${season.tH}℃を下回る分を暖房負荷とし、日射で上がった熱は${cfg.tUp}℃までためて夜に使います。冷房期は${season.tC}℃を上回る分を冷房負荷（冷房する時間は湿気の潜熱も）とします。熱容量は、天井7.9・外壁10.4（等級6は16.6）・床25.1 kJ/㎡K×各面積＋間仕切り・床組など延床面積×40 kJ/㎡K（蓄熱ありは1階に土間コンクリート100mm 200 kJ/㎡K）に、家具などの分として2割を足した値です。エアコンの電気量は負荷÷COP（暖房${cfg.copH}・冷房${cfg.copC}）、電気代は電気量×${cfg.price}円/kWhです（初期値は32円/kWh）。「24時間」は暖房期・冷房期とも24時間ずっと室温を保つ前提なので、実際の使い方より大きめに出ます。「間歇」は、決めた時間帯（${opL}）だけ運転し、止めている時間は冷暖房せずに室温を成り行き（外気・日射・人・家電・熱容量で変化）にして計算します。運転を始めた時間は、下がった（上がった）室温を設定温度に戻す分（建物の熱容量×温度差）も負荷に入れています。エアコンの能力の上限は入れていません。除湿・加湿の潜熱も運転している時間だけ数えます。省エネ基準でルームエアコンに使う「居室間歇運転」に近い考え方ですが、冷暖房する範囲は家全体のままです。外皮の熱損失は、壁（窓・ドアを除く）・天井または屋根・下の階の屋上の天井・床（温度差係数0.7）・各窓・玄関ドアの「U値×面積」の合計に、熱橋の分として「外皮面積×割増」を足したもので（割増は等級5・6が0.03〈梁・土台・金物・基礎まわり。柱・間柱は壁のU値に含む〉、等級4以下が0.10〈古い仕様で気流止めがないなどの分を含む〉、手入力は${tbOf(cfg)}）、UA値はそれを外皮面積で割った値です（熱橋は部位ごとに計算せず、外皮全体に一律で割増した概算です）。部位のU値の初期値は、等級4が仕様基準（天井0.24・壁0.53・床0.48、窓はアルミ＋一般複層 U4.65）、等級5がLIXILのモデル住宅（天井HG16-38 155mm・壁100mm・床XPS 60mm）、等級6がパラマウント硝子工業の等級6推奨仕様（天井200mm・壁105mm・床80mm）から計算した値です。外壁・屋根に当たる日射は入れていない概算です。気温・日射はNEDO METPV-20（平均年）「${st.name}」、湿度は気象庁「東京」の1時間ごとの蒸気圧（平均年と同じ年・月）から出した絶対湿度です。外皮面積は、天井断熱では最上階の天井と下の階の屋上の天井を平らな面積で、屋根断熱では最上階を屋根の勾配どおりの面積（妻壁を含む）で数え、パラペット・バルコニーは外皮に入れていません。`));
       res.append(det);

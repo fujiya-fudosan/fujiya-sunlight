@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=375';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=375';
-import { initFeatures, noteSaved } from './features.js?v=375';
-import { createView3D, RADIUS_3D } from './view3d.js?v=375';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=377';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=377';
+import { initFeatures, noteSaved } from './features.js?v=377';
+import { createView3D, RADIUS_3D } from './view3d.js?v=377';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -146,8 +146,8 @@ map.on('load', async () => {
 });
 
 map.on('click', (e) => {
-  if (S.viewOnly) { // お客様用（見るだけ）の画面：3Dで窓をタップしたら、その窓から眺める。ほかは何も変えない
-    if (S.view3d) { const wid = V.pickWindow(e.point); if (wid) F.lookWindow?.(wid); }
+  if (S.viewOnly) { // お客様用（見るだけ）の画面：3Dで窓を1回押したら選ぶだけ（青く囲む）。眺めるのは2回続けて押したとき。ほかは何も変えない
+    if (S.view3d && !F.isLooking?.()) { const wid = V.pickWindow(e.point); if (wid && F.pickWin(wid)) toast('窓を選びました。もう一度続けてタップ（ダブルクリック）すると、この窓から外を眺めます'); }
     return;
   }
   if (F.onMapClick(e)) return; // 外周の描画中
@@ -169,7 +169,7 @@ map.on('click', (e) => {
 });
 // 3D表示：ダブルクリックで、押した窓（その窓を直す）・建物の箱を選ぶ
 map.on('dblclick', (e) => {
-  if (!S.view3d || S.viewOnly || S.drawMode || S.pickTarget) return;
+  if (!S.view3d || S.drawMode || S.pickTarget) return;
   e.preventDefault();
   pick3d(e);
 });
@@ -178,7 +178,7 @@ map.on('dblclick', (e) => {
   let last = null, hold = null; // last：前のタップ（時刻と位置）、hold：2回目のタップの位置
   map.on('touchstart', (e) => {
     hold = null;
-    if (!S.view3d || S.viewOnly || S.drawMode || S.pickTarget || e.originalEvent.touches.length !== 1) { last = null; return; }
+    if (!S.view3d || S.drawMode || S.pickTarget || e.originalEvent.touches.length !== 1) { last = null; return; }
     if (last && e.originalEvent.timeStamp - last.t < 400 && Math.hypot(e.point.x - last.x, e.point.y - last.y) < 30) hold = { x: e.point.x, y: e.point.y };
   });
   map.on('touchend', (e) => {
@@ -195,6 +195,7 @@ map.on('dblclick', (e) => {
 /** 3D表示で、押した窓（その窓を直す）・建物の箱を選ぶ */
 function pick3d(e) {
   if (F.isLooking?.()) return; // 眺めている間は、選び直さない
+  if (S.viewOnly) { const wid = V.pickWindow(e.point); if (wid) F.lookWindow?.(wid); return; } // お客様用：2回続けて押した窓から眺める（ほかは何も変えない）
   const wid = V.pickWindow(e.point); if (wid && F.openWindow(wid)) return; // 窓をダブルクリック：その窓の変更欄を開く（眺めるのは窓の欄の「この窓から眺める」）
   const bid = V.pickBuilding(e.point);
   const ab = bid && S.byId.get(bid);
