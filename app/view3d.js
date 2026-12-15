@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ } from './shadow.js?v=373';
-import { sunLight } from './sun.js?v=373';
+import { roofFacets, planeZ } from './shadow.js?v=374';
+import { sunLight } from './sun.js?v=374';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -10,7 +10,7 @@ export const RADIUS_3D = 300; // 立体にする範囲（対象地点からの�
 
 export function createView3D(C) {
   const { S, map } = C;
-  let renderer, scene, camera, sun, amb, ground, mesh, winGroup, hlGroup, enabled = false, quality = 2048, lastMat = null, lastWins = [], pickTris = null, garGroup, inId = null, inGroup; // inId：室内から眺めている建物（窓を抜いて描く）
+  let renderer, scene, camera, sun, amb, ground, mesh, winGroup, hlGroup, enabled = false, quality = 2048, lastMat = null, lastWins = [], pickTris = null, garGroup, inId = null, inGroup, inFloor; // inId：室内から眺めている建物（窓を抜いて描く）
   const hlMat = new THREE.MeshBasicMaterial({ color: 0x1e7bd6, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
   const hlLine = new THREE.LineBasicMaterial({ color: 0x0b4f99 });
   const sunDir = new THREE.Vector3(0, 0, 1); // 太陽の方向（単位ベクトル）
@@ -53,6 +53,8 @@ export function createView3D(C) {
       scene.add(garGroup);
       inGroup = new THREE.Group();
       scene.add(inGroup);
+      inFloor = new THREE.Group();
+      scene.add(inFloor);
       renderer = new THREE.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true });
       renderer.autoClear = false;
       renderer.shadowMap.enabled = true;
@@ -188,7 +190,7 @@ export function createView3D(C) {
     const mat0 = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     if (inT1 > inT0 && stencilOk()) { // 室内から眺めている建物だけ、窓の印（ステンシル）のある所には描かない
       const n = pos.length / 3; geo.addGroup(0, inT0 * 3, 0); geo.addGroup(inT0 * 3, (inT1 - inT0) * 3, 1); geo.addGroup(inT1 * 3, n - inT1 * 3, 0);
-      const mat1 = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, stencilWrite: true, stencilRef: 0x80, stencilFuncMask: 0x80, stencilWriteMask: 0, stencilFunc: THREE.NotEqualStencilFunc });
+      const mat1 = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xb4b4b0, side: THREE.DoubleSide, stencilWrite: true, stencilRef: 0x80, stencilFuncMask: 0x80, stencilWriteMask: 0, stencilFunc: THREE.NotEqualStencilFunc }); // 室内の壁は白（影の中でも暗くなりすぎないように、少し自分で光らせる）
       mesh = new THREE.Mesh(geo, [mat0, mat1]);
     } else mesh = new THREE.Mesh(geo, mat0);
     mesh.castShadow = true; mesh.receiveShadow = true;
@@ -216,10 +218,18 @@ export function createView3D(C) {
   // 室内から眺めるとき用：窓の形の印を付ける・消す材質（奥行きは見ない。壁より先に描くため）
   const inMask = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false, side: THREE.DoubleSide, stencilWrite: true, stencilRef: 0x80, stencilFuncMask: 0x80, stencilWriteMask: 0x80, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp, stencilZFail: THREE.ReplaceStencilOp });
   const inUnmask = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false, side: THREE.DoubleSide, stencilWrite: true, stencilRef: 0, stencilFuncMask: 0x80, stencilWriteMask: 0x80, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp, stencilZFail: THREE.ReplaceStencilOp });
+  const inFloorMat = new THREE.MeshBasicMaterial({ color: 0xc9b392, side: THREE.DoubleSide });
   let stOk = null;
   const stencilOk = () => { if (stOk == null && renderer) stOk = !!renderer.getContext().getContextAttributes()?.stencil; return !!stOk; };
   /** 室内から眺める建物を決める（null で終える）。その建物の窓を抜いて、外が見えるように描く */
-  function setInside(id) { if (inId === (id || null)) return; inId = id || null; update(); setWindows(lastWins); }
+  function setInside(id, floor) { // floor：{ z（床の高さ。対象地点の地面から）, xy（その階の外周） }
+    if (inFloor) { for (const o of inFloor.children) o.geometry.dispose(); inFloor.clear(); }
+    if (id && floor?.xy?.length >= 3 && inFloor) { // 床：その階の外周の形の板（木の床の色。光の計算はしない）
+      const g = new THREE.ShapeGeometry(new THREE.Shape(floor.xy.map(([x, y]) => new THREE.Vector2(x, y)))); g.translate(0, 0, floor.z + 0.02);
+      inFloor.add(new THREE.Mesh(g, inFloorMat));
+    }
+    if (inId !== (id || null)) { inId = id || null; update(); setWindows(lastWins); } else map.triggerRepaint();
+  }
   /** ポーチの中に描くもの用：開口の印（ステンシル）がある所だけに描く材質（元の材質ごとに1つ作って使い回す） */
   const stCache = new Map();
   function inStencil(mat) {
