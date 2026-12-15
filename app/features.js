@@ -4598,7 +4598,7 @@ export function initFeatures(C) {
     row().append(sel('renewMethod', '更新の工法 ', [['cover', 'カバー工法（重ね張り・重ね葺き）'], ['replace', '張り替え・葺き替え']]), inp('rRenewAge', '　化粧スレート屋根は築', '年で更新', '50px'), inp('wRenewAge', '　窯業系サイディングは築', '年で更新', '50px'));
     row().append(el('span', 'heat-sub', '周期は当社の目安です（材料・塗料のグレード・保証で変わります）。陸屋根は屋上の防水として、外壁と同じ周期で数えます。'));
     row().append(inp('toiletN', 'トイレの台数 ', '台', '50px'), (() => { const l = inp('rebuildAge', '建て替えの目安 築', '年', '60px'); l.querySelector('input').dataset.k = 'rebuildAge'; return l; })());
-    box.append(el('div', 'heat-sub', '建て替えの目安は、グラフの線と文章に使います（長期優良住宅は築75年）。修繕・交換は、どの物件も購入後50年目までのものをすべて入れます。'));
+    box.append(el('div', 'heat-sub', '建て替えの目安は、グラフの線と文章に使います（長期優良住宅は築75年）。修繕・交換は、どの物件も購入後49年目までのものをすべて入れます（50年目の工事は入れません）。'));
     row().append(chk('road', '道路使用許可'), inp('men', '　ガードマン ', '人', '50px'), chk('roofScaf', '屋根足場'));
     row().append(chk('hiSeal', '高耐久シーリング（KMEWシール30・40など。光セラで15年目のシーリング工事を入れない）'));
     // ホウ酸処理（高耐久仕様）：防蟻の再処理をしない（0円）。選んでいなければ、注文住宅はあり・建売と中古はなし
