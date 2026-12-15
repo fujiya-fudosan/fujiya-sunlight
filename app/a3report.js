@@ -55,19 +55,19 @@ export const ROOF_MAT = {
 };
 export const RENEW_NAME = { cover: ['カバー工法', 'カバー工法'], replace: ['張り替え', '葺き替え'] }; // [外壁, 屋根]
 const ALIGN = 3; // 片方の工事のときに、もう片方も周期まで3年以内ならまとめて行う
-export const A3_YEARS = 50; // グラフと表はここまで出す（合計は35年・50年）。49年目までの修繕・交換は、建て替えの目安に関係なくどの物件にも同じ条件で入れる（ちょうど50年目の工事は入れない）
+export const A3_YEARS = 50; // グラフと表はここまで出す（合計は35年・50年）。修繕・交換は「購入から◯年後」で数え、費用は次の1年（◯＋1年目）に入れる。50年後の工事は51年目になるので入らない。どの物件も同じ条件
 export const A3_MID = 35; // 途中の合計も出す年数
 // 地震保険の基本料率（保険金額1,000万円・1年あたり、東京都。財務省「地震保険の基本料率」令和4年10月1日以降）
 export const QUAKE_RATE = { i: 27500, ro: 41100 };
 export const QUAKE_DISC = { menshin: ['免震建築物割引', 0.5], g3: ['耐震等級割引（等級3）', 0.5], g2: ['耐震等級割引（等級2）', 0.3], g1: ['耐震等級割引（等級1）', 0.1], shindan: ['耐震診断割引', 0.1], year: ['建築年割引', 0.1] };
 
-/** 購入時の築年数 age0、前回の実施（築年数）last から、購入後の何年目に実施するかの一覧（周期を過ぎていれば1年目） */
+/** 購入時の築年数 age0、前回の実施（築年数）last から、購入後の何年目の費用になるかの一覧（周期を過ぎていれば1年目＝購入後すぐ。◯年後の工事は◯＋1年目） */
 export function dueYears(age0, last, cyc = A3_CYCLE, Y = A3_YEARS) {
   const ys = []; let d = (last ?? 0) + cyc;
   for (let k = 0; k < 20; k++) {
-    const y = Math.max(1, d - age0);
-    if (y > Y) break;
-    ys.push(y); d = age0 + y + cyc;
+    const n = Math.max(0, d - age0); // 購入から n 年後
+    if (n + 1 > Y) break;
+    ys.push(n + 1); d = age0 + n + cyc;
   }
   return ys;
 }
@@ -186,7 +186,7 @@ export function exteriorPlan(age0, last, mats, o = {}, Y = A3_YEARS) {
   // 光セラなど：塗装の前に、シーリングだけ打ち替える時期（高耐久シーリングなら入れない）
   const sealDue = (a, slack) => !!WM().sealOnly && !o.hiSeal && a - ls >= WM().sealOnly - slack && lw + wC() - a > ALIGN;
   for (let y = 1; y <= Y; y++) {
-    const a = age0 + y;
+    const a = age0 + y - 1; // y年目の初めの築年数（購入から y−1 年後）
     const dw = need(a, lw, wC(), wRen(), 0, wGap()) || (sealDue(a, 0) ? 'seal' : null), dr = roofOn() ? need(a, lr, rC(), rRen(), 0) : null;
     if (!dw && !dr) continue;
     let w = dw || need(a, lw, wC(), wRen(), ALIGN, wGap()) || (sealDue(a, ALIGN) ? 'seal' : null); const r = roofOn() ? dr || need(a, lr, rC(), rRen(), ALIGN) : null;
@@ -225,7 +225,7 @@ export function computeMoney(p) {
   const sub = sum(items), keihi = Math.round((sub * u.keihi) / 100), pack = sub + keihi;
   const evItems = (e) => [...partItems(p.q, u, opt, 'c'), ...(e.w ? partItems(p.q, u, opt, 'w', e.wMat, e.w) : []), ...(e.r ? partItems(p.q, u, opt, 'r', e.rMat, e.r) : [])];
   const evCost = (e) => withK(sum(evItems(e)));
-  const plan = (o2) => exteriorPlan(age0, { w: used ? p.lastPaint : 0, r: used ? (p.lastRoof ?? p.lastPaint) : 0 }, { w: opt.wallMat || 'siding', r: opt.roofMat || 'slate' }, { cW: opt.cW, cR: flat ? undefined : opt.cR, flat, hasRoof, wRenewAge: opt.wRenewAge, rRenewAge: opt.rRenewAge, hiSeal: opt.hiSeal, ...o2 }, Y - 1); // 50年目の工事は入れない
+  const plan = (o2) => exteriorPlan(age0, { w: used ? p.lastPaint : 0, r: used ? (p.lastRoof ?? p.lastPaint) : 0 }, { w: opt.wallMat || 'siding', r: opt.roofMat || 'slate' }, { cW: opt.cW, cR: flat ? undefined : opt.cR, flat, hasRoof, wRenewAge: opt.wRenewAge, rRenewAge: opt.rRenewAge, hiSeal: opt.hiSeal, ...o2 }, Y);
   const ev = plan({}).map((e) => ({ ...e, cost: evCost(e) }));
   // 更新（カバー工法・張り替え）の工事の内訳と、もう一方の工法の場合の金額
   const renW = ev.find((e) => e.w === 'renew'), renR = ev.find((e) => e.r === 'renew');
@@ -246,7 +246,7 @@ export function computeMoney(p) {
     ['toilet', 'トイレの交換', Math.max(0, p.toiletN ?? 1), u.toilet, u.toiletCyc, lastWet],
     ['water', `給湯器の交換（${p.water === 'eco' ? 'エコキュート' : 'ガス給湯器'}）`, 1, water, u.waterCyc || A3_CYCLE, used ? p.lastWater || 0 : 0],
     ['ant', '防蟻処理（床下の薬剤散布）', u.antCyc > 0 ? 1 : 0, u.ant, u.antCyc || 5, used ? p.lastAnt || 0 : 0],
-  ].filter((e) => e[2] > 0).map(([k, name, n, unit, cyc, last]) => ({ k, name, n, unit, cyc, ys: dueYears(age0, last, cyc, Y - 1), amt: unit * n }))
+  ].filter((e) => e[2] > 0).map(([k, name, n, unit, cyc, last]) => ({ k, name, n, unit, cyc, ys: dueYears(age0, last, cyc, Y), amt: unit * n }))
     .map((e) => (e.k === 'ant' && p.noAnt ? { ...e, ys: [], amt: 0, note: 'ホウ酸処理のため再処理は不要' } : e)); // ホウ酸処理（高耐久仕様）は防蟻の再処理をしない
   const wy = equip.find((e) => e.k === 'water')?.ys || [];
   const rep = new Array(Y).fill(0);
@@ -294,7 +294,7 @@ table.sun td{padding:.5mm 1mm}table.loan td:first-child{white-space:nowrap}table
 .tlax{display:flex;justify-content:space-between;font-size:6.8pt;color:#666;font-weight:400}
 .kpis{display:grid;gap:2.5mm;margin-top:1mm}.kpi{border:1px solid #CFD8D4;border-radius:2mm;padding:1mm 2.2mm;min-width:0}.kpi .k{font-size:7.6pt;color:#555;white-space:nowrap}.kpi .v{font-size:14pt;white-space:nowrap;font-weight:700;color:#2E5E4E;line-height:1.2}.kpi .v small{font-size:9.5pt;margin-left:1mm}
 .kpi.main{background:#2E5E4E;border-color:#2E5E4E}.kpi.main .k,.kpi.main .v{color:#fff}.kpi.warn{border-color:#C0392B}.kpi.warn .v{color:#C0392B}.k2{font-size:8.4pt;color:#2E5E4E;font-weight:700}.v2{font-size:11pt;font-weight:700;color:#2E5E4E;line-height:1.3;white-space:nowrap}.v2 span{font-size:8pt;font-weight:400;margin-right:1.5mm}.v2 small{font-size:8.5pt;margin-left:.8mm}.kpi.main .v2{color:#fff;font-size:14pt}.kpi.main .v2 span{font-size:9pt}
-table.rep tr.ref td{color:#666}table.rep tr.ref .refb{display:inline-block;margin-left:1.5mm;padding:0 1.2mm;border:1px solid #888;border-radius:1mm;font-size:6.8pt;font-weight:600;color:#444}.pname{font-size:21pt;font-weight:700;line-height:1.2;margin-bottom:.8mm}.mtab{width:100%;border-collapse:collapse;font-size:6.2pt;table-layout:fixed;margin-top:1.5mm}.mtab th,.mtab td{padding:.4mm .5mm;border-bottom:1px solid #ddd;border-left:1px solid #e6e6e6;white-space:nowrap}.mtab td:first-child,.mtab th:first-child{border-left:0}.mtab th{font-weight:600;background:#f2f2f2}.chart{width:100%;height:auto;flex:none;display:block}.chart .g{stroke:#E3E8E6}.chart .ax{font-size:10px;fill:#666}.chart .ax2{font-size:9px;fill:#999}.chart .bar{fill:url(#a3hatch);stroke:#333;stroke-width:.8}.chart .barlab{font-size:9px;fill:#333;font-weight:700}.chart .bar.soon{fill:#222}.chart .ln{fill:none;stroke:#2E5E4E;stroke-width:2.5}.chart .dot{fill:#2E5E4E}.chart .lab{font-size:11px;font-weight:700;fill:#222;paint-order:stroke;stroke:#fff;stroke-width:3px}.chart .lab3{font-size:9.5px;font-weight:700;fill:#222;paint-order:stroke;stroke:#fff;stroke-width:3px}.chart .lab2{font-size:10.5px;font-weight:700;fill:#7A4FA0;paint-order:stroke;stroke:#fff;stroke-width:3px}.chart .rb{font-size:10.5px;font-weight:700;fill:#C0392B;paint-order:stroke;stroke:#fff;stroke-width:3px}.chart .rb2{font-size:9px;fill:#C0392B;paint-order:stroke;stroke:#fff;stroke-width:3px}.mchart{width:100%;height:auto;display:block}.mchart .ax{font-size:8.5px;fill:#555}.mchart .mlab{font-size:8px;fill:#222;font-weight:700}.badges{display:flex;gap:2.5mm;flex-wrap:wrap;margin-top:1.2mm}.badge{border:2px solid #2E5E4E;color:#2E5E4E;font-weight:700;font-size:12pt;padding:.6mm 3mm;border-radius:1.5mm;background:#fff}.badge.dark{background:#2E5E4E;color:#fff}.loss td{padding:.3mm 1mm}.loss .lb{height:2.6mm;background:#2E5E4E}.loss td.bar{width:38%}.perf{font-size:8.6pt;line-height:1.45}.perf .big{font-size:12pt}table.rep2 td{padding:.35mm 1.2mm}table.rep2 td.selc{outline:2px solid #222;outline-offset:-2px}table.rep td.gap{border:none}
+table.rep tr.ref td{color:#666}table.rep tr.ref .refb{display:inline-block;margin-left:1.5mm;padding:0 1.2mm;border:1px solid #888;border-radius:1mm;font-size:6.8pt;font-weight:600;color:#444}.pname{font-size:21pt;font-weight:700;line-height:1.2;margin-bottom:.8mm}.mtab{width:100%;border-collapse:collapse;font-size:6.2pt;table-layout:fixed;margin-top:1.5mm}.mtab th,.mtab td{padding:.4mm .5mm;border-bottom:1px solid #ddd;border-left:1px solid #e6e6e6;white-space:nowrap}.mtab td:first-child,.mtab th:first-child{border-left:0}.mtab th{font-weight:600;background:#f2f2f2}.chart{width:100%;height:auto;flex:none;display:block}.chart .g{stroke:#E3E8E6}.chart .ax{font-size:10px;fill:#666}.chart .ax2{font-size:9px;fill:#999}.chart .bar{fill:url(#a3hatch);stroke:#333;stroke-width:.8}.chart .barlab{font-size:9px;fill:#333;font-weight:700;paint-order:stroke;stroke:#fff;stroke-width:3px}.chart .bar.soon{fill:#222}.chart .ln{fill:none;stroke:#2E5E4E;stroke-width:2.5}.chart .dot{fill:#2E5E4E}.chart .lab{font-size:11px;font-weight:700;fill:#222;paint-order:stroke;stroke:#fff;stroke-width:3px}.chart .lab3{font-size:9.5px;font-weight:700;fill:#222;paint-order:stroke;stroke:#fff;stroke-width:3px}.chart .lab2{font-size:10.5px;font-weight:700;fill:#7A4FA0;paint-order:stroke;stroke:#fff;stroke-width:3px}.chart .rb{font-size:10.5px;font-weight:700;fill:#C0392B;paint-order:stroke;stroke:#fff;stroke-width:3px}.chart .rb2{font-size:9px;fill:#C0392B;paint-order:stroke;stroke:#fff;stroke-width:3px}.mchart{width:100%;height:auto;display:block}.mchart .ax{font-size:8.5px;fill:#555}.mchart .mlab{font-size:8px;fill:#222;font-weight:700}.badges{display:flex;gap:2.5mm;flex-wrap:wrap;margin-top:1.2mm}.badge{border:2px solid #2E5E4E;color:#2E5E4E;font-weight:700;font-size:12pt;padding:.6mm 3mm;border-radius:1.5mm;background:#fff}.badge.dark{background:#2E5E4E;color:#fff}.loss td{padding:.3mm 1mm}.loss .lb{height:2.6mm;background:#2E5E4E}.loss td.bar{width:38%}.perf{font-size:8.6pt;line-height:1.45}.perf .big{font-size:12pt}table.rep2 td{padding:.35mm 1.2mm}table.rep2 td.selc{outline:2px solid #222;outline-offset:-2px}table.rep td.gap{border:none}
 .legend{font-size:7.8pt;color:#555;display:flex;gap:5mm;flex-wrap:wrap}.legend b{display:inline-block;width:4mm;height:2.5mm;margin-right:1.2mm;vertical-align:middle}.legend.lg1{gap:3mm;font-size:7.3pt;flex-wrap:nowrap;white-space:nowrap}.note{font-size:7.1pt;color:#555;line-height:1.45;margin:0}
 .split{display:grid;grid-template-columns:1.1fr 1fr;gap:4mm;align-items:start}.split2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:4mm;align-items:start}.box{border:1px solid #CFD8D4;border-radius:2mm;padding:2mm 3mm;font-size:9pt;line-height:1.55;margin-top:5mm}.box b{color:#2E5E4E}.big{font-size:13pt;font-weight:700;color:#2E5E4E}table.rep td.sm{line-height:1.25}
 @media print{body{background:#fff}.topbar{display:none}.page{margin:0}}`;
@@ -310,19 +310,22 @@ export const A3_SERIES = [
 ];
 const nice = (v) => { const e = 10 ** Math.floor(Math.log10(v)), f = v / e; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * e; };
 function chartSvg(m) {
-  const { Y, N, cat, used, age0 } = m, W = 680, H = 165, L = 58, Rm = 12, T = 14, B = 26;
+  const { Y, N, cat, used, age0 } = m, W = 680, H = 165, L = 58, Rm = 18, T = 14, B = 26;
   // 面は住まいの維持費（修繕費・税金・保険・冷暖房費）だけ。ローンの利息−減税は右上に文字で出す
   const ser = A3_SERIES.filter(([k]) => k !== 'loan' && cat[k].some((v) => v)), cumS = {};
   for (const [k] of ser) { let c = 0; cumS[k] = cat[k].map((v) => (c += v)); }
   const top = new Array(Y).fill(0); for (const [k] of ser) cumS[k].forEach((v, i) => (top[i] += v));
   const mxv = Math.max(...top) * 1.14, step = nice(Math.max(1, mxv) / 4), mx = step * Math.ceil(mxv / step);
-  const x = (y) => L + ((y - 0.5) / Y) * (W - L - Rm), yv = (v) => T + (1 - v / mx) * (H - T - B);
+  const x = (y) => L + (y / Y) * (W - L - Rm), // 購入から y 年後（0＝購入時）
+    yv = (v) => T + (1 - v / mx) * (H - T - B);
   let s = '';
   for (let v = 0; v <= mx + 1; v += step) s += `<line x1="${L}" x2="${W - Rm}" y1="${yv(v).toFixed(1)}" y2="${yv(v).toFixed(1)}" class="g"/><text x="${L - 6}" y="${(yv(v) + 4).toFixed(1)}" class="ax" text-anchor="end">${man(v)}万</text>`;
   const base = new Array(Y).fill(0);
   for (const [k, , fill] of ser) {
     const lo = base.slice(), hi = base.map((b, i) => b + cumS[k][i]);
-    const pts = [...hi.map((v, i) => `${x(i + 1).toFixed(1)},${yv(v).toFixed(1)}`), ...lo.map((v, i) => `${x(i + 1).toFixed(1)},${yv(v).toFixed(1)}`).reverse()].join(' ');
+    const h0 = m.soon || 0, l0 = k === 'rep' ? 0 : h0; // 購入時の高さ（購入後すぐの修繕だけ）
+    const line = (a0, arr) => [a0, ...arr].map((v, i) => `${x(i).toFixed(1)},${yv(v).toFixed(1)}`);
+    const pts = [...line(h0, hi), ...line(l0, lo).reverse()].join(' ');
     s += `<polygon points="${pts}" fill="${fill}" stroke="#222" stroke-width=".6"/>`;
     hi.forEach((v, i) => (base[i] = v));
   }
@@ -335,9 +338,9 @@ function chartSvg(m) {
   for (const yy of [N, Y]) s += `<circle cx="${x(yy).toFixed(1)}" cy="${yv(top[yy - 1]).toFixed(1)}" r="3.5" class="dot"/><text x="${(x(yy) - 6).toFixed(1)}" y="${(yv(top[yy - 1]) - 7).toFixed(1)}" class="lab" text-anchor="end">${yy}年で約${man(top[yy - 1])}万円</text>`;
   const ln = cat.loan.reduce((t, v) => t + v, 0);
   if (ln) s += `<text x="${L + 8}" y="${T + 4}" class="lab2" text-anchor="start">ローンの利息−減税 約${man(ln)}万円（グラフには含まず別途。右の総計には含む）</text>`;
-  if (used && m.soon) s += `<text x="${x(1).toFixed(1)}" y="${(yv(top[0]) - 6).toFixed(1)}" class="barlab" text-anchor="start">購入後すぐの修繕 約${man(m.soon)}万</text>`;
-  const tk = [1]; for (let y = 10; y <= Y - 6; y += 10) tk.push(y); tk.push(Y); // 10年ごと＋最後の年
-  for (const y of tk) s += `<text x="${x(y).toFixed(1)}" y="${H - 12}" class="ax" text-anchor="middle">${y}年目</text><text x="${x(y).toFixed(1)}" y="${H - 1}" class="ax2" text-anchor="middle">築${age0 + y}年</text>`;
+  if (used && m.soon) ['購入後すぐの修繕', `約${man(m.soon)}万円`].forEach((t, i) => (s += `<text x="${(x(0) + 3).toFixed(1)}" y="${(yv(top[0]) - 16 + i * 10).toFixed(1)}" class="barlab" text-anchor="start">${t}</text>`)); // 10年の金額と重ならないように2行で
+  const tk = [0]; for (let y = 10; y <= Y - 6; y += 10) tk.push(y); tk.push(Y); // 10年ごと＋最後の年
+  for (const y of tk) s += `<text x="${(y ? x(y) : L - 3).toFixed(1)}" y="${H - 12}" class="ax" text-anchor="${y ? 'middle' : 'start'}">${y ? `${y}年後` : '購入時'}</text><text x="${(y ? x(y) : L - 3).toFixed(1)}" y="${H - 1}" class="ax2" text-anchor="${y ? 'middle' : 'start'}">${age0 + y ? `築${age0 + y}年` : '新築'}</text>`;
   return `<svg viewBox="0 0 ${W} ${H}" class="chart">${PAT}${s}</svg>`;
 }
 /** 気密（C値）による冷暖房費の違いの説明（右下の注記に入れる） */
@@ -385,10 +388,10 @@ export function buildA3Html(d, m) {
   const tl = (c) => `<div class="tl">${c.map((v) => `<i class="${v === 2 ? 'on' : v === 1 ? 'pt' : ''}"></i>`).join('')}</div>`;
   const ax = '<div class="tlax"><span>6</span><span>9</span><span>12</span><span>15</span><span>18時</span></div>';
   const sun = d.wins.map((w) => `<tr><td class="nw">${esc(w.name)}</td>${w.days.map((x) => `<td class="tlc">${tl(x.cells)}</td><td class="r nw">${hm(x.min)}</td>`).join('')}</tr>`).join('') || '<tr><td colspan="7">南・南東・南西向きの窓が登録されていません</td></tr>';
-  const nextTxt = (ys) => (!ys.length ? `${m.Y}年内なし` : ys.map((y) => (y === 1 && m.used ? '購入後すぐ' : `${y}年目`)).join('・'));
+  const nextTxt = (ys) => (!ys.length ? `${m.Y}年内なし` : ys.map((y) => (y === 1 && m.used ? '購入後すぐ' : `${y - 1}年後`)).join('・'));
   const soonP = m.used && m.py[0] === 1, soonW = m.used && m.wy[0] === 1;
   const RN = RENEW_NAME[m.renMethod];
-  const yl = (y) => (y === 1 && m.used ? '購入後すぐ' : `${y}年目`);
+  const yl = (y) => (y === 1 && m.used ? '購入後すぐ' : `${y - 1}年後`); // y年目の初め＝購入から y−1 年後
   const paintEv = m.ev.filter((e) => e.w !== 'renew' && e.r !== 'renew'), renEv = m.ev.filter((e) => e.w === 'renew' || e.r === 'renew');
   const sumC = (a) => a.reduce((t, e) => t + e.cost, 0);
   // 合計は35年・50年の2つ
@@ -435,8 +438,8 @@ export function buildA3Html(d, m) {
   const v2 = (n, v) => `<div class="v2"><span>${n}年</span>約${man(v)}<small>万円</small></div>`;
   const two = (a, b) => v2(m.N, a) + v2(m.Y, b);
   // 建て替えの目安は金額にせず、文章で伝える
-  const rbText = m.rbY > m.Y ? `${d.badges.includes('長期優良住宅') ? '長期優良住宅のため、' : ''}築${m.rebuildAge}年が建て替えの目安です。${m.Y}年以降も点検・補修をしながら住み続けられる想定です（${m.Y + 1}年目以降は総計に含みません）。`
-    : `${m.rbY >= 1 ? `築${m.rebuildAge}年ごろ（購入後${m.rbY}年目）が建て替えの検討時期です。` : `建て替えの検討時期の目安（築${m.rebuildAge}年）を過ぎています。`}建替え費用は総計に含みません${m.rbY < m.Y ? '（総計は、建て替えずに住み続けた場合の金額です）' : ''}。`;
+  const rbText = m.rbY > m.Y ? `${d.badges.includes('長期優良住宅') ? '長期優良住宅のため、' : ''}築${m.rebuildAge}年が建て替えの目安です。${m.Y}年以降も点検・補修をしながら住み続けられる想定です（その費用は総計に含みません）。`
+    : `${m.rbY >= 1 ? `築${m.rebuildAge}年ごろ（購入から${m.rbY}年後）が建て替えの検討時期です。` : `建て替えの検討時期の目安（築${m.rebuildAge}年）を過ぎています。`}建替え費用は総計に含みません${m.rbY < m.Y ? '（総計は、建て替えずに住み続けた場合の金額です）' : ''}。`;
   const bP = d.buy.reduce((t, r) => t + r.price, 0), bF = d.buy.reduce((t, r) => t + r.fee, 0); // 購入費用：価格と諸費用に分けて出す
   const kpis = `<div class="kpi"><div class="k">購入費用（計 ${man(m.buy)}万円）</div><div class="v2"><span>価格</span>${man(bP)}<small>万円</small></div><div class="v2"><span>諸費用</span>${man(bF)}<small>万円</small></div></div>`
     + `<div class="kpi"><div class="k">修繕費</div>${two(m.R35, m.R)}</div><div class="kpi"><div class="k">ランニングコスト</div>${two(m.RUN35, m.RUN)}</div>${m.loan.P ? `<div class="kpi"><div class="k">ローンの利息−減税</div>${two(m.LN35, m.LN)}</div>` : ''}<div class="kpi main"><div class="k">総計（購入費用を含む）</div>${two(m.total35, m.total)}</div>`;
@@ -465,7 +468,7 @@ ${m.used && m.soon ? `<div class="k2" style="color:#C0392B">購入後すぐ必�
 <h3>修繕費（外装の数量は建物の形から計算。建て替えの目安 築${m.rebuildAge}年）${m.used ? `　築${m.age0}年：${esc(d.histNote)}` : ''}</h3>
 <table class="rep"><colgroup><col style="width:39%"><col style="width:24%"><col style="width:13%"><col style="width:12%"><col style="width:12%"></colgroup><tr><th>工事</th><th>時期</th><th class="r">1回の金額</th><th class="r nw">${m.N}年の計</th><th class="r nw">${m.Y}年の計</th></tr>${rep}</table>${ren}
 <h3>ランニングコスト（毎年かかるお金）</h3><table><tr><th>項目</th><th>計算のもと</th><th class="r">1年目</th><th class="r nw">${m.N}年の計</th><th class="r nw">${m.Y}年の計</th></tr>${run}</table>
-<p class="note">数量は販売チラシをもとに作成した建物の形から計算（外周${d.q.perim.toFixed(1)}m・軒の高さ${d.q.eave.toFixed(1)}m・${d.q.floors}階建て）。単価は当社が取った2026年の見積もりから。${d.optNote}周期は外壁材・屋根材ごとの当社の目安で、3年以内に重なる工事は足場1回にまとめています。設備の交換・防蟻処理の単価は当社の目安です。${cvNote(d)}修繕・交換は、建て替えの目安に関係なく、購入後${m.Y - 1}年目までに時期が来るものをすべて入れています（${m.Y}年目の工事は、${m.Y + 1}年目以降の暮らしのための費用と考えて入れていません）。建て替えの費用は入れていません。${m.used ? '中古は周期を過ぎた工事を「購入後すぐ」に入れています。' : ''}税額は東京23区の計算で、実際は都税事務所の評価で決まります。地震保険は長期契約の割引を含みません。付帯部（雨どいなど）の塗装・内装・エアコンの交換は含みません。物価の上昇は見込んでいません。</p>
+<p class="note">数量は販売チラシをもとに作成した建物の形から計算（外周${d.q.perim.toFixed(1)}m・軒の高さ${d.q.eave.toFixed(1)}m・${d.q.floors}階建て）。単価は当社が取った2026年の見積もりから。${d.optNote}周期は外壁材・屋根材ごとの当社の目安で、3年以内に重なる工事は足場1回にまとめています。設備の交換・防蟻処理の単価は当社の目安です。${cvNote(d)}修繕・交換の時期は購入からの年数で、費用は次の1年に入れています（${m.N}年後の工事は${m.N}年の計に、${m.Y}年後の工事は${m.Y}年の計に含みません）。時期が来るものは、建て替えの目安に関係なくすべて入れています。建て替えの費用は入れていません。${m.used ? '中古は周期を過ぎた工事を「購入後すぐ」に入れています。' : ''}税額は東京23区の計算で、実際は都税事務所の評価で決まります。地震保険は長期契約の割引を含みません。付帯部（雨どいなど）の塗装・内装・エアコンの交換は含みません。物価の上昇は見込んでいません。</p>
 </div></section></div></div><script>(function(){
 /* 列の中身がA3の1枚に入りきらないときだけ、その列を必要な分だけ縮小して収める（文字が切れないように） */
 function fit(){document.querySelectorAll('.col').forEach(function(c){var f=c.querySelector('.fit');if(!f)return;f.style.transform='';f.style.width='';var H=c.clientHeight,h=f.scrollHeight;if(h>H+1){var k=Math.max(0.6,(H-2)/h);f.style.transform='scale('+k+')';f.style.width=(100/k)+'%';}});}
