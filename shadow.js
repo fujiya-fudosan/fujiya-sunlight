@@ -680,3 +680,56 @@ export function gableAsym(dPos, dNeg, roof) {
   }
   return { r: 0, ridge: roof.ridge, eaveA: roof.ridge - kA * dPos, eaveB: roof.ridge - kB * dNeg };
 }
+
+// ---------- 間取りデータ ----------
+// 間取りデータ（チラシの間取り図から拾った外周・窓）の確認と、地図の座標への置き換え。画面に依存しない計算だけを置く
+// 形式：{ app:'fujiya-sunlight-plan', format:1, name, up（図面の上の方位。真北から時計回り°）,
+//   floors:[{ ring:[[x,y],…]（mm。x は図面の右、y は図面の下へ。階段の位置で各階をそろえた座標）, area（チラシの床面積㎡） }],
+//   windows:[{ f（0＝1階）, x, y（窓の中心 mm）, w（幅 mm）, t:'haki'|'koshi'|'tate'|'door', name }],
+//   garages:[{ ring, open（シャッターの辺の番号） }], balconies:[{ f, x, y（付く壁の中心 mm）, w, d（mm） }] }
+const num = Number.isFinite, isPt = (p) => Array.isArray(p) && p.length === 2 && p.every((v) => num(v) && Math.abs(v) <= 100000);
+const isRing = (r) => Array.isArray(r) && r.length >= 3 && r.length <= 80 && r.every(isPt);
+/** 外周の面積（㎡。座標は mm） */
+export const planArea = (r) => Math.abs(r.reduce((t, p, i) => { const q = r[(i + 1) % r.length]; return t + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2e6;
+
+/** 読み込んだ内容を確かめて、使う項目だけにして返す。使えなければ { error } */
+export function parsePlan(d) {
+  if (!d || typeof d !== 'object' || d.app !== 'fujiya-sunlight-plan') return { error: '間取りデータのファイルではありません' };
+  if (!Array.isArray(d.floors) || !d.floors.length || d.floors.length > 5 || !d.floors.every((f) => isRing(f?.ring))) return { error: '階の外周を読み取れませんでした' };
+  const n = d.floors.length, okF = (f) => Number.isInteger(f) && f >= 0 && f < n, str = (v, k) => (typeof v === 'string' ? v.slice(0, k) : '');
+  const arr = (v) => (Array.isArray(v) ? v.slice(0, 100) : []);
+  return {
+    name: str(d.name, 30) || '間取り図の建物', up: num(d.up) ? ((d.up % 360) + 360) % 360 : 0,
+    floors: d.floors.map((f) => ({ ring: f.ring.map((p) => [...p]), area: num(f.area) ? f.area : null })),
+    windows: arr(d.windows).filter((w) => okF(w?.f) && isPt([w.x, w.y]) && num(w.w) && w.w >= 200 && w.w <= 10000).map((w) => ({ f: w.f, x: w.x, y: w.y, w: w.w, t: ['haki', 'koshi', 'tate', 'door'].includes(w.t) ? w.t : 'koshi', name: str(w.name, 20) || '窓' })),
+    garages: arr(d.garages).filter((g) => isRing(g?.ring)).map((g) => ({ ring: g.ring.map((p) => [...p]), open: Number.isInteger(g.open) && g.open >= -1 && g.open < g.ring.length ? g.open : null })),
+    balconies: arr(d.balconies).filter((b) => okF(b?.f) && isPt([b.x, b.y]) && b.w >= 300 && b.w <= 50000 && b.d >= 100 && b.d <= 5000).map((b) => ({ f: b.f, x: b.x, y: b.y, w: b.w, d: b.d })),
+  };
+}
+
+/** 図面の点（mm）を平面座標（m。x＝東、y＝北）にする関数。1階の外形の中心を (cx, cy) に、図面の上を方位 up に合わせる */
+export function planToXY(plan, up, cx, cy) {
+  const r = plan.floors[0].ring, xs = r.map((p) => p[0]), ys = r.map((p) => p[1]);
+  const ox = (Math.min(...xs) + Math.max(...xs)) / 2, oy = (Math.min(...ys) + Math.max(...ys)) / 2, a = (up * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  return ([x, y]) => { const u = (x - ox) / 1000, v = (oy - y) / 1000; return [cx + u * c + v * s, cy - u * s + v * c]; };
+}
+
+/** 建物の外形を囲む長方形の傾き rot（°）のうち、図面の方位 up にいちばん近い向き（90°ごと）を返す */
+export function alignUp(up, rot) {
+  let best = null;
+  for (let k = 0; k < 4; k++) { const v = (((rot + 90 * k) % 360) + 360) % 360, d = Math.abs((((v - up) % 360) + 540) % 360 - 180); if (!best || d < best.d) best = { v, d }; }
+  return best.v;
+}
+
+/** 点にいちばん近い壁（外周の辺）と、その壁を外から見た左端0〜右端100の位置。{ edge, pos, az（外向きの方位）, dist } */
+export function wallAt(ringXY, [x, y]) {
+  const n = ringXY.length; let ar = 0, best = null;
+  for (let i = 0; i < n; i++) { const p = ringXY[i], q = ringXY[(i + 1) % n]; ar += p[0] * q[1] - q[0] * p[1]; }
+  const sg = ar > 0 ? 1 : -1;
+  for (let i = 0; i < n; i++) {
+    const p = ringXY[i], q = ringXY[(i + 1) % n], ex = q[0] - p[0], ey = q[1] - p[1], L2 = ex * ex + ey * ey; if (L2 < 0.01) continue;
+    const t = Math.max(0, Math.min(1, ((x - p[0]) * ex + (y - p[1]) * ey) / L2)), dist = Math.hypot(x - p[0] - ex * t, y - p[1] - ey * t);
+    if (!best || dist < best.dist - 1e-9) best = { edge: i, pos: Math.round((sg > 0 ? t : 1 - t) * 10000) / 100, az: ((Math.atan2(sg * ey, -sg * ex) * 180) / Math.PI + 360) % 360, dist };
+  }
+  return best;
+}
