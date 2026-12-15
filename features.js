@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=373';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=373';
-import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=373';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=374';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=374';
+import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=374';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -3351,7 +3351,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=373`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=374`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3364,7 +3364,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=373`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=374`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3918,7 +3918,7 @@ export function initFeatures(C) {
     if (!restore && LK && why) toast(`${why}ので、眺めるのを終えました`); // 自動で終えたときは理由を出す（操作盤が急に消えたように見えないように）
     const back2D = restore && lookSaved?.was2D;
     if (restore && lookSaved) { const { was2D, ...v } = lookSaved; try { map.jumpTo(v); } catch (e) { console.warn(e); } }
-    lookSaved = null; LK = null; $('lookBar').hidden = true; C.V?.setInside?.(null);
+    lookSaved = null; LK = null; $('lookBar').hidden = true; C.V?.setInside?.(null); lookLines(true);
     if (document.body.classList.contains('looking')) { document.body.classList.remove('looking'); setTimeout(() => map.resize(), 50); } // 横向きスマホの左右分けを戻す
     // ふつうの視点操作に戻す（傾きは70°まで・地面のまわりを回る・拡大はズーム22まで）
     try { if (lookFov0 != null) { map.setVerticalFieldOfView?.(lookFov0); lookFov0 = null; } } catch (e) { console.warn(e); } // 画角を元に戻す
@@ -3970,8 +3970,10 @@ export function initFeatures(C) {
     for (let k = 0; k <= 12; k++) { const px = x + Math.sin(g) * k * 0.25, py = y + Math.cos(g) * k * 0.25; if (!inside(px, py)) return { x: px, y: py, moved: k * 0.25 }; }
     return { x, y, moved: 0, stuck: true };
   }
-  function lookFrom(x, y, z, az, what, hostId, floor = z - 1.5, inside = false) { // floor：立つ床の高さ（対象地点の地面から）。inside：室内から（その建物の窓を抜いて描く）
-    C.V?.setInside?.(inside ? hostId : null);
+  /** 室内から眺める間は、地図の建物の外周の線を消す（壁の上に重なって見えるため）。終えたら戻す */
+  function lookLines(on) { for (const id of ['bldg-line', 'bldg-line-est', 'bldg-sel', 'bldg-plan', 'bldg-target']) try { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'); } catch (e) { console.warn(e); } }
+  function lookFrom(x, y, z, az, what, hostId, floor = z - 1.5, inside = null) { // floor：立つ床の高さ（対象地点の地面から）。inside：室内から眺めるときの、その階の外周（その建物の窓を抜き、壁を白く、床を描く）
+    C.V?.setInside?.(inside ? hostId : null, inside && { z: floor, xy: inside }); lookLines(!inside);
     if (!lookSaved) lookSaved = { center: map.getCenter(), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing(), elevation: map.getCenterElevation?.() ?? 0, was2D: !S.view3d }; // 続けて別の場所から眺めても、最初の視点に戻る
     const o = lookOut(x, y, z, az, hostId);
     LK = { x: o.x, y: o.y, z, az, p: 90, az0: az, what, floor };
@@ -4064,7 +4066,7 @@ export function initFeatures(C) {
     const g0 = S.groundZ ?? 0, a = (g.normalAz * Math.PI) / 180, rel = g.z - b.base; // 窓の中心の高さ（建物の地面から）
     const floor = flAt(b, floorIdxOf(b, rel)); // その階の床（建物の地面から）
     const z = b.base - g0 + floor + 1.5, IN = 1.0; // 室内：壁から1m内側・その階の床から1.5m
-    lookFrom(g.x - Math.sin(a) * (0.3 + IN), g.y - Math.cos(a) * (0.3 + IN), z, g.normalAz, winLabel(w) + '（室内）', b.id, z - 1.5, true);
+    lookFrom(g.x - Math.sin(a) * (0.3 + IN), g.y - Math.cos(a) * (0.3 + IN), z, g.normalAz, winLabel(w) + '（室内）', b.id, z - 1.5, ringAt(b, w.h));
   }
   /** 窓の名前の下に、今の付属部材（昼・夜の内側、外側）を出す。一括のあとに窓ごとに変えた項目は色付き（紫＝内側、緑＝外側）。
    *  card を省くと画面の窓のカードを探して付け直す */
@@ -4354,7 +4356,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=373`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=374`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
