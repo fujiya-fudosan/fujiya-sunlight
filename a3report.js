@@ -18,10 +18,10 @@ export const A3_UNIT = {
   bal: 8800, // バルコニー・屋上の防水（ウレタン）円/㎡
   waste: 40000, // 産業廃棄物処理 1式
   keihi: 10, // 諸経費 %
-  roofCover: 16000, // 屋根カバー工法（ガルバリウム鋼板・ルーフィング込み）円/㎡（相場から出した仮の単価）
-  roofReplace: 24000, // 屋根葺き替え（既存の撤去・処分込み）円/㎡（仮。カバー工法の1.5倍）
-  wallCover: 18000, // 外壁カバー工法（金属サイディング）円/㎡（仮）
-  wallReplace: 27000, // 外壁張り替え（既存の撤去・処分込み）円/㎡（仮。カバー工法の1.5倍）
+  roofCover: 14000, // 屋根カバー工法（ガルバリウム鋼板・ルーフィング込み）円/㎡（相場から出した仮の単価。30坪で総額 約123万円）
+  roofReplace: 20000, // 屋根葺き替え（既存の撤去・処分、防水シートの張り替え込み）円/㎡（仮。30坪で総額 約169万円）
+  wallCover: 14000, // 外壁カバー工法（金属サイディング）円/㎡（仮。30坪で総額 約262万円）
+  wallReplace: 20000, // 外壁張り替え（既存の撤去・処分、防水シートの張り替え込み）円/㎡（仮。30坪で総額 約367万円）
   kitchen: 1000000, // キッチンの交換（築20年ごと）
   bath: 1500000, // 浴室（ユニットバス）の交換（築20年ごと）
   senmen: 150000, // 洗面化粧台の交換（築15年ごと）
@@ -127,7 +127,7 @@ export function partItems(q, u, opt, part, matKey, act) {
   } else if (part === 'w') {
     const wm = WALL_MAT[matKey] || WALL_MAT.siding;
     if (act === 'renew') {
-      it.push([`外壁の${RENEW_NAME[method][0]}（金属サイディング）`, `外壁の面積${method === 'replace' ? '（既存の撤去・処分込み）' : ''}`, q.wall, '㎡', method === 'replace' ? u.wallReplace : u.wallCover]);
+      it.push([`外壁の${RENEW_NAME[method][0]}（金属サイディング）`, `外壁の面積${method === 'replace' ? '（既存の撤去・処分、防水シートの張り替え込み）' : ''}`, q.wall, '㎡', method === 'replace' ? u.wallReplace : u.wallCover]);
       it.push(['シーリング打替え', '窓まわり', q.winPerim, 'm', u.seal]);
     } else if (act === 'seal') { // シーリングだけ打ち替える回（外壁の塗装はしない）
       it.push(['シーリング打替え', `目地（外壁×${u.jointPerM2}m/㎡）＋窓まわり＋出隅入隅`, q.wall * u.jointPerM2 + q.corner + q.winPerim, 'm', u.seal]);
@@ -151,7 +151,7 @@ export function partItems(q, u, opt, part, matKey, act) {
     if (roofFlat) { if (q.roof > 0.05) it.push(['屋上の防水（ウレタン）', '屋上の面積', q.roof, '㎡', u.bal]); }
     else if (act === 'renew') {
       if (opt.roofScaf) it.push(['屋根足場', '屋根の面積', q.roof, '㎡', u.roofScaf]);
-      it.push([`屋根の${RENEW_NAME[method][1]}（ガルバリウム鋼板）`, `屋根の面積${method === 'replace' ? '（既存の撤去・処分込み）' : '（ルーフィング込み）'}`, q.roof, '㎡', method === 'replace' ? u.roofReplace : u.roofCover]);
+      it.push([`屋根の${RENEW_NAME[method][1]}（ガルバリウム鋼板）`, `屋根の面積${method === 'replace' ? '（既存の撤去・処分、防水シートの張り替え込み）' : '（ルーフィング込み）'}`, q.roof, '㎡', method === 'replace' ? u.roofReplace : u.roofCover]);
     } else if (rm.paint) {
       if (opt.roofScaf) it.push(['屋根足場', '屋根の面積', q.roof, '㎡', u.roofScaf]);
       it.push(['高圧洗浄（屋根）', '屋根の面積', q.roof, '㎡', u.wash], ['屋根塗装（タスペーサー含む）', '屋根の面積（勾配どおり）', q.roof, '㎡', u.roof]);
