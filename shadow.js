@@ -712,7 +712,7 @@ export function parsePlan(d) {
   const arr = (v) => (Array.isArray(v) ? v.slice(0, 100) : []);
   return {
     name: str(d.name, 30) || '間取り図の建物', up: num(d.up) ? ((d.up % 360) + 360) % 360 : num(d.road) ? null : 0, road: num(d.road) ? ((d.road % 360) + 360) % 360 : null, pin: isPt(d.pin) ? [...d.pin] : null, pin2: isPt(d.pin) && isPt(d.pin2) && Math.hypot(d.pin[0] - d.pin2[0], d.pin[1] - d.pin2[1]) >= 500 ? [...d.pin2] : null,
-    floors: d.floors.map((f) => ({ ring: f.ring.map((p) => [...p]), area: num(f.area) ? f.area : null })),
+    floors: d.floors.map((f) => ({ ring: f.ring.map((p) => [...p]), area: num(f.area) ? f.area : null, car: num(f.car) && f.car > 0 && f.car < 500 ? f.car : 0 })),
     windows: arr(d.windows).filter((w) => okF(w?.f) && isPt([w.x, w.y]) && num(w.w) && w.w >= 200 && w.w <= 10000).map((w) => ({ f: w.f, x: w.x, y: w.y, w: w.w, t: ['haki', 'koshi', 'tate', 'door'].includes(w.t) ? w.t : 'koshi', name: str(w.name, 20) || '窓', ...(w.auto === true ? { auto: true } : {}) })),
     garages: arr(d.garages).filter((g) => isRing(g?.ring)).map((g) => ({ ring: g.ring.map((p) => [...p]), open: Number.isInteger(g.open) && g.open >= -1 && g.open < g.ring.length ? g.open : null })),
     balconies: arr(d.balconies).filter((b) => okF(b?.f) && isPt([b.x, b.y]) && b.w >= 300 && b.w <= 50000 && b.d >= 100 && b.d <= 5000).map((b) => ({ f: b.f, x: b.x, y: b.y, w: b.w, d: b.d })),
