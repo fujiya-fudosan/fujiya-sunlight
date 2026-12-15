@@ -421,6 +421,8 @@ function convexHullRef(pts) {
   { // 壁の外に描いた四角 → バルコニーの位置（壁の上の点・幅・出幅）。壁から離れた四角は付けない
     const R = [[0, 0], [8, 0], [8, 6], [0, 6]], o = SH.boxOnWall(R, [2, -1.1], [5, 0.05]), v = SH.boxOnWall(R, [8.02, 1], [9, 4]);
     check('間取り 四角からバルコニーの位置を出す', near(o.x, 3.5, 1e-9) && o.y === 0 && near(o.w, 3, 1e-9) && near(o.d, 1.1, 1e-9) && v.x === 8 && near(v.y, 2.5, 1e-9) && near(v.d, 1, 1e-9) && SH.boxOnWall(R, [2, -5], [4, -3]) === null && SH.parsePlan({ ...raw, parapets: [{ f: 0, x: 0, y: 0, w: 2000, d: 900, h: 0.8 }] }).parapets[0].h === 0.8 && SH.parsePlan(raw).parapets.length === 0); }
+  { const R = [[0, 0], [8, 0], [8, 6], [0, 6]], o = SH.lineOnWall(R, [3, -2.5], [3.1, 0.1]), v = SH.lineOnWall(R, [8.1, 2], [11, 2]);
+    check('間取り 線から袖壁の位置を出す', near(o.x, 3, 1e-9) && o.y === 0 && near(o.d, 2.5, 1e-9) && v.x === 8 && near(v.d, 3, 1e-9) && SH.lineOnWall(R, [3, -5], [3, -3]) === null && SH.parsePlan({ ...raw, wings: [{ f: 0, x: 0, y: 0, d: 2000 }] }).wings[0].h === null); }
   check('間取り 向きは、建物の傾きの90°ごとのうち近い方に合わせる', near(SH.alignUp(338, 70), 340, 1e-9) && near(SH.alignUp(10, 355), 355, 1e-9));
 }
 // ---------- 間取り図（画像）の読み取り ----------
