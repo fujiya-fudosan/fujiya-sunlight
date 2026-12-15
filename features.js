@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=365';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=365';
-import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=365';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=366';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=366';
+import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=366';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -3302,7 +3302,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=365`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=366`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3315,7 +3315,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=365`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=366`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -4309,7 +4309,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=365`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=366`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -4904,6 +4904,11 @@ export function initFeatures(C) {
     const sync = () => { const used = v.kind === 'used', cu = v.kind === 'custom';
       pRow.replaceChildren(...(cu ? [inp('landP', '土地 ', '万円'), inp('landF', ' 諸費用 ', '万円'), inp('bldP', '　建物 ', '万円'), inp('bldF', ' 諸費用 ', '万円')] : [inp('propP', '物件価格 ', '万円'), inp('propF', ' 諸費用 ', '万円')]));
       uRow.replaceChildren(...(used ? [inp('built', '建築年月 ', '（例 2008-03。入れると築年数は自動）', '7em', 'text'), inp('age0', '　購入時の築年数 ', '年', '60px'), inp('lastPaint', '　前回の外壁の修繕 築', '年（なしは0）', '60px'), inp('lastRoof', '　前回の屋根の修繕 築', '年（なしは0）', '60px'), inp('lastWater', '　前回の給湯器の交換 築', '年（なしは0）', '60px'), inp('lastWet', '　水回り（キッチン・浴室・洗面・トイレ）の前回の交換 築', '年（なしは0）', '60px')] : [] /* 新築の固定資産税の軽減の年数は、階数・準耐火・長期優良から自動（下の「準耐火建築物」の欄に表示） */));
+      if (used) { // 建築年月を入れたら、築年数の欄もその場で変える（今日の時点の満年数）
+        const bi = uRow.querySelectorAll('input')[0], ai = uRow.querySelectorAll('input')[1];
+        const fill = () => { const m = /^(\d{4})[-\/.年]?(\d{1,2})?/.exec(String(v.built || '').trim()); if (!m || Number(m[1]) < 1900) return; const n = new Date(), a0 = Math.max(0, Math.floor(((n.getFullYear() - Number(m[1])) * 12 + (n.getMonth() + 1 - (Number(m[2]) || 1))) / 12)); if (a0 > 150) return; v.age0 = a0; ai.value = a0; keep(); };
+        bi.addEventListener('input', fill); fill();
+      }
       uRow.hidden = !used; if (typeof antSync === 'function') antSync(); };
     // 仕様（建売仕様・高性能仕様）：選ぶと外壁材・屋根材と、冷暖房負荷の断熱等級・C値を入れ替える
     const setPreset = (p) => {
