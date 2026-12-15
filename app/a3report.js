@@ -56,6 +56,7 @@ export const ROOF_MAT = {
 export const RENEW_NAME = { cover: ['カバー工法', 'カバー工法'], replace: ['張り替え', '葺き替え'] }; // [外壁, 屋根]
 const ALIGN = 3; // 片方の工事のときに、もう片方も周期まで3年以内ならまとめて行う
 export const A3_YEARS = 50; // グラフと表はここまで出す（合計は35年・50年）。修繕・交換は「購入から◯年後」で数え、費用は次の1年（◯＋1年目）に入れる。50年後の工事は51年目になるので入らない。どの物件も同じ条件
+export const A3_CHART_MAX = 6e7; // 累計のグラフの縦軸の上限（円）。全物件共通
 export const A3_MID = 35; // 途中の合計も出す年数
 // 地震保険の基本料率（保険金額1,000万円・1年あたり、東京都。財務省「地震保険の基本料率」令和4年10月1日以降）
 export const QUAKE_RATE = { i: 27500, ro: 41100 };
@@ -308,14 +309,14 @@ export const A3_SERIES = [
   ['elec', '冷暖房費', '#9FD0C0', '#9FD0C0'],
   ['loan', 'ローンの利息−減税', 'url(#a3cross)', 'repeating-linear-gradient(45deg,#7A4FA0 0 1px,transparent 1px 2.5px),repeating-linear-gradient(-45deg,#7A4FA0 0 1px,#EFE5F6 1px 2.5px)'],
 ];
-const nice = (v) => { const e = 10 ** Math.floor(Math.log10(v)), f = v / e; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * e; };
 function chartSvg(m) {
   const { Y, N, cat, used, age0 } = m, W = 680, H = 165, L = 58, Rm = 18, T = 14, B = 26;
   // 面は住まいの維持費（修繕費・税金・保険・冷暖房費）だけ。ローンの利息−減税は右上に文字で出す
   const ser = A3_SERIES.filter(([k]) => k !== 'loan' && cat[k].some((v) => v)), cumS = {};
   for (const [k] of ser) { let c = 0; cumS[k] = cat[k].map((v) => (c += v)); }
   const top = new Array(Y).fill(0); for (const [k] of ser) cumS[k].forEach((v, i) => (top[i] += v));
-  const mxv = Math.max(...top) * 1.14, step = nice(Math.max(1, mxv) / 4), mx = step * Math.ceil(mxv / step);
+  // 縦軸は、物件どうしを同じ見た目で比べられるように A3_CHART_MAX（6,000万円）に固定。超える物件だけ、切れないように2,000万円きざみで上に伸ばす
+  const mxv = Math.max(...top), over = mxv > A3_CHART_MAX, step = over ? 2e7 : 1e7, mx = over ? step * Math.ceil((mxv * 1.08) / step) : A3_CHART_MAX;
   const x = (y) => L + (y / Y) * (W - L - Rm), // 購入から y 年後（0＝購入時）
     yv = (v) => T + (1 - v / mx) * (H - T - B);
   let s = '';
@@ -332,7 +333,7 @@ function chartSvg(m) {
   s += `<line x1="${x(N).toFixed(1)}" x2="${x(N).toFixed(1)}" y1="${T}" y2="${yv(0).toFixed(1)}" stroke="#555" stroke-dasharray="3 3"/>`;
   // 建て替えの目安の線（金額の文字が隠れないように、先に描く）
   const rbY = (m.rebuildAge || 50) - age0;
-  if (rbY >= 1 && rbY <= Y) { const rx = x(rbY); s += `<rect x="${rx.toFixed(1)}" y="${T}" width="${(W - Rm - rx).toFixed(1)}" height="${(yv(0) - T).toFixed(1)}" fill="#fff" opacity=".45"/><line x1="${rx.toFixed(1)}" x2="${rx.toFixed(1)}" y1="${T}" y2="${yv(0).toFixed(1)}" stroke="#C0392B" stroke-width="1.6"/><text x="${(rx - 4).toFixed(1)}" y="${(yv(0) - 22).toFixed(1)}" class="rb" text-anchor="end">建て替え？（築${m.rebuildAge}年）</text><text x="${(rx - 4).toFixed(1)}" y="${(yv(0) - 10).toFixed(1)}" class="rb2" text-anchor="end">建て替え費用は含みません</text>${W - Rm - rx > 90 ? `<text x="${(rx + 4).toFixed(1)}" y="${(yv(0) - 22).toFixed(1)}" class="rb2" text-anchor="start">ここから右は</text><text x="${(rx + 4).toFixed(1)}" y="${(yv(0) - 10).toFixed(1)}" class="rb2" text-anchor="start">住み続けた場合</text>` : ''}`; }
+  if (rbY >= 1 && rbY <= Y) { const rx = x(rbY), ry = yv(Math.max(...top)) > T + 52 ? T + 22 : yv(0) - 22; /* 文字は、上が空いていれば上に（グラフを隠さない） */ s += `<rect x="${rx.toFixed(1)}" y="${T}" width="${(W - Rm - rx).toFixed(1)}" height="${(yv(0) - T).toFixed(1)}" fill="#fff" opacity=".45"/><line x1="${rx.toFixed(1)}" x2="${rx.toFixed(1)}" y1="${T}" y2="${yv(0).toFixed(1)}" stroke="#C0392B" stroke-width="1.6"/><text x="${(rx - 4).toFixed(1)}" y="${ry.toFixed(1)}" class="rb" text-anchor="end">建て替え？（築${m.rebuildAge}年）</text><text x="${(rx - 4).toFixed(1)}" y="${(ry + 12).toFixed(1)}" class="rb2" text-anchor="end">建て替え費用は含みません</text>${W - Rm - rx > 90 ? `<text x="${(rx + 4).toFixed(1)}" y="${ry.toFixed(1)}" class="rb2" text-anchor="start">ここから右は</text><text x="${(rx + 4).toFixed(1)}" y="${(ry + 12).toFixed(1)}" class="rb2" text-anchor="start">住み続けた場合</text>` : ''}`; }
   // 途中の目安（5・10・20年目）：点の上に小さく2行で
   for (const yy of [10, 20].filter((v) => v < N && v <= Y)) { const cx = x(yy).toFixed(1), cy = yv(top[yy - 1]); s += `<circle cx="${cx}" cy="${cy.toFixed(1)}" r="2.8" class="dot"/><text x="${cx}" y="${(cy - 18).toFixed(1)}" class="lab3" text-anchor="middle">${yy}年で</text><text x="${cx}" y="${(cy - 7).toFixed(1)}" class="lab3" text-anchor="middle">約${man(top[yy - 1])}万円</text>`; }
   for (const yy of [N, Y]) s += `<circle cx="${x(yy).toFixed(1)}" cy="${yv(top[yy - 1]).toFixed(1)}" r="3.5" class="dot"/><text x="${(x(yy) - 6).toFixed(1)}" y="${(yv(top[yy - 1]) - 7).toFixed(1)}" class="lab" text-anchor="end">${yy}年で約${man(top[yy - 1])}万円</text>`;
