@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ } from './shadow.js?v=372';
-import { sunLight } from './sun.js?v=372';
+import { roofFacets, planeZ } from './shadow.js?v=373';
+import { sunLight } from './sun.js?v=373';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -10,7 +10,7 @@ export const RADIUS_3D = 300; // 立体にする範囲（対象地点からの�
 
 export function createView3D(C) {
   const { S, map } = C;
-  let renderer, scene, camera, sun, amb, ground, mesh, winGroup, hlGroup, enabled = false, quality = 2048, lastMat = null, lastWins = [], pickTris = null, garGroup;
+  let renderer, scene, camera, sun, amb, ground, mesh, winGroup, hlGroup, enabled = false, quality = 2048, lastMat = null, lastWins = [], pickTris = null, garGroup, inId = null, inGroup; // inId：室内から眺めている建物（窓を抜いて描く）
   const hlMat = new THREE.MeshBasicMaterial({ color: 0x1e7bd6, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
   const hlLine = new THREE.LineBasicMaterial({ color: 0x0b4f99 });
   const sunDir = new THREE.Vector3(0, 0, 1); // 太陽の方向（単位ベクトル）
@@ -51,6 +51,8 @@ export function createView3D(C) {
       scene.add(hlGroup);
       garGroup = new THREE.Group();
       scene.add(garGroup);
+      inGroup = new THREE.Group();
+      scene.add(inGroup);
       renderer = new THREE.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true });
       renderer.autoClear = false;
       renderer.shadowMap.enabled = true;
@@ -117,7 +119,8 @@ export function createView3D(C) {
   /** 建物（対象地点から半径300m）を1つの立体にまとめる。座標は対象地点を原点に 東=x・北=y・上=z（m） */
   function update() {
     if (!scene) return;
-    if (mesh) { scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); mesh = null; }
+    if (mesh) { scene.remove(mesh); mesh.geometry.dispose(); [].concat(mesh.material).forEach((m) => m.dispose()); mesh = null; }
+    let inT0 = -1, inT1 = -1; // 室内から眺めている建物の三角形の範囲
     if (!S.target) return;
     const g0 = S.groundZ ?? 0;
     const pos = [], nor = [], col = [];
@@ -126,7 +129,7 @@ export function createView3D(C) {
     for (const b of S.buildings) {
       if (b.deleted || Math.hypot(b.cx, b.cy) > RADIUS_3D) continue;
       const t0 = pos.length / 9;
-      try { build1(b); } finally { for (let k = t0; k < pos.length / 9; k++) owners[k] = b.id; } // バルコニー・庇も選べるように（ダブルクリックで変更欄を開く）
+      try { build1(b); } finally { for (let k = t0; k < pos.length / 9; k++) owners[k] = b.id; if (b.id === inId) { inT0 = t0; inT1 = pos.length / 9; } } // バルコニー・庇も選べるように（ダブルクリックで変更欄を開く）
     }
     pickTris = { pos: Float32Array.from(pos), owners };
     function build1(b) {
@@ -182,7 +185,12 @@ export function createView3D(C) {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    const mat0 = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    if (inT1 > inT0 && stencilOk()) { // 室内から眺めている建物だけ、窓の印（ステンシル）のある所には描かない
+      const n = pos.length / 3; geo.addGroup(0, inT0 * 3, 0); geo.addGroup(inT0 * 3, (inT1 - inT0) * 3, 1); geo.addGroup(inT1 * 3, n - inT1 * 3, 0);
+      const mat1 = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, stencilWrite: true, stencilRef: 0x80, stencilFuncMask: 0x80, stencilWriteMask: 0, stencilFunc: THREE.NotEqualStencilFunc });
+      mesh = new THREE.Mesh(geo, [mat0, mat1]);
+    } else mesh = new THREE.Mesh(geo, mat0);
     mesh.castShadow = true; mesh.receiveShadow = true;
     scene.add(mesh);
     map.triggerRepaint();
@@ -205,6 +213,13 @@ export function createView3D(C) {
     if (enabled) map.triggerRepaint();
   }
 
+  // 室内から眺めるとき用：窓の形の印を付ける・消す材質（奥行きは見ない。壁より先に描くため）
+  const inMask = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false, side: THREE.DoubleSide, stencilWrite: true, stencilRef: 0x80, stencilFuncMask: 0x80, stencilWriteMask: 0x80, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp, stencilZFail: THREE.ReplaceStencilOp });
+  const inUnmask = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false, side: THREE.DoubleSide, stencilWrite: true, stencilRef: 0, stencilFuncMask: 0x80, stencilWriteMask: 0x80, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp, stencilZFail: THREE.ReplaceStencilOp });
+  let stOk = null;
+  const stencilOk = () => { if (stOk == null && renderer) stOk = !!renderer.getContext().getContextAttributes()?.stencil; return !!stOk; };
+  /** 室内から眺める建物を決める（null で終える）。その建物の窓を抜いて、外が見えるように描く */
+  function setInside(id) { if (inId === (id || null)) return; inId = id || null; update(); setWindows(lastWins); }
   /** ポーチの中に描くもの用：開口の印（ステンシル）がある所だけに描く材質（元の材質ごとに1つ作って使い回す） */
   const stCache = new Map();
   function inStencil(mat) {
@@ -218,10 +233,16 @@ export function createView3D(C) {
   /** 窓を壁に描く（日が当たっている窓は黄色、当たらない窓は灰色） */
   function setWindows(list) {
     if (!winGroup) return;
-    winGroup.clear();
+    winGroup.clear(); inGroup.clear();
     lastWins = list;
     const g0 = S.groundZ ?? 0;
     for (const w of list) {
+      if (inId && w.bid === inId && stencilOk()) { // 室内から眺めている建物の窓：ガラスは描かず、窓の形に印を付けて壁を抜く（建物を描く前に印、描いたあとに消す）
+        if (w.inner) continue;
+        const a = (w.normalAz * Math.PI) / 180, nx = Math.sin(a), ny = Math.cos(a), x = w.x - nx * 0.3, y = w.y - ny * 0.3, z = w.z - g0;
+        for (const [mat, ord] of [[inMask, -2], [inUnmask, 1]]) { const m = new THREE.Mesh(winGeo, mat); m.position.set(x, y, z); m.up.set(0, 0, 1); m.lookAt(x + nx, y + ny, z); m.scale.set(w.ww || 1.69, w.wh || 2.03, 1); m.renderOrder = ord; inGroup.add(m); }
+        continue;
+      }
       const n0 = winGroup.children.length;
       drawWin(w);
       for (const o of winGroup.children.slice(n0)) o.userData.wid = w.id; // 窓ごとの部品に印を付ける
@@ -379,7 +400,7 @@ export function createView3D(C) {
   }
 
   return {
-    setWindows, setWallHighlight, pickWindow, pickBuilding, setGarages,
+    setWindows, setWallHighlight, pickWindow, pickBuilding, setGarages, setInside,
     debugWin() { if (!lastMat || !lastWins.length) return null; const w = lastWins[0], cv = map.getCanvas(), v = new THREE.Vector3(w.x, w.y, w.z - (S.groundZ ?? 0)).applyMatrix4(lastMat); return [(v.x + 1) / 2 * cv.clientWidth, (1 - v.y) / 2 * cv.clientHeight, v.z]; },
     setEnabled(on) { enabled = on; if (on) update(); map.triggerRepaint(); },
     get enabled() { return enabled; },
