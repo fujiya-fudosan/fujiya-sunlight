@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=364';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=364';
-import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=364';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=365';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=365';
+import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=365';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1593,6 +1593,7 @@ export function initFeatures(C) {
     const loc = ([x, y]) => [(x - o[0]) * ux + (y - o[1]) * uy, -(x - o[0]) * uy + (y - o[1]) * ux];
     const cs = [], ct = []; let smin = Infinity, smax = -Infinity, tmin = Infinity, tmax = -Infinity;
     for (const r of rings) for (const q of r) { const [s, t] = loc(S.proj.toXY(...q)); cs.push(s); ct.push(t); smin = Math.min(smin, s); smax = Math.max(smax, s); tmin = Math.min(tmin, t); tmax = Math.max(tmax, t); }
+    for (const r of snapRingsBase(dm)) for (const q of r) { const [s, t] = loc(S.proj.toXY(...q)); cs.push(s); ct.push(t); } // ほかの階の壁の線にも合わせる
     return { o, ux, uy, loc, cs, ct, smin, smax, tmin, tmax };
   }
   /** 方眼の線か外周の辺の線のうち、近いほうに合わせる（縦・横それぞれ） */
@@ -1820,11 +1821,12 @@ export function initFeatures(C) {
     $('drawAlign').hidden = !S.drawRect || kind === 'roofline';
     $('drawMsg').textContent = drawGuide();
     C.setDrawView(true);
+    map.setMaxZoom(23); // 描いている間は大きく拡大できる（細かい位置を合わせるため）
     map.boxZoom.disable(); // Shift＋クリックを直角の点に使うため、描いている間は範囲ズームを止める
     updateDraft(); C.openSheet(false);
     if (extra.editShape && extra.acc) setTimeout(() => { if (S.drawMode?.editShape) fitDrawRing(S.drawMode.acc); }, 650); // 2Dに戻す動きが終わってから
   }
-  function endDraw() { S.drawMode = null; document.body.classList.remove('drawing'); rectDrag = null; $('drawBar').hidden = true; C.setDrawView(false); map.boxZoom.enable(); updateDraft(); }
+  function endDraw() { S.drawMode = null; document.body.classList.remove('drawing'); rectDrag = null; $('drawBar').hidden = true; C.setDrawView(false); map.setMaxZoom(S.view3d ? 22 : 20); map.boxZoom.enable(); updateDraft(); }
   // MacのCtrl＋クリックは右クリック扱いになるため、描いている間は（線・角に合わせる）点として受け付ける
   map.on('contextmenu', (e) => { if (S.drawMode && e.originalEvent?.ctrlKey) { e.preventDefault(); onMapClick(e); } });
   // 描いている辺の長さのラベル（地図上、各辺の真ん中）
@@ -1863,7 +1865,7 @@ export function initFeatures(C) {
     const top = overlap ? Math.min(mc.height * 0.6, bar.bottom - mc.top + 40) : 60;
     const pad = { top, bottom: 50, left: 50, right: 50 };
     if (mc.height - top - 50 < 80) { pad.top = 40; }
-    try { map.fitBounds([[a, b], [c2, d]], { padding: pad, maxZoom: 21, duration: 500 }); } catch { /* 画面が小さすぎるときはそのまま */ }
+    try { map.fitBounds([[a, b], [c2, d]], { padding: pad, maxZoom: 22.5, duration: 500 }); } catch { /* 画面が小さすぎるときはそのまま */ }
   }
   function updateDraft(hover) {
     const src = map.getSource('draft'); if (!src) return;
@@ -3300,7 +3302,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=364`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=365`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3313,7 +3315,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=364`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=365`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -4307,7 +4309,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=364`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=365`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -4417,19 +4419,35 @@ export function initFeatures(C) {
   /** 外皮面積（壁・天井/屋根・床）と気積。ins：'ceil'＝天井断熱、'roof'＝屋根断熱 */
   async function envelopeOf(b, ins) {
     const PCm = await loadPC();
-    const lv = (b.levelParts || [{ xy: b.xy, base: b.base, top: b.roof ? b.base + b.roof.eave : b.top }]).map((p) => ({ xy: p.xy, base: p.base, top: p.top, shedK: p.shedK })).sort((p, q) => p.base - q.base);
+    // 斜線で切った階ごとの建物：各階を、切ったあとの外周と上限の面で数える（全部切られた階は数えない）
+    const cutP = (p) => (b.slopeCut && b.levelParts ? (b.roofPieces || []).find((r) => Math.abs(r.base - p.base) < 0.01) || null : undefined);
+    const lv = (b.levelParts || [{ xy: b.xy, base: b.base, top: b.roof ? b.base + b.roof.eave : b.top }]).map((p) => { const c = cutP(p); return c === null ? null : { xy: c ? c.xy : p.xy, base: p.base, top: c ? Math.min(p.top, b.base + c.h) : p.top, shedK: p.shedK, planes: c?.planes?.length ? c.planes : null }; }).filter(Boolean).sort((p, q) => p.base - q.base);
+    let cutTop = null; // 斜線で切った最上階の屋根の面積（勾配どおり）
     const inter = (r1, r2) => { try { return mpArea(PCm.intersection([closeR(r1)], [closeR(r2)])); } catch { return 0; } };
     let wall = 0, ceilFlat = 0, lowerRoof = 0, roofTop = 0, gable = 0, floor = 0, ovh = 0, vol = 0, attic = 0, fa = 0, fa1 = 0, perim1 = 0, base1 = 0;
     const fl1 = Number.isFinite(b.userItem?.fl1) ? b.userItem.fl1 : 0.45; let roomH1 = CEIL_H;
     lv.forEach((p, i) => {
       const A = ringArea(p.xy), h = p.top - p.base;
-      wall += ringPerim(p.xy) * h;
+      const zc = p.planes ? (x, y) => Math.max(0, Math.min(h, roofZ(p.planes, x, y) - (p.base - b.base))) : null; // その地点の、この階の高さ
+      if (zc) { for (let k = 0; k < p.xy.length; k++) { const [x1, y1] = p.xy[k], [x2, y2] = p.xy[(k + 1) % p.xy.length], L = Math.hypot(x2 - x1, y2 - y1), n = Math.max(1, Math.ceil(L / 0.2)); for (let j = 0; j < n; j++) { const t = (j + 0.5) / n; wall += (L / n) * zc(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t); } } }
+      else wall += ringPerim(p.xy) * h;
       // 気積は部屋の中の体積（床面積×天井高）。階ごとの建物：階の高さ − ふところ0.4m（1階は床の高さも引く）。それ以外：高さ3mごとに1階・天井高2.4m
       // 屋根断熱のときは、いちばん上の階の天井の上（小屋裏）も断熱の内側なので、ふところを引かない（軒より上の分は下で足す）
       const topRoofIns = ins === 'roof' && i === lv.length - 1;
       const roomH = b.levelParts ? Math.max(1.8, h - (topRoofIns ? 0 : CEIL_GAP) - (i === 0 ? fl1 : 0)) : Math.min(h, Math.max(1, Math.round(h / 3)) * CEIL_H + (topRoofIns ? CEIL_GAP : 0));
       if (i === 0) { perim1 = ringPerim(p.xy); base1 = Math.min(fl1, Math.max(0, h - 1.8)); }
-      vol += A * roomH; if (i === 0) roomH1 = b.levelParts ? roomH : Math.min(h, CEIL_H);
+      if (zc) { // 部屋の体積・屋根の面積を、0.2mの格子で数える
+        let xa = Infinity, ya = Infinity, xb = -Infinity, yb = -Infinity; for (const [x, y] of p.xy) { xa = Math.min(xa, x); ya = Math.min(ya, y); xb = Math.max(xb, x); yb = Math.max(yb, y); }
+        const c = 0.2, off = i === 0 && b.levelParts ? fl1 : 0; let v = 0, sA = 0;
+        for (let x = xa + c / 2; x < xb; x += c) for (let y = ya + c / 2; y < yb; y += c) {
+          if (!pointInRing(x, y, p.xy)) continue;
+          const z = zc(x, y); v += c * c * Math.max(0, Math.min(roomH, z - off));
+          let pl = null, zm = Infinity; for (const q of p.planes) { const u = q.a + q.bx * x + q.by * y; if (u < zm) { zm = u; pl = q; } }
+          sA += c * c * (z < h - 1e-6 && pl ? Math.hypot(1, pl.bx, pl.by) : 1);
+        }
+        vol += v; if (i === lv.length - 1) cutTop = sA;
+      } else vol += A * roomH;
+      if (i === 0) roomH1 = b.levelParts ? roomH : Math.min(h, CEIL_H);
       fa += A * Math.max(1, Math.round(h / 3)); if (i === 0) fa1 = A; // 延床面積（階ごとでない建物は高さ3mごとに1階と数える）・1階の床面積
       const up = lv[i + 1], dn = lv[i - 1];
       const topExp = up && Math.abs(up.base - p.top) < 0.2 ? A - inter(p.xy, up.xy) : A; // 上の階が乗っていない部分＝天井（下の階の屋上・パラペットの内側を含む）
@@ -4458,6 +4476,7 @@ export function initFeatures(C) {
       }
       sloped = sA;
     }
+    if (sloped == null && cutTop != null && ins === 'roof') sloped = cutTop; // 屋根の形はなく、斜線だけで切った屋根
     const roofIns = ins === 'roof' && sloped != null;
     const top = roofIns ? sloped : ceilFlat;
     // ビルトインガレージ：外側の壁は外皮から外し、室内との間の壁・ガレージの上の床（天井断熱）を外皮に加える。床・気積・延床からは除く
@@ -4470,19 +4489,19 @@ export function initFeatures(C) {
     const gCeil = gs.reduce((t, G) => t + G.area, 0), gVol = gs.reduce((t, G) => t + G.area * Math.min(G.h, roomH1), 0); // 気積から除くのは、1階の部屋の高さまで
     const walls = Math.max(0, wall + (roofIns ? gable : 0) - gOut - baseA);
     floor = Math.max(0, floor - gCeil);
-    return { wallAll: wall, baseA, base1, gableA: gable, sloped, roofTopA: roofTop, walls, top, lowerRoof, floor, ovh, gWall, gCeil, gOut, total: walls + top + lowerRoof + floor + ovh + gWall + gCeil, vol: Math.max(1, vol + (roofIns ? attic : 0) - gVol), roofIns, hasRoof: sloped != null, fa: Math.max(1, fa - gCeil), fa1: Math.max(0, fa1 - gCeil) };
+    return { lv, wallAll: wall, baseA, base1, gableA: gable, sloped, roofTopA: roofTop, walls, top, lowerRoof, floor, ovh, gWall, gCeil, gOut, total: walls + top + lowerRoof + floor + ovh + gWall + gCeil, vol: Math.max(1, vol + (roofIns ? attic : 0) - gVol), roofIns, hasRoof: sloped != null, fa: Math.max(1, fa - gCeil), fa1: Math.max(0, fa1 - gCeil) };
   }
   /** 「選択した建物」の欄に出す各階の床面積と外皮面積（冷暖房負荷の計算と同じ面積） */
   async function envInfo(b) {
     const cfg = loadCfg(b), env = await envelopeOf(b, cfg.ins);
-    const lv = (b.levelParts || [{ xy: b.xy, base: b.base, top: b.roof ? b.base + b.roof.eave : b.top }]).map((p) => ({ xy: p.xy, base: p.base, top: p.top })).sort((p, q) => p.base - q.base);
+    const lv = env.lv; // 斜線で切った階は、切ったあとの形
     const floors = []; // 各階の床面積
     for (const p of lv) { const A = ringArea(p.xy), n = Math.max(1, Math.round((p.top - p.base) / 3)); for (let k = 0; k < n; k++) floors.push(A); }
     const DIR8 = ['北', '北東', '東', '南東', '南', '南西', '西', '北西'], wd = {};
     lv.forEach((p, li) => { // 向きごとの外壁の面積（1階の床より下の基礎は除く）
       const xy = p.xy, h = p.top - p.base - (li === 0 ? env.base1 : 0); let ar = 0; for (let i = 0; i < xy.length; i++) { const a = xy[i], c = xy[(i + 1) % xy.length]; ar += a[0] * c[1] - c[0] * a[1]; }
       const sg = ar > 0 ? 1 : -1;
-      for (let i = 0; i < xy.length; i++) { const a = xy[i], c = xy[(i + 1) % xy.length], ex = c[0] - a[0], ey = c[1] - a[1], L = Math.hypot(ex, ey); if (L < 0.05) continue; const az = ((Math.atan2(sg * ey, -sg * ex) * 180) / Math.PI + 360) % 360, k = DIR8[Math.round(az / 45) % 8]; wd[k] = (wd[k] || 0) + L * h; }
+      for (let i = 0; i < xy.length; i++) { const a = xy[i], c = xy[(i + 1) % xy.length], ex = c[0] - a[0], ey = c[1] - a[1], L = Math.hypot(ex, ey); if (L < 0.05) continue; const az = ((Math.atan2(sg * ey, -sg * ex) * 180) / Math.PI + 360) % 360, k = DIR8[Math.round(az / 45) % 8]; let hh = h; if (p.planes) { const n = Math.max(1, Math.ceil(L / 0.2)); hh = 0; for (let j = 0; j < n; j++) { const t = (j + 0.5) / n; hh += Math.max(0, Math.min(p.top - p.base, roofZ(p.planes, a[0] + ex * t, a[1] + ey * t) - (p.base - b.base)) - (li === 0 ? env.base1 : 0)) / n; } } wd[k] = (wd[k] || 0) + L * hh; }
     });
     for (const G of garagesOf(b)) for (const e of G.edges) if (e.outer && wd[e.dir] != null) wd[e.dir] = Math.max(0, wd[e.dir] - e.L * Math.max(0, G.h - env.base1)); // ガレージの外側の壁は除く
 
