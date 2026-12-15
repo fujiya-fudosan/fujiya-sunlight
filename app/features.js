@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=359';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=359';
-import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=359';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=360';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=360';
+import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=360';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1125,6 +1125,34 @@ export function initFeatures(C) {
     bar.append(msg, ok, back, mk('やめる', () => end(null))); document.body.append(bar); upd();
     map.easeTo({ center: [S.target.lng, S.target.lat], zoom: Math.max(map.getZoom(), 19), pitch: 0, bearing: 0, duration: 400 }); C.openSheet?.(false);
   }
+  /** 選んでいる建物を、地図でクリックした場所へ移す（建物の真ん中がクリックした所に来る。向きは変えない） */
+  function placePick() {
+    const b = S.selected; if (!b?.userItem || !S.scenario || roadPick) { if (!roadPick) toast('先に、検討プランの計画建物を選んでください'); return; }
+    const id = b.id, sc = S.scenario, was3d = S.view3d; if (was3d) $('view3d').click();
+    for (const l of ['draft-fill', 'draft-acc', 'draft-sel', 'draft-line', 'draft-pt']) if (map.getLayer(l)) map.moveLayer(l);
+    const xy = b.xy.map((p) => p.slice()), m = minRect(xy), c0 = [m.cx, m.cy]; let to = null;
+    const bar = el('div', 'fp-bar'), msg = el('b', null, '建物を置きたい場所の真ん中をクリックしてください。地図はドラッグで動かせます。'), mk = (t, fn, c) => { const x = el('button', c || null, t); x.type = 'button'; x.addEventListener('click', fn); return x; };
+    const tg = el('input'), tl = el('label', 'check'); tg.type = 'checkbox'; tg.checked = true; tl.append(tg, ' 対象物件の地点（赤い印）も一緒に移す'); tl.hidden = true;
+    const show = (ll) => { const p = S.proj.toXY(...ll), r = ringLL(xy.map(([x, y]) => [x + p[0] - c0[0], y + p[1] - c0[1]])); fpDraft([{ type: 'Feature', properties: { prev: 1 }, geometry: { type: 'Polygon', coordinates: [[...r, r[0]]] } }, { type: 'Feature', properties: { acc: 1 }, geometry: { type: 'LineString', coordinates: [...r, r[0]] } }]); };
+    const end = () => { roadPick = null; bar.remove(); fpDraft(); if (was3d && !S.view3d) $('view3d').click(); C.openSheet?.(true); };
+    const ok = mk('ここに置く', async () => {
+      if (S.scenario !== sc || !S.byId.get(id)) { end(); toast('検討プランが変わったため、移動をやめました'); return; }
+      const p = S.proj.toXY(...to), dx = p[0] - c0[0], dy = p[1] - c0[1], mv = !tl.hidden && tg.checked; ok.disabled = true;
+      S.selected = S.byId.get(id); transformSelected((x, y) => [x + dx, y + dy]);
+      if (mv) { // 対象物件の地点（日影の計算の中心・住所の地点）とA3資料の入力も、新しい地点に合わせる
+        const all = a3All(), v = a3Of(all), t = { name: S.target.name, address: S.target.address, keepView: true };
+        sc.target = { ...(sc.target || {}), lat: to[1], lng: to[0] }; saveScen();
+        await C.setTarget(to[1], to[0], t); if (v) { all[a3K()] = JSON.parse(JSON.stringify(v)); save('fujiya-sunlight-a3', all); }
+      }
+      end(); C.selectBuilding(id);
+      toast(`建物を移しました（約${Math.hypot(dx, dy).toFixed(1)}m）${mv ? '。住所が違うときは「対象物件」の「名前を変える」「所在地を変える」で直してください' : ''}`);
+    }, 'primary');
+    ok.hidden = true;
+    roadPick = { move: (ll) => { if (!to) show(ll); }, click: (ll) => { to = ll; show(ll); ok.hidden = false; const p = S.proj.toXY(...ll); tl.hidden = Math.hypot(p[0], p[1]) <= 10; msg.textContent = '緑の形の所でよければ「ここに置く」。違うときは、もう一度地図をクリックしてください。'; } };
+    bar.append(msg, tl, ok, mk('やめる', end)); document.body.append(bar);
+    const o = S.proj.toLL(...c0); map.easeTo({ center: o, zoom: Math.min(Math.max(map.getZoom(), 17.5), 19), pitch: 0, bearing: 0, duration: 400 }); C.openSheet?.(false);
+  }
+  $('placePick').addEventListener('click', placePick);
   map.on('mousemove', (e) => roadPick?.move([e.lngLat.lng, e.lngLat.lat]));
   function fpForm(P, from = null) {
     const mm = from?.memo || {}, quit = () => { fpDraft(); box.hidden = true; box.replaceChildren(); };
@@ -1182,7 +1210,7 @@ export function initFeatures(C) {
       if (from) keep();
       fpBuild(P, { up: upV, name: nm.value.trim().slice(0, 40) || P.name, a1, h, old: at.value === 'old' ? old : null, bal: bal.checked, wins: use.map((x) => ({ ...x.w, t: x.t.value, ww: Number(x.ww.value), wh: Number(x.wh.value), top: x.dr() ? Number(x.wh.value) : Number(x.top.value) })) });
       quit();
-      if (from) { box.hidden = false; box.append(el('div', 'heat-sub', `「${P.name}」から検討プランを作りました。違っていたら、入れた内容を残したままチラシの画面に戻れます（もう一度作ると、別の検討プランになります）。`), bk()); const e2 = el('button', 'mini', '閉じる'); e2.type = 'button'; e2.addEventListener('click', () => { from.end(); quit(); }); box.append(e2); }
+      if (from) { box.hidden = false; box.append(el('div', 'heat-sub', `「${P.name}」から検討プランを作りました。違っていたら、入れた内容を残したままチラシの画面に戻れます（もう一度作ると、別の検討プランになります）。`)); const mv = el('button', 'primary', '建物の場所を地図で移す'); mv.type = 'button'; mv.addEventListener('click', placePick); box.append(mv, bk()); const e2 = el('button', 'mini', '閉じる'); e2.type = 'button'; e2.addEventListener('click', () => { from.end(); quit(); }); box.append(e2); }
     });
     row(go, no); if (from) row(bk());
     box.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -1426,7 +1454,8 @@ export function initFeatures(C) {
     for (const a of S.scenario?.added || []) {
       const li = el('li'); const btn = el('button', null, `${a.name}（高さ${a.H}m）`); btn.type = 'button';
       btn.addEventListener('click', () => { C.selectBuilding(a.id); });
-      li.append(btn); ul.append(li);
+      const mv = el('button', 'mini', '地図で場所を移す'); mv.type = 'button'; mv.addEventListener('click', () => { C.selectBuilding(a.id); placePick(); });
+      li.append(btn, mv); ul.append(li);
     }
     if (!S.scenario?.added?.length) ul.append(el('li', 'hint', '追加した建物はまだありません'));
   }
@@ -3204,7 +3233,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=359`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=360`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3217,7 +3246,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=359`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=360`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -4211,7 +4240,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=359`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=360`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
