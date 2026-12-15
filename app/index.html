@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=357" rel="stylesheet">
+<link href="style.css?v=358" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -236,7 +236,9 @@
         <label id="demolishNewRow" class="check"><input id="demolishNew" type="checkbox" checked> 計画地の既存建物を取り壊す（計画建物と重なる建物）</label>
         <div class="row wrap">
           <button id="planDraw" type="button" class="primary">地図に外周を描く</button>
+          <button id="fprOpen" type="button">チラシの間取り図から作る</button>
           <button id="fpOpen" type="button">間取りデータを読み込む</button>
+          <input id="fprFile" type="file" accept=".pdf,application/pdf,image/png,image/jpeg" hidden>
           <input id="fpFile" type="file" accept=".json,application/json" hidden>
         </div>
         <div id="fpBox" class="fp-box" hidden></div>
@@ -673,6 +675,6 @@
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=357"></script>
+<script type="module" src="app.js?v=358"></script>
 </body>
 </html>

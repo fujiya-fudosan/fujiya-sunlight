@@ -402,6 +402,21 @@ function convexHullRef(pts) {
   check('間取り 上が338°なら下の窓は158°向き。窓の位置は図面の点から壁の外へ30cm', near(g.az, 158, 1e-6) && near(Math.hypot(pw.x - c[0], pw.y - c[1]), 0.3, 1e-3), `${g.az}`);
   check('間取り 向きは、建物の傾きの90°ごとのうち近い方に合わせる', near(SH.alignUp(338, 70), 340, 1e-9) && near(SH.alignUp(10, 355), 355, 1e-9));
 }
+// ---------- 間取り図（画像）の読み取り ----------
+{
+  const SH = await import('./shadow.js'), w = 700, h = 480, m = 60, d = new Uint8Array(w * h).fill(250), T = 10; // 1マス60px、基準 (80,60)
+  const bar = (x0, y0, x1, y1, v = 20) => { for (let j = Math.round(y0); j < y1; j++) for (let i = Math.round(x0); i < x1; i++) d[j * w + i] = v; };
+  const X = (v) => 80 + v * m, Y = (v) => 60 + v * m, hz = (a, b, y) => bar(X(a) - T / 2, Y(y) - T / 2, X(b) + T / 2, Y(y) + T / 2), vt = (x, a, b) => bar(X(x) - T / 2, Y(a) - T / 2, X(x) + T / 2, Y(b) + T / 2);
+  const win = (a, b, y) => { bar(X(a), Y(y) - T / 2, X(b), Y(y) + T / 2, 250); bar(X(a), Y(y) - 5, X(b), Y(y) - 4); bar(X(a), Y(y) + 4, X(b), Y(y) + 5); };
+  hz(0, 8, 0); vt(8, 0, 4); hz(5, 8, 4); vt(5, 4, 6); hz(0, 5, 6); vt(0, 0, 6); vt(2, 0, 2); hz(0, 2, 2); win(3, 4.5, 0); win(1, 1.5, 6); win(1.75, 2.25, 6);
+  const g = { w, h, d }, s = SH.snapWall(g, X(0) + 4, Y(1) + 7, 12), o = SH.readOutline(g, { masu: m, ref: [X(0), Y(0)], gray: 20 }), r = SH.snapMasu(o.ring), W = SH.readOpenings(o, r);
+  check('間取り図 クリックした点を壁の中心に合わせる', Math.abs(s.x - X(0)) <= 1 && s.gray === 20, `${s.x}`);
+  check('間取り図 外周（へこみのある形）を読む', near(SH.masuArea(r) / 0.8281, 8 * 4 + 5 * 2, 1e-9) && r.length === 6, JSON.stringify(r));
+  check('間取り図 窓の位置と横幅（並んだ窓は分ける）', W.length === 3 && W.every((v) => [[3.75, 0, 1365], [1.25, 6, 455], [2, 6, 455]].some(([x, y, l]) => Math.abs(v.x - x) < 0.06 && v.y === y && Math.abs(v.w - l) <= 40)), JSON.stringify(W));
+  { const q = [[0, 0], [8.75, 0], [8.75, 5.25], [3.25, 5.25], [3.25, 5.75], [0, 5.75]], z = (k) => q.map((p) => p.map((v) => v * k));
+    check('間取り図 縮尺：合っていれば動かさず、ずれは面積か1/4マスで直す', SH.fitScale(z(1.002)) === 1 && Math.abs(SH.fitScale(z(1.05), SH.masuArea(q)) - 1.05) < 0.012 && Math.abs(SH.masuArea(SH.snapMasu(z(1.05).map((p) => p.map((v) => v / SH.fitScale(z(1.05), SH.masuArea(q)))))) / SH.masuArea(q) - 1) < 0.006); }
+  check('間取り図 外周に四角を足す・引く', near(SH.masuArea(SH.editRing(r, [{ add: false, a: [7, 0], b: [9, 1] }, { add: true, a: [8, 2], b: [9, 4] }])) / 0.8281, 42 - 1 + 2, 1e-6) && near(SH.masuArea(SH.editRing(null, [{ add: true, a: [0, 0], b: [3, 2] }])) / 0.8281, 6, 1e-6));
+}
 // ---------- A3資料のお金の計算 ----------
 {
   const { computeMoney, exteriorPlan, dueYears, quakeOf } = A3;
