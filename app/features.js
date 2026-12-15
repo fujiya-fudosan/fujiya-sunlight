@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=377';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=377';
-import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=377';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=378';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=378';
+import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=378';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -3351,7 +3351,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=377`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=378`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3364,7 +3364,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=377`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=378`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -4390,7 +4390,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=377`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=378`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -4910,14 +4910,23 @@ export function initFeatures(C) {
         const sb = el('div', 'heat-tot cool summer-box'); sb.append(el('b', null, forView ? '夏の日差しが強い窓と対策' : `夏の日射が大きい窓と対策（冷房期 ${term}）`));
         if (!hot.length) { sb.append(el('div', null, forView ? '夏の日差しが特に強い窓はありません。' : '夏に入る熱が大きい窓はありません。')); return sb; }
         const tb = el('table', 'load-table'), hd = el('tr');
-        for (const t of forView ? ['窓', '向き', '日差し', '日が入る時間', 'すだれ・オーニングを付けると'] : ['窓', '向き', '入る熱 kWh', '大きさ', '日が入る時間', 'すだれ・オーニングで']) hd.append(el('th', null, t)); tb.append(hd);
+        for (const t of forView ? ['窓', '向き', '日差し', '日が入る時間'] : ['窓', '向き', '入る熱 kWh', '大きさ', '日が入る時間', 'すだれ・オーニングで']) hd.append(el('th', null, t)); tb.append(hd);
         for (const o of hot.slice(0, 5)) {
           const r = cutOf(o), tr = el('tr'), pk = o.s.peak ? `${o.s.peak[0]}〜${o.s.peak[1]}時` : '';
-          const cells = forView ? [winLabel(o.x.w), dirName(o.x.g.normalAz), o.s.level === 2 ? '強い' : 'やや強い', pk, `入る熱が約${Math.round(r.cut * 100)}%減（冷房費 ひと夏で最大${y10(r.yen)}）`]
+          const cells = forView ? [winLabel(o.x.w), dirName(o.x.g.normalAz), o.s.level === 2 ? '強い' : 'やや強い', pk]
             : [winLabel(o.x.w), dirName(o.x.g.normalAz), kwh(o.s.g0), SUMMER_LV[o.s.level], pk, `−${kwh(o.s.g0 - r.kwh)} kWh（ひと夏で最大${y10(r.yen)}）`];
           for (const t of cells) tr.append(el('td', null, t));
-          if (forView) { tr.style.cursor = 'pointer'; tr.title = 'この窓から外を眺める'; tr.addEventListener('click', () => lookWindow(o.x.w.id)); }
           tb.append(tr);
+          if (forView) { // お客様用：効果は窓の下の行に（横にはみ出さないように）。行を押すと、3Dでその窓を選んで正面に向ける
+            const t2 = el('tr', 'summer-sub'), td = el('td', null, `すだれ・オーニングを付けると、入る熱が約${Math.round(r.cut * 100)}%減（冷房費 ひと夏で最大${y10(r.yen)}）`); td.colSpan = 4; t2.append(td); tb.append(t2);
+            const go = () => {
+              if (LK) return; pickWin(o.x.w.id);
+              tb.querySelectorAll('tr.sel').forEach((x) => x.classList.remove('sel')); tr.classList.add('sel'); t2.classList.add('sel');
+              if (S.view3d) try { map.easeTo({ center: S.proj.toLL(o.x.g.x, o.x.g.y), bearing: (o.x.g.normalAz + 180) % 360, zoom: Math.max(map.getZoom(), 19.5), pitch: Math.max(map.getPitch(), 50), duration: 700 }); // 窓が正面に、大きく見えるように } catch (e) { console.warn(e); }
+              toast(`${winLabel(o.x.w)}を選びました（地図の青い囲み）。窓を2回続けてタップすると、その窓から外を眺めます`);
+            };
+            for (const x of [tr, t2]) { x.style.cursor = 'pointer'; x.title = '地図でこの窓を選ぶ'; x.addEventListener('click', go); }
+          }
         }
         const wr = el('div', 'load-table-wrap'); wr.append(tb);
         const big = ss.filter((o) => o.s.level === 2), tk = big.reduce((t, o) => t + o.s.g0 - cutOf(o).kwh, 0), ty = big.reduce((t, o) => t + cutOf(o).yen, 0), all = ss.reduce((t, o) => t + o.s.g0, 0), pct = Math.round((tk / Math.max(1e-9, all)) * 100), y100 = `約${(Math.round(ty / 100) * 100).toLocaleString()}円`;
@@ -4925,7 +4934,7 @@ export function initFeatures(C) {
           ? (big.length ? `日差しが「強い」窓${big.length}か所の外側にすだれ・オーニングを付けると、家じゅうの窓から入る夏の熱が約${pct}%減ります。冷房費は、ひと夏（${term}の合計）で最大${y100}の差です。` : '日差しが「やや強い」窓は、レースカーテンを閉めるだけでも入る熱が半分になります。')
           : (big.length ? `「大きい」の窓${big.length}か所にすだれ・オーニングを付けると、窓から入る夏の熱が ${kwh(tk)} kWh（家全体の窓の約${pct}%）減ります。冷房費は、ひと夏（${term}の合計）で最大${y100}の差です。` : '「大きい」の窓はありません。「ふつう」の窓は、レースカーテンを閉めるだけでも入る熱が半分になります。')));
         sb.append(el('div', 'heat-sub', forView
-          ? `金額は${term}の合計で、窓から入った熱をすべて冷房で取り除くとした場合の上限です。すだれ・オーニングは夏の昼だけ使い、冬は外して日差しを入れる前提です。表の行を押すと、その窓から外を眺められます。`
+          ? `金額は${term}の合計で、窓から入った熱をすべて冷房で取り除くとした場合の上限です。すだれ・オーニングは夏の昼だけ使い、冬は外して日差しを入れる前提です。表の行を押すと、地図でその窓が青く囲まれます。窓を2回続けてタップすると、その窓から外を眺められます。`
           : `大きさは、何も付けないときにその窓から入る熱で分けています（100kWh以上＝大きい、40kWh以上＝ふつう）。冷房費の差は${term}の合計で、入った熱をすべて冷房で取り除くとした場合の上限です。窓ごとの対策の比較は、「窓・面ごとの日照」の各窓の「窓の熱の出入り」に出ます。`));
         return sb;
       };

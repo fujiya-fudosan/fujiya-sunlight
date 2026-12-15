@@ -409,6 +409,8 @@ details.heat-box:not([open]) { padding-bottom: 0; }
 .load-mon .dn i.hh { background: #2f6db5; border-radius: 0; }
 .load-mon .dn i.hu { background: #9cc1ea; border-radius: 0 0 2px 2px; }
 .heat-tot.cool { border-left-color: #ef8a3a; }
+.summer-box tr.summer-sub td { font-size: 12px; color: #6b5a3e; text-align: left; padding-top: 0; border-top: 0; white-space: normal; }
+.summer-box tr.sel td { background: #e6f0fb; }
 .heat-tot:not(.cool) { border-left-color: #2f6db5; }
 .load-box { border: 2px solid #ef8a3a; background: #fff8f0; padding: 10px 12px; margin: 8px 0 12px; }
 .load-title { display: flex; flex-direction: column; gap: 2px; font-size: 15px; font-weight: 700; color: #b45309; }
