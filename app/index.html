@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=364" rel="stylesheet">
+<link href="style.css?v=365" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -669,13 +669,13 @@
       <button id="drawCheck" type="button" title="数字やつまみを隠して、完了したときの形だけを表示します">確認</button>
       <button id="drawDone" type="button" class="primary">完了</button>
       <button id="drawCancel" type="button">取消</button>
-      <div id="drawKeys" class="draw-keys" hidden>辺は直角にそろい、形ができたあとは45.5cmの点線や外周の辺に合います。<b>Shift＋クリック</b>：斜めに置く　／　<b>Ctrl（⌘）＋クリック</b>：下の階や足した形の線・角に合わせる</div>
+      <div id="drawKeys" class="draw-keys" hidden>辺は直角にそろい、形ができたあとは45.5cmの点線や、外周の辺・ほかの階の壁の線（20cm以内）に合います。<b>Shift＋クリック</b>：斜めに置く　／　<b>Ctrl（⌘）＋クリック</b>：下の階や足した形の線・角に合わせる</div>
     </div>
     <div id="loading" class="loading" hidden>建物データを読み込み中…</div>
     <div id="toast" class="toast" role="status" hidden></div>
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=364"></script>
+<script type="module" src="app.js?v=365"></script>
 </body>
 </html>
