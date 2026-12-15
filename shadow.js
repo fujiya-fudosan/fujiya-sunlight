@@ -716,6 +716,7 @@ export function parsePlan(d) {
     windows: arr(d.windows).filter((w) => okF(w?.f) && isPt([w.x, w.y]) && num(w.w) && w.w >= 200 && w.w <= 10000).map((w) => ({ f: w.f, x: w.x, y: w.y, w: w.w, t: ['haki', 'koshi', 'tate', 'door'].includes(w.t) ? w.t : 'koshi', name: str(w.name, 20) || '窓', ...(w.auto === true ? { auto: true } : {}) })),
     garages: arr(d.garages).filter((g) => isRing(g?.ring)).map((g) => ({ ring: g.ring.map((p) => [...p]), open: Number.isInteger(g.open) && g.open >= -1 && g.open < g.ring.length ? g.open : null })),
     balconies: arr(d.balconies).filter((b) => okF(b?.f) && isPt([b.x, b.y]) && b.w >= 300 && b.w <= 50000 && b.d >= 100 && b.d <= 5000).map((b) => ({ f: b.f, x: b.x, y: b.y, w: b.w, d: b.d })),
+    wings: arr(d.wings).filter((b) => okF(b?.f) && isPt([b.x, b.y]) && b.d >= 200 && b.d <= 10000).map((b) => ({ f: b.f, x: b.x, y: b.y, d: b.d, h: num(b.h) && b.h >= 0.3 && b.h <= 10 ? b.h : null })),
     parapets: arr(d.parapets).filter((b) => okF(b?.f) && isPt([b.x, b.y]) && b.w >= 300 && b.w <= 50000 && b.d >= 100 && b.d <= 5000).map((b) => ({ f: b.f, x: b.x, y: b.y, w: b.w, d: b.d, h: num(b.h) && b.h >= 0.1 && b.h <= 3 ? b.h : 0.6 })),
   };
 }
@@ -732,6 +733,18 @@ export function boxOnWall(ring, a, b) {
   if (!across && near > 0.6) return null; // 壁から離れた四角（0.6マスより遠い）
   const pt = []; pt[k] = (lo + hi) / 2; pt[o] = w0;
   return { x: pt[0], y: pt[1], w: hi - lo, d: far, edge: g.edge };
+}
+
+/**
+ * 壁から外へ引いた線（a・b。外周と同じ単位）から、袖壁の位置を出す。壁に近いほうの端を付け根にする。
+ * 返り値：{ x, y（壁の上の点）, d（出幅） }。付け根が壁から 0.6 より遠い・出幅が 0.2 未満なら null
+ */
+export function lineOnWall(ring, a, b) {
+  const ga = wallAt(ring, a), gb = wallAt(ring, b); if (!ga || !gb) return null;
+  const [base, tip, g] = ga.dist <= gb.dist ? [a, b, ga] : [b, a, gb]; if (g.dist > 0.6) return null;
+  const p = ring[g.edge], q = ring[(g.edge + 1) % ring.length], ex = q[0] - p[0], ey = q[1] - p[1], L = Math.hypot(ex, ey) || 1;
+  const t = Math.max(0, Math.min(1, ((tip[0] - p[0]) * ex + (tip[1] - p[1]) * ey) / (L * L))), w = [p[0] + ex * t, p[1] + ey * t], d = Math.hypot(tip[0] - w[0], tip[1] - w[1]);
+  return d >= 0.2 ? { x: w[0], y: w[1], d } : null;
 }
 
 /** 図面の点（mm）を平面座標（m。x＝東、y＝北）にする関数。1階の外形の中心を (cx, cy) に、図面の上を方位 up に合わせる */

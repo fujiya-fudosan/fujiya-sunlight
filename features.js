@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=368';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=368';
-import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=368';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=369';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=369';
+import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=369';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -996,11 +996,11 @@ export function initFeatures(C) {
   }
   function fprStart(page, title) {
     const ov = el('div', 'fpr'), left = el('div', 'fpr-view'), side = el('div', 'fpr-side'), cv = el('canvas'), cx = cv.getContext('2d'); left.append(cv); ov.append(left, side); document.body.append(ov);
-    const F = [], hist = [], memo = {}; let cur = -1, tool = 'crop', drag = null, up = null, upPts = [], road = null, pin = null, pin2 = null, zoom = 1, parH = 0.6; // cur：見ている階（-1 はチラシ全体）
+    const F = [], hist = [], memo = {}; let cur = -1, tool = 'crop', drag = null, up = null, upPts = [], road = null, pin = null, pin2 = null, zoom = 1, parH = 0.6, wngH = ''; // cur：見ている階（-1 はチラシ全体）
     const M = 910, fl = () => F[cur], close = () => { ov.remove(); document.removeEventListener('keydown', onKey, true); };
     const onKey = (e) => { if (ov.hidden) return; if (e.key === 'Escape' && drag) { drag = null; draw(); } if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.stopImmediatePropagation(); undo(); } }; document.addEventListener('keydown', onKey, true);
     /** 変える前の状態を覚える（「1つ戻す」用。画像はそのまま使い回す） */
-    const mark = () => { hist.push({ F: F.map((f) => ({ ...f, st: f.st.map((p) => ({ ...p })), walls: f.walls.slice(), ops: f.ops.slice(), add: f.add.slice(), del: f.del.slice(), gar: f.gar.slice(), bal: f.bal.slice(), par: f.par.slice() })), cur, tool, up, upPts: upPts.slice(), road: road && { ...road }, pin, pin2 }); if (hist.length > 200) hist.shift(); };
+    const mark = () => { hist.push({ F: F.map((f) => ({ ...f, st: f.st.map((p) => ({ ...p })), walls: f.walls.slice(), ops: f.ops.slice(), add: f.add.slice(), del: f.del.slice(), gar: f.gar.slice(), bal: f.bal.slice(), par: f.par.slice(), wng: f.wng.slice() })), cur, tool, up, upPts: upPts.slice(), road: road && { ...road }, pin, pin2 }); if (hist.length > 200) hist.shift(); };
     const undo = () => { const h = hist.pop(); if (!h) return; F.splice(0, F.length, ...h.F); ({ cur, tool, up, upPts, road, pin, pin2 } = h); drag = null; panel(); draw(); };
     const img = () => (cur < 0 ? page : fl().cv);
     /** 囲んだ範囲を1つの階として切り出す */
@@ -1010,7 +1010,7 @@ export function initFeatures(C) {
       mark();
       const c = el('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(page, x, y, w, h, 0, 0, w, h);
       const px = g.getImageData(0, 0, w, h).data, d = new Uint8Array(w * h); for (let i = 0; i < d.length; i++) d[i] = (px[4 * i] * 299 + px[4 * i + 1] * 587 + px[4 * i + 2] * 114) / 1000;
-      F.push({ box: [x, y, w, h], cv: c, g: { w, h, d }, st: [], n: 1, ref: null, k: 1, snap: true, area: '', walls: [], ops: [], add: [], del: [], gar: [], bal: [], par: [], res: null });
+      F.push({ box: [x, y, w, h], cv: c, g: { w, h, d }, st: [], n: 1, ref: null, k: 1, snap: true, area: '', walls: [], ops: [], add: [], del: [], gar: [], bal: [], par: [], wng: [], res: null });
     }
     /** ガレージの四角の辺（0 上・1 右・2 下・3 左。図面の向き）の両端 */
     const gSide = (r, k) => { const x0 = Math.min(r[0][0], r[1][0]), x1 = Math.max(r[0][0], r[1][0]), y0 = Math.min(r[0][1], r[1][1]), y1 = Math.max(r[0][1], r[1][1]); return [[[x0, y0], [x1, y0]], [[x1, y0], [x1, y1]], [[x1, y1], [x0, y1]], [[x0, y1], [x0, y0]]][k] || null; };
@@ -1044,6 +1044,7 @@ export function initFeatures(C) {
           const m = masuPx(f); for (const w of f.res.wins) { const p = f.res.ring[w.edge], q = f.res.ring[(w.edge + 1) % f.res.ring.length], hz = p[1] === q[1], h = w.w / M / 2, c = toP(f, [w.x, w.y]); line(hz ? [c[0] - h * m, c[1]] : [c[0], c[1] - h * m], hz ? [c[0] + h * m, c[1]] : [c[0], c[1] + h * m], '#e08a00', 9); text(String(w.w), [c[0] * k + (hz ? -14 : 8), c[1] * k + (hz ? -8 : 5)], '#b45f00'); }
         }
         for (const [list, col, name] of [[f.gar, '#5f6b7a', 'ガレージ'], [f.bal, '#1f8a5b', 'バルコニー'], [f.par, '#9a5b13', 'パラペット']]) for (const r of list) { const a = P(r[0]), b = P(r[1]); cx.fillStyle = col + '33'; cx.fillRect(a[0], a[1], b[0] - a[0], b[1] - a[1]); cx.strokeStyle = col; cx.lineWidth = 3; cx.strokeRect(a[0], a[1], b[0] - a[0], b[1] - a[1]); text(name + (list === f.par && r[2] ? ` ${r[2]}m` : ''), [Math.min(a[0], b[0]) + 5, Math.min(a[1], b[1]) + 17], col); if (list === f.gar && r[2] != null) { const s = gSide(r, r[2]); if (s) { line(s[0], s[1], '#e8590c', 7); text('入口', [(P(s[0])[0] + P(s[1])[0]) / 2 - 14, (P(s[0])[1] + P(s[1])[1]) / 2 - 8], '#e8590c'); } else text('（入口なし）', [Math.min(a[0], b[0]) + 5, Math.min(a[1], b[1]) + 35], col); } }
+        for (const w of f.wng) { line(w[0], w[1], '#b0306a', 6); text(`袖壁${w[2] ? ` ${w[2]}m` : ''}`, [P(w[1])[0] + 6, P(w[1])[1] - 6], '#b0306a'); }
         for (const w of f.walls) line(w[0], w[1], '#7a4fa0', 4);
         if (f.st.length === 2) line([f.st[0].x, f.st[0].y], [f.st[1].x, f.st[1].y], '#2f9e44', 4); for (const p of f.st) dot([p.x, p.y], '#2f9e44');
         if (f.ref) { const [x, y] = P([f.ref.x, f.ref.y]); cx.strokeStyle = '#c8102e'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(x - 11, y); cx.lineTo(x + 11, y); cx.moveTo(x, y - 11); cx.lineTo(x, y + 11); cx.stroke(); }
@@ -1061,8 +1062,8 @@ export function initFeatures(C) {
         mark(); if (tool === 'pin') { pin = p; tool = pin2 ? 'crop' : 'pin2'; } else { pin2 = p; tool = pin ? 'crop' : 'pin'; } road = null; panel(); draw(); return;
       }
       if (tool === 'north') { mark(); if (upPts.length === 2) upPts = []; upPts.push(p); if (upPts.length === 2) { const a = (Math.atan2(upPts[1][0] - upPts[0][0], upPts[0][1] - upPts[1][1]) * 180) / Math.PI; up = Math.round((360 - a) % 360); road = null; tool = 'crop'; } panel(); draw(); return; }
-      if (['gar', 'bal', 'par'].includes(tool) && !fl()?.res?.ring) return;
-      if (['crop', 'plus', 'minus', 'wall', 'win', 'road', 'gar', 'bal', 'par'].includes(tool)) { drag = { a: p, b: p }; cv.setPointerCapture(e.pointerId); return; }
+      if (['gar', 'bal', 'par', 'wng'].includes(tool) && !fl()?.res?.ring) return;
+      if (['crop', 'plus', 'minus', 'wall', 'win', 'road', 'gar', 'bal', 'par', 'wng'].includes(tool)) { drag = { a: p, b: p }; cv.setPointerCapture(e.pointerId); return; }
       const f = fl(); if (!f) return; if (tool === 'stair' || tool === 'ref') mark();
       if (tool === 'stair') { const s = snapWall(f.g, p[0], p[1], snapR(f)); if (f.st.length === 2) { f.st = []; f.k = 1; } f.st.push(s); if (f.st.length === 2) { const [a, b] = f.st; if (Math.abs(a.x - b.x) > Math.abs(a.y - b.y)) b.y = a.y; else b.x = a.x; tool = f.ref ? 'view' : 'ref'; if (f.ref) read(f); } }
       else if (tool === 'ref') { const s = snapWall(f.g, p[0], p[1], snapR(f)); f.ref = { x: s.x, y: s.y }; tool = 'view'; read(f); }
@@ -1071,7 +1072,7 @@ export function initFeatures(C) {
         let best = null; f.gar.forEach((r, gi) => { for (let k = 0; k < 4; k++) { const [a, b] = gSide(r, k), L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / L2)), d = Math.hypot(p[0] - a[0] - (b[0] - a[0]) * t, p[1] - a[1] - (b[1] - a[1]) * t); if (!best || d < best.d) best = { d, gi, k }; } });
         if (best && best.d < masuPx(f) * 1.2) { mark(); const r = f.gar[best.gi]; f.gar = f.gar.map((x, j) => (j === best.gi ? [r[0], r[1], r[2] === best.k ? -1 : best.k] : x)); }
       }
-      else if (tool === 'xdel') { const inR = (r) => p[0] >= Math.min(r[0][0], r[1][0]) && p[0] <= Math.max(r[0][0], r[1][0]) && p[1] >= Math.min(r[0][1], r[1][1]) && p[1] <= Math.max(r[0][1], r[1][1]); for (const k of ['par', 'bal', 'gar']) { const i = f[k].findIndex(inR); if (i >= 0) { mark(); f[k] = f[k].filter((_, j) => j !== i); break; } } }
+      else if (tool === 'xdel') { const inR = (r) => p[0] >= Math.min(r[0][0], r[1][0]) && p[0] <= Math.max(r[0][0], r[1][0]) && p[1] >= Math.min(r[0][1], r[1][1]) && p[1] <= Math.max(r[0][1], r[1][1]); const wi = f.wng.findIndex((w) => { const L2 = (w[1][0] - w[0][0]) ** 2 + (w[1][1] - w[0][1]) ** 2 || 1, t = Math.max(0, Math.min(1, ((p[0] - w[0][0]) * (w[1][0] - w[0][0]) + (p[1] - w[0][1]) * (w[1][1] - w[0][1])) / L2)); return Math.hypot(p[0] - w[0][0] - (w[1][0] - w[0][0]) * t, p[1] - w[0][1] - (w[1][1] - w[0][1]) * t) < masuPx(f) * 0.4; }); if (wi >= 0) { mark(); f.wng = f.wng.filter((_, j) => j !== wi); } else for (const k of ['par', 'bal', 'gar']) { const i = f[k].findIndex(inR); if (i >= 0) { mark(); f[k] = f[k].filter((_, j) => j !== i); break; } } }
       panel(); draw();
     });
     cv.addEventListener('pointermove', (e) => { if (drag) { drag.b = at(e); draw(); } });
@@ -1079,6 +1080,7 @@ export function initFeatures(C) {
       if (!drag) return; const { a } = drag, b = at(e), f = fl(); drag = null;
       if (tool === 'crop') { if (cur < 0 && F.length < 5) addFloor(a, b); }
       else if (tool === 'road') { if (Math.hypot(a[0] - b[0], a[1] - b[1]) > 40) { mark(); road = { a, b, side: null }; tool = 'side'; } }
+      else if (f && tool === 'wng') { if (Math.hypot(a[0] - b[0], a[1] - b[1]) > 6 && f.res?.ring) { if (!lineOnWall(f.res.ring, toM(f, a), toM(f, b))) toast('青い線（外周）の壁から外へ向けて、線を引いてください'); else { mark(); f.wng.push([a, b, wngH === '' ? null : Number(wngH)]); } } }
       else if (f && ['gar', 'bal', 'par'].includes(tool)) {
         if (Math.abs(a[0] - b[0]) > 6 && Math.abs(a[1] - b[1]) > 6 && f.res?.ring) {
           if (tool === 'gar') { if (!pointInRing(...toM(f, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]), f.res.ring)) toast('青い線（外周）の外にある車庫は、すでに部屋の外として計算しています（上の階がかぶる部分は「張り出した床」になります）。入力はいりません'); else { mark(); f.gar.push([a, b]); } }
@@ -1104,7 +1106,7 @@ export function initFeatures(C) {
         if (up != null && !(pin && pin2)) hint(`向き：図面の上が${dirName(up)}（${up}°・方位記号から）`);
         row(bt('方位記号から決める（おおよそ）', () => { tool = 'north'; upPts = []; panel(); draw(); }, `mini${tool === 'north' ? ' on' : ''}`));
       } else {
-        const todo = { stair: f.st.length === 1 ? '階段の幅の、もう片方の壁をクリックしてください。' : '① 階段の幅を決めます。階段の片方の壁をクリックしてください。', ref: '② 階を重ねる目印の角をクリックしてください（全部の階で同じ位置にある、階段の角など）。', view: '青い線が外周、オレンジが窓・ドア（横幅mm）です。違うところは下のボタンで直します。', plus: '外周に足す範囲を、ドラッグして四角で囲んでください。', minus: '外周から引く範囲を、ドラッグして四角で囲んでください。', wall: '途切れている外壁の上を、端から端までドラッグしてください。', win: '窓を足す所を、窓の幅だけ壁に沿ってドラッグしてください。', del: '消す窓・ドアをクリックしてください。', gar: 'ビルトインガレージの範囲を、ドラッグして四角で囲んでください（青い線の内側。壁に沿わせます）。L字のガレージは、四角を2つ並べて囲みます。', bal: 'バルコニーを、ドラッグして四角で囲んでください（青い線の外側で、壁に接するように）。', par: 'パラペット（屋上の立ち上がりの壁）で囲む範囲を、ドラッグして四角で囲んでください（この階の青い線の外側で、壁に接するように）。', xdel: '消すガレージ・バルコニー・パラペットの四角をクリックしてください。', gopen: 'ガレージの入口（車が出入りする側）の辺をクリックしてください。同じ辺をもう一度クリックすると「入口なし」になります。' }[tool]; hint(todo, 'fpr-do');
+        const todo = { stair: f.st.length === 1 ? '階段の幅の、もう片方の壁をクリックしてください。' : '① 階段の幅を決めます。階段の片方の壁をクリックしてください。', ref: '② 階を重ねる目印の角をクリックしてください（全部の階で同じ位置にある、階段の角など）。', view: '青い線が外周、オレンジが窓・ドア（横幅mm）です。違うところは下のボタンで直します。', plus: '外周に足す範囲を、ドラッグして四角で囲んでください。', minus: '外周から引く範囲を、ドラッグして四角で囲んでください。', wall: '途切れている外壁の上を、端から端までドラッグしてください。', win: '窓を足す所を、窓の幅だけ壁に沿ってドラッグしてください。', del: '消す窓・ドアをクリックしてください。', gar: 'ビルトインガレージの範囲を、ドラッグして四角で囲んでください（青い線の内側。壁に沿わせます）。L字のガレージは、四角を2つ並べて囲みます。', bal: 'バルコニーを、ドラッグして四角で囲んでください（青い線の外側で、壁に接するように）。', par: 'パラペット（屋上の立ち上がりの壁）で囲む範囲を、ドラッグして四角で囲んでください（この階の青い線の外側で、壁に接するように）。', xdel: '消すガレージ・バルコニー・パラペットの四角、または袖壁の線をクリックしてください。', wng: '袖壁を付ける所で、青い線（外周）の壁から外へ、袖壁の長さだけドラッグして線を引いてください（車庫の横の壁など）。', gopen: 'ガレージの入口（車が出入りする側）の辺をクリックしてください。同じ辺をもう一度クリックすると「入口なし」になります。' }[tool]; hint(todo, 'fpr-do');
         const nm = el('select'); for (const v of [0.5, 1, 1.5, 2, 2.5, 3]) { const o = el('option', null, `${v}マス（${v * M}mm）`); o.value = v; nm.append(o); } nm.value = f.n; nm.addEventListener('change', () => { mark(); f.n = Number(nm.value); f.k = 1; read(f); panel(); draw(); });
         const tb = (t, k) => bt(t, () => { tool = k; panel(); draw(); }, `mini${tool === k ? ' on' : ''}`), l = el('label', 'inline', 'クリックした幅 '); l.append(nm);
         row(tb('① 階段の幅', 'stair'), l); row(tb('② 重ねる目印', 'ref'));
@@ -1121,8 +1123,9 @@ export function initFeatures(C) {
           side.append(el('b', null, '外周を直す')); row(tb('足す', 'plus'), tb('引く', 'minus'), tb('壁を描き足す', 'wall'));
           side.append(el('b', null, `窓・ドア（${f.res?.wins.length || 0}か所）`)); row(tb('足す', 'win'), tb('消す', 'del'));
           if (f.res?.ring) {
-            side.append(el('b', null, `${cur === 0 ? 'ガレージ・' : ''}バルコニー・パラペット（${f.gar.length + f.bal.length + f.par.length}か所）`));
-            row(...(cur === 0 ? [tb('ガレージ', 'gar')] : []), tb('バルコニー', 'bal'), tb('パラペット', 'par'), tb('消す', 'xdel'));
+            side.append(el('b', null, `${cur === 0 ? 'ガレージ・' : ''}バルコニー・パラペット・袖壁（${f.gar.length + f.bal.length + f.par.length + f.wng.length}か所）`));
+            row(...(cur === 0 ? [tb('ガレージ', 'gar')] : []), tb('バルコニー', 'bal'), tb('パラペット', 'par'), tb('袖壁', 'wng'), tb('消す', 'xdel'));
+            if (tool === 'wng') { const wh = el('input'); wh.type = 'number'; wh.step = '0.05'; wh.min = '0.3'; wh.max = '10'; wh.style.width = '5em'; wh.value = wngH; wh.placeholder = '自動'; wh.addEventListener('change', () => { const v = Number(wh.value); if (wh.value === '' || (v >= 0.3 && v <= 10)) wngH = wh.value; else wh.value = wngH; }); const lw = el('label', 'inline', '袖壁の高さ '); lw.append(wh, 'm'); row(lw); hint(`空欄なら、その階の高さいっぱい（${cur === 0 ? '地面から2階の床まで' : 'その階の床から上の階の床まで'}）にします。厚さは15cmです。`); }
             if (cur === 0 && f.gar.length) { row(tb('ガレージの入口を決める', 'gopen')); hint('入口を決めないときは、外に面したいちばん長い壁を入口にします。ガレージと部屋の間の壁と、ガレージの上の床（天井）は、外皮として計算します。'); }
             if (tool === 'par') { const ph = el('input'); ph.type = 'number'; ph.step = '0.05'; ph.min = '0.1'; ph.max = '3'; ph.style.width = '5em'; ph.value = parH; ph.addEventListener('change', () => { const v = Number(ph.value); if (v >= 0.1 && v <= 3) parH = v; else ph.value = parH; }); const lp = el('label', 'inline', 'パラペットの高さ '); lp.append(ph, 'm'); row(lp); }
             if (cur === 0 && !f.gar.length) hint('青い線（外周）の中にビルトインガレージがあるときは、「ガレージ」で範囲を囲んでください（冷暖房負荷の計算で、部屋から外します）。青い線の外にある車庫は、入力はいりません。');
@@ -1155,6 +1158,7 @@ export function initFeatures(C) {
         return { ring: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map((p) => p.map(mm)), ...(op != null ? { open: op } : {}) };
       }).filter((g) => Math.abs((g.ring[1][0] - g.ring[0][0]) * (g.ring[2][1] - g.ring[1][1])) > 250000),
       ...Object.fromEntries([['balconies', 'bal'], ['parapets', 'par']].map(([key, k]) => [key, F.flatMap((f, i) => (f[k] || []).map((r) => { const o = boxOnWall(f.res.ring, fM(f, r[0]), fM(f, r[1])); return o && { f: i, x: mm(o.x), y: mm(o.y), w: Math.round(o.w * 91) * 10, d: Math.round(o.d * 91) * 10, ...(k === 'par' ? { h: r[2] || 0.6 } : {}) }; }).filter(Boolean))])),
+      wings: F.flatMap((f, i) => (f.wng || []).map((w) => { const o = lineOnWall(f.res.ring, fM(f, w[0]), fM(f, w[1])); return o && { f: i, x: mm(o.x), y: mm(o.y), d: Math.round(o.d * 91) * 10, ...(w[2] ? { h: w[2] } : {}) }; }).filter(Boolean)),
       windows: F.flatMap((f, i) => f.res.wins.map((w) => { const r = f.res.ring, p = r[w.edge], q = r[(w.edge + 1) % r.length], ar = r.reduce((t, a, k) => { const b = r[(k + 1) % r.length]; return t + a[0] * b[1] - b[0] * a[1]; }, 0), sg = ar > 0 ? 1 : -1, ex = q[0] - p[0], ey = q[1] - p[1], dn = ['上', '右', '下', '左'][Math.round((((Math.atan2(sg * ey, sg * ex) * 180) / Math.PI) + 360) % 360 / 90) % 4], key = `${i}${dn}`; cnt[key] = (cnt[key] || 0) + 1; return { f: i, x: mm(w.x), y: mm(w.y), w: w.w, t: w.w >= 1500 ? 'haki' : w.w >= 600 ? 'koshi' : 'tate', name: `図面の${dn}側の窓${cnt[key]}`, auto: true }; })) };
   }
   /** 読み込んだ間取りの確認と、窓の高さの入力欄 */
@@ -1266,7 +1270,7 @@ export function initFeatures(C) {
     const tg = el('input'), tgL = el('label', 'check'); tg.type = 'checkbox'; tg.checked = true; tgL.append(tg, ' 対象物件の地点（赤い印）も建物の場所に移す');
     let cpS = null; if (src) { cpS = el('input'); cpS.type = 'checkbox'; cpS.checked = true; cpS.addEventListener('change', () => { cpS.touched = true; }); }
     at.addEventListener('change', showUp); row(upT, pick); box.append(tgL);
-    const bal = el('input'); bal.type = 'checkbox'; bal.checked = true; if (P.balconies.length + P.parapets.length) { const l = el('label', 'check'); l.append(bal, ` ${[P.balconies.length && `バルコニー（${P.balconies.length}か所・手すり1.1m）`, P.parapets.length && `パラペット（${P.parapets.length}か所）`].filter(Boolean).join('・')}も入れる`); box.append(l); }
+    const bal = el('input'); bal.type = 'checkbox'; bal.checked = true; if (P.balconies.length + P.parapets.length + P.wings.length) { const l = el('label', 'check'); l.append(bal, ` ${[P.balconies.length && `バルコニー（${P.balconies.length}か所・手すり1.1m）`, P.parapets.length && `パラペット（${P.parapets.length}か所）`, P.wings.length && `袖壁（${P.wings.length}か所）`].filter(Boolean).join('・')}も入れる`); box.append(l); }
     if (P.garages.length) box.append(el('div', 'heat-sub', `ビルトインガレージ：${P.garages.length}か所（冷暖房負荷の計算で、部屋から外します。シャッターの向きなどは、配置のあと「選択した建物」の「ビルトインガレージ・ポーチ」で直せます）`));
     if (src) { const l = el('label', 'check'); l.append(cpS, ` 「${src.name}」の設定を写す（周りの建物の修正・断熱・A3資料の入力）。別の物件ならチェックを外します`); box.append(l, el('div', 'heat-sub', `「${src.name}」はそのまま残ります。`)); }
     showUp();
@@ -1324,7 +1328,7 @@ export function initFeatures(C) {
     const scope = (cur) => { const r = {}; if (src) for (const [id, list] of Object.entries(cur || {})) if (!plans.has(id)) r[idMap[id] || id] = cp(list); return r; };
     const ws = scope(S.windows), as = scope(S.attach);
     ws[a.id] = o.wins.map((w) => { const g = wallAt(rings[w.f], T([w.x, w.y])); const dn = dirName(g.az), ck = `${w.f}${dn}`; if (w.auto) cnt[ck] = (cnt[ck] || 0) + 1; return { id: uid('w'), name: w.auto ? `${dn}の窓${cnt[ck]}` : w.name, t: w.t, h: Math.round((o.a1 + o.h * w.f + w.top - w.wh / 2) * 1000) / 1000, az: Math.round(g.az), pos: g.pos, edge: g.edge, ww: w.ww, wh: w.wh, flv: 2 }; });
-    if (o.bal && P.balconies.length + P.parapets.length) as[a.id] = [...P.balconies.map((b) => ({ ...b, kind: 'balcony' })), ...P.parapets.map((b) => ({ ...b, kind: 'parapet' }))].map((b) => { const g = wallAt(rings[b.f], T([b.x, b.y])); return { id: uid('at'), kind: b.kind, az: Math.round(g.az), edge: g.edge, pos: g.pos, w: b.w / 1000, d: b.d / 1000, z: Math.round((o.a1 + o.h * b.f) * 1000) / 1000, zfix: 1, ...(b.kind === 'balcony' ? { rail: 1.1 } : { h: b.h }) }; });
+    if (o.bal && P.balconies.length + P.parapets.length + P.wings.length) as[a.id] = [...P.balconies.map((b) => ({ ...b, kind: 'balcony' })), ...P.parapets.map((b) => ({ ...b, kind: 'parapet' })), ...P.wings.map((b) => ({ ...b, kind: 'wing' }))].map((b) => { const g = wallAt(rings[b.f], T([b.x, b.y])), z = Math.round((o.a1 + o.h * b.f) * 1000) / 1000; return b.kind === 'wing' ? { id: uid('at'), kind: 'wing', az: Math.round(g.az), edge: g.edge, pos: g.pos, w: 0.15, d: b.d / 1000, z: b.f === 0 ? 0 : z, zfix: 1, h: b.h ?? (b.f === 0 ? h1 : o.h) } : { id: uid('at'), kind: b.kind, az: Math.round(g.az), edge: g.edge, pos: g.pos, w: b.w / 1000, d: b.d / 1000, z, zfix: 1, ...(b.kind === 'balcony' ? { rail: 1.1 } : { h: b.h }) }; });
     WS.all().scopes[sc.id] = ws; AS.all().scopes[sc.id] = as;
     if (src) { const a3 = a3Get(); if (a3) { const all = a3All(); all[`${a3Loc()}|${sc.id}`] = cp(a3); save('fujiya-sunlight-a3', all); } }
     { const pb = (src?.added || []).find((q) => !q.ex), lc = pb && loadStore[pb.id]; if (lc) { loadStore[a.id] = cp(lc); save(LOAD_KEY, loadStore); } } // 冷暖房負荷の設定（建売仕様・断熱等級・C値など）も今の計画建物から写す（写さないと仕様の初期値が入り、A3資料の長期優良住宅などの設定まで戻ってしまう）
@@ -3339,7 +3343,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=368`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=369`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3352,7 +3356,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=368`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=369`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -4346,7 +4350,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=368`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=369`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
