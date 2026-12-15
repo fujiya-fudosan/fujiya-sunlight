@@ -394,9 +394,9 @@ function convexHullRef(pts) {
   const q = { perim: 36, eave: 6, floors: 3, wall: 180, roof: 60, sloped: true, bal: 3.6, lowerRoof: 0, winPerim: 50, corner: 36 };
   const m = computeMoney({ kind: 'custom', q, landVal: 28e6, bldVal: 14e6, newRed: 5, fire: 45000, elec: 49600, fireAmt: 28e6, struct: 'ro', seismic: 'g3', buy: [] });
   check('A3 外装1回あたり（見本と同じ）', m.pack === 2299924, m.pack); // 防護管・目隠しボードの初期値を0円にした（以前の見本は各3万円で2365924）
-  check('A3 新築は15年目に塗装・30年目に更新（更新後は金属の20年周期なので45年目の塗装はない）', JSON.stringify(m.ev.map((e) => e.y)) === '[15,30]');
+  check('A3 新築は15年目に塗装・30年目に更新・50年目に塗装（更新後は金属の20年周期）', JSON.stringify(m.ev.map((e) => e.y)) === '[15,30,50]', m.ev.map((e) => e.y).join());
   const u = computeMoney({ kind: 'used', age0: 18, lastPaint: 0, lastRoof: 0, lastWater: 10, q, landVal: 0, bldVal: 0, fire: 0, elec: 0, buy: [] });
-  check('A3 中古の時期を過ぎた修繕は1年目', u.ev[0].y === 1 && u.soon === u.ev[0].cost + u.equip.reduce((t, q2) => t + (q2.ys[0] === 1 ? q2.amt : 0), 0) && JSON.stringify(u.wy) === '[7,22]', JSON.stringify(u.ev));
+  check('A3 中古の時期を過ぎた修繕は1年目', u.ev[0].y === 1 && u.soon === u.ev[0].cost + u.equip.reduce((t, q2) => t + (q2.ys[0] === 1 ? q2.amt : 0), 0) && JSON.stringify(u.wy) === '[7,22,37]', JSON.stringify(u.ev));
   check('A3 外壁12年・屋根（ガルバ）30年で更新は別の回', JSON.stringify(exteriorPlan(0, { w: 0, r: 0 }, { w: 'nuri', r: 'galva' }, { hasRoof: true }, 35).map((e) => [e.y, e.w, e.r])) === JSON.stringify([[12, 'paint', null], [24, 'paint', null], [30, null, 'renew']]));
   { const f = (w, o = {}) => JSON.stringify(exteriorPlan(0, { w: 0, r: 0 }, { w, r: 'galva' }, { hasRoof: true, ...o }).map((e) => [e.y, e.w, e.r]));
     check('A3 親水コート16mm：15年・25年に塗装、30年に更新', f('sinsui16') === JSON.stringify([[15, 'paint', null], [25, 'paint', null], [30, 'renew', 'renew'], [50, 'paint', null]]), f('sinsui16'));
@@ -408,8 +408,8 @@ function convexHullRef(pts) {
   check('A3 周期を12年にしても更新は築30年（前倒ししない）', JSON.stringify(exteriorPlan(0, { w: 0, r: 0 }, { w: 'siding', r: 'slate' }, { hasRoof: true, cW: 12, cR: 12 }).map((e) => [e.y, e.w, e.r])) === JSON.stringify([[12, 'paint', 'paint'], [30, 'renew', 'renew'], [50, 'paint', null]]));
   check('A3 塗装が大きく遅れている中古は、更新を待たずに塗装', exteriorPlan(17, { w: 0, r: 0 }, { w: 'siding', r: 'slate' }, { hasRoof: true })[0].w === 'paint');
   { const qk = { perim: 30, eave: 6, floors: 2, wall: 150, roof: 60, sloped: true, bal: 0, winPerim: 40, corner: 20 }; const mk = computeMoney({ kind: 'custom', q: qk, opt: { wallMat: 'metal', roofMat: 'galva' }, landVal: 0, bldVal: 0, fire: 0, elec: 0, buy: [] });
-    { const mh = computeMoney({ kind: 'custom', noAnt: true, q: qk, opt: {}, landVal: 0, bldVal: 0, fire: 0, elec: 0, buy: [] }), ah = mh.equip.find((e) => e.k === 'ant'); check('A3 ホウ酸処理は防蟻の再処理0円', ah.ys.length === 0 && ah.amt === 0 && mh.R === mk.R - 150000 * 8 + (mh.ev.reduce((t, e) => t + e.cost, 0) - mk.ev.reduce((t, e) => t + e.cost, 0))); }
-    check('A3 防蟻処理は5年ごと（新築50年・建て替え5年以内は入れない）', JSON.stringify(mk.equip.find((e) => e.k === 'ant').ys) === '[5,10,15,20,25,30,35,40]' && mk.equip.find((e) => e.k === 'ant').amt === 150000);
+    { const mh = computeMoney({ kind: 'custom', noAnt: true, q: qk, opt: {}, landVal: 0, bldVal: 0, fire: 0, elec: 0, buy: [] }), ah = mh.equip.find((e) => e.k === 'ant'); check('A3 ホウ酸処理は防蟻の再処理0円', ah.ys.length === 0 && ah.amt === 0 && mh.R === mk.R - 150000 * 10 + (mh.ev.reduce((t, e) => t + e.cost, 0) - mk.ev.reduce((t, e) => t + e.cost, 0))); }
+    check('A3 防蟻処理は5年ごと（50年目まで）', JSON.stringify(mk.equip.find((e) => e.k === 'ant').ys) === '[5,10,15,20,25,30,35,40,45,50]' && mk.equip.find((e) => e.k === 'ant').amt === 150000);
     check('A3 金属サイディングのシーリングは窓まわりだけ', mk.items.find((x) => x.name === 'シーリング打替え').qty === 40); }
   check('A3 中古築30年は購入後すぐ更新', computeMoney({ kind: 'used', age0: 30, lastPaint: 15, lastRoof: 15, q, landVal: 0, bldVal: 0, fire: 0, elec: 0, buy: [] }).ev[0].w === 'renew');
   check('A3 外壁15年・屋根15年は一緒', exteriorPlan(0, { w: 0, r: 0 }, { w: 'siding', r: 'slate' }, { hasRoof: true, renew: false }).every((e) => e.w && e.r));
@@ -427,21 +427,21 @@ function convexHullRef(pts) {
     const q = { perim: 30, eave: 6, floors: 2, wall: 150, roof: 60, sloped: true, bal: 5, winPerim: 40, corner: 20 };
     const m = A3.computeMoney({ kind: 'new', q, fa: 100, landArea: 80, rosenka: 400000, loan: { amount: 40e6, rate: 1.5, years: 60, cat: 'zeh' }, buy: [] });
     check('A3 ローン 60年でも総計が数字', Number.isFinite(m.total) && Number.isFinite(m.LN), m.total);
-    // 建て替えの目安の何年前まで修繕・交換を入れるかは REBUILD_GAP（5年）。資料の注記も同じ年数で書く
-    const u = A3.computeMoney({ kind: 'used', age0: 30, rebuildAge: 50, lastPaint: 25, lastWet: 25, lastWater: 25, q, buy: [] });
-    check('A3 設備の交換は建て替えの5年前より前まで', u.equip.every((e) => e.ys.every((y) => 50 - (30 + y) > A3.REBUILD_GAP)) && u.equip.some((e) => e.ys.includes(10)));
-    // グラフと表は75年まで。合計は35年・50年・75年。建て替える家（目安が75年より手前）は75年の合計を出さない
-    { const m75 = A3.computeMoney({ kind: 'custom', rebuildAge: 75, q, fa: 100, landArea: 80, rosenka: 400000, fire: 45000, elec: 50000, opt: { wallMat: 'swiss', roofMat: 'galvaHi' }, buy: [] });
-      check('A3 長期優良（築75年）は75年まで計算', m75.Y === 75 && m75.live && m75.M === 50 && m75.cat.rep.length === 75 && m75.cum.every(Number.isFinite), m75.Y);
-      check('A3 75年：51年目以降の外装工事が入り、目安の5年前より後は入らない', m75.ev.some((e) => e.y > 50) && m75.ev.every((e) => 75 - e.y > A3.REBUILD_GAP), m75.ev.map((e) => e.y).join());
-      check('A3 75年：35年≦50年≦75年の総計', m75.total35 < m75.totalM && m75.totalM < m75.total && Math.abs(m75.totalM - m75.cum[49]) < 1, m75.totalM);
-      const u30 = A3.computeMoney({ kind: 'used', age0: 30, rebuildAge: 50, q, buy: [] });
-      check('A3 目安50年の家は75年までのグラフで、合計は50年まで', m.Y === 75 && !m.live && m.M === 50 && Math.abs(m.totalM - m.cum[49]) < 1 && u30.Y === 75 && !u30.live && u30.M === 50 && u30.rbY === 20);
-      const h75 = A3.buildA3Html({ wins: [], dayNames: [], monthly: Array.from({ length: 12 }, (_, k) => ({ mo: k + 1, cost: 0 })), loss: [], lossTot: 1, lossMax: 1, envTotal: 1, ua: 0.5, buy: [], badges: [], q: { perim: 30, eave: 6, floors: 2 }, optNote: '', price: 32, perfLine: '', gradeName: '', fileTitle: 't', sub: '', staff: '', date: '' }, m);
-      check('A3 建て替える家は「50年の総計＋建替え費用」と「建て替え？」を出す', h75.includes('＋建替え費用<') && h75.includes('建て替え？（築50年）') && h75.includes('75年の計'));
-    }
+    // 修繕・交換は、建て替えの目安に関係なく、どの物件も50年目まで同じ条件で入れる
+    { const mk = (o) => A3.computeMoney({ q, fa: 100, landArea: 80, rosenka: 400000, fire: 45000, elec: 50000, buy: [], ...o });
+      const c50 = mk({ kind: 'custom', rebuildAge: 50 }), c75 = mk({ kind: 'custom', rebuildAge: 75 });
+      check('A3 建て替えの目安が築50年でも築75年でも、50年の総計は同じ', c50.total === c75.total && c50.total35 === c75.total35 && JSON.stringify(c50.rep) === JSON.stringify(c75.rep), `${c50.total} / ${c75.total}`);
+      check('A3 計算は50年まで・35年の総計より50年の総計が大きい', c75.Y === 50 && c75.cat.rep.length === 50 && c75.total35 < c75.total && Math.abs(c75.total - c75.cum[49]) < 1);
+      const u30 = mk({ kind: 'used', age0: 30, rebuildAge: 50, lastPaint: 25, lastWet: 25, lastWater: 25 });
+      check('A3 中古も50年目まで修繕・交換を入れる', u30.Y === 50 && u30.rbY === 20 && u30.ev.some((e) => e.y > 20) && u30.equip.every((e) => e.ys.some((y) => y > 20)), u30.ev.map((e) => e.y).join());
+      const base = { wins: [], dayNames: [], monthly: Array.from({ length: 12 }, (_, k) => ({ mo: k + 1, cost: 0 })), loss: [], lossTot: 1, lossMax: 1, envTotal: 1, ua: 0.5, buy: [], badges: [], q: { perim: 30, eave: 6, floors: 2 }, optNote: '', price: 32, perfLine: '', gradeName: '', fileTitle: 't', sub: '', staff: '', date: '' };
+      const h50 = A3.buildA3Html(base, c50), h75 = A3.buildA3Html({ ...base, badges: ['長期優良住宅'] }, c75), hu = A3.buildA3Html(base, u30), ho = A3.buildA3Html(base, mk({ kind: 'used', age0: 55, rebuildAge: 50 }));
+      check('A3 75年の計を出さない', [h50, h75, hu, ho].every((h) => !h.includes('75年の計') && !h.includes('75年で') && !h.includes('＋建替え費用') && h.includes('50年の計') && !/undefined|NaN/.test(h)));
+      check('A3 築50年が目安の家：グラフに線・文章で検討時期', h50.includes('建て替え？（築50年）') && h50.includes('築50年ごろ（購入後50年目）が建て替えの検討時期です。建替え費用は総計に含みません。') && hu.includes('購入後20年目') && hu.includes('住み続けた場合の金額'));
+      check('A3 長期優良：線は出さず、築75年は文章で', !h75.includes('建て替え？') && h75.includes('長期優良住宅のため、築75年が建て替えの目安です') && h75.includes('51年目以降は総計に含みません'));
+      check('A3 目安の築年数を過ぎた中古', ho.includes('目安（築50年）を過ぎています') && !ho.includes('建て替え？')); }
     const html = A3.buildA3Html({ wins: [], dayNames: [], monthly: Array.from({ length: 12 }, (_, k) => ({ mo: k + 1, cost: 0 })), loss: [], lossTot: 1, lossMax: 1, envTotal: 1, ua: 0.5, buy: [], badges: [], q: { perim: 30, eave: 6, floors: 2 }, optNote: '', price: '<img src=x onerror=alert(1)>', perfLine: '', gradeName: '', fileTitle: 't', sub: '', staff: '', date: '' }, m);
-    check('A3 注記の年数は計算と同じ', html.includes(`まで${A3.REBUILD_GAP}年以内と、`) && !html.includes('10年を切って'));
+    check('A3 注記の年数は計算と同じ', html.includes(`購入後${m.Y}年目までに時期が来るものをすべて入れています`));
     { const base = { wins: [], dayNames: [], monthly: Array.from({ length: 12 }, (_, k) => ({ mo: k + 1, cost: 0 })), loss: [], lossTot: 1, lossMax: 1, envTotal: 1, ua: 0.5, buy: [], badges: [], q: { perim: 30, eave: 6, floors: 2 }, optNote: '', price: 32, perfLine: '', gradeName: '', fileTitle: 't', sub: '', staff: '', date: '' };
       const h2 = A3.buildA3Html({ ...base, cond: { tH: 20, tC: 27, copH: 4, copC: 4, h1: 11, h2: 4, c1: 6, c2: 9 } }, m);
       check('A3 冷暖房費の前提（設定温度・COP・期間）を書く', h2.includes('設定温度は暖房20℃・冷房27℃') && h2.includes('COPは暖房4・冷房4') && h2.includes('暖房11〜4月・冷房6〜9月') && h2.includes('家全体を冷暖房'));
