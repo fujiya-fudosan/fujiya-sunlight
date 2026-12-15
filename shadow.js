@@ -733,3 +733,191 @@ export function wallAt(ringXY, [x, y]) {
   }
   return best;
 }
+
+// ---------- 間取り図（画像）の読み取り ----------
+const RS = 40; // 1マス（910mm）を何ピクセルにそろえて処理するか
+/** クリックした点の近くの壁の中心に合わせる。g：{ w, h, d（明るさ0〜255） }、r：探す範囲（px）。{ x, y, gray, okX, okY } */
+export function snapWall(g, x, y, r = 14) {
+  const at = (i, j) => (i < 0 || j < 0 || i >= g.w || j >= g.h ? 255 : g.d[j * g.w + i]);
+  const run = (horiz) => {
+    const c = Math.round(horiz ? x : y), o = Math.round(horiz ? y : x), best = { s: -1 };
+    for (const span of [[-r, r], [-r, 0], [0, r]]) { // 壁の角では片側だけに壁が続くことがある
+      const dark = []; for (let k = -2 * r; k <= 2 * r; k++) { let n = 0, m = 0; for (let t = span[0]; t <= span[1]; t++) { m++; if ((horiz ? at(c + k, o + t) : at(o + t, c + k)) < 170) n++; } dark.push(n / m); }
+      let s = null;
+      for (let k = 0; k <= dark.length; k++) {
+        const on = k < dark.length && dark[k] >= 0.72;
+        if (on && s == null) s = k;
+        if (!on && s != null) { const len = k - s, mid = (s + k - 1) / 2 - 2 * r, sc = (Math.abs(mid) <= r ? 10 : 0) - Math.abs(mid) / r; if (len >= 3 && len <= 2 * r && sc > best.s && Math.abs(mid) <= r) Object.assign(best, { s: sc, v: c + mid, len }); s = null; }
+      }
+    }
+    return best.s < 0 ? null : best;
+  };
+  const X = run(true), Y = run(false), nx = X ? X.v : x, ny = Y ? Y.v : y, v = [];
+  for (let t = -r; t <= r; t++) { if (X) v.push(at(Math.round(nx), Math.round(ny + t))); if (Y) v.push(at(Math.round(nx + t), Math.round(ny))); }
+  v.sort((a, b) => a - b);
+  return { x: nx, y: ny, okX: !!X, okY: !!Y, gray: v.length ? v[Math.floor(v.length * 0.3)] : null };
+}
+/** 1マス＝RS px にそろえた画像にする（縮小は平均、拡大は補間） */
+function resample(g, m, ox, oy) {
+  const k = RS / m, W = Math.ceil(g.w * k), H = Math.ceil(g.h * k), o = new Uint8Array(W * H), n = Math.max(1, Math.round(1 / k));
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    let t = 0;
+    for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) {
+      const x = Math.min(g.w - 1.001, Math.max(0, (i + (a + 0.5) / n) / k - 0.5)), y = Math.min(g.h - 1.001, Math.max(0, (j + (b + 0.5) / n) / k - 0.5)), x0 = x | 0, y0 = y | 0, fx = x - x0, fy = y - y0, p = y0 * g.w + x0, r = x0 + 1 < g.w ? 1 : 0, q = y0 + 1 < g.h ? g.w : 0;
+      t += (g.d[p] * (1 - fx) + g.d[p + r] * fx) * (1 - fy) + (g.d[p + q] * (1 - fx) + g.d[p + q + r] * fx) * fy;
+    }
+    o[j * W + i] = t / n / n;
+  }
+  return { W, H, d: o, k, ox: ox * k, oy: oy * k };
+}
+// 2値画像の収縮・膨張（横・縦の順に、長さ 2r+1 の窓）
+function morph(m, W, H, rx, ry, grow) {
+  const pass = (src, r, n1, n2, st1, st2) => { if (r <= 0) return src; const out = new Uint8Array(W * H);
+    for (let b = 0; b < n2; b++) { let c = 0; const at = (a) => (a < 0 || a >= n1 ? 0 : src[a * st1 + b * st2]);
+      for (let a = -r; a < r; a++) c += at(a);
+      for (let a = 0; a < n1; a++) { c += at(a + r); out[a * st1 + b * st2] = grow ? (c > 0 ? 1 : 0) : c === 2 * r + 1 ? 1 : 0; c -= at(a - r); } }
+    return out; };
+  return pass(pass(m, rx, W, H, 1, W), ry, H, W, W, 1);
+}
+const open2 = (m, W, H, rx, ry) => morph(morph(m, W, H, rx, ry, false), W, H, rx, ry, true);
+/** 壁（太い線）の画像。gray：壁の明るさ */
+export function wallMask(R, gray) {
+  const A = wallMask1(R, Math.min(185, gray + 45)); if (gray > 90) return A;
+  const B = wallMask1(R, gray + 85); // 黒い壁：透かし文字などで少し薄くなった所も拾う
+  for (const k of ['m', 'h', 'v', 'raw']) for (let i = 0; i < A[k].length; i++) if (B[k][i]) A[k][i] = 1;
+  return A;
+}
+function wallMask1(R, th) {
+  const { W, H, d } = R, m = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) m[i] = d[i] < th ? 1 : 0;
+  dropBackground(m, W, H);
+  const raw = m.slice();
+  const thick = open2(m, W, H, 8, 8); // 0.4マスより厚いものは壁ではない（影・塗りつぶし）
+  const t2 = morph(thick, W, H, 2, 2, true);
+  for (let i = 0; i < W * H; i++) if (t2[i]) m[i] = 0;
+  const a = open2(m, W, H, 1, 1); // 細い線（窓・家具）を除く
+  const h = open2(a, W, H, 5, 0), v = open2(a, W, H, 0, 5), o = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) o[i] = h[i] || v[i] ? 1 : 0;
+  return { m: o, raw, h: open2(a, W, H, 5, 1), v: open2(a, W, H, 1, 5) };
+}
+/** 手で描き足した壁（画像の座標の2点。縦か横） */
+function addWalls(R, M, walls) {
+  for (const [a, b] of walls || []) {
+    const hz = Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1]), k = R.k, c = Math.round((hz ? (a[1] + b[1]) : (a[0] + b[0])) / 2 * k), s = Math.round(Math.min(hz ? a[0] : a[1], hz ? b[0] : b[1]) * k), e = Math.round(Math.max(hz ? a[0] : a[1], hz ? b[0] : b[1]) * k);
+    for (let t = Math.max(0, s - 3); t <= e + 3; t++) for (let u = c - 3; u <= c + 3; u++) { const i = hz ? t : u, j = hz ? u : t; if (i >= 0 && j >= 0 && i < R.W && j < R.H) { const p = j * R.W + i; M.m[p] = 1; M[hz ? 'h' : 'v'][p] = 1; } }
+  }
+}
+/** 外周の壁の切れ目（窓・ドア）。ring：マス数の外周。返り値 [{ x, y（中心・マス）, w（幅 mm）, edge }] */
+export function readOpenings(o, ring) {
+  const { R, M } = o, { W, H } = R, out = [], n = ring.length;
+  for (let e = 0; e < n; e++) {
+    const p = ring[e], q = ring[(e + 1) % n], hz = p[1] === q[1], A = hz ? [p[0], q[0]] : [p[1], q[1]], a = Math.min(...A) * RS + (hz ? R.ox : R.oy), b = Math.max(...A) * RS + (hz ? R.ox : R.oy), c0 = (hz ? p[1] : p[0]) * RS + (hz ? R.oy : R.ox);
+    // 寸法をそろえた外周は実際の壁と少しずれるので、いちばん長く壁が続く通りに寄せて読む
+    let c = c0, bc = -1; for (let u = -14; u <= 14; u++) { let n1 = 0; for (let t = Math.ceil(a); t <= b; t++) for (const v of [-2, 0, 2]) { const i = Math.round(hz ? t : c0 + u + v), j = Math.round(hz ? c0 + u + v : t); if (i >= 0 && j >= 0 && i < W && j < H && M.m[j * W + i]) n1++; } if (n1 - Math.abs(u) * 0.5 > bc) { bc = n1 - Math.abs(u) * 0.5; c = c0 + u; } }
+    // 壁を横切る方向に、壁の厚さぶん続けて暗ければ壁、細い線だけなら窓・開口
+    const L0 = Math.ceil(a), L1 = Math.floor(b), on = [];
+    for (let t = L0; t <= L1; t++) { let run = 0, best = 0; for (let u = -5; u <= 5; u++) { const i = Math.round(hz ? t : c + u), j = Math.round(hz ? c + u : t), k = i >= 0 && j >= 0 && i < W && j < H && (M.raw[j * W + i] || M.m[j * W + i]); run = k ? run + 1 : 0; if (run > best) best = run; } on.push(best >= 5 ? 1 : 0); }
+    for (let i = 0, s = 0; i <= on.length; i++) if (i === on.length || on[i] !== on[s]) { if (on[s] && i - s <= 5 && s > 0 && i < on.length) for (let k = s; k < i; k++) on[k] = 0; s = i; } // 窓の中心の印などの細い線は壁とみなさない
+    for (let i = 0, s = null; i <= on.length; i++) {
+      const w = i < on.length && !on[i]; if (w && s == null) s = i;
+      if (!w && s != null) { const len = i - s; if (len >= 0.2 * RS && len <= 3.6 * RS && s > 0 && i < on.length) { const m = (L0 + (s + i - 1) / 2 - (hz ? R.ox : R.oy)) / RS; out.push({ x: hz ? m : p[0], y: hz ? p[1] : m, w: Math.round((len / RS) * 91) * 10, edge: e }); } s = null; }
+    }
+  }
+  return out;
+}
+/** 枠の2辺以上に長くふれているかたまりは（バルコニーの線が枠にかかるだけなら残す）、間取り図の背景とみなして消す */
+function dropBackground(m, W, H) {
+  const seen = new Uint8Array(W * H);
+  for (let s = 0; s < W * H; s++) {
+    if (!m[s] || seen[s]) continue;
+    const st = [s], all = []; let side = 0, touch = 0; seen[s] = 1;
+    while (st.length) { const p = st.pop(), i = p % W, j = (p / W) | 0; all.push(p); if (!i || !j || i === W - 1 || j === H - 1) touch++; if (i < 2) side |= 1; if (i > W - 3) side |= 2; if (j < 2) side |= 4; if (j > H - 3) side |= 8;
+      if (i + 1 < W && m[p + 1] && !seen[p + 1]) { seen[p + 1] = 1; st.push(p + 1); } if (i && m[p - 1] && !seen[p - 1]) { seen[p - 1] = 1; st.push(p - 1); }
+      if (p + W < W * H && m[p + W] && !seen[p + W]) { seen[p + W] = 1; st.push(p + W); } if (p >= W && m[p - W] && !seen[p - W]) { seen[p - W] = 1; st.push(p - W); } }
+    if (touch >= 0.25 * (W + H) && [1, 2, 4, 8].filter((b) => side & b).length >= 2) for (const p of all) m[p] = 0;
+  }
+}
+/** 外周を読み取る。返り値は { ring:[[x,y]]（基準点からのマス数）, mask } 読めなければ null */
+export function readOutline(g, o) {
+  const R = resample(g, o.masu, o.ref[0], o.ref[1]), { W, H } = R, M = wallMask(R, o.gray); addWalls(R, M, o.walls);
+  const f = M.m.slice(), G = Math.round(RS * (o.gap ?? 3));
+  // 壁の切れ目（窓・開口）を、同じ通りの壁どうしでつなぐ
+  for (let j = 0; j < H; j++) { let l = -1; for (let i = 0; i < W; i++) if (M.h[j * W + i]) { if (l >= 0 && i - l > 1 && i - l <= G) for (let k = l + 1; k < i; k++) f[j * W + k] = 1; l = i; } }
+  for (let i = 0; i < W; i++) { let l = -1; for (let j = 0; j < H; j++) if (M.v[j * W + i]) { if (l >= 0 && j - l > 1 && j - l <= G) for (let k = l + 1; k < j; k++) f[k * W + i] = 1; l = j; } }
+  // 窓やドアの細い線・透かし文字の下の壁：壁と壁の間に、暗い線がほぼ続いていればつなぐ
+  // 枠は壁の厚さだけ離れた2本線で描かれる。1本だけの線（ポーチの段など）ではつながない
+  const pair = (s1, e1, b, n2, st1, st2) => { for (let u = -9; u <= 9; u++) { if (Math.abs(u) < 3 || b + u < 1 || b + u >= n2 - 1) continue; let c = 0; for (let k = s1; k < e1; k++) { const p = k * st1 + (b + u) * st2; if (M.m[p] || M.raw[p] || M.raw[p - st2] || M.raw[p + st2]) c++; } if (c >= 0.85 * (e1 - s1)) return true; } return false; };
+  const line = (n1, n2, st1, st2) => { const L = Math.round(RS * 14);
+    for (let b = 1; b < n2 - 1; b++) { let l = -1, c = 0; for (let a1 = 0; a1 < n1; a1++) { const p = a1 * st1 + b * st2; if (M.m[p]) { const g0 = a1 - l - 1; if (l >= 0 && g0 > 0 && g0 <= L && c >= 0.9 * g0 && pair(l + 1, a1, b, n2, st1, st2)) for (let k = l + 1; k < a1; k++) f[k * st1 + b * st2] = 1; l = a1; c = 0; } else if (M.raw[p] || M.raw[p - st2] || M.raw[p + st2]) c++; } } };
+  line(W, H, 1, W); line(H, W, W, 1);
+  // 外側から塗りつぶし、残りを建物とみなす
+  const out = new Uint8Array(W * H), q = [];
+  const push = (i, j) => { if (i < 0 || j < 0 || i >= W || j >= H) return; const p = j * W + i; if (!out[p] && !f[p]) { out[p] = 1; q.push(p); } };
+  for (let i = 0; i < W; i++) { push(i, 0); push(i, H - 1); } for (let j = 0; j < H; j++) { push(0, j); push(W - 1, j); }
+  while (q.length) { const p = q.pop(), i = p % W, j = (p / W) | 0; push(i + 1, j); push(i - 1, j); push(i, j + 1); push(i, j - 1); }
+  let b = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) b[i] = out[i] ? 0 : 1;
+  b = open2(b, W, H, 9, 9); // 外へ出た袖壁などを除く
+  const er = 3; b = morph(b, W, H, er, er, false); // 壁の中心線まで縮める
+  // いちばん大きいかたまり
+  const lab = new Int32Array(W * H); let n = 0, best = 0, bn = 0;
+  for (let s = 0; s < W * H; s++) if (b[s] && !lab[s]) { n++; let c = 0; const st = [s]; lab[s] = n; while (st.length) { const p = st.pop(); c++; const i = p % W; for (const t of [i + 1 < W ? p + 1 : -1, i ? p - 1 : -1, p + W < W * H ? p + W : -1, p - W]) if (t >= 0 && b[t] && !lab[t]) { lab[t] = n; st.push(t); } } if (c > bn) { bn = c; best = n; } }
+  if (bn < RS * RS * 4) return { ring: null, R, M };
+  const pts = traceMask(W, H, (p) => lab[p] === best);
+  return { ring: rectify(pts, RS).map(([a, e]) => [(a - R.ox) / RS, (e - R.oy) / RS]), R, M };
+}
+/** 2値の形の輪郭を、格子の角の上をたどって点の列にする */
+function traceMask(W, H, inside) {
+  const on = (i, j) => i >= 0 && j >= 0 && i < W && j < H && inside(j * W + i);
+  let s0 = null; for (let p = 0; p < W * H && !s0; p++) if (inside(p)) s0 = [p % W, (p / W) | 0];
+  if (!s0) return [];
+  let [x, y] = s0, dx = 1, dy = 0; const pts = [];
+  for (let k = 0; k < 4 * W * H; k++) {
+    pts.push([x, y]); x += dx; y += dy; if (x === s0[0] && y === s0[1]) break;
+    const c = (a, e) => on(x + (a > 0 ? 0 : -1), y + (e > 0 ? 0 : -1)), rt = [-dy, dx], fr = c(dx + rt[0], dy + rt[1]), fl = c(dx - rt[0], dy - rt[1]); // 右手を建物に付けて進む
+    if (fl) [dx, dy] = [dy, -dx]; else if (!fr) [dx, dy] = rt;
+  }
+  return pts;
+}
+/** 外周に四角を足す・引く。ring・ops の座標はマス数。ops：[{ add, a:[x,y], b:[x,y] }] */
+export function editRing(ring, ops) {
+  if (!ops.length) return ring;
+  const C = 0.05, all = [...(ring || []), ...ops.flatMap((o) => [o.a, o.b])], x0 = Math.min(...all.map((p) => p[0])) - 1, y0 = Math.min(...all.map((p) => p[1])) - 1;
+  const W = Math.ceil((Math.max(...all.map((p) => p[0])) + 1 - x0) / C), H = Math.ceil((Math.max(...all.map((p) => p[1])) + 1 - y0) / C); if (W * H > 4e6) return ring;
+  const m = new Uint8Array(W * H);
+  if (ring) for (let j = 0; j < H; j++) { const y = y0 + (j + 0.5) * C, xs = []; ring.forEach((p, i) => { const q = ring[(i + 1) % ring.length]; if ((p[1] > y) !== (q[1] > y)) xs.push(p[0] + ((y - p[1]) / (q[1] - p[1])) * (q[0] - p[0])); }); xs.sort((a, b) => a - b); for (let k = 0; k + 1 < xs.length; k += 2) for (let i = Math.max(0, Math.ceil((xs[k] - x0) / C - 0.5)); i < W && x0 + (i + 0.5) * C < xs[k + 1]; i++) m[j * W + i] = 1; }
+  for (const o of ops) { const i0 = Math.round((Math.min(o.a[0], o.b[0]) - x0) / C), i1 = Math.round((Math.max(o.a[0], o.b[0]) - x0) / C), j0 = Math.round((Math.min(o.a[1], o.b[1]) - y0) / C), j1 = Math.round((Math.max(o.a[1], o.b[1]) - y0) / C); for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) m[j * W + i] = o.add ? 1 : 0; }
+  // いちばん大きいかたまりだけ残す
+  const lab = new Int32Array(W * H); let n = 0, best = 0, bn = 0;
+  for (let s = 0; s < W * H; s++) if (m[s] && !lab[s]) { n++; let c = 0; const st = [s]; lab[s] = n; while (st.length) { const p = st.pop(), i = p % W; c++; for (const t of [i + 1 < W ? p + 1 : -1, i ? p - 1 : -1, p + W < W * H ? p + W : -1, p - W]) if (t >= 0 && m[t] && !lab[t]) { lab[t] = n; st.push(t); } } if (c > bn) { bn = c; best = n; } }
+  if (!bn) return null;
+  return rectify(traceMask(W, H, (p) => lab[p] === best), 1).map(([i, j]) => [Math.round((x0 + i * C) * 1000) / 1000, Math.round((y0 + j * C) * 1000) / 1000]);
+}
+/** 階段状の輪郭を、短い段（0.3マス未満）をならして直角の多角形にする */
+function rectify(pts, u) {
+  let seg = []; // { hz, c（その辺の通り）, a, b }
+  const n = pts.length;
+  for (let i = 0; i < n; i++) { const p = pts[i], q = pts[(i + 1) % n], hz = p[1] === q[1], c = hz ? p[1] : p[0], l = seg[seg.length - 1], L = 1; if (l && l.hz === hz && l.c === c) l.len += L; else seg.push({ hz, c, len: L, d: hz ? q[0] - p[0] : q[1] - p[1] }); }
+  if (seg.length > 1 && seg[0].hz === seg[seg.length - 1].hz && seg[0].c === seg[seg.length - 1].c) { seg[0].len += seg.pop().len; }
+  for (let it = 0; it < 400 && seg.length > 4; it++) {
+    let k = 0; for (let i = 1; i < seg.length; i++) if (seg[i].len < seg[k].len) k = i;
+    if (seg[k].len >= 0.3 * u) break;
+    const m = seg.length, a = seg[(k - 1 + m) % m], b = seg[(k + 1) % m]; // 短い辺をなくし、前後の平行な辺を1つにする
+    const w = a.len >= b.len ? a.c : b.c, len = a.d === b.d ? a.len + b.len : Math.abs(a.len - b.len), d = a.d === b.d ? a.d : a.len >= b.len ? a.d : b.d, ns = { hz: a.hz, c: w, len, d };
+    seg = seg.filter((_, i) => i !== k && i !== (k - 1 + m) % m && i !== (k + 1) % m); seg.splice(k === 0 ? seg.length : Math.max(0, k - 1), 0, ns); // 位置は前の辺のところ
+  }
+  return seg.map((s, i) => { const p = seg[(i - 1 + seg.length) % seg.length]; return s.hz ? [p.c, s.c] : [s.c, p.c]; });
+}
+/** マス数を 1/4 マスにそろえる */
+export const snapMasu = (ring, st = 0.25) => { const r = ring.map((p) => p.map((v) => Math.round(v / st) * st)); return r.filter((p, i) => { const a = r[(i - 1 + r.length) % r.length], b = r[(i + 1) % r.length]; return !((a[0] === p[0] && p[0] === b[0]) || (a[1] === p[1] && p[1] === b[1]) || (a[0] === p[0] && a[1] === p[1])); }); };
+/** 外周の角が1/4マスにいちばんよく乗る縮尺の倍率（座標をこの値で割る）。area：チラシの床面積㎡（あれば、そろえた面積が合うものを優先） */
+export function fitScale(ring, area = null) {
+  const rg = area ? 0.09 : 0.025, xs = [...new Set(ring.map((p) => p[0]))], ys = [...new Set(ring.map((p) => p[1]))], off = (k) => [...xs, ...ys].reduce((t, v) => t + Math.abs(v / k * 4 - Math.round(v / k * 4)), 0) / (xs.length + ys.length); let best = null;
+  if (!area && off(1) < 0.13) return 1; // もう合っていれば動かさない
+  for (let i = -Math.round(rg * 1000); i <= Math.round(rg * 1000); i++) {
+    const k = 1 + i / 1000, e = off(k) + Math.abs(i) / 1000 * (area ? 1 : 4);
+    const ok = area ? Math.abs(masuArea(snapMasu(ring.map((p) => p.map((v) => v / k)))) / area - 1) < 0.006 : true;
+    if (ok && (!best || e < best.e)) best = { k, e };
+  }
+  return best ? best.k : area ? Math.sqrt(masuArea(ring) / area) : 1;
+}
+export const masuArea = (r) => Math.abs(r.reduce((t, p, i) => { const q = r[(i + 1) % r.length]; return t + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2 * 0.8281;

@@ -599,3 +599,14 @@ select.pre-diff { background: #fff1e3; border: 2px solid #ef8a3a; font-weight: 7
 .fp-win .check { flex-basis: 100%; margin: 0; font-weight: 600; }
 .fp-win.off { opacity: .45; }
 .fp-win.bad { background: #fbedeb; outline: 2px solid #c0392b; border-radius: 4px; }
+
+/* チラシの間取り図の読み取り */
+.fpr { position: fixed; inset: 0; z-index: 1000; display: flex; background: #e9eeec; }
+.fpr-view { flex: 1; min-width: 0; overflow: auto; padding: 12px; }
+.fpr-view canvas { display: block; background: #fff; cursor: crosshair; touch-action: none; box-shadow: 0 1px 6px rgba(0, 0, 0, .2); }
+.fpr-side { width: 340px; flex: none; overflow-y: auto; padding: 14px; background: #fff; border-left: 1px solid #cfd8d4; display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+.fpr-side .row { margin: 0; } .fpr-side p { margin: 0; } .fpr-side hr { width: 100%; border: 0; border-top: 1px solid #dde4e1; margin: 4px 0; }
+.fpr-h { font-size: 17px; color: #2e5e4e; }
+.fpr-side button.on { background: #2e5e4e; color: #fff; border-color: #2e5e4e; } .fpr-side button:disabled { opacity: .45; }
+.fpr-do { background: #eef3f1; border-left: 4px solid #2e5e4e; padding: 8px 10px; font-weight: 600; line-height: 1.5; }
+.fpr-ok { color: #2e7d32; font-weight: 600; } .fpr-ng { color: #c0392b; line-height: 1.5; }

@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=357';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=357';
-import { parsePlan, planToXY, alignUp, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=357';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=358';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=358';
+import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=358';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -952,6 +952,134 @@ export function initFeatures(C) {
     const p = parsePlan(d); if (p.error) { toast(p.error); return; }
     fpForm(p);
   });
+
+  // ---------- チラシの間取り図の読み取り（PDF・画像。すべてブラウザの中で処理し、外へは送らない） ----------
+  $('fprOpen').addEventListener('click', () => { if (!S.target) { toast('先に対象物件（計画地）を指定してください'); return; } $('fprFile').click(); });
+  $('fprFile').addEventListener('change', async (e) => {
+    const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+    toast('チラシを開いています…');
+    try { fprStart(await fprPage(f), f.name.replace(/\.[^.]+$/, '')); } catch (err) { console.error(err); toast('チラシを開けませんでした（PDF・JPEG・PNGを選んでください）'); }
+  });
+  /** チラシの1ページ目を、長い辺4,200px程度の画像にする */
+  async function fprPage(file) {
+    const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
+    if (/pdf$/i.test(file.type) || /\.pdf$/i.test(file.name)) {
+      const V = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/', L = await import(`${V}build/pdf.min.mjs`); L.GlobalWorkerOptions.workerSrc = `${V}build/pdf.worker.min.mjs`;
+      const doc = await L.getDocument({ data: await file.arrayBuffer(), cMapUrl: `${V}cmaps/`, cMapPacked: true, standardFontDataUrl: `${V}standard_fonts/`, isEvalSupported: false }).promise, pg = await doc.getPage(1), v1 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: 4200 / Math.max(v1.width, v1.height) });
+      cv.width = Math.round(vp.width); cv.height = Math.round(vp.height); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); await pg.render({ canvasContext: cx, viewport: vp }).promise; doc.destroy();
+    } else {
+      const im = await createImageBitmap(file), k = Math.min(6, 4200 / Math.max(im.width, im.height)); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.imageSmoothingQuality = 'high'; cx.drawImage(im, 0, 0, cv.width, cv.height);
+    }
+    return cv;
+  }
+  function fprStart(page, title) {
+    const ov = el('div', 'fpr'), left = el('div', 'fpr-view'), side = el('div', 'fpr-side'), cv = el('canvas'), cx = cv.getContext('2d'); left.append(cv); ov.append(left, side); document.body.append(ov);
+    const F = []; let cur = -1, tool = 'crop', drag = null, up = null, upPts = [], zoom = 1; // cur：見ている階（-1 はチラシ全体）
+    const M = 910, fl = () => F[cur], close = () => { ov.remove(); document.removeEventListener('keydown', onKey); };
+    const onKey = (e) => { if (e.key === 'Escape' && drag) { drag = null; draw(); } }; document.addEventListener('keydown', onKey);
+    const img = () => (cur < 0 ? page : fl().cv);
+    /** 囲んだ範囲を1つの階として切り出す */
+    function addFloor(a, b) {
+      const x = Math.max(0, Math.round(Math.min(a[0], b[0]))), y = Math.max(0, Math.round(Math.min(a[1], b[1]))), w = Math.min(page.width - x, Math.round(Math.abs(a[0] - b[0]))), h = Math.min(page.height - y, Math.round(Math.abs(a[1] - b[1])));
+      if (w < 80 || h < 80) return;
+      const c = el('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(page, x, y, w, h, 0, 0, w, h);
+      const px = g.getImageData(0, 0, w, h).data, d = new Uint8Array(w * h); for (let i = 0; i < d.length; i++) d[i] = (px[4 * i] * 299 + px[4 * i + 1] * 587 + px[4 * i + 2] * 114) / 1000;
+      F.push({ box: [x, y, w, h], cv: c, g: { w, h, d }, st: [], n: 1, ref: null, k: 1, snap: true, area: '', walls: [], ops: [], add: [], del: [], res: null });
+    }
+    const snapR = (f) => Math.max(8, Math.min(36, Math.round(f.g.w / 45)));
+    const masuPx = (f) => (f.st.length === 2 ? (Math.hypot(f.st[0].x - f.st[1].x, f.st[0].y - f.st[1].y) / f.n) * f.k : 0);
+    const toM = (f, p) => { const m = masuPx(f); return [(p[0] - f.ref.x) / m, (p[1] - f.ref.y) / m]; }, toP = (f, p) => { const m = masuPx(f); return [f.ref.x + p[0] * m, f.ref.y + p[1] * m]; };
+    /** 今の入力から、外周と窓を読み取り直す */
+    function read(f) {
+      f.res = null; const m = masuPx(f); if (!f.ref || !(m > 8)) return;
+      const gray = Math.max(...f.st.map((p) => p.gray ?? 0), 30), go = () => readOutline(f.g, { masu: masuPx(f), ref: [f.ref.x, f.ref.y], gray, walls: f.walls });
+      let o = go(); if (f.k === 1 && f.snap && o.ring) { const k = fitScale(o.ring); if (Math.abs(k - 1) > 0.0015) { f.k = k; o = go(); } } // クリックの小さなずれを直す
+      f.raw = o.ring;
+      const q = (p) => (f.snap ? p.map((v) => Math.round(v * 4) / 4) : p);
+      let ring = o.ring && (f.snap ? snapMasu(o.ring) : o.ring);
+      ring = editRing(ring, f.ops.map((x) => ({ add: x.add, a: q(toM(f, x.a)), b: q(toM(f, x.b)) })));
+      if (!ring || ring.length < 4) { f.res = { ring: null, wins: [] }; return; }
+      let wins = readOpenings(o, ring).filter((w) => !f.del.some((p) => { const t = toM(f, p); return Math.hypot(t[0] - w.x, t[1] - w.y) < 0.3; }));
+      for (const x of f.add) { const a = toM(f, x[0]), b = toM(f, x[1]), g = wallAt(ring, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]), p = ring[g.edge], r = ring[(g.edge + 1) % ring.length], hz = p[1] === r[1], w = Math.abs(hz ? a[0] - b[0] : a[1] - b[1]); if (w >= 0.2) wins.push({ x: hz ? (a[0] + b[0]) / 2 : p[0], y: hz ? p[1] : (a[1] + b[1]) / 2, w: Math.round(w * 91) * 10, edge: g.edge }); }
+      f.res = { ring, wins };
+    }
+    const fit = () => { const i = img(), k = Math.min((left.clientWidth - 24) / i.width, (left.clientHeight - 24) / i.height) * zoom; cv.width = Math.round(i.width * k); cv.height = Math.round(i.height * k); return k; };
+    function draw() {
+      const k = fit(), i = img(); cx.imageSmoothingQuality = 'high'; cx.drawImage(i, 0, 0, cv.width, cv.height);
+      const P = (p) => [p[0] * k, p[1] * k], line = (a, b, c, w) => { cx.strokeStyle = c; cx.lineWidth = w; cx.beginPath(); cx.moveTo(...P(a)); cx.lineTo(...P(b)); cx.stroke(); }, dot = (p, c) => { cx.fillStyle = c; cx.strokeStyle = '#fff'; cx.lineWidth = 2; cx.beginPath(); cx.arc(...P(p), 6, 0, 7); cx.fill(); cx.stroke(); }, text = (t, p, c) => { cx.font = 'bold 14px sans-serif'; cx.lineWidth = 4; cx.strokeStyle = '#fff'; cx.strokeText(t, ...p); cx.fillStyle = c; cx.fillText(t, ...p); };
+      if (cur < 0) { F.forEach((f, n) => { const [x, y, w, h] = f.box; cx.strokeStyle = '#1e7bd6'; cx.lineWidth = 3; cx.strokeRect(x * k, y * k, w * k, h * k); text(`${n + 1}階`, [x * k + 6, y * k + 18], '#1e7bd6'); }); if (upPts.length === 2) { line(upPts[0], upPts[1], '#c8102e', 4); dot(upPts[1], '#c8102e'); } else if (upPts.length) dot(upPts[0], '#c8102e'); }
+      else {
+        const f = fl();
+        if (f.res?.ring) {
+          cx.beginPath(); f.res.ring.forEach((p, n) => (n ? cx.lineTo(...P(toP(f, p))) : cx.moveTo(...P(toP(f, p))))); cx.closePath(); cx.fillStyle = 'rgba(30,123,214,.13)'; cx.fill(); cx.strokeStyle = '#1e7bd6'; cx.lineWidth = 3; cx.stroke();
+          const m = masuPx(f); for (const w of f.res.wins) { const p = f.res.ring[w.edge], q = f.res.ring[(w.edge + 1) % f.res.ring.length], hz = p[1] === q[1], h = w.w / M / 2, c = toP(f, [w.x, w.y]); line(hz ? [c[0] - h * m, c[1]] : [c[0], c[1] - h * m], hz ? [c[0] + h * m, c[1]] : [c[0], c[1] + h * m], '#e08a00', 9); text(String(w.w), [c[0] * k + (hz ? -14 : 8), c[1] * k + (hz ? -8 : 5)], '#b45f00'); }
+        }
+        for (const w of f.walls) line(w[0], w[1], '#7a4fa0', 4);
+        if (f.st.length === 2) line([f.st[0].x, f.st[0].y], [f.st[1].x, f.st[1].y], '#2f9e44', 4); for (const p of f.st) dot([p.x, p.y], '#2f9e44');
+        if (f.ref) { const [x, y] = P([f.ref.x, f.ref.y]); cx.strokeStyle = '#c8102e'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(x - 11, y); cx.lineTo(x + 11, y); cx.moveTo(x, y - 11); cx.lineTo(x, y + 11); cx.stroke(); }
+      }
+      if (drag) { if (['crop', 'plus', 'minus'].includes(tool)) { const a = P(drag.a), b = P(drag.b); cx.strokeStyle = tool === 'minus' ? '#c0392b' : '#1e7bd6'; cx.setLineDash([6, 4]); cx.lineWidth = 2; cx.strokeRect(a[0], a[1], b[0] - a[0], b[1] - a[1]); cx.setLineDash([]); } else line(drag.a, drag.b, '#7a4fa0', 4); }
+    }
+    const at = (e) => { const r = cv.getBoundingClientRect(), i = img(); return [((e.clientX - r.left) / r.width) * i.width, ((e.clientY - r.top) / r.height) * i.height]; };
+    cv.addEventListener('pointerdown', (e) => {
+      const p = at(e); e.preventDefault();
+      if (tool === 'north') { if (upPts.length === 2) upPts = []; upPts.push(p); if (upPts.length === 2) { const a = (Math.atan2(upPts[1][0] - upPts[0][0], upPts[0][1] - upPts[1][1]) * 180) / Math.PI; up = Math.round((360 - a) % 360); tool = 'crop'; } panel(); draw(); return; }
+      if (['crop', 'plus', 'minus', 'wall', 'win'].includes(tool)) { drag = { a: p, b: p }; cv.setPointerCapture(e.pointerId); return; }
+      const f = fl(); if (!f) return;
+      if (tool === 'stair') { const s = snapWall(f.g, p[0], p[1], snapR(f)); if (f.st.length === 2) { f.st = []; f.k = 1; } f.st.push(s); if (f.st.length === 2) { const [a, b] = f.st; if (Math.abs(a.x - b.x) > Math.abs(a.y - b.y)) b.y = a.y; else b.x = a.x; tool = f.ref ? 'view' : 'ref'; if (f.ref) read(f); } }
+      else if (tool === 'ref') { const s = snapWall(f.g, p[0], p[1], snapR(f)); f.ref = { x: s.x, y: s.y }; tool = 'view'; read(f); }
+      else if (tool === 'del' && f.res?.wins.length) { const t = toM(f, p), w = f.res.wins.reduce((a, b) => (Math.hypot(a.x - t[0], a.y - t[1]) < Math.hypot(b.x - t[0], b.y - t[1]) ? a : b)); if (Math.hypot(w.x - t[0], w.y - t[1]) < 1.2) { const c = toP(f, [w.x, w.y]); const n = f.add.length; f.add = f.add.filter((x) => Math.hypot((x[0][0] + x[1][0]) / 2 - c[0], (x[0][1] + x[1][1]) / 2 - c[1]) > masuPx(f) * 0.4); if (f.add.length === n) f.del.push(c); read(f); } }
+      panel(); draw();
+    });
+    cv.addEventListener('pointermove', (e) => { if (drag) { drag.b = at(e); draw(); } });
+    cv.addEventListener('pointerup', (e) => {
+      if (!drag) return; const { a } = drag, b = at(e), f = fl(); drag = null;
+      if (tool === 'crop') { if (cur < 0 && F.length < 5) addFloor(a, b); }
+      else if (f && Math.hypot(a[0] - b[0], a[1] - b[1]) > 4) { if (tool === 'plus' || tool === 'minus') f.ops.push({ add: tool === 'plus', a, b }); if (tool === 'wall') f.walls.push([a, b]); if (tool === 'win') f.add.push([a, b]); read(f); }
+      panel(); draw();
+    });
+    const setCur = (i) => { cur = i; zoom = 1; const f = fl(); tool = !f ? 'crop' : f.st.length < 2 ? 'stair' : !f.ref ? 'ref' : 'view'; panel(); draw(); };
+    function panel() {
+      side.replaceChildren(); const f = fl(), bt = (t, fn, cls) => { const b = el('button', cls || null, t); b.type = 'button'; b.addEventListener('click', fn); return b; }, row = (...x) => { const r = el('div', 'row wrap'); r.append(...x); side.append(r); return r; }, hint = (t, c = 'hint') => side.append(el('p', c, t));
+      side.append(el('b', 'fpr-h', 'チラシの間取り図から作る'));
+      row(bt('チラシ全体', () => setCur(-1), cur < 0 ? 'on' : ''), ...F.map((x, i) => bt(`${i + 1}階${x.res?.ring ? ' ✓' : ''}`, () => setCur(i), cur === i ? 'on' : '')));
+      row(bt('拡大', () => { zoom = Math.min(4, zoom * 1.4); draw(); }, 'mini'), bt('縮小', () => { zoom = Math.max(1, zoom / 1.4); draw(); }, 'mini'));
+      if (!f) {
+        hint(tool === 'north' ? (upPts.length === 1 ? '次に、Nの先をクリックしてください。' : '方位記号の根元をクリックしてください。') : `${F.length + 1}階の間取り図を、ドラッグして四角で囲んでください（1階から順に。まわりに少し余白を入れます）。`, 'fpr-do');
+        if (F.length) row(bt('最後に囲んだ階を取り消す', () => { F.pop(); panel(); draw(); }, 'mini'));
+        const ui = el('input'); ui.type = 'number'; ui.style.width = '5em'; ui.value = up ?? ''; ui.addEventListener('change', () => { up = ui.value === '' ? null : ((Math.round(Number(ui.value)) % 360) + 360) % 360; }); const l = el('label', 'inline', '図面の上の方位 '); l.append(ui, '°');
+        side.append(el('b', null, '方位')); row(bt('方位記号から決める', () => { tool = 'north'; upPts = []; panel(); draw(); }, tool === 'north' ? 'on' : ''), l); hint('真上が北なら0、北東なら45、北西なら315です。');
+      } else {
+        const todo = { stair: f.st.length === 1 ? '階段の幅の、もう片方の壁をクリックしてください。' : '① 階段の幅を決めます。階段の片方の壁をクリックしてください。', ref: '② 階を重ねる目印の角をクリックしてください（全部の階で同じ位置にある、階段の角など）。', view: '青い線が外周、オレンジが窓・ドア（横幅mm）です。違うところは下のボタンで直します。', plus: '外周に足す範囲を、ドラッグして四角で囲んでください。', minus: '外周から引く範囲を、ドラッグして四角で囲んでください。', wall: '途切れている外壁の上を、端から端までドラッグしてください。', win: '窓を足す所を、窓の幅だけ壁に沿ってドラッグしてください。', del: '消す窓・ドアをクリックしてください。' }[tool]; hint(todo, 'fpr-do');
+        const nm = el('select'); for (const v of [0.5, 1, 1.5, 2, 2.5, 3]) { const o = el('option', null, `${v}マス（${v * M}mm）`); o.value = v; nm.append(o); } nm.value = f.n; nm.addEventListener('change', () => { f.n = Number(nm.value); f.k = 1; read(f); panel(); draw(); });
+        const tb = (t, k) => bt(t, () => { tool = k; panel(); draw(); }, `mini${tool === k ? ' on' : ''}`), l = el('label', 'inline', 'クリックした幅 '); l.append(nm);
+        row(tb('① 階段の幅', 'stair'), l); row(tb('② 重ねる目印', 'ref'));
+        if (f.ref && f.st.length === 2) {
+          if (f.res?.ring) {
+            const A = masuArea(f.res.ring), ar = el('input'); ar.type = 'number'; ar.step = '0.01'; ar.style.width = '6em'; ar.value = f.area; const la = el('label', 'inline', 'チラシの床面積 '); la.append(ar, '㎡'); const d = Number(f.area) > 0 ? (A / Number(f.area) - 1) * 100 : null;
+            side.append(el('b', null, `計算した面積 ${A.toFixed(2)}㎡`)); row(la); ar.addEventListener('change', () => { f.area = ar.value; panel(); });
+            if (d != null) { side.append(el('p', Math.abs(d) <= 1 ? 'fpr-ok' : 'fpr-ng', Math.abs(d) <= 1 ? 'チラシの面積と合っています' : `チラシより${Math.abs(d).toFixed(1)}%${d > 0 ? '大きい' : '小さい'}です。${Math.abs(d) > 22 ? '縮尺ではなく、外周の形が違う可能性があります。車庫・ポーチ・吹き抜けなどを面積に含めているか確かめてください。' : '外周の形（車庫・ポーチなど）が合っていれば、縮尺を直してください。'}`)); if (Math.abs(d) > 1 && Math.abs(d) <= 22) row(bt('面積に合わせて縮尺を直す', () => { f.k *= f.snap && f.raw && !f.ops.length ? fitScale(f.raw, Number(f.area)) : Math.sqrt(masuArea(f.res.ring) / Number(f.area)); read(f); const off = () => Math.abs(masuArea(f.res?.ring || []) / Number(f.area) - 1) > 0.01; if (f.snap && off()) { f.snap = false; read(f); f.k *= Math.sqrt(masuArea(f.res.ring) / Number(f.area)); read(f); toast('1/4マスでは面積が合わない図面なので、そろえずに縮尺を直しました'); } panel(); draw(); }, 'mini')); }
+          } else hint('外周を読み取れませんでした。「壁を描き足す」で途切れた外壁をつなぐか、「足す」で四角を囲んで形を作ってください。', 'fpr-ng');
+          const sn = el('input'); sn.type = 'checkbox'; sn.checked = f.snap; const ls = el('label', 'check'); ls.append(sn, ' 寸法を1/4マス（227.5mm）にそろえる'); sn.addEventListener('change', () => { f.snap = sn.checked; read(f); panel(); draw(); }); side.append(ls);
+          side.append(el('b', null, '外周を直す')); row(tb('足す', 'plus'), tb('引く', 'minus'), tb('壁を描き足す', 'wall'));
+          side.append(el('b', null, `窓・ドア（${f.res?.wins.length || 0}か所）`)); row(tb('足す', 'win'), tb('消す', 'del'));
+          if (f.ops.length + f.walls.length + f.add.length + f.del.length) row(bt('この階の直しをすべて取り消す', () => { f.ops = []; f.walls = []; f.add = []; f.del = []; read(f); panel(); draw(); }, 'mini'));
+        }
+      }
+      const ok = F.length && F.every((x) => x.res?.ring) && up != null; side.append(el('hr'));
+      if (!ok) hint(`残り：${[!F.length && '階を囲む', ...F.map((x, i) => !x.res?.ring && `${i + 1}階の外周`), up == null && '方位'].filter(Boolean).join('・')}`);
+      const go = bt('次へ（窓の高さを入れる）', () => { const d = fprData(F, up, title); close(); fpForm(parsePlan(d)); }, 'primary'), sv = bt('データを保存', () => { const d = fprData(F, up, title), a = el('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 1)], { type: 'application/json' })); a.download = `間取りデータ_${title.replace(/[\\/:*?"<>|\s]/g, '').slice(0, 40)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 30000); }); go.disabled = sv.disabled = !ok;
+      row(go, sv, bt('やめる', close));
+    }
+    addEventListener('resize', function rs() { if (!ov.isConnected) removeEventListener('resize', rs); else draw(); });
+    panel(); draw(); toast('1階から順に、間取り図を囲んでください');
+  }
+  /** 読み取った階を、間取りデータの形にする */
+  function fprData(F, up, title) {
+    const mm = (v) => Math.round(v * 9100) / 10, cnt = {};
+    return { app: 'fujiya-sunlight-plan', format: 1, name: title.slice(0, 30), up, floors: F.map((f) => ({ ring: f.res.ring.map((p) => p.map(mm)), ...(Number(f.area) > 0 ? { area: Number(f.area) } : {}) })),
+      windows: F.flatMap((f, i) => f.res.wins.map((w) => { const r = f.res.ring, p = r[w.edge], q = r[(w.edge + 1) % r.length], ar = r.reduce((t, a, k) => { const b = r[(k + 1) % r.length]; return t + a[0] * b[1] - b[0] * a[1]; }, 0), sg = ar > 0 ? 1 : -1, ex = q[0] - p[0], ey = q[1] - p[1], az = (((Math.atan2(sg * ey, sg * ex) * 180) / Math.PI + up) % 360 + 360) % 360, dn = dirName(az), key = `${i}${dn}`; cnt[key] = (cnt[key] || 0) + 1; return { f: i, x: mm(w.x), y: mm(w.y), w: w.w, t: w.w >= 1500 ? 'haki' : w.w >= 600 ? 'koshi' : 'tate', name: `${dn}の窓${cnt[key]}` }; })) };
+  }
   /** 読み込んだ間取りの確認と、窓の高さの入力欄 */
   function fpForm(P) {
     const box = $('fpBox'); box.hidden = false; box.replaceChildren();
@@ -974,15 +1102,15 @@ export function initFeatures(C) {
     box.append(el('div', 'heat-sub', `窓・ドア ${P.windows.length}か所：横幅は図面から拾った値です。高さを入力してください。外す窓はチェックを外します。`));
     const rows = P.windows.map((w) => {
       const on = el('input'); on.type = 'checkbox'; on.checked = true;
-      const t = el('select'); for (const [k, v] of Object.entries(WIN_TYPES)) if (!!v.door === (w.t === 'door')) { const o = el('option', null, v.name); o.value = k; t.append(o); } t.value = w.t;
+      const t = el('select'); for (const [k, v] of Object.entries(WIN_TYPES)) { const o = el('option', null, v.name); o.value = k; t.append(o); } t.value = w.t;
       const ww = inp((w.w / 1000).toFixed(2), '0.01', '4.5em'), wh = inp('', '0.01', '4.5em'), top = inp('2.0', '0.01', '4.5em');
       const r = el('div', 'fp-win'), l = el('label', 'check'); l.append(on, ` ${w.f + 1}階 ${w.name}`);
-      r.append(l, w.t === 'door' ? el('span', 'heat-sub', 'ドア') : t, lab('幅 ', ww, 'm'), lab('高さ ', wh, 'm')); if (w.t !== 'door') r.append(lab('窓上 床から ', top, 'm'));
+      const tl = lab('窓上 床から ', top, 'm'), dr = () => !!WIN_TYPES[t.value]?.door, sy = () => { tl.hidden = dr(); }; t.addEventListener('change', sy); sy(); r.append(l, t, lab('幅 ', ww, 'm'), lab('高さ ', wh, 'm'), tl);
       on.addEventListener('change', () => r.classList.toggle('off', !on.checked));
-      return { w, on, t, ww, wh, top, r };
+      return { w, on, t, ww, wh, top, r, dr };
     });
     const allH = inp('', '0.01', '4.5em'), fill = el('button', 'mini', '空欄の窓に入れる'); fill.type = 'button';
-    fill.addEventListener('click', () => { const v = Number(allH.value); if (!okDim(v)) { toast('高さは0.2〜10mで入力してください'); return; } for (const x of rows) if (x.on.checked && x.w.t !== 'door' && x.wh.value === '') x.wh.value = String(v); });
+    fill.addEventListener('click', () => { const v = Number(allH.value); if (!okDim(v)) { toast('高さは0.2〜10mで入力してください'); return; } for (const x of rows) if (x.on.checked && !x.dr() && x.wh.value === '') x.wh.value = String(v); });
     row(lab('同じ高さをまとめて ', allH, 'm'), fill);
     for (const x of rows) box.append(x.r);
     const go = el('button', 'primary', 'この内容で検討プランを作る'), no = el('button', null, 'やめる'); go.type = no.type = 'button';
@@ -992,9 +1120,9 @@ export function initFeatures(C) {
       if (!(a1 >= 0 && a1 <= 2) || !(h >= 1.8 && h <= 7)) { toast('1階の床・天井高・ふところを確認してください'); return; }
       const use = rows.filter((x) => x.on.checked);
       for (const x of rows) x.r.classList.remove('bad');
-      const bad = use.filter((x) => !okDim(Number(x.ww.value)) || x.wh.value === '' || !okDim(Number(x.wh.value)) || (x.w.t !== 'door' && !(Number(x.top.value) >= Number(x.wh.value) - 1e-6 && Number(x.top.value) <= 6)));
+      const bad = use.filter((x) => !okDim(Number(x.ww.value)) || x.wh.value === '' || !okDim(Number(x.wh.value)) || (!x.dr() && !(Number(x.top.value) >= Number(x.wh.value) - 1e-6 && Number(x.top.value) <= 6)));
       if (bad.length) { for (const x of bad) x.r.classList.add('bad'); bad[0].r.scrollIntoView({ block: 'center', behavior: 'smooth' }); toast(`${bad.length}か所の窓の高さを確認してください（空欄、または高さが窓上の高さを超えています）`); return; }
-      fpBuild(P, { name: nm.value.trim().slice(0, 40) || P.name, a1, h, old: at.value === 'old' ? old : null, bal: bal.checked, wins: use.map((x) => ({ ...x.w, t: x.w.t === 'door' ? 'door' : x.t.value, ww: Number(x.ww.value), wh: Number(x.wh.value), top: x.w.t === 'door' ? Number(x.wh.value) : Number(x.top.value) })) });
+      fpBuild(P, { name: nm.value.trim().slice(0, 40) || P.name, a1, h, old: at.value === 'old' ? old : null, bal: bal.checked, wins: use.map((x) => ({ ...x.w, t: x.t.value, ww: Number(x.ww.value), wh: Number(x.wh.value), top: x.dr() ? Number(x.wh.value) : Number(x.top.value) })) });
       box.hidden = true; box.replaceChildren();
     });
     row(go, no);
@@ -3017,7 +3145,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=357`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=358`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3030,7 +3158,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=357`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=358`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -4024,7 +4152,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=357`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=358`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
