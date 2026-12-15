@@ -387,6 +387,21 @@ function convexHullRef(pts) {
   const r = roofPlanes(ring, { type: 'gable', p: [0, 3], q: [10, 3], asym: 'ridge', kA: 0.6, kB: 0.3, eave: 1, ridge: 8 });
   check('切妻 棟はそのまま：棟8m・北の軒5m・南の軒7.1m', near(zAt(r, 5, 3), 8, 1e-9) && near(zAt(r, 5, 8), 5, 1e-9) && near(zAt(r, 5, 0), 7.1, 1e-9));
 }
+// ---------- 間取りデータ（チラシの間取り図から拾った外周・窓） ----------
+{
+  const SH = await import('./shadow.js');
+  const raw = { app: 'fujiya-sunlight-plan', format: 1, name: 'x', up: 338, floors: [{ ring: [[0, 0], [9100, 0], [9100, 4550], [4550, 4550], [4550, 5460], [0, 5460]], area: 45.55 }], windows: [{ f: 0, x: 2275, y: 5460, w: 1580, t: 'haki', name: 'a' }, { f: 0, x: 910, y: 0, w: 680, t: 'zzz', name: 'b' }, { f: 3, x: 0, y: 0, w: 680 }] };
+  const P = SH.parsePlan(raw);
+  check('間取り 面積（mm→㎡）', near(SH.planArea(P.floors[0].ring), 9.1 * 4.55 + 4.55 * 0.91, 1e-9));
+  check('間取り 使えない窓は外し、知らない種類は腰窓にする', P.windows.length === 2 && P.windows[1].t === 'koshi');
+  check('間取り ほかのファイルは読み込まない', !!SH.parsePlan({ app: 'fujiya-sunlight' }).error && !!SH.parsePlan({ ...raw, floors: [{ ring: [[0, 0]] }] }).error && !!SH.parsePlan(null).error);
+  const T0 = SH.planToXY(P, 0, 0, 0), R0 = P.floors[0].ring.map(T0), g0 = SH.wallAt(R0, T0([2275, 5460])), g1 = SH.wallAt(R0, T0([910, 0]));
+  check('間取り 上が北なら、図面の下の窓は南向き・外から見て左から50%', near(g0.az, 180, 1e-6) && near(g0.pos, 50, 0.01) && g0.dist < 1e-9, `${g0.az} ${g0.pos}`);
+  check('間取り 北の壁は、外から見て左が東', near(g1.az % 360, 0, 1e-6) && near(g1.pos, 90, 0.01), `${g1.az} ${g1.pos}`);
+  const T = SH.planToXY(P, 338, 3, 4), R = P.floors[0].ring.map(T), g = SH.wallAt(R, T([2275, 5460])), pw = SH.placeWindow(R, g.az, g.pos / 100, g.edge), c = T([2275, 5460]);
+  check('間取り 上が338°なら下の窓は158°向き。窓の位置は図面の点から壁の外へ30cm', near(g.az, 158, 1e-6) && near(Math.hypot(pw.x - c[0], pw.y - c[1]), 0.3, 1e-3), `${g.az}`);
+  check('間取り 向きは、建物の傾きの90°ごとのうち近い方に合わせる', near(SH.alignUp(338, 70), 340, 1e-9) && near(SH.alignUp(10, 355), 355, 1e-9));
+}
 // ---------- A3資料のお金の計算 ----------
 {
   const { computeMoney, exteriorPlan, dueYears, quakeOf } = A3;

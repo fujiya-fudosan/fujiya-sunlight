@@ -592,3 +592,10 @@ html, body, button, a, label, select, input { touch-action: manipulation; }
 /* 仕様（建売仕様・高性能仕様）から変えた欄 */
 select.pre-diff { background: #fff1e3; border: 2px solid #ef8a3a; font-weight: 700; }
 .preset-diff { color: #b45309; font-weight: 700; }
+
+/* 間取りデータの読み込み */
+.fp-box { border: 1px solid #cfd8d4; border-radius: 8px; padding: 10px; margin: 8px 0; background: #fff; }
+.fp-win { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 6px 4px; border-top: 1px solid #e3e8e6; }
+.fp-win .check { flex-basis: 100%; margin: 0; font-weight: 600; }
+.fp-win.off { opacity: .45; }
+.fp-win.bad { background: #fbedeb; outline: 2px solid #c0392b; border-radius: 4px; }
