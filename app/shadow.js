@@ -802,10 +802,10 @@ function wallMask1(R, th) {
   const thick = open2(m, W, H, 8, 8); // 0.4マスより厚いものは壁ではない（影・塗りつぶし）
   const t2 = morph(thick, W, H, 2, 2, true);
   for (let i = 0; i < W * H; i++) if (t2[i]) m[i] = 0;
-  const a = open2(m, W, H, 1, 1); // 細い線（窓・家具）を除く
+  const a = open2(m, W, H, 2, 2); // 細い線（窓・家具・バルコニーの手すり）を除く。5px＝約11cmより太いものを壁とみなす
   const h = open2(a, W, H, 5, 0), v = open2(a, W, H, 0, 5), o = new Uint8Array(W * H);
   for (let i = 0; i < W * H; i++) o[i] = h[i] || v[i] ? 1 : 0;
-  return { m: o, raw, h: open2(a, W, H, 5, 1), v: open2(a, W, H, 1, 5) };
+  return { m: o, raw, h: open2(a, W, H, 5, 2), v: open2(a, W, H, 2, 5) };
 }
 /** 手で描き足した壁（画像の座標の2点。縦か横） */
 function addWalls(R, M, walls) {
@@ -844,8 +844,28 @@ function dropBackground(m, W, H) {
     if (touch >= 0.25 * (W + H) && [1, 2, 4, 8].filter((b) => side & b).length >= 2) for (const p of all) m[p] = 0;
   }
 }
-/** 外周を読み取る。返り値は { ring:[[x,y]]（基準点からのマス数）, mask } 読めなければ null */
+/** 壁全体を囲む範囲 [x0, y0, x1, y1]（画像上）。長く続く外壁だけを見る */
+function wallBox(M, W, H) {
+  const row = new Float64Array(H), col = new Float64Array(W); for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { if (M.h[j * W + i]) row[j]++; if (M.v[j * W + i]) col[i]++; }
+  const f = (a, th) => { let s = -1, e = -1; for (let i = 0; i < a.length; i++) if (a[i] >= th) { if (s < 0) s = i; e = i; } return [s, e]; }, [y0, y1] = f(row, 1.5 * RS), [x0, x1] = f(col, 1 * RS);
+  return x0 < 0 || y0 < 0 || x1 - x0 < 2 * RS || y1 - y0 < 2 * RS ? null : [x0, y0, x1, y1];
+}
+/** 外周を読み取る。透かし文字などで外壁の角が途切れ、一部しか読めないときは、外壁を延ばして角をつなぎ、もう一度読む。part：それでも一部しか読めていない */
 export function readOutline(g, o) {
+  const a = readOutline1(g, o), B = wallBox(a.M, a.R.W, a.R.H); if (!B) return a;
+  const full = (B[2] - B[0]) * (B[3] - B[1]) / RS / RS, sz = (r) => (r.ring ? masuArea(r.ring) / 0.8281 : 0), low = (r) => sz(r) < 0.55 * full;
+  if (!low(a)) return a;
+  const k = a.R.k, t = 3, [x0, y0, x1, y1] = [B[0] + t, B[1] + t, B[2] - t, B[3] - t].map((v) => v / k), w = [[[x0, y0], [x1, y0]], [[x0, y1], [x1, y1]], [[x0, y0], [x0, y1]], [[x1, y0], [x1, y1]]], { W, H } = a.R;
+  // 各辺のうち、壁が見えている範囲の端から角までだけを足す（出っ張り・へこみのある側を無理に四角くしない）
+  const ends = (hz, c) => { let s = -1, e = -1; const n = hz ? W : H; for (let i = 0; i < n; i++) for (let u = -5; u <= 5; u++) { const j = Math.round(c * k) + u; if (j < 0 || j >= (hz ? H : W)) continue; if ((hz ? a.M.h : a.M.v)[hz ? j * W + i : i * W + j]) { if (s < 0) s = i; e = i; break; } } return [s / k, e / k]; };
+  const [T, D, L, Rr] = [ends(true, y0), ends(true, y1), ends(false, x0), ends(false, x1)], cand = [
+    [[[D[1], y1], [x1, y1]], [[x1, Rr[1]], [x1, y1]]], [[[x0, y1], [D[0], y1]], [[x0, L[1]], [x0, y1]]], [[[T[1], y0], [x1, y0]], [[x1, y0], [x1, Rr[0]]]], [[[x0, y0], [T[0], y0]], [[x0, y0], [x0, L[0]]]]];
+  let best = a, used = o.walls || [];
+  for (let n = 0; n < 4 && low(best); n++) { let top = null; for (const c of cand) { const r = readOutline1(g, { ...o, walls: [...used, ...c] }); if (sz(r) > sz(best) + 1 && (!top || sz(r) > sz(top.r))) top = { r, c }; } if (!top) break; best = top.r; used = [...used, ...top.c]; }
+  return { ...best, part: low(best), joined: best !== a };
+}
+/** 外周を読み取る（1回分）。返り値は { ring:[[x,y]]（基準点からのマス数）, mask } 読めなければ null */
+function readOutline1(g, o) {
   const R = resample(g, o.masu, o.ref[0], o.ref[1]), { W, H } = R, M = wallMask(R, o.gray); addWalls(R, M, o.walls);
   const f = M.m.slice(), G = Math.round(RS * (o.gap ?? 3));
   // 壁の切れ目（窓・開口）を、同じ通りの壁どうしでつなぐ

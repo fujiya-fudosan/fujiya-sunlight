@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=360';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=360';
-import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=360';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=361';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=361';
+import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=361';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -998,13 +998,14 @@ export function initFeatures(C) {
       f.res = null; const m = masuPx(f); if (!f.ref || !(m > 8)) return;
       const gray = Math.max(...f.st.map((p) => p.gray ?? 0), 30), go = () => readOutline(f.g, { masu: masuPx(f), ref: [f.ref.x, f.ref.y], gray, walls: f.walls });
       let o = go(); if (f.k === 1 && f.snap && o.ring) { const k = fitScale(o.ring); if (Math.abs(k - 1) > 0.0015) { f.k = k; o = go(); } } // クリックの小さなずれを直す
-      f.raw = o.ring;
+      f.raw = o.ring; f.part = !!o.part && !f.ops.length; f.joined = !!o.joined;
       const q = (p) => (f.snap ? p.map((v) => Math.round(v * 4) / 4) : p);
       let ring = o.ring && (f.snap ? snapMasu(o.ring) : o.ring);
       ring = editRing(ring, f.ops.map((x) => ({ add: x.add, a: q(toM(f, x.a)), b: q(toM(f, x.b)) })));
       if (!ring || ring.length < 4) { f.res = { ring: null, wins: [] }; return; }
+      f.far = 0;
       let wins = readOpenings(o, ring).filter((w) => !f.del.some((p) => { const t = toM(f, p); return Math.hypot(t[0] - w.x, t[1] - w.y) < 0.3; }));
-      for (const x of f.add) { const a = toM(f, x[0]), b = toM(f, x[1]), g = wallAt(ring, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]), p = ring[g.edge], r = ring[(g.edge + 1) % ring.length], hz = p[1] === r[1], w = Math.abs(hz ? a[0] - b[0] : a[1] - b[1]); if (w >= 0.2) wins.push({ x: hz ? (a[0] + b[0]) / 2 : p[0], y: hz ? p[1] : (a[1] + b[1]) / 2, w: Math.round(w * 91) * 10, edge: g.edge }); }
+      for (const x of f.add) { const a = toM(f, x[0]), b = toM(f, x[1]), g = wallAt(ring, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]), p = ring[g.edge], r = ring[(g.edge + 1) % ring.length], hz = p[1] === r[1], w = Math.abs(hz ? a[0] - b[0] : a[1] - b[1]); if (g.dist > 0.6) { f.far++; continue; } const mc = hz ? (a[0] + b[0]) / 2 : (a[1] + b[1]) / 2; if (w >= 0.2) wins = wins.filter((q) => q.edge !== g.edge || Math.abs((hz ? q.x : q.y) - mc) >= (w + q.w / M) / 2); /* 手で足した窓と重なる窓は外す */ if (w >= 0.2) wins.push({ x: hz ? (a[0] + b[0]) / 2 : p[0], y: hz ? p[1] : (a[1] + b[1]) / 2, w: Math.round(w * 91) * 10, edge: g.edge }); }
       f.res = { ring, wins };
     }
     const fit = () => { const i = img(), k = Math.min((left.clientWidth - 24) / i.width, (left.clientHeight - 24) / i.height) * zoom; cv.width = Math.round(i.width * k); cv.height = Math.round(i.height * k); return k; };
@@ -1041,7 +1042,7 @@ export function initFeatures(C) {
       if (!drag) return; const { a } = drag, b = at(e), f = fl(); drag = null;
       if (tool === 'crop') { if (cur < 0 && F.length < 5) addFloor(a, b); }
       else if (tool === 'road') { if (Math.hypot(a[0] - b[0], a[1] - b[1]) > 40) { mark(); road = { a, b, side: null }; tool = 'side'; } }
-      else if (f && Math.hypot(a[0] - b[0], a[1] - b[1]) > 4) { mark(); if (tool === 'plus' || tool === 'minus') f.ops.push({ add: tool === 'plus', a, b }); if (tool === 'wall') f.walls.push([a, b]); if (tool === 'win') f.add.push([a, b]); read(f); }
+      else if (f && Math.hypot(a[0] - b[0], a[1] - b[1]) > 4) { mark(); if (tool === 'plus' || tool === 'minus') f.ops.push({ add: tool === 'plus', a, b }); if (tool === 'wall') f.walls.push([a, b]); if (tool === 'win') f.add.push([a, b]); const n0 = f.far || 0; read(f); if (tool === 'win' && f.far > n0) toast('青い線（外周）から離れているため、窓を付けられません。先に外周を直してください。直すと、この窓も付きます'); }
       panel(); draw();
     });
     const setCur = (i) => { cur = i; zoom = 1; const f = fl(); tool = !f ? 'crop' : f.st.length < 2 ? 'stair' : !f.ref ? 'ref' : 'view'; panel(); draw(); };
@@ -1069,6 +1070,9 @@ export function initFeatures(C) {
             if (d != null) { side.append(el('p', Math.abs(d) <= 1 ? 'fpr-ok' : 'fpr-ng', Math.abs(d) <= 1 ? 'チラシの面積と合っています' : `チラシより${Math.abs(d).toFixed(1)}%${d > 0 ? '大きい' : '小さい'}です。${Math.abs(d) > 22 ? '縮尺ではなく、外周の形が違う可能性があります。車庫・ポーチ・吹き抜けなどを面積に含めているか確かめてください。' : '外周の形（車庫・ポーチなど）が合っていれば、縮尺を直してください。'}`)); if (Math.abs(d) > 1 && Math.abs(d) <= 22) row(bt('面積に合わせて縮尺を直す', () => { mark(); f.k *= f.snap && f.raw && !f.ops.length ? fitScale(f.raw, Number(f.area)) : Math.sqrt(masuArea(f.res.ring) / Number(f.area)); read(f); const off = () => Math.abs(masuArea(f.res?.ring || []) / Number(f.area) - 1) > 0.01; if (f.snap && off()) { f.snap = false; read(f); f.k *= Math.sqrt(masuArea(f.res.ring) / Number(f.area)); read(f); toast('1/4マスでは面積が合わない図面なので、そろえずに縮尺を直しました'); } panel(); draw(); }, 'mini')); }
           } else hint('外周を読み取れませんでした。「壁を描き足す」で途切れた外壁をつなぐか、「足す」で四角を囲んで形を作ってください。', 'fpr-ng');
           const sn = el('input'); sn.type = 'checkbox'; sn.checked = f.snap; const ls = el('label', 'check'); ls.append(sn, ' 寸法を1/4マス（227.5mm）にそろえる'); sn.addEventListener('change', () => { mark(); f.snap = sn.checked; read(f); panel(); draw(); }); side.append(ls);
+          if (f.part) hint('外周の一部しか読み取れていません。下の「外周を直す」の「足す」で、建物全体を四角で囲んでください（バルコニーは入れません）。', 'fpr-ng');
+          else if (f.joined && !f.ops.length) hint('文字などで隠れた外壁の角を、自動でつなぎました。青い線が外壁と合っているか確かめてください。', 'fpr-ng');
+          if (f.far) hint(`外周から離れているため付けていない窓が${f.far}か所あります。外周を直すと付きます。`, 'fpr-ng');
           side.append(el('b', null, '外周を直す')); row(tb('足す', 'plus'), tb('引く', 'minus'), tb('壁を描き足す', 'wall'));
           side.append(el('b', null, `窓・ドア（${f.res?.wins.length || 0}か所）`)); row(tb('足す', 'win'), tb('消す', 'del'));
           if (f.ops.length + f.walls.length + f.add.length + f.del.length) row(bt('この階の直しをすべて取り消す', () => { mark(); f.ops = []; f.walls = []; f.add = []; f.del = []; read(f); panel(); draw(); }, 'mini'));
@@ -3233,7 +3237,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=360`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=361`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3246,7 +3250,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=360`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=361`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -4240,7 +4244,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=360`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=361`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
