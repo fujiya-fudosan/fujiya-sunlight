@@ -418,6 +418,9 @@ function convexHullRef(pts) {
     const Q = SH.parsePlan({ ...raw, pin: [-1000, 7000], pin2: [6000, 7500] }), T0 = SH.planToXY(Q, 20, 3, 4), a = T0(Q.pin), b = T0(Q.pin2), r = SH.pinPlace(Q, a, b), z = SH.planToXY(Q, r.up, ...r.c);
     const f = SH.pinPlace(Q, a, b, true), zf = SH.planToXY(Q, f.up, ...f.c);
     check('間取り 目印の2点で位置と向きが決まる', near(r.up, 20, 1e-6) && near(z(Q.pin)[0], a[0], 1e-6) && near(z(Q.pin2)[1], b[1], 1e-6) && near(r.dPlan, r.dMap, 1e-6) && near(f.up, 200, 1e-6) && near(zf(Q.pin)[0], b[0], 1e-6) && SH.parsePlan({ ...raw, pin: [0, 0], pin2: [100, 0] }).pin2 === null, `${r.up.toFixed(2)}°`); }
+  { // 壁の外に描いた四角 → バルコニーの位置（壁の上の点・幅・出幅）。壁から離れた四角は付けない
+    const R = [[0, 0], [8, 0], [8, 6], [0, 6]], o = SH.boxOnWall(R, [2, -1.1], [5, 0.05]), v = SH.boxOnWall(R, [8.02, 1], [9, 4]);
+    check('間取り 四角からバルコニーの位置を出す', near(o.x, 3.5, 1e-9) && o.y === 0 && near(o.w, 3, 1e-9) && near(o.d, 1.1, 1e-9) && v.x === 8 && near(v.y, 2.5, 1e-9) && near(v.d, 1, 1e-9) && SH.boxOnWall(R, [2, -5], [4, -3]) === null && SH.parsePlan({ ...raw, parapets: [{ f: 0, x: 0, y: 0, w: 2000, d: 900, h: 0.8 }] }).parapets[0].h === 0.8 && SH.parsePlan(raw).parapets.length === 0); }
   check('間取り 向きは、建物の傾きの90°ごとのうち近い方に合わせる', near(SH.alignUp(338, 70), 340, 1e-9) && near(SH.alignUp(10, 355), 355, 1e-9));
 }
 // ---------- 間取り図（画像）の読み取り ----------

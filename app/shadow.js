@@ -716,7 +716,22 @@ export function parsePlan(d) {
     windows: arr(d.windows).filter((w) => okF(w?.f) && isPt([w.x, w.y]) && num(w.w) && w.w >= 200 && w.w <= 10000).map((w) => ({ f: w.f, x: w.x, y: w.y, w: w.w, t: ['haki', 'koshi', 'tate', 'door'].includes(w.t) ? w.t : 'koshi', name: str(w.name, 20) || '窓', ...(w.auto === true ? { auto: true } : {}) })),
     garages: arr(d.garages).filter((g) => isRing(g?.ring)).map((g) => ({ ring: g.ring.map((p) => [...p]), open: Number.isInteger(g.open) && g.open >= -1 && g.open < g.ring.length ? g.open : null })),
     balconies: arr(d.balconies).filter((b) => okF(b?.f) && isPt([b.x, b.y]) && b.w >= 300 && b.w <= 50000 && b.d >= 100 && b.d <= 5000).map((b) => ({ f: b.f, x: b.x, y: b.y, w: b.w, d: b.d })),
+    parapets: arr(d.parapets).filter((b) => okF(b?.f) && isPt([b.x, b.y]) && b.w >= 300 && b.w <= 50000 && b.d >= 100 && b.d <= 5000).map((b) => ({ f: b.f, x: b.x, y: b.y, w: b.w, d: b.d, h: num(b.h) && b.h >= 0.1 && b.h <= 3 ? b.h : 0.6 })),
   };
+}
+
+/**
+ * 壁の外に描いた四角（a・b は対角の点。外周と同じ単位）から、バルコニー・パラペットの位置を出す。
+ * いちばん近い壁に付け、幅は壁に沿った長さ、出幅は壁からいちばん遠い辺まで。返り値：{ x, y（壁の上の、幅の真ん中の点）, w, d, edge }。壁から離れすぎなら null
+ */
+export function boxOnWall(ring, a, b) {
+  const g = wallAt(ring, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]); if (!g) return null;
+  const p = ring[g.edge], q = ring[(g.edge + 1) % ring.length], hz = Math.abs(p[1] - q[1]) < Math.abs(p[0] - q[0]), k = hz ? 0 : 1, o = 1 - k, w0 = p[o];
+  const lo = Math.max(Math.min(a[k], b[k]), Math.min(p[k], q[k])), hi = Math.min(Math.max(a[k], b[k]), Math.max(p[k], q[k])); if (!(hi - lo > 0)) return null;
+  const near = Math.min(Math.abs(a[o] - w0), Math.abs(b[o] - w0)), far = Math.max(Math.abs(a[o] - w0), Math.abs(b[o] - w0)), across = (a[o] - w0) * (b[o] - w0) < 0;
+  if (!across && near > 0.6) return null; // 壁から離れた四角（0.6マスより遠い）
+  const pt = []; pt[k] = (lo + hi) / 2; pt[o] = w0;
+  return { x: pt[0], y: pt[1], w: hi - lo, d: far, edge: g.edge };
 }
 
 /** 図面の点（mm）を平面座標（m。x＝東、y＝北）にする関数。1階の外形の中心を (cx, cy) に、図面の上を方位 up に合わせる */
