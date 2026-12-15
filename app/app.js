@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=371';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=371';
-import { initFeatures, noteSaved } from './features.js?v=371';
-import { createView3D, RADIUS_3D } from './view3d.js?v=371';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=372';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=372';
+import { initFeatures, noteSaved } from './features.js?v=372';
+import { createView3D, RADIUS_3D } from './view3d.js?v=372';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -171,6 +171,29 @@ map.on('click', (e) => {
 map.on('dblclick', (e) => {
   if (!S.view3d || S.viewOnly || S.drawMode || S.pickTarget) return;
   e.preventDefault();
+  pick3d(e);
+});
+// タッチ（iPadなど）：同じ場所を続けて2回タップしたら、ダブルクリックと同じに選ぶ（3D表示では2回タップの拡大は、もともと止めてある）
+{
+  let last = null, hold = null; // last：前のタップ（時刻と位置）、hold：2回目のタップの位置
+  map.on('touchstart', (e) => {
+    hold = null;
+    if (!S.view3d || S.viewOnly || S.drawMode || S.pickTarget || e.originalEvent.touches.length !== 1) { last = null; return; }
+    if (last && e.originalEvent.timeStamp - last.t < 400 && Math.hypot(e.point.x - last.x, e.point.y - last.y) < 30) hold = { x: e.point.x, y: e.point.y };
+  });
+  map.on('touchend', (e) => {
+    const t = e.originalEvent.timeStamp;
+    if (hold) {
+      const moved = Math.hypot(e.point.x - hold.x, e.point.y - hold.y) > 30; hold = null; last = null;
+      if (!moved && S.view3d && !S.drawMode && !S.pickTarget) pick3d(e);
+      return;
+    }
+    last = e.originalEvent.touches.length === 0 && e.originalEvent.changedTouches.length === 1 ? { t, x: e.point.x, y: e.point.y } : null;
+  });
+  map.on('touchcancel', () => { hold = null; last = null; });
+}
+/** 3D表示で、押した窓（その窓を直す）・建物の箱を選ぶ */
+function pick3d(e) {
   if (F.isLooking?.()) return; // 眺めている間は、選び直さない
   const wid = V.pickWindow(e.point); if (wid && F.openWindow(wid)) return; // 窓をダブルクリック：その窓の変更欄を開く（眺めるのは窓の欄の「この窓から眺める」）
   const bid = V.pickBuilding(e.point);
@@ -182,7 +205,7 @@ map.on('dblclick', (e) => {
   if (ab) { selectBuilding(bid); return; }
   const f = map.getLayer('bldg-fill') && map.queryRenderedFeatures(e.point, { layers: ['bldg-fill'] })[0];
   selectBuilding(f ? f.properties.id : null);
-});
+}
 /** 同じ地点（1m以内）の検討プランと、いま選んでいる検討プランの対象物件の情報（name・address）をそろえて保存する */
 function syncScenTargets(key, val) {
   let n = 0;
