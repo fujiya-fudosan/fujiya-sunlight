@@ -400,6 +400,9 @@ function convexHullRef(pts) {
   check('間取り 北の壁は、外から見て左が東', near(g1.az % 360, 0, 1e-6) && near(g1.pos, 90, 0.01), `${g1.az} ${g1.pos}`);
   const T = SH.planToXY(P, 338, 3, 4), R = P.floors[0].ring.map(T), g = SH.wallAt(R, T([2275, 5460])), pw = SH.placeWindow(R, g.az, g.pos / 100, g.edge), c = T([2275, 5460]);
   check('間取り 上が338°なら下の窓は158°向き。窓の位置は図面の点から壁の外へ30cm', near(g.az, 158, 1e-6) && near(Math.hypot(pw.x - c[0], pw.y - c[1]), 0.3, 1e-3), `${g.az}`);
+  { // 道路の線：図面（上が338°）でなぞった線と、地図の同じ線から、図面の上の方位を出す。なぞる順番は逆でもよい
+    const A = [0, 9000], B = [9100, 9300], Z = [4000, 3000], F0 = (p) => [p[0], -p[1]], im = SH.roadBearing(F0(A), F0(B), F0(Z)), g = (q) => SH.roadBearing(...q.map(T)), ok = (v) => near((((v - im) % 360) + 360) % 360, 338, 1e-6);
+    check('間取り 道路の線から向きを出す（なぞる順番・建物のある側）', ok(g([A, B, Z])) && ok(g([B, A, Z])) && SH.roadBearing([0, 0], [1, 1], [2, 2]) === null); }
   check('間取り 向きは、建物の傾きの90°ごとのうち近い方に合わせる', near(SH.alignUp(338, 70), 340, 1e-9) && near(SH.alignUp(10, 355), 355, 1e-9));
 }
 // ---------- 間取り図（画像）の読み取り ----------

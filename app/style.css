@@ -610,3 +610,6 @@ select.pre-diff { background: #fff1e3; border: 2px solid #ef8a3a; font-weight: 7
 .fpr-side button.on { background: #2e5e4e; color: #fff; border-color: #2e5e4e; } .fpr-side button:disabled { opacity: .45; }
 .fpr-do { background: #eef3f1; border-left: 4px solid #2e5e4e; padding: 8px 10px; font-weight: 600; line-height: 1.5; }
 .fpr-ok { color: #2e7d32; font-weight: 600; } .fpr-ng { color: #c0392b; line-height: 1.5; }
+.fpr[hidden] { display: none; }
+.fp-bar { position: fixed; top: 76px; left: 50%; transform: translateX(-30%); z-index: 900; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 620px; padding: 10px 14px; background: #fff; border: 2px solid #2e5e4e; border-radius: 10px; box-shadow: 0 3px 14px rgba(0, 0, 0, .25); }
+.fp-bar b { flex-basis: 100%; line-height: 1.5; }
