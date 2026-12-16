@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=380';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=380';
-import { initFeatures, noteSaved } from './features.js?v=380';
-import { createView3D, RADIUS_3D } from './view3d.js?v=380';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=381';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=381';
+import { initFeatures, noteSaved } from './features.js?v=381';
+import { createView3D, RADIUS_3D } from './view3d.js?v=381';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -1090,15 +1090,19 @@ $('makeViewUrl').addEventListener('click', async () => {
   const near = (id) => S.byId.has(id); // 読み込み済みの範囲（対象物件の周り）の建物だけを入れる
   const pick = (o) => Object.fromEntries(Object.entries(o || {}).filter(([id]) => near(id)));
   const sc = S.scenario ? { n: S.scenario.name, c: S.scenario.changes, a: S.scenario.added } : null;
+  // お客様No（任意）：入れたURLだけ、閲覧が物件紹介マップの「閲覧ログ」に記録される
+  const cu = $('viewCustNo').value.trim().toUpperCase().replace(/[Ａ-Ｚ０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+  if (cu && !/^C\d{1,5}$/.test(cu)) { $('viewUrlMsg').textContent = 'お客様Noは「C002」のように入れてください（記録しない場合は空欄）'; $('viewUrlBox').hidden = true; return; }
   const payload = {
     v: 1, t: { la: +S.target.lat.toFixed(7), ln: +S.target.lng.toFixed(7), n: S.target.name || '', a: S.target.address || '' },
     d: S.ymd, m: Math.round(S.minutes), h: S.hm, b: S.basis, v3: S.view3d ? 1 : 0,
     sc, e: pick(S.edits), x: (S.extra || []).filter((a) => near(a.id)), w: F.viewWindows(), at: pick(S.attach), ld: F.viewLoad(), ct: F.viewTypes(), fl: F.floorSet([...Object.keys(F.viewWindows()), S.targetBldg?.id].filter(Boolean)),
+    ...(cu ? { cu } : {}),
   };
   try {
     const url = `${location.origin}${location.pathname}#view=${await packView(payload)}`;
     $('viewUrlOut').value = url; $('viewUrlOpen').href = url; $('viewUrlBox').hidden = false;
-    $('viewUrlMsg').textContent = `${sc ? `検討プラン「${sc.n}」` : '現況'}・${S.ymd.slice(5).replace('-', '月')}日 ${fmtTime(S.minutes)}・高さ${S.hm}mで作成しました（${url.length.toLocaleString()}文字）。お客様の名前などは入っていません。`;
+    $('viewUrlMsg').textContent = `${sc ? `検討プラン「${sc.n}」` : '現況'}・${S.ymd.slice(5).replace('-', '月')}日 ${fmtTime(S.minutes)}・高さ${S.hm}mで作成しました（${url.length.toLocaleString()}文字）。${cu ? `お客様No「${cu}」の閲覧記録を取るURLです（お名前は入っていません）。` : 'お客様の名前などは入っていません（閲覧記録なし）。'}`;
     try { await navigator.clipboard.writeText(url); $('viewUrlMsg').textContent += ' URLをコピーしました。'; } catch { /* コピーできない環境では欄から選んでコピー */ }
   } catch { $('viewUrlMsg').textContent = 'URLを作成できませんでした（このブラウザでは圧縮機能が使えません）'; }
 });
@@ -1130,10 +1134,11 @@ document.querySelectorAll('[data-vday]').forEach((b) => b.addEventListener('clic
   pauseAnim();
   S.ymd = b.dataset.vday === 'today' ? toJst(new Date()).ymd : seasonalPoints(Number(S.ymd.slice(0, 4)))[b.dataset.vday].ymd;
   refreshAll();
+  viewLogSend('日付切替', SEASON[b.dataset.vday] || '本日');
 }));
 // お客様用の画面：再生・一時停止（止めたところから続ける）、±30分、スライダー、朝から再生
-$('vPlay').addEventListener('click', () => { if (anim.on) pauseAnim(); else playAnim(); });
-$('vMorning').addEventListener('click', () => { if (anim.on) pauseAnim(); S.minutes = Math.ceil(S.times?.sunrise ?? 360); playAnim(); });
+$('vPlay').addEventListener('click', () => { if (anim.on) pauseAnim(); else { playAnim(); viewLogSend('再生', '再生'); } });
+$('vMorning').addEventListener('click', () => { if (anim.on) pauseAnim(); S.minutes = Math.ceil(S.times?.sunrise ?? 360); playAnim(); viewLogSend('再生', '朝から夕方まで再生'); });
 $('vBack').addEventListener('click', () => { if (anim.on) pauseAnim(); $('animBack').click(); });
 $('vFwd').addEventListener('click', () => { if (anim.on) pauseAnim(); $('animFwd').click(); });
 // お客様用の画面：日付を選ぶ
@@ -1141,8 +1146,40 @@ $('vDateInput').addEventListener('change', (e) => {
   const v = e.target.value; if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
   if (anim.on) pauseAnim();
   S.ymd = v; refreshAll();
+  viewLogSend('日付切替', v);
 });
 $('vSlider').addEventListener('input', (e) => { if (anim.on) pauseAnim(); setMinutes(Number(e.target.value)); });
+// ---------- お客様用画面の閲覧記録 ----------
+// お客様No入りのお客様用URLを開いたときだけ、物件紹介マップの管理ブック（「閲覧ログ」シート）へ記録を送る。
+// 送るのは、お客様No・操作の種類（開いた／日付切替／再生／窓から眺める）・物件名と検討プラン名・端末の種類・閲覧時間だけ。
+// 当社の作業データがある端末（当社のパソコン・iPad）では送らない。Noのないお客様用URLでも送らない。
+// この機能をやめるときは、この区画と viewLogSend・startViewLog を呼んでいる行を消す。
+const VIEWLOG_URL = 'https://script.google.com/macros/s/AKfycbzw_TJlT6ajdJ6wclOxg05jvcJsByGe3i-vHaX7AgiU_H_kAByw7vxZPgQfp3L5DnF-Aw/exec';
+const VL = { on: false, no: '', sid: '', device: '', shown: 0, total: 0 };
+const isStaffDevice = () => { try { return ['fujiya-sunlight-scenarios-v1', EDIT_KEY, 'fujiya-sunlight-windows-v1', 'fujiya-sunlight-a3'].some((k) => localStorage.getItem(k) != null); } catch { return false; } };
+function viewLogSend(type, detail, extra) {
+  if (!VL.on) return;
+  const body = JSON.stringify({ app: 'sun', no: VL.no, sid: VL.sid, type, detail: String(detail || '').slice(0, 200), device: VL.device, ...extra });
+  try { fetch(VIEWLOG_URL, { method: 'POST', mode: 'no-cors', keepalive: true, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body }).catch(() => {}); } catch { /* 記録できなくても画面は止めない */ }
+}
+/** 画面を見ていた秒数を送る（裏に回っている間は数えない） */
+function viewLogTime() {
+  const now = Date.now();
+  if (VL.shown) { VL.total += now - VL.shown; VL.shown = document.visibilityState === 'visible' ? now : 0; }
+  if (VL.total < 3 * 3600 * 1000) viewLogSend('閲覧時間', '', { sec: Math.round(VL.total / 1000) });
+}
+function startViewLog(no, detail) {
+  if (typeof no !== 'string' || !/^C\d{1,5}$/.test(no) || isStaffDevice()) return;
+  const ua = navigator.userAgent;
+  VL.device = /iPad|Tablet/.test(ua) || (/Android/.test(ua) && !/Mobile/.test(ua)) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'タブレット' : /iPhone|Mobile/.test(ua) ? 'スマホ' : 'PC';
+  VL.no = no; VL.sid = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+  VL.shown = document.visibilityState === 'visible' ? Date.now() : 0; VL.on = true;
+  viewLogSend('開いた', detail);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') viewLogTime(); else VL.shown = Date.now(); });
+  window.addEventListener('pagehide', viewLogTime);
+  setInterval(() => { if (document.visibilityState === 'visible') viewLogTime(); }, 60000);
+  document.addEventListener('fs-viewlog', (e) => viewLogSend(e.detail?.type, e.detail?.detail)); // 窓から眺める（features.js から）
+}
 async function openViewer(token) {
   let p;
   try { p = await unpackView(token); } catch { return false; }
@@ -1173,6 +1210,7 @@ async function openViewer(token) {
   // 3D表示の切り替えで地図が動いても、必ず物件を中心に表示し直す
   map.stop();
   map.jumpTo({ center: [p.t.ln, p.t.la], zoom: Math.max(map.getZoom(), 17.5), pitch: S.view3d ? 55 : 0, padding: mapPadding() });
+  startViewLog(p.cu, `${str(p.t.n, 60) || '物件'}｜${S.scenario ? S.scenario.name : '現況'}`);
   return true;
 }
 
