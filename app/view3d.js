@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ, seenFromInside } from './shadow.js?v=393';
-import { sunLight } from './sun.js?v=393';
+import { roofFacets, planeZ, seenFromInside } from './shadow.js?v=394';
+import { sunLight } from './sun.js?v=394';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -406,6 +406,7 @@ export function createView3D(C) {
     const same = (!e && !inEye) || (e && inEye && Math.hypot(e[0] - inEye[0], e[1] - inEye[1]) < 0.01);
     inEye = e ? [e[0], e[1], e[2]] : null;
     if (!same && inId) setWindows(lastWins);
+    if (!same && peek.size) buildPeek(); // 外から室内を見ているとき：描く壁を決め直す
   }
   /** 室内から眺めている建物の窓 w が、今の目の位置から室内側から直接見えるか（目の位置が分からないときは見えることにする） */
   function inSeen(w) {
@@ -526,8 +527,12 @@ export function createView3D(C) {
     for (const floors of peek.values()) for (const f of floors) {
       const xy = f.xy, n = xy.length; if (!(n >= 3) || !(f.z1 - f.z0 > 0.5)) continue;
       const z0 = f.z0 + 0.02, z1 = f.z1, A = [], B = [];
+      let area = 0; for (let i = 0; i < n; i++) { const p = xy[i], q = xy[(i + 1) % n]; area += p[0] * q[1] - q[0] * p[1]; }
+      const sign = area > 0 ? 1 : -1;
       for (let i = 0; i < n; i++) { // 壁：向きで2色に分けて、奥行きが分かるようにする
         const p = xy[i], q = xy[(i + 1) % n], ex = q[0] - p[0], ey = q[1] - p[1]; if (Math.hypot(ex, ey) < 0.05) continue;
+        // 目の位置から外側の面が見えている壁（窓の付いている手前の壁など）は描かない。描くと、窓の穴をその壁がふさいでしまう
+        if (inEye && (inEye[0] - p[0]) * sign * ey + (inEye[1] - p[1]) * -sign * ex > 0) continue;
         (Math.abs(ex) >= Math.abs(ey) ? A : B).push(p[0], p[1], z0, q[0], q[1], z0, q[0], q[1], z1, p[0], p[1], z0, q[0], q[1], z1, p[0], p[1], z1);
       }
       for (const [pos, mat] of [[A, peekWallA], [B, peekWallB]]) if (pos.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); add(g, mat); }
