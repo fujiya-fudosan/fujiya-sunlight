@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=385';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=385';
-import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=385';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=386';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=386';
+import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=386';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -3355,7 +3355,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=385`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=386`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3368,7 +3368,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=385`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=386`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3956,7 +3956,7 @@ export function initFeatures(C) {
     if (!restore && LK && why) toast(`${why}ので、眺めるのを終えました`); // 自動で終えたときは理由を出す（操作盤が急に消えたように見えないように）
     const back2D = restore && lookSaved?.was2D;
     if (restore && lookSaved) { const { was2D, ...v } = lookSaved; try { map.jumpTo(v); } catch (e) { console.warn(e); } }
-    lookSaved = null; LK = null; $('lookBar').hidden = true; C.V?.setInside?.(null); lookLines(true);
+    lookSaved = null; LK = null; $('lookBar').hidden = true; lookDock(); C.V?.setInside?.(null); lookLines(true);
     if (document.body.classList.contains('looking')) { document.body.classList.remove('looking'); setTimeout(() => map.resize(), 50); } // 横向きスマホの左右分けを戻す
     // ふつうの視点操作に戻す（傾きは70°まで・地面のまわりを回る・拡大はズーム22まで）
     try { if (lookFov0 != null) { map.setVerticalFieldOfView?.(lookFov0); lookFov0 = null; } } catch (e) { console.warn(e); } // 画角を元に戻す
@@ -3976,14 +3976,31 @@ export function initFeatures(C) {
     } catch (e) { console.error(e); toast('この版の地図では視点を移せませんでした'); }
     lookInfo();
   }
+  /**
+   * パソコン・iPad（幅900px以上）：眺めている間、操作盤を左の操作パネルのいちばん上に入れて、景色を広く見せる。
+   * 景色の上には、1行の説明と「元の視点に戻る」だけの小さな帯（lookChip）を出す。スマホは今までどおり景色の上に操作盤を出す
+   */
+  function lookDock() {
+    const bar = $('lookBar'), chip = $('lookChip'), panel = $('panel'), wrap = $('mapWrap');
+    const on = !!LK && !bar.hidden && matchMedia('(min-width: 900px)').matches && !matchMedia('(orientation: landscape) and (max-height: 500px)').matches; // 横向きの大きなスマホは今までどおり（左に操作盤・右に景色）
+    if (on) {
+      if (bar.parentElement !== panel) { panel.prepend(bar); bar.classList.add('docked'); bar.classList.remove('folded'); bar.style.bottom = ''; panel.scrollTop = 0; }
+      panel.style.setProperty('--look-h', `${bar.offsetHeight}px`); // 見出しの行を、操作盤のすぐ下に貼り付ける
+    } else if (bar.parentElement !== wrap) { chip.before(bar); bar.classList.remove('docked'); }
+    document.body.classList.toggle('look-docked', on);
+    chip.hidden = !on;
+  }
+  $('lookChipBack').addEventListener('click', () => lookEnd(true));
+  for (const ev of ['mousedown', 'wheel', 'dblclick']) $('lookChip').addEventListener(ev, (e) => e.stopPropagation());
   function lookFoldTxt() { const f = $('lookBar').classList.contains('folded'); const b = $('lookFold'); if (b) { const sp = matchMedia('(max-width: 600px)').matches; b.textContent = f ? '▼ 操作' : sp ? '▲' : '▲ たたむ'; b.title = f ? '操作ボタンを出す' : '操作ボタンをしまう'; } }
   /** 小窓の位置：スマホは下から出る欄の上に出す */
   function lookPos() {
     const bar = $('lookBar'); if (bar.hidden) return;
+    if (bar.classList.contains('docked')) { bar.style.bottom = ''; return; } // 左のパネルに入れているとき
     const pb = C.mapPadding?.().bottom || 0, H = bar.parentElement.clientHeight;
     bar.style.bottom = `${Math.round(Math.max(10, Math.min(pb + 10, H - bar.offsetHeight - 70)))}px`; // 上にはみ出さないように
   }
-  window.addEventListener('resize', () => { lookPos(); if (LK) setTimeout(() => { map.resize(); lookApply(); }, 80); }); // 向きを変えたら景色を描き直す
+  window.addEventListener('resize', () => { lookDock(); lookPos(); if (LK) setTimeout(() => { map.resize(); lookApply(); }, 80); }); // 向きを変えたら景色を描き直す
   /** 操作盤と方位の印を描き直させる（3Dの地図の上で、まれに表示されないことがあるため。視点を動かすたびに行う） */
   function lookRepaint() {
     for (const id of ['lookBar', 'north']) { const e = $(id); if (!e || e.hidden) continue; e.style.display = 'none'; void e.offsetHeight; e.style.display = ''; }
@@ -3992,6 +4009,7 @@ export function initFeatures(C) {
   function lookInfo() {
     if (!LK) return;
     if ($('lookBar').hidden) $('lookBar').hidden = false; // 眺めている間は操作盤を必ず出す
+    lookDock();
     lookRepaint();
     lookPos();
     const az = ((LK.az % 360) + 360) % 360, tilt = Math.round(LK.p - 90);
@@ -3999,6 +4017,7 @@ export function initFeatures(C) {
     $('lookMsg').replaceChildren(
       el('span', 'lm-full', `${LK.what}から眺めています　向き ${dirName(az)}（${az.toFixed(0)}°）・${tl}・目の高さ 床から${hf.toFixed(1)}m（地面から${LK.z.toFixed(1)}m）`),
       el('span', 'lm-short', `${LK.what}　${dirName(az)}${az.toFixed(0)}°・${tl}・床から${hf.toFixed(1)}m`)); // たたんだときの1行
+    $('lookChipMsg').textContent = `${LK.what}　${dirName(az)}向き・${tl}`; // 景色の上の小さな帯（パソコン・iPad）
     const hi = $('lookH'); if (hi && document.activeElement !== hi) hi.value = hf.toFixed(1);
     const ng = $('lookNbr'); if (ng) ng.hidden = !LK.nbr; // 周辺の建物から眺めているときだけ「窓の位置」のボタンを出す
   }
@@ -4396,7 +4415,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=385`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=386`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
