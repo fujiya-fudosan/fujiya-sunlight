@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ } from './shadow.js?v=390';
-import { sunLight } from './sun.js?v=390';
+import { roofFacets, planeZ } from './shadow.js?v=391';
+import { sunLight } from './sun.js?v=391';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -334,10 +334,14 @@ export function createView3D(C) {
       skyGroup.clear(); skySun = null;
       if (o) {
         if (o.showPath && o.path?.length) {
-          skyGroup.add(skyPts(o.path.map((p) => P(p.az, p.alt, SKY_D)), 4, { map: getDotTex(), color: 0xe8890c, alphaTest: 0.4 }));
           const hours = o.path.filter((p) => p.hour != null);
-          if (hours.length) skyGroup.add(skyPts(hours.map((p) => P(p.az, p.alt, SKY_D)), 9, { map: getDotTex(), color: 0xc55a00, alphaTest: 0.4 }));
-          for (const p of hours) skyGroup.add(skyPts([P(p.az, p.alt + 2.8, SKY_D)], 34, { map: getHourTex(p.hour), alphaTest: 0.05 })); // 目印の少し上に「9時」など
+          // 建物に隠れている部分も、薄く（透けた色で）建物の上に重ねて描く（奥行きを見ない）。そのあと、隠れていない部分を今までどおりの濃さで描く
+          for (const [ghost, order] of [[true, 3], [false, 4]]) {
+            const g = ghost ? { depthTest: false, depthWrite: false } : {}, add = (m) => { m.renderOrder = order; skyGroup.add(m); };
+            add(skyPts(o.path.map((p) => P(p.az, p.alt, SKY_D)), 4, { map: getDotTex(), color: 0xe8890c, alphaTest: ghost ? 0.05 : 0.4, ...(ghost ? { opacity: 0.4 } : {}), ...g }));
+            if (hours.length) add(skyPts(hours.map((p) => P(p.az, p.alt, SKY_D)), 9, { map: getDotTex(), color: 0xc55a00, alphaTest: ghost ? 0.05 : 0.4, ...(ghost ? { opacity: 0.45 } : {}), ...g }));
+            for (const p of hours) add(skyPts([P(p.az, p.alt + 2.8, SKY_D)], 34, { map: getHourTex(p.hour), alphaTest: ghost ? 0.02 : 0.05, ...(ghost ? { opacity: 0.45 } : {}), ...g })); // 目印の少し上に「9時」など
+          }
         }
         skySun = skyPts([[0, 0, 0]], 46, { map: getSunTex(), alphaTest: 0.02 }); skySun.renderOrder = 5;
         skyGroup.add(skySun);
