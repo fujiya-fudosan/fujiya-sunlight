@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=381" rel="stylesheet">
+<link href="style.css?v=382" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -30,6 +30,7 @@
       <button type="button" id="navLoad" class="nav-load">冷暖房負荷</button>
       <button type="button" id="navRepair" class="nav-load">修繕</button>
       <button type="button" data-go="attDetails" data-open="1">バルコニー・庇</button>
+      <button type="button" data-go="nbrSection">周辺からの見え方</button>
       <button type="button" data-go="bldgSection" id="navBldg" hidden>選択した建物</button>
       <button type="button" data-go="addSection">建物の追加</button>
       <button type="button" data-go="chgSection" data-open-in="1">変更の一覧</button>
@@ -80,6 +81,10 @@
         </div>
         <div id="vElev" hidden>
           <h2>面ごと・階ごとの日当たり（想定）</h2>
+        </div>
+        <div id="vNbr" hidden>
+          <h2>周辺の家からの見え方（想定）</h2>
+          <p class="hint">周辺の家の窓の位置は、当社が想定で置いたものです。建物は箱の形で表しており、植栽・塀・カーテンなどは入っていません。あくまでも目安としてご覧ください。</p>
         </div>
         <p id="vNote" class="hint" hidden>建物の形や窓の位置は計画段階の想定にもとづく目安です。実際の設計や周辺の建て替え、庇・バルコニーなどにより変わります。</p>
       </section>
@@ -557,6 +562,21 @@
         <p class="hint">窓の判定は、窓の中の9点（横3×縦3）それぞれについて、太陽の方向が周辺建物にもその建物自身にも遮られないかを調べます。9点すべてに当たれば「窓全体」、3点以上なら「一部」、2点以下（角をかすめる程度）は「当たらない」とします。太陽が壁の正面から80°以上ずれているとき（壁とほぼ平行な光）も「当たらない」とします。庇・バルコニー・軒の出による影は含みません。</p>
       </section>
 
+      <section id="nbrSection">
+        <h2>周辺の家からの見え方</h2>
+        <p class="hint">向かいの家などの窓の位置から、建て替え後の建物がどう見えるかを確かめます。周辺の家の窓の位置は建物データにないので、現地や写真で確かめた位置を置いてください。置いた位置は検討プランごとに保存され、お客様用の画面にも出ます。</p>
+        <p class="kv1">選んでいる家：<b id="nbrHost"></b></p>
+        <div class="row wrap">
+          <select id="nbrFloor" aria-label="窓の階">
+            <option value="1.5">1階の窓（地面から1.5m）</option>
+            <option value="4.5">2階の窓（地面から4.5m）</option>
+            <option value="7.5">3階の窓（地面から7.5m）</option>
+          </select>
+          <button id="nbrAdd" type="button" class="primary">この家に窓の位置を置く</button>
+        </div>
+        <div id="nbrList"></div>
+      </section>
+
       <section id="timeSection" class="time-sec">
         <h2>日付・時刻・再生</h2>
         <div class="row date-row">
@@ -678,6 +698,6 @@
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=381"></script>
+<script type="module" src="app.js?v=382"></script>
 </body>
 </html>

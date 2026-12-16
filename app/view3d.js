@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ } from './shadow.js?v=381';
-import { sunLight } from './sun.js?v=381';
+import { roofFacets, planeZ } from './shadow.js?v=382';
+import { sunLight } from './sun.js?v=382';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -21,6 +21,9 @@ export function createView3D(C) {
   const winGeo = new THREE.PlaneGeometry(1, 1); // 窓ごとに幅・高さへ拡大する
   const winEdge = new THREE.EdgesGeometry(winGeo);
   const winFrame = new THREE.LineBasicMaterial({ color: 0x2b3135 });
+  const markMat = new THREE.MeshBasicMaterial({ color: 0xf08c00, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 }); // 周辺の家に置いた窓の位置の印
+  const markLine = new THREE.LineBasicMaterial({ color: 0x7a3e00 });
+  let markGroup = null, lastMarks = [];
   const boxGeo = new THREE.BoxGeometry(1, 1, 1);
   const shBox = new THREE.MeshLambertMaterial({ color: 0x8f989e }); // シャッターボックス
   const sudMat = new THREE.MeshBasicMaterial({ color: 0xb8925a, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }); // すだれ・オーニング
@@ -49,6 +52,9 @@ export function createView3D(C) {
       scene.add(winGroup);
       hlGroup = new THREE.Group();
       scene.add(hlGroup);
+      markGroup = new THREE.Group();
+      scene.add(markGroup);
+      setMarks(lastMarks);
       garGroup = new THREE.Group();
       scene.add(garGroup);
       inGroup = new THREE.Group();
@@ -294,6 +300,20 @@ export function createView3D(C) {
     if (enabled) map.triggerRepaint();
   }
 
+  /** 周辺の家の壁に、置いた窓の位置の印（橙色の四角）を描く。list：{ x, y（壁の0.3m外）, z（対象地点の地面からの高さ）, normalAz（壁の向き） } */
+  function setMarks(list) {
+    lastMarks = list || [];
+    if (!markGroup) return;
+    markGroup.clear();
+    for (const w of lastMarks) {
+      const a = (w.normalAz * Math.PI) / 180, nx = Math.sin(a), ny = Math.cos(a), x = w.x - nx * 0.22, y = w.y - ny * 0.22;
+      const m = new THREE.Mesh(winGeo, markMat); m.position.set(x, y, w.z); m.up.set(0, 0, 1); m.lookAt(x + nx, y + ny, w.z); m.scale.set(1.3, 1.3, 1);
+      m.add(new THREE.LineSegments(winEdge, markLine));
+      markGroup.add(m);
+    }
+    if (enabled) map.triggerRepaint();
+  }
+
   /** 窓を付ける壁を青く塗る。seg：{ p, q（壁の両端の平面座標）, nx, ny（外向き）, z0, z1（標高）}、null で消す */
   function setWallHighlight(seg) {
     if (!hlGroup) return;
@@ -410,7 +430,7 @@ export function createView3D(C) {
   }
 
   return {
-    setWindows, setWallHighlight, pickWindow, pickBuilding, setGarages, setInside,
+    setWindows, setWallHighlight, pickWindow, pickBuilding, setGarages, setInside, setMarks,
     debugWin() { if (!lastMat || !lastWins.length) return null; const w = lastWins[0], cv = map.getCanvas(), v = new THREE.Vector3(w.x, w.y, w.z - (S.groundZ ?? 0)).applyMatrix4(lastMat); return [(v.x + 1) / 2 * cv.clientWidth, (1 - v.y) / 2 * cv.clientHeight, v.z]; },
     setEnabled(on) { enabled = on; if (on) update(); map.triggerRepaint(); },
     get enabled() { return enabled; },

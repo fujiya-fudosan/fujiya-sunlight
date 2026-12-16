@@ -2,7 +2,7 @@ const A3 = await import('./a3report.js');
 // 計算の自動検証（依頼書「17．動作確認」と国立天文台の暦要項との照合）
 // 実行: node app/test.mjs
 import { sunPosition, sunTimes, seasonalPoints, jstDate, fmtTime, sunLight } from './sun.js';
-import { makeProjector, shadowExtent, isSunlit, shadowPolygons, pointInRing, pointInShadow, placeWindow, windowSunlit, rectRing, attachPieces, azDiff, sunBlocker, minRect, heightLimit, slopeParts, buildingShadow, splitByConvex, ringArea, northWalls, slopePlanes, slopeLayers, roofFacets, capLevel, roofZ, planeZ, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js';
+import { makeProjector, facingWall, ringDistance, shadowExtent, isSunlit, shadowPolygons, pointInRing, pointInShadow, placeWindow, windowSunlit, rectRing, attachPieces, azDiff, sunBlocker, minRect, heightLimit, slopeParts, buildingShadow, splitByConvex, ringArea, northWalls, slopePlanes, slopeLayers, roofFacets, capLevel, roofZ, planeZ, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js';
 import { parseCityGml } from '../converter/parse.mjs';
 
 let ok = 0, ng = 0;
@@ -528,6 +528,21 @@ function convexHullRef(pts) {
     check('ガラスの入射角：散乱光の値は同じ式の全方向の平均', Math.abs(2 * sInt - GLASS_DIFFUSE) < 0.002, 2 * sInt);
   }
 // 画面側のファイル（このテストでは読み込まないもの）の構文チェック。エラーがあると公開されず、開かなくなるのを防ぐ
+// 周辺の家から見る：計画建物の方を向いた壁と、その壁の上の位置（外周の向きが逆でも同じ結果）
+{
+  const house = [[-4, 6], [4, 6], [4, 14], [-4, 14]]; // 道路をはさんだ北側の家（南の壁は y=6）
+  for (const [nm, r] of [['反時計回り', house], ['時計回り', house.slice().reverse()]]) {
+    const f = facingWall(r, [1, 0]);
+    check(`向かいの家の壁（${nm}）は南向き`, !!f && near(f.normalAz, 180, 0.01) && near(f.y, 6, 1e-9) && near(f.x, 1, 1e-9), f && `向き${f.normalAz.toFixed(0)}° 位置(${f.x.toFixed(2)}, ${f.y.toFixed(2)})`);
+    const w = f && placeWindow(r, f.normalAz, f.pos, f.edge);
+    check(`置いた位置は壁の0.3m外（${nm}）`, !!w && near(w.x, 1, 1e-6) && near(w.y, 5.7, 1e-6), w && `(${w.x.toFixed(2)}, ${w.y.toFixed(2)})`);
+  }
+  const far = facingWall(house, [30, 0]); // 斜め向こう：東の壁の、端から0.6m内側に置く
+  check('壁の端から0.6m離して置く', !!far && near(far.normalAz, 90, 0.01) && near(far.x, 4, 1e-9) && near(far.y, 6.6, 1e-9), far && `向き${far.normalAz.toFixed(0)}° (${far.x.toFixed(2)}, ${far.y.toFixed(2)})`);
+  check('家の中の点には向いた壁がない', facingWall(house, [0, 10]) === null);
+  check('外周までの距離', near(ringDistance(house, [1, 0]), 6, 1e-9) && near(ringDistance(house, [7, 2]), 5, 1e-9));
+}
+
 {
   const { execFileSync } = await import('node:child_process'), fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
   const here = path.dirname(new URL(import.meta.url).pathname), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'syn-'));

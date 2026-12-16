@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=381';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=381';
-import { initFeatures, noteSaved } from './features.js?v=381';
-import { createView3D, RADIUS_3D } from './view3d.js?v=381';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=382';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=382';
+import { initFeatures, noteSaved } from './features.js?v=382';
+import { createView3D, RADIUS_3D } from './view3d.js?v=382';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -1097,6 +1097,7 @@ $('makeViewUrl').addEventListener('click', async () => {
     v: 1, t: { la: +S.target.lat.toFixed(7), ln: +S.target.lng.toFixed(7), n: S.target.name || '', a: S.target.address || '' },
     d: S.ymd, m: Math.round(S.minutes), h: S.hm, b: S.basis, v3: S.view3d ? 1 : 0,
     sc, e: pick(S.edits), x: (S.extra || []).filter((a) => near(a.id)), w: F.viewWindows(), at: pick(S.attach), ld: F.viewLoad(), ct: F.viewTypes(), fl: F.floorSet([...Object.keys(F.viewWindows()), S.targetBldg?.id].filter(Boolean)),
+    nv: F.viewNbr(), // 周辺の家に置いた窓の位置（周辺の家からの見え方）
     ...(cu ? { cu } : {}),
   };
   try {
@@ -1151,7 +1152,7 @@ $('vDateInput').addEventListener('change', (e) => {
 $('vSlider').addEventListener('input', (e) => { if (anim.on) pauseAnim(); setMinutes(Number(e.target.value)); });
 // ---------- お客様用画面の閲覧記録 ----------
 // お客様No入りのお客様用URLを開いたときだけ、物件紹介マップの管理ブック（「閲覧ログ」シート）へ記録を送る。
-// 送るのは、お客様No・操作の種類（開いた／日付切替／再生／窓から眺める）・物件名と検討プラン名・端末の種類・閲覧時間だけ。
+// 送るのは、お客様No・操作の種類（開いた／日付切替／再生／窓から眺める／周辺から眺める）・物件名と検討プラン名・端末の種類・閲覧時間だけ。
 // 当社の作業データがある端末（当社のパソコン・iPad）では送らない。Noのないお客様用URLでも送らない。
 // この機能をやめるときは、この区画と viewLogSend・startViewLog を呼んでいる行を消す。
 const VIEWLOG_URL = 'https://script.google.com/macros/s/AKfycbzw_TJlT6ajdJ6wclOxg05jvcJsByGe3i-vHaX7AgiU_H_kAByw7vxZPgQfp3L5DnF-Aw/exec';
@@ -1197,6 +1198,7 @@ async function openViewer(token) {
   F.setViewTypes(p.ct); // 自分で追加した窓の種類
   F.setViewFloors(Array.isArray(p.fl) ? p.fl.map(Number) : isObj(p.fl) ? p.fl : null); // 床の高さ（URLを作った端末の建物ごとの設定）
   S.attach = isObj(p.at) ? p.at : {};
+  F.setViewNbr(p.nv); // 周辺の家に置いた窓の位置（値は features.js で確かめる）
   F.setViewLoad(isObj(p.ld) ? p.ld : null); // 冷暖房負荷の設定（お客様用の画面は結果だけ表示）
   S.scenarios = isObj(p.sc) ? [{ id: 'view', name: str(p.sc.n, 40) || '想定', target: { lat: p.t.la, lng: p.t.ln }, changes: isObj(p.sc.c) ? p.sc.c : {}, added: Array.isArray(p.sc.a) ? p.sc.a : [] }] : [];
   S.scenario = S.scenarios[0] || null;
