@@ -625,3 +625,5 @@ select.pre-diff { background: #fff1e3; border: 2px solid #ef8a3a; font-weight: 7
 .nbr-f input, .nbr-f select { width: 100%; }
 #nbrFloor { flex: 1 1 150px; min-width: 0; }
 body.viewer .nbr-look { font-size: 15px; padding: 8px 14px; }
+#lookNbr[hidden] { display: none !important; }
+#lookNbr .look-lab { color: #b35f00; font-weight: 600; }

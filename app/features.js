@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=383';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=383';
-import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=383';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=384';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=384';
+import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=384';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -3355,7 +3355,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=383`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=384`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3368,7 +3368,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=383`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=384`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -4000,6 +4000,7 @@ export function initFeatures(C) {
       el('span', 'lm-full', `${LK.what}から眺めています　向き ${dirName(az)}（${az.toFixed(0)}°）・${tl}・目の高さ 床から${hf.toFixed(1)}m（地面から${LK.z.toFixed(1)}m）`),
       el('span', 'lm-short', `${LK.what}　${dirName(az)}${az.toFixed(0)}°・${tl}・床から${hf.toFixed(1)}m`)); // たたんだときの1行
     const hi = $('lookH'); if (hi && document.activeElement !== hi) hi.value = hf.toFixed(1);
+    const ng = $('lookNbr'); if (ng) ng.hidden = !LK.nbr; // 周辺の建物から眺めているときだけ「窓の位置」のボタンを出す
   }
   /** 目の位置がほかの建物の中なら、外に出るまで向いている方へずらす（最大3m） */
   function lookOut(x, y, z, az, hostId) {
@@ -4395,7 +4396,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=383`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=384`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -5992,13 +5993,24 @@ export function initFeatures(C) {
   function cleanNbr(v) {
     if (!v || typeof v !== 'object' || typeof v.bid !== 'string' || !/^[\w.#-]{1,80}$/.test(v.bid) || !Number.isFinite(v.h) || v.h < 0.3 || v.h > 100) return null;
     const o = { id: typeof v.id === 'string' && /^[\w-]{1,40}$/.test(v.id) ? v.id : uid('nv'), bid: v.bid, e: Number.isInteger(v.e) && v.e >= 0 && v.e < 1000 ? v.e : null, pos: Number.isFinite(v.pos) ? Math.min(100, Math.max(0, v.pos)) : 50, h: Math.round(v.h * 100) / 100,
-      name: (typeof v.name === 'string' ? v.name.replace(/[\u0000-\u001f<>]/g, '').slice(0, 30) : '') || '周辺の家の窓', n: Number.isFinite(v.n) ? ((v.n % 360) + 360) % 360 : 180 };
+      name: (typeof v.name === 'string' ? v.name.replace(/[\u0000-\u001f<>]/g, '').slice(0, 30) : '') || '周辺の建物の窓', n: Number.isFinite(v.n) ? ((v.n % 360) + 360) % 360 : 180 };
     if (Number.isFinite(v.la) && Number.isFinite(v.ln) && Math.abs(v.la) <= 90 && Math.abs(v.ln) <= 180) { o.la = v.la; o.ln = v.ln; }
+    if (Number.isInteger(v.fl) && v.fl >= 1 && v.fl <= 60) o.fl = v.fl;
     return o;
   }
   /** 見られる側の建物：検討プランの計画建物。なければ対象建物 */
   const nbrGoals = () => { const p = (S.buildings || []).filter((b) => !b.deleted && b.kind === 'plan' && b.xy?.length >= 3); return p.length ? p : S.targetBldg && !S.targetBldg.deleted && S.targetBldg.xy?.length >= 3 ? [S.targetBldg] : []; };
   const nbrGoalName = (t) => (t.kind === 'plan' ? '建て替え後の建物' : '対象の建物');
+  /** その建物の階数と、階ごとの窓の高さ（地面からの目の高さ）。戸建て（3階まで）は1階分3m、4階以上は建物の高さ÷階数（2.6〜3.6m）で、各階の床から1.5m */
+  function nbrFloors(b) {
+    const H = b.top - b.base, s = Number(b.r?.s) || Number(b.userItem?.floors) || 0;
+    const n = Math.min(60, Math.max(1, Number.isInteger(s) && s >= 1 ? s : Math.round(H / 3)));
+    const per = n >= 4 ? Math.min(3.6, Math.max(2.6, H / n)) : 3, list = [];
+    for (let k = 1; k <= n; k++) { const h = Math.round(((k - 1) * per + 1.5) * 10) / 10; if (h <= H - 0.3 || k === 1) list.push({ fl: k, h: Math.min(h, Math.max(0.3, Math.round((H - 0.3) * 10) / 10)) }); }
+    return list;
+  }
+  const nbrFlOf = (v, b) => v.fl || (b ? nbrFloors(b).reduce((p, f) => (Math.abs(f.h - v.h) < Math.abs(p.h - v.h) ? f : p)).fl : v.h < 3 ? 1 : v.h < 6 ? 2 : Math.floor(v.h / 3) + 1);
+  const nbrNoun = (b) => ([412, 414].includes(Number(b?.r?.u)) ? 'マンション' : [411, 413, 415].includes(Number(b?.r?.u)) ? '家' : '建物');
   const ringMid = (xy) => { let x = 0, y = 0; for (const p of xy) { x += p[0]; y += p[1]; } return [x / xy.length, y / xy.length]; };
   const azTo = (x0, y0, x1, y1) => ((Math.atan2(x1 - x0, y1 - y0) * 180) / Math.PI + 360) % 360;
   /** 置いた位置の今の座標：{ x, y（壁の0.3m外）, z（対象地点の地面からの目の高さ）, n（壁の向き）, e（壁の番号）, b（その家） }。家が見つからなければ置いたときの位置 */
@@ -6020,33 +6032,68 @@ export function initFeatures(C) {
     return { t: best.t, d: best.d + 0.3, az: azTo(g.x, g.y, c[0], c[1]) };
   }
   const nbrDesc = (v, g, a) => (g ? `${dirName(g.n)}向きの壁・地面から${v.h.toFixed(1)}m${a ? `・${nbrGoalName(a.t)}まで約${a.d.toFixed(1)}m` : ''}` : 'この家が建物データに見つかりません');
+  const nbrWhat = (v, a) => `${v.name}${a ? `（${nbrGoalName(a.t)}まで約${a.d.toFixed(1)}m）` : ''}`;
+  /** 眺めている途中で窓の位置を直したとき：向きはそのままで、目の位置だけ移す */
+  function nbrMove(v) {
+    const g = nbrGeom(v); if (!g || !LK) return;
+    const k = (g.n * Math.PI) / 180;
+    LK.x = g.x + Math.sin(k) * 0.2; LK.y = g.y + Math.cos(k) * 0.2; LK.z = g.z; LK.floor = g.z - 1.5; LK.what = nbrWhat(v, nbrAim(g));
+    lookApply();
+  }
+  /** 眺めている窓の位置を動かす（操作盤のボタン）。df：階（＋1 上の階、−1 下の階）、ds：壁に沿って（m。室内から外を見て右が＋） */
+  function nbrShift(df, ds) {
+    const v = LK?.nbr && nbrList().find((x) => x.id === LK.nbr), g = v && nbrGeom(v);
+    if (!g?.b) { if (v) toast('この位置の建物が見つからないため、動かせません'); return; }
+    if (df) {
+      const fls = nbrFloors(g.b), cur = nbrFlOf(v, g.b), nx = fls.find((f) => f.fl === cur + df);
+      if (!nx) { toast(df > 0 ? 'いちばん上の階です' : '1階です'); return; }
+      v.name = v.name.replace(`${cur}階の窓`, `${nx.fl}階の窓`); v.fl = nx.fl; v.h = nx.h;
+      const g2 = nbrGeom(v); if (g2) { v.e = g2.e; v.n = Math.round(g2.n * 10) / 10; } // 階で外周が変わる建物（上の階が小さいなど）は、同じ向きの壁に付け直す
+    }
+    if (ds) {
+      const len = wallList(ringAt(g.b, v.h)).find((w) => w.i === g.e)?.len; if (!len) return;
+      const m = Math.min(50, (0.3 / len) * 100), p = Math.min(100 - m, Math.max(m, v.pos - (ds / len) * 100)); // 外から見て左端0〜右端100なので、室内から見て右へは値を減らす
+      if (Math.abs(p - v.pos) < 1e-6) { toast('壁の端です'); return; }
+      v.pos = Math.round(p * 100) / 100;
+    }
+    const g3 = nbrGeom(v);
+    if (g3?.b && S.proj) { const k = (g3.n * Math.PI) / 180, [ln, la] = S.proj.toLL(g3.x - Math.sin(k) * 0.3, g3.y - Math.cos(k) * 0.3); v.la = +la.toFixed(7); v.ln = +ln.toFixed(7); }
+    saveNbr(); renderNbr(); nbrMove(v);
+  }
+  { // 操作盤の「窓の位置」のボタン（周辺の建物から眺めているときだけ出す）
+    const wrap = el('div', 'look-btns'); wrap.id = 'lookNbr'; wrap.hidden = true;
+    const grp = el('span', 'look-grp'), lab = el('span', 'look-lab'); lab.append(el('span', 't-long', '窓の位置を動かす'), el('span', 't-short', '窓の位置'));
+    const mk = (lg, sh, title, fn) => { const b = el('button', 'mini'); b.type = 'button'; b.title = title; b.append(el('span', 't-long', lg), el('span', 't-short', sh)); b.addEventListener('click', fn); return b; };
+    grp.append(lab, mk('▲ 上の階', '▲階', '1つ上の階の窓へ', () => nbrShift(1, 0)), mk('▼ 下の階', '▼階', '1つ下の階の窓へ', () => nbrShift(-1, 0)), mk('◀ 左へ', '◀窓', '窓の位置を、外を見て左へ0.5m', () => nbrShift(0, -0.5)), mk('右へ ▶', '窓▶', '窓の位置を、外を見て右へ0.5m', () => nbrShift(0, 0.5)));
+    wrap.append(grp); $('lookBack').before(wrap);
+  }
   /** 置いた位置から、見られる側の建物の方を見る */
   function nbrLook(v) {
-    const g = nbrGeom(v); if (!g) { toast('この位置の家が見つかりませんでした'); return; }
+    const g = nbrGeom(v); if (!g) { toast('この位置の建物が見つかりませんでした'); return; }
     const a = nbrAim(g), k = (g.n * Math.PI) / 180;
     const away = a && azDiff(a.az, g.n) > 85; // この壁からは見えない向き（壁の裏側）
     if (!a) toast('見る先の建物（計画建物・対象建物）がないので、壁の正面を向きます');
     else if (away) toast(`この壁は${nbrGoalName(a.t)}の方を向いていません。壁の正面を向きます`);
-    lookFrom(g.x + Math.sin(k) * 0.2, g.y + Math.cos(k) * 0.2, g.z, a && !away ? a.az : g.n, `${v.name}${a ? `（${nbrGoalName(a.t)}まで約${a.d.toFixed(1)}m）` : ''}`, g.b?.id, g.z - 1.5);
-    if (LK) LK.nbr = v.id; // この位置から眺めている印（変更欄で直したら景色も合わせる）
+    lookFrom(g.x + Math.sin(k) * 0.2, g.y + Math.cos(k) * 0.2, g.z, a && !away ? a.az : g.n, nbrWhat(v, a), g.b?.id, g.z - 1.5);
+    if (LK) { LK.nbr = v.id; lookInfo(); } // この位置から眺めている印（操作盤に「窓の位置」のボタンを出す。位置を直したら景色も合わせる）
     if (S.viewOnly) document.dispatchEvent(new CustomEvent('fs-viewlog', { detail: { type: '周辺から眺める', detail: v.name } })); // お客様用画面の閲覧記録
   }
   /** 選んでいる家に、窓の位置を置く（見られる側の建物の方を向いた、いちばん近い壁） */
   function nbrAdd() {
-    const b = S.selected, goals = nbrGoals(), h = Number($('nbrFloor').value) || 1.5;
+    const b = S.selected, goals = nbrGoals();
     if (!S.target) { toast('先に対象物件を指定してください'); return; }
     if (!goals.length) { toast('見られる側の建物がありません。検討プランに計画建物を入れるか、対象の建物がある場所を指定してください'); return; }
-    if (!b || b.deleted || b.kind === 'attach' || !(b.xy?.length >= 3)) { toast('先に、周辺の家を選んでください（3D表示はダブルクリック）'); return; }
-    if (goals.includes(b)) { toast('それは見られる側の建物です。周辺の家を選んでください'); return; }
-    if (h > b.top - b.base - 0.3) { toast(`この家の高さ（${(b.top - b.base).toFixed(1)}m）より高い位置です。階を下げてください`); return; }
+    if (!b || b.deleted || b.kind === 'attach' || !(b.xy?.length >= 3)) { toast('先に、周辺の建物を選んでください（3D表示はダブルクリック）'); return; }
+    if (goals.includes(b)) { toast('それは見られる側の建物です。周辺の建物を選んでください'); return; }
+    const fls = nbrFloors(b), F0 = fls.find((f) => f.fl === Number($('nbrFloor').value)) || fls[0], h = F0.h, fl = F0.fl;
     if (nbrList().length >= 30) { toast('置ける位置は1つの検討プランに30か所までです'); return; }
     const bc = ringMid(b.xy), goal = goals.reduce((p, t) => (ringDistance(t.xy, bc) < ringDistance(p.xy, bc) ? t : p)), gc = ringMid(goal.xy);
     const f = facingWall(ringAt(b, h), gc);
-    if (!f) { toast(`この家には、${nbrGoalName(goal)}の方を向いた壁が見つかりませんでした`); return; }
-    const fl = h < 3 ? 1 : h < 6 ? 2 : Math.floor(h / 3) + 1, base = `${dirName(azTo(gc[0], gc[1], bc[0], bc[1]))}側の家・${fl}階の窓`;
+    if (!f) { toast(`この建物には、${nbrGoalName(goal)}の方を向いた壁が見つかりませんでした`); return; }
+    const base = `${dirName(azTo(gc[0], gc[1], bc[0], bc[1]))}側の${nbrNoun(b)}・${fl}階の窓`;
     let name = base; for (let k = 2; nbrList().some((x) => x.name === name); k++) name = `${base}${k}`;
     const [ln, la] = S.proj.toLL(f.x, f.y);
-    const v = { id: uid('nv'), bid: b.id, e: f.edge, pos: Math.round(f.pos * 100), h, name, n: Math.round(f.normalAz * 10) / 10, la: +la.toFixed(7), ln: +ln.toFixed(7) };
+    const v = { id: uid('nv'), bid: b.id, e: f.edge, pos: Math.round(f.pos * 100), h, fl, name, n: Math.round(f.normalAz * 10) / 10, la: +la.toFixed(7), ln: +ln.toFixed(7) };
     nbrList().push(v); saveNbr(); nbrOpen = null; renderNbr();
     toast(`「${name}」を置きました。位置は「変更」で直せます`);
     nbrLook(v);
@@ -6056,7 +6103,17 @@ export function initFeatures(C) {
     const box = $('nbrList'); if (!box) return;
     const list = nbrList(), goals = nbrGoals();
     if (S.viewOnly) { const vn = $('vNbr'); if (vn) { vn.hidden = !list.length; if (list.length && box.parentElement !== vn) vn.append(box); } }
-    else { const b = S.selected, hs = $('nbrHost'); if (hs) hs.textContent = !b || b.kind === 'attach' ? '選ばれていません（周辺の家を選んでください。3D表示はダブルクリック）' : goals.includes(b) ? '見られる側の建物を選んでいます（周辺の家を選んでください）' : C.describe(b); }
+    else {
+      const b = S.selected, hs = $('nbrHost'), ok = b && b.kind !== 'attach' && !goals.includes(b) && b.xy?.length >= 3;
+      if (hs) hs.textContent = !b || b.kind === 'attach' ? '選ばれていません（周辺の建物を選んでください。3D表示はダブルクリック）' : goals.includes(b) ? '見られる側の建物を選んでいます（周辺の建物を選んでください）' : C.describe(b);
+      // 階の選択肢は、選んでいる建物の階数に合わせる（選んでいないときは1〜3階）
+      const sel = $('nbrFloor'), fls = ok ? nbrFloors(b) : [{ fl: 1, h: 1.5 }, { fl: 2, h: 4.5 }, { fl: 3, h: 7.5 }], key = `${ok ? b.id : ''}|${fls.map((f) => f.h).join(',')}`;
+      if (sel && sel.dataset.key !== key) {
+        const keep = Number(sel.value) || 1;
+        sel.replaceChildren(...fls.map((f) => { const o = el('option', null, `${f.fl}階の窓（地面から${f.h.toFixed(1)}m）`); o.value = String(f.fl); return o; }));
+        sel.value = String(fls.some((f) => f.fl === keep) ? keep : 1); sel.dataset.key = key;
+      }
+    }
     box.replaceChildren();
     const marks = [];
     for (const v of list) {
@@ -6079,7 +6136,7 @@ export function initFeatures(C) {
       if (!S.viewOnly && nbrOpen === v.id) card.append(nbrEditor(v, g));
       box.append(card);
     }
-    if (!S.viewOnly && !list.length) box.append(el('p', 'hint', 'まだ置いていません。周辺の家を選んで「この家に窓の位置を置く」を押してください。'));
+    if (!S.viewOnly && !list.length) box.append(el('p', 'hint', 'まだ置いていません。周辺の建物を選んで「この建物に窓の位置を置く」を押してください。'));
     C.V?.setMarks?.(marks);
   }
   /** 置いた位置の変更欄：名前・壁・壁の上の位置・高さ */
@@ -6088,7 +6145,7 @@ export function initFeatures(C) {
     const done = () => { // 変更を保存して、印と（眺めている途中なら）景色を合わせる
       const g2 = nbrGeom(v);
       if (g2?.b) { v.n = Math.round(g2.n * 10) / 10; v.e = g2.e; const [ln, la] = S.proj.toLL(g2.x - Math.sin((g2.n * Math.PI) / 180) * 0.3, g2.y - Math.cos((g2.n * Math.PI) / 180) * 0.3); v.la = +la.toFixed(7); v.ln = +ln.toFixed(7); }
-      saveNbr(); renderNbr(); if (LK?.nbr === v.id) nbrLook(v);
+      saveNbr(); renderNbr(); if (LK?.nbr === v.id) nbrMove(v);
     };
     const field = (label, input) => { const l = el('label', 'nbr-f'); l.append(label, input); input.addEventListener('keydown', (e) => e.stopPropagation()); return l; };
     const nm = el('input'); nm.type = 'text'; nm.maxLength = 30; nm.value = v.name;
@@ -6103,8 +6160,8 @@ export function initFeatures(C) {
       pos.addEventListener('change', () => { v.pos = Math.min(100, Math.max(0, Number(pos.value) || 0)); done(); });
       box.append(field('壁の上の位置（外から見て左端0〜右端100）', pos));
       const hi = el('input'); hi.type = 'number'; hi.min = '0.3'; hi.step = '0.1'; hi.max = String(Math.max(0.3, Math.floor((g.b.top - g.b.base - 0.3) * 10) / 10)); hi.value = String(v.h);
-      hi.addEventListener('change', () => { const x = Number(hi.value); if (x >= 0.3 && x <= g.b.top - g.b.base - 0.3) { v.h = Math.round(x * 100) / 100; done(); } else { toast(`高さは0.3m〜${hi.max}m（この家の高さまで）で入力してください`); hi.value = String(v.h); } });
-      box.append(field('地面からの高さ（m。1階の窓1.5・2階の窓4.5・3階の窓7.5が目安）', hi));
+      hi.addEventListener('change', () => { const x = Number(hi.value); if (x >= 0.3 && x <= g.b.top - g.b.base - 0.3) { v.h = Math.round(x * 100) / 100; delete v.fl; done(); } else { toast(`高さは0.3m〜${hi.max}m（この建物の高さまで）で入力してください`); hi.value = String(v.h); } });
+      box.append(field(`地面からの高さ（m。${nbrFloors(g.b).slice(0, 6).map((f) => `${f.fl}階${f.h.toFixed(1)}`).join('・')}${nbrFloors(g.b).length > 6 ? '…' : ''}が目安）`, hi));
     }
     return box;
   }
@@ -6113,7 +6170,7 @@ export function initFeatures(C) {
   // ---------- 1つ戻す ----------
   // 保存するデータ（建物の修正・検討プラン・地図にない建物・窓・バルコニー・庇・削除した建物）を、変わる前の状態で最大30回分残す。
   // 1秒以内に続けた変更（スライダーを動かす・移動ボタンを続けて押すなど）は1回分にまとめる
-  const UNDO_LABEL = { edits: '建物の修正', scenarios: '検討プラン', extra: '地図にない建物', windows: '窓', attach: 'バルコニー・庇', load: '冷暖房の設定（断熱等級など）', a3: 'A3資料の入力（外壁・屋根の材料など）', nbr: '周辺の家の窓の位置' };
+  const UNDO_LABEL = { edits: '建物の修正', scenarios: '検討プラン', extra: '地図にない建物', windows: '窓', attach: 'バルコニー・庇', load: '冷暖房の設定（断熱等級など）', a3: 'A3資料の入力（外壁・屋根の材料など）', nbr: '周辺の建物の窓の位置' };
   const snapOf = () => ({ edits: JSON.stringify(S.edits || {}), scenarios: JSON.stringify(S.scenarios || []), extra: JSON.stringify(S.extra || []), windows: WS.dump(), attach: AS.dump(), trash: JSON.stringify(S.trash || []), load: JSON.stringify(loadStore), a3: localStorage.getItem(A3_KEY) || '{}', nbr: JSON.stringify(nbrStore) });
   const undoStack = [];
   let lastSnap = snapOf(), lastAt = 0, restoring = false;
