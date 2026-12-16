@@ -627,3 +627,20 @@ select.pre-diff { background: #fff1e3; border: 2px solid #ef8a3a; font-weight: 7
 body.viewer .nbr-look { font-size: 15px; padding: 8px 14px; }
 #lookNbr[hidden] { display: none !important; }
 #lookNbr .look-lab { color: #b35f00; font-weight: 600; }
+
+/* パソコン・iPad：眺めている間、操作盤を左の操作パネルのいちばん上に入れる（景色の上は小さな帯だけ） */
+.look-bar.docked { position: sticky; top: 0; left: auto; bottom: auto; transform: none; width: auto; max-width: none; margin: 0; border-radius: 0; border-width: 0 0 2px 0; box-shadow: 0 2px 6px rgba(0,0,0,.15); z-index: 6; justify-content: flex-start; padding: 8px 10px; gap: 6px; }
+.look-bar.docked #lookMsg { padding-right: 0; text-align: left; font-size: 13px; }
+.look-bar.docked .look-fold { display: none; }
+.look-bar.docked .look-btns { flex-direction: column; align-items: stretch; gap: 6px; width: 100%; }
+.look-bar.docked .look-grp { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-start; }
+.look-bar.docked .look-lab { flex-basis: 100%; font-weight: 600; color: #3d5a50; margin: 0; }
+.look-bar.docked #lookNbr .look-lab { color: #b35f00; }
+.look-bar.docked button.mini { flex: 1 1 auto; }
+.look-bar.docked label.look-grp { width: 100%; flex-wrap: nowrap; align-items: center; }
+.look-bar.docked label.look-grp .look-lab { flex-basis: auto; }
+.look-bar.docked #lookBack { width: 100%; }
+body.look-docked .panel-nav { top: var(--look-h, 0px); }
+.look-chip { position: absolute; left: 50%; bottom: 36px; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; background: rgba(255,255,255,.93); border: 2px solid #1e7bd6; border-radius: 10px; padding: 5px 10px; font-size: 13px; font-weight: 600; box-shadow: 0 2px 8px rgba(0,0,0,.2); z-index: 3; width: max-content; max-width: calc(100% - 120px); }
+.look-chip[hidden] { display: none; }
+.look-chip button { padding: 4px 12px; font-size: 13px; white-space: nowrap; flex: none; }
