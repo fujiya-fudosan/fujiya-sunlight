@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ } from './shadow.js?v=382';
-import { sunLight } from './sun.js?v=382';
+import { roofFacets, planeZ } from './shadow.js?v=383';
+import { sunLight } from './sun.js?v=383';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -300,7 +300,7 @@ export function createView3D(C) {
     if (enabled) map.triggerRepaint();
   }
 
-  /** 周辺の家の壁に、置いた窓の位置の印（橙色の四角）を描く。list：{ x, y（壁の0.3m外）, z（対象地点の地面からの高さ）, normalAz（壁の向き） } */
+  /** 周辺の家の壁に、置いた窓の位置の印（橙色の四角）を描く。list：{ id, bid（その家）, x, y（壁の0.3m外）, z（対象地点の地面からの高さ）, normalAz（壁の向き） } */
   function setMarks(list) {
     lastMarks = list || [];
     if (!markGroup) return;
@@ -312,6 +312,27 @@ export function createView3D(C) {
       markGroup.add(m);
     }
     if (enabled) map.triggerRepaint();
+  }
+
+  /** 画面の点（地図の左上からのpx）にある印（周辺の家に置いた窓の位置）を返す：{ id, bid }。なければ null（手前の建物に隠れているかは呼ぶ側で確かめる） */
+  function pickMark(pt) {
+    if (!enabled || !lastMat || !lastMarks.length) return null;
+    const cv = map.getCanvas(), cw = cv.clientWidth, ch = cv.clientHeight;
+    const v = new THREE.Vector3();
+    const scr = (x, y, z) => { v.set(x, y, z).applyMatrix4(lastMat); return [(v.x + 1) / 2 * cw, (1 - v.y) / 2 * ch, v.z]; };
+    const inside = (q, x, y) => { let c = false; for (let i = 0, j = q.length - 1; i < q.length; j = i++) { const [xi, yi] = q[i], [xj, yj] = q[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; };
+    let best = null, bz = Infinity;
+    for (const w of lastMarks) {
+      const a = (w.normalAz * Math.PI) / 180, nx = Math.sin(a), ny = Math.cos(a), tx = Math.cos(a), ty = -Math.sin(a);
+      const R = 0.65 + 0.2, px = w.x - nx * 0.22, py = w.y - ny * 0.22; // 少し大きめに（押しやすく）
+      const q = [[-R, -R], [R, -R], [R, R], [-R, R]].map(([u, h]) => scr(px + tx * u, py + ty * u, w.z + h));
+      if (q.some((c) => !(c[2] > -1 && c[2] < 1))) continue; // カメラの後ろ
+      const c0 = scr(px, py, w.z);
+      if (!inside(q, pt.x, pt.y) && Math.hypot(c0[0] - pt.x, c0[1] - pt.y) > 14) continue; // 小さく見える印は、中心から14px以内も当たりにする
+      const z = q.reduce((t, c) => t + c[2], 0) / 4;
+      if (z < bz) { bz = z; best = { id: w.id, bid: w.bid }; }
+    }
+    return best;
   }
 
   /** 窓を付ける壁を青く塗る。seg：{ p, q（壁の両端の平面座標）, nx, ny（外向き）, z0, z1（標高）}、null で消す */
@@ -430,7 +451,7 @@ export function createView3D(C) {
   }
 
   return {
-    setWindows, setWallHighlight, pickWindow, pickBuilding, setGarages, setInside, setMarks,
+    setWindows, setWallHighlight, pickWindow, pickBuilding, setGarages, setInside, setMarks, pickMark,
     debugWin() { if (!lastMat || !lastWins.length) return null; const w = lastWins[0], cv = map.getCanvas(), v = new THREE.Vector3(w.x, w.y, w.z - (S.groundZ ?? 0)).applyMatrix4(lastMat); return [(v.x + 1) / 2 * cv.clientWidth, (1 - v.y) / 2 * cv.clientHeight, v.z]; },
     setEnabled(on) { enabled = on; if (on) update(); map.triggerRepaint(); },
     get enabled() { return enabled; },

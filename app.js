@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=382';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=382';
-import { initFeatures, noteSaved } from './features.js?v=382';
-import { createView3D, RADIUS_3D } from './view3d.js?v=382';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=383';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=383';
+import { initFeatures, noteSaved } from './features.js?v=383';
+import { createView3D, RADIUS_3D } from './view3d.js?v=383';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -192,10 +192,18 @@ map.on('dblclick', (e) => {
   });
   map.on('touchcancel', () => { hold = null; last = null; });
 }
+/** 周辺の家に置いた窓の位置（橙色の印）を押していたら、そこから眺める。手前の建物に隠れている印は押したことにしない */
+function pickNbrMark(e) {
+  const mk = V.pickMark?.(e.point); if (!mk) return false;
+  const hit = V.pickBuilding(e.point), hb = hit && S.byId.get(hit);
+  if (hit && hit !== mk.bid && hb?.host !== mk.bid) return false;
+  return !!F.lookNbr?.(mk.id);
+}
 /** 3D表示で、押した窓（その窓を直す）・建物の箱を選ぶ */
 function pick3d(e) {
   if (F.isLooking?.()) return; // 眺めている間は、選び直さない
-  if (S.viewOnly) { const wid = V.pickWindow(e.point); if (wid) F.lookWindow?.(wid); return; } // お客様用：2回続けて押した窓から眺める（ほかは何も変えない）
+  if (S.viewOnly) { const wid = V.pickWindow(e.point); if (wid) F.lookWindow?.(wid); else pickNbrMark(e); return; } // お客様用：2回続けて押した窓・周辺の家の印から眺める（ほかは何も変えない）
+  if (pickNbrMark(e)) return; // 周辺の家に置いた窓の位置（橙色の印）：そこから眺める
   const wid = V.pickWindow(e.point); if (wid && F.openWindow(wid)) return; // 窓をダブルクリック：その窓の変更欄を開く（眺めるのは窓の欄の「この窓から眺める」）
   const bid = V.pickBuilding(e.point);
   const ab = bid && S.byId.get(bid);
