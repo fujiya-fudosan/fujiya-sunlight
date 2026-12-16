@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=394';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=394';
-import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=394';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=395';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=395';
+import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=395';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -3355,7 +3355,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=394`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=395`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3368,7 +3368,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=394`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=395`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3956,7 +3956,7 @@ export function initFeatures(C) {
     if (!restore && LK && why) toast(`${why}ので、眺めるのを終えました`); // 自動で終えたときは理由を出す（操作盤が急に消えたように見えないように）
     const back2D = restore && lookSaved?.was2D;
     if (restore && lookSaved) { const { was2D, ...v } = lookSaved; try { map.jumpTo(v); } catch (e) { console.warn(e); } }
-    lookSaved = null; LK = null; S.looking = false; C.V?.setSky?.(null); C.V?.setEye?.(null); C.V?.setPeek?.(null);
+    lookSaved = null; LK = null; S.looking = false; C.V?.setSky?.(null); C.V?.setEye?.(null); C.V?.setPeek?.(null); C.V?.setSunPatches?.(null);
     if (S.times && (S.minutes < S.times.sunrise || S.minutes > S.times.sunset)) C.setMinutes(720); // 夜の時刻のまま終えたら、12時に戻す（ふだんの画面は日の出〜日の入りだけ）
     $('lookBar').hidden = true; lookDock(); C.V?.setInside?.(null); lookLines(true);
     if (document.body.classList.contains('looking')) { document.body.classList.remove('looking'); setTimeout(() => map.resize(), 50); } // 横向きスマホの左右分けを戻す
@@ -4038,7 +4038,7 @@ export function initFeatures(C) {
     C.V?.setInside?.(inside ? hostId : null, inside && { z: floor, xy: inside }); lookLines(!inside);
     if (!lookSaved) lookSaved = { center: map.getCenter(), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing(), elevation: map.getCenterElevation?.() ?? 0, was2D: !S.view3d }; // 続けて別の場所から眺めても、最初の視点に戻る
     const o = lookOut(x, y, z, az, hostId);
-    LK = { x: o.x, y: o.y, z, az, p: 90, az0: az, what, floor, ceil: 2.4 }; S.looking = true; C.V?.setPeek?.(null); // 眺めている間は、夜の時刻も昼へ戻さない
+    LK = { x: o.x, y: o.y, z, az, p: 90, az0: az, what, floor, ceil: 2.4, in: inside ? hostId : null }; S.looking = true; C.V?.setPeek?.(null); sunPatches(C.lastSun); // 眺めている間は、夜の時刻も昼へ戻さない
     if (o.stuck) toast('目の位置がほかの建物の中にあります。「前へ」で外へ出してください（重なっている既存建物は「この建物を除外」で外せます）');
     else if (o.moved) toast(`ほかの建物の中だったので、${o.moved.toFixed(2)}m前に出ました`);
     if (!LK.again) $('lookBar').classList.toggle('folded', matchMedia('(max-width: 600px)').matches); // スマホは最初はたたんで出す
@@ -4422,7 +4422,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=394`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=395`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -6136,7 +6136,7 @@ export function initFeatures(C) {
     if (!a) toast('見る先の建物（計画建物・対象建物）がないので、壁の正面を向きます');
     else if (away) toast(`この壁は${nbrGoalName(a.t)}の方を向いていません。壁の正面を向きます`);
     lookFrom(g.x + Math.sin(k) * 0.2, g.y + Math.cos(k) * 0.2, g.z, a && !away ? a.az : g.n, nbrWhat(v, a), g.b?.id, g.z - 1.5);
-    if (LK) { LK.nbr = v.id; lookInfo(); peekUpdate(); lookLines(false); } // 建物の外周線は隠す（建物に重なって見えるため。眺め終えたら戻る） // この位置から眺めている印（操作盤に「窓の位置」のボタンを出す。位置を直したら景色も合わせる）
+    if (LK) { LK.nbr = v.id; lookInfo(); peekUpdate(); sunPatches(C.lastSun); lookLines(false); } // 建物の外周線は隠す（建物に重なって見えるため。眺め終えたら戻る） // この位置から眺めている印（操作盤に「窓の位置」のボタンを出す。位置を直したら景色も合わせる）
     if (S.viewOnly) document.dispatchEvent(new CustomEvent('fs-viewlog', { detail: { type: '周辺から眺める', detail: v.name } })); // お客様用画面の閲覧記録
   }
   /** 選んでいる家に、窓の位置を置く（見られる側の建物の方を向いた、いちばん近い壁） */
@@ -6229,6 +6229,37 @@ export function initFeatures(C) {
     return box;
   }
   $('nbrAdd')?.addEventListener('click', nbrAdd);
+
+  // ---------- 室内の日だまり：窓を通った日差しが、室内の床・壁のどこに当たるかを描く ----------
+  // 室内から眺めているとき（その建物）と、周辺の建物から眺めているとき（見られる側の建物）だけ計算する。
+  // 窓を縦6×横6のマスに分け、日が届くマス（今の日影計算と同じ判定）を、太陽の向きに沿って床・壁へ映す。間仕切り壁・家具は考えない。
+  const PATCH_N = 6;
+  function sunPatches(sun) {
+    if (!C.V?.setSunPatches) return;
+    const ids = !LK ? [] : LK.nbr ? nbrGoals().map((b) => b.id) : LK.in ? [LK.in] : [];
+    if (!ids.length || !sun || !(sun.altitude > 0.5)) { C.V.setSunPatches(null); return; }
+    const g0 = S.groundZ ?? 0, out = [];
+    for (const bid of ids) {
+      const b = S.byId.get(bid); if (!b || b.deleted) continue;
+      for (const w of S.windows[bid] || []) {
+        try {
+          if (isDoor(w)) continue; // ドアは光を通さない
+          const g = windowGeom(b, w); if (!g || g.gar) continue;
+          if (accOf(w, g.normalAz).oOn) continue; // シャッター・すだれ・外付けブラインドを使っている窓は、日差しなし
+          const d = winDims(w), a = (g.normalAz * Math.PI) / 180, nx = Math.sin(a), ny = Math.cos(a), tx = Math.cos(a), ty = -Math.sin(a), pts = [], cells = [];
+          for (let i = 0; i < PATCH_N; i++) for (let j = 0; j < PATCH_N; j++) { const u = (i + 0.5) / PATCH_N - 0.5, v = (j + 0.5) / PATCH_N - 0.5; pts.push({ x: g.x + tx * u * d.w, y: g.y + ty * u * d.w, z: g.z + v * d.h }); }
+          winLight(g, pts, sun, cells); if (!cells.some(Boolean)) continue;
+          const f = flAt(b, floorIdxOf(b, w.h)), ring = ringAt(b, f + 1.0), z0 = b.base + f; if (!(ring?.length >= 3)) continue;
+          pts.forEach((p, k) => {
+            if (!cells[k]) return;
+            const sp = sunPatch({ x: p.x - nx * 0.3, y: p.y - ny * 0.3, z: p.z, hw: d.w / PATCH_N / 2, hh: d.h / PATCH_N / 2, normalAz: g.normalAz }, sun, ring, z0); // 判定点は壁の0.3m外なので、壁面へ戻す
+            if (sp) out.push({ floor: sp.on === 'floor', pts: sp.pts.map(([x, y, z]) => [x, y, z - g0]) });
+          });
+        } catch (e) { console.warn(e); }
+      }
+    }
+    C.V.setSunPatches(out);
+  }
 
   // ---------- 眺めている間の太陽：空に太陽とその日の通り道を描く・操作盤で日付と時刻（0〜24時）を動かす ----------
   // この機能をやめるときは、この区画と、skyUpdate・lookTimeSync を呼んでいる行、view3d.js の setSky、app.js の setMinutes・setYmd・S.looking の行を消す。
@@ -6360,6 +6391,6 @@ export function initFeatures(C) {
     lookNbr: (id) => { const v = nbrList().find((x) => x.id === id); if (v) nbrLook(v); return !!v; }, // 3Dで印を2回続けて押したとき
     viewNbr: () => nbrList().map(cleanNbr).filter(Boolean), setViewNbr: (a) => { nbrViewList = (Array.isArray(a) ? a : []).slice(0, 30).map(cleanNbr).filter(Boolean); },
     onRefresh() { renderWindows(); renderAttach(); renderCompare(); renderScenList(); renderCauses(); renderElevation(); renderChanges(); renderNbr(); },
-    onDraw(sun) { windowsNow(sun); if (LK) { skyUpdate(sun); lookTimeSync(); } },
+    onDraw(sun) { windowsNow(sun); if (LK) { skyUpdate(sun); lookTimeSync(); sunPatches(sun); } },
   };
 }
