@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=386';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=386';
-import { initFeatures, noteSaved } from './features.js?v=386';
-import { createView3D, RADIUS_3D } from './view3d.js?v=386';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=387';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=387';
+import { initFeatures, noteSaved } from './features.js?v=387';
+import { createView3D, RADIUS_3D } from './view3d.js?v=387';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -80,6 +80,9 @@ const F = initFeatures({
   S, map, $, el, toast: (m) => toast(m), overlay,
   applyHeights: () => applyHeights(), refreshAll: () => refreshAll(), draw: () => draw(), scheduleDraw: () => scheduleDraw(),
   selectBuilding: (id) => selectBuilding(id), openSheet: (o) => openSheet(o),
+  // 眺めている間の操作盤から、日付・時刻を変える（0〜24時・どの日でも）
+  setMinutes: (m) => { if (anim.on) pauseAnim(); setMinutes(m); },
+  setYmd: (v) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return; if (anim.on) pauseAnim(); S.ymd = v; refreshAll(); },
   z0: () => z0(), excludeId: () => excludeId(), screenTransform: () => screenTransform(),
   get lastSun() { return S.lastSun; },
   describe: (b) => describe(b), setDrawView: (on) => setDrawView(on),
@@ -611,7 +614,7 @@ function refreshDay() {
   // スライダーは日の出〜日の入りの間だけ（日の出前・日の入り後は真っ暗で見にくいため）
   sl.min = Math.ceil(S.times.sunrise / step) * step;
   sl.max = Math.floor(S.times.sunset / step) * step;
-  if (!anim.on && (S.minutes < S.times.sunrise || S.minutes > S.times.sunset)) S.minutes = 720;
+  if (!anim.on && !S.looking && (S.minutes < S.times.sunrise || S.minutes > S.times.sunset)) S.minutes = 720; // 窓から眺めている間は、夜の時刻もそのままにする（操作盤で0〜24時を動かせる）
   $('sliderMin').textContent = `日の出 ${fmtTime(S.times.sunrise)}`;
   $('sliderMax').textContent = `日の入り ${fmtTime(S.times.sunset)}`;
   // お客様用の画面のスライダー（5分刻み）

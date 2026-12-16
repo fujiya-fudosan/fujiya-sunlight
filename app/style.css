@@ -644,3 +644,14 @@ body.look-docked .panel-nav { top: var(--look-h, 0px); }
 .look-chip { position: absolute; left: 50%; bottom: 36px; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; background: rgba(255,255,255,.93); border: 2px solid #1e7bd6; border-radius: 10px; padding: 5px 10px; font-size: 13px; font-weight: 600; box-shadow: 0 2px 8px rgba(0,0,0,.2); z-index: 3; width: max-content; max-width: calc(100% - 120px); }
 .look-chip[hidden] { display: none; }
 .look-chip button { padding: 4px 12px; font-size: 13px; white-space: nowrap; flex: none; }
+
+/* 眺めている間の操作盤：日付・時刻（太陽の位置） */
+.look-time { border-top: 1px solid var(--line); padding-top: 6px; width: 100%; }
+.look-time .look-grp { flex-wrap: wrap; justify-content: center; }
+.look-time input[type="date"] { padding: 2px 4px; font-size: 13px; }
+.look-time input[type="range"] { flex: 1 1 180px; min-width: 120px; max-width: 360px; }
+.look-clock { font-weight: 700; font-size: 13px; white-space: nowrap; }
+.look-time button.on { background: #fff1e3; border-color: #ef8a3a; color: #b45309; font-weight: 700; }
+.look-bar.docked .look-time input[type="range"] { max-width: none; flex: 1 1 100%; order: 3; }
+.look-bar.docked .look-time .look-clock { white-space: normal; }
+@media (max-width: 600px) { .look-time input[type="range"] { flex: 1 1 100px; min-width: 80px; } .look-clock { font-size: 12px; } }
