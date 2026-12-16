@@ -208,9 +208,10 @@ export function placeWindow(ringXY, az, pos = 0.5, edgeIndex = null) {
 /**
  * 外周 ringXY の壁のうち、点 c（平面座標）の方を向いていて c にいちばん近い壁と、その壁の上で c にいちばん近い位置を返す。
  * 周辺の家から計画建物を見るときの「窓の位置」の初期値に使う。壁の端からは margin（m）だけ離す。
+ * accept（省略可）：(x, y, normalAz) を受けて、その壁の位置を使ってよいかを返す（高さの足りない部分の壁を外すときなど）
  * 返り値：{ edge（辺の番号）, pos（外から見て左端0〜右端1）, normalAz（壁の向き）, x, y（壁面上の点）, d（c までの水平距離） }。向いている壁がなければ null
  */
-export function facingWall(ringXY, c, margin = 0.6) {
+export function facingWall(ringXY, c, margin = 0.6, accept = null) {
   const n = ringXY.length;
   let area = 0;
   for (let i = 0; i < n; i++) { const p = ringXY[i], q = ringXY[(i + 1) % n]; area += p[0] * q[1] - q[0] * p[1]; }
@@ -225,10 +226,41 @@ export function facingWall(ringXY, c, margin = 0.6) {
     const t = Math.max(m, Math.min(1 - m, ((c[0] - p[0]) * ex + (c[1] - p[1]) * ey) / (len * len)));
     const x = p[0] + ex * t, y = p[1] + ey * t;
     if ((c[0] - x) * nx + (c[1] - y) * ny <= 0.01) continue; // c が壁の裏側
-    const d = Math.hypot(c[0] - x, c[1] - y);
-    if (!best || d < best.d) best = { edge: i, pos: sign > 0 ? t : 1 - t, normalAz: ((Math.atan2(nx, ny) * 180) / Math.PI + 360) % 360, x, y, d };
+    const d = Math.hypot(c[0] - x, c[1] - y), normalAz = ((Math.atan2(nx, ny) * 180) / Math.PI + 360) % 360;
+    if (best && d >= best.d) continue;
+    if (accept && !accept(x, y, normalAz)) continue;
+    best = { edge: i, pos: sign > 0 ? t : 1 - t, normalAz, x, y, d };
   }
   return best;
+}
+
+/**
+ * 壁の上の位置を、外周に沿って動かす。壁（辺）の端まで来たら、隣の壁へ移る（0.5m未満の短い辺は飛ばす）。
+ * edge：今の辺の番号、pos：外から見て左端0〜右端1、ds：動かす長さ（m。外から見て右へが＋）、margin：壁の端から離す長さ
+ * 返り値：{ edge, pos, normalAz, hop（隣の壁へ移ったら true） }。動かせなければ null
+ */
+export function walkWall(ringXY, edge, pos, ds, margin = 0.3) {
+  const n = ringXY.length;
+  let area = 0;
+  for (let i = 0; i < n; i++) { const p = ringXY[i], q = ringXY[(i + 1) % n]; area += p[0] * q[1] - q[0] * p[1]; }
+  const sign = area > 0 ? 1 : -1, dir = (ds > 0 ? 1 : -1) * sign; // dir：辺の向き（p→q）に進むなら＋1
+  const lenOf = (i) => { const p = ringXY[i], q = ringXY[(i + 1) % n]; return Math.hypot(q[0] - p[0], q[1] - p[1]); };
+  let i = edge, L = lenOf(i);
+  if (!(L >= 0.5) || !ds) return null;
+  const mg = (len) => Math.min(len / 2, margin);
+  const d0 = (sign > 0 ? pos : 1 - pos) * L, lim = dir > 0 ? L - mg(L) : mg(L);
+  let d = d0 + dir * Math.abs(ds), hop = false;
+  if (dir > 0 ? d > lim : d < lim) {
+    if (dir > 0 ? d0 < lim - 1e-6 : d0 > lim + 1e-6) d = lim; // まず今の壁の端まで
+    else { // 端にいる：隣の壁へ
+      let k = 0;
+      do { i = (i + dir + n) % n; L = lenOf(i); k++; } while (L < 0.5 && k < n);
+      if (L < 0.5 || i === edge) return null;
+      d = dir > 0 ? mg(L) : L - mg(L); hop = true;
+    }
+  }
+  const p = ringXY[i], q = ringXY[(i + 1) % n], nx = (sign * (q[1] - p[1])) / L, ny = (-sign * (q[0] - p[0])) / L, t = d / L;
+  return { edge: i, pos: sign > 0 ? t : 1 - t, normalAz: ((Math.atan2(nx, ny) * 180) / Math.PI + 360) % 360, hop };
 }
 
 /** 点 c から外周 ringXY までの水平距離（いちばん近い辺まで。m） */
