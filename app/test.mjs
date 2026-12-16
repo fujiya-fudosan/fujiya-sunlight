@@ -2,7 +2,7 @@ const A3 = await import('./a3report.js');
 // 計算の自動検証（依頼書「17．動作確認」と国立天文台の暦要項との照合）
 // 実行: node app/test.mjs
 import { sunPosition, sunTimes, seasonalPoints, jstDate, fmtTime, sunLight } from './sun.js';
-import { makeProjector, facingWall, walkWall, seenFromInside, ringDistance, shadowExtent, isSunlit, shadowPolygons, pointInRing, pointInShadow, placeWindow, windowSunlit, rectRing, attachPieces, azDiff, sunBlocker, minRect, heightLimit, slopeParts, buildingShadow, splitByConvex, ringArea, northWalls, slopePlanes, slopeLayers, roofFacets, capLevel, roofZ, planeZ, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js';
+import { makeProjector, facingWall, walkWall, seenFromInside, sunPatch, ringDistance, shadowExtent, isSunlit, shadowPolygons, pointInRing, pointInShadow, placeWindow, windowSunlit, rectRing, attachPieces, azDiff, sunBlocker, minRect, heightLimit, slopeParts, buildingShadow, splitByConvex, ringArea, northWalls, slopePlanes, slopeLayers, roofFacets, capLevel, roofZ, planeZ, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js';
 import { parseCityGml } from '../converter/parse.mjs';
 
 let ok = 0, ng = 0;
@@ -564,6 +564,18 @@ function convexHullRef(pts) {
     check('出っ張りの西の壁（外から見ている窓）は穴にしない', !seenFromInside(L, eye, 6, -3, 270));
     check('出っ張りの東の壁（手前の壁に隠れる窓）は穴にしない', !seenFromInside(L, [2, 1], 10, -3, 90));
     check('時計回りの外周でも同じ', seenFromInside(L.slice().reverse(), eye, 2.5, 0, 180) && !seenFromInside(L.slice().reverse(), [2, 1], 10, -3, 90));
+  }
+  { // 室内の日だまり：4m角の部屋（x 0〜4・y 0〜4）の南の壁（y=0）の窓。床は高さ0、マスの中心は高さ1.5m
+    const room = [[0, 0], [4, 0], [4, 4], [0, 4]], cell = { x: 2, y: 0, z: 1.5, hw: 0.1, hh: 0.1, normalAz: 180 };
+    const f = sunPatch(cell, { azimuth: 180, altitude: 45 }, room, 0); // 真南・高さ45°：窓から1.5m奥の床
+    const cy = f && f.pts.reduce((t, p) => t + p[1], 0) / 4, cx = f && f.pts.reduce((t, p) => t + p[0], 0) / 4;
+    check('高い太陽は床に当たる（窓から1.5m奥）', !!f && f.on === 'floor' && near(cx, 2, 1e-9) && near(cy, 1.5, 1e-9) && f.pts.every((p) => p[2] === 0), f && `${f.on} (${cx.toFixed(2)}, ${cy.toFixed(2)})`);
+    const w = sunPatch(cell, { azimuth: 180, altitude: 10 }, room, 0); // 低い太陽：床より先に北の壁（y=4）に当たる。高さ 1.5−4×tan10°
+    const wz = w && w.pts.reduce((t, p) => t + p[2], 0) / 4;
+    check('低い太陽は奥の壁に当たる', !!w && w.on === 'wall' && w.pts.every((p) => near(p[1], 4, 1e-9)) && near(wz, 1.5 - 4 * Math.tan((10 * Math.PI) / 180), 1e-9), w && `${w.on} 高さ${wz.toFixed(2)}`);
+    const e = sunPatch(cell, { azimuth: 135, altitude: 20 }, room, 0); // 南東の太陽：光は北西へ進み、西の壁（x=0）に当たる
+    check('斜めの太陽は横の壁に当たる', !!e && e.on === 'wall' && e.pts.every((p) => near(p[0], 0, 1e-9)), e && `${e.on} x=${e.pts[0][0].toFixed(2)}`);
+    check('夜は日だまりなし', sunPatch(cell, { azimuth: 180, altitude: -5 }, room, 0) === null);
   }
   check('外周までの距離', near(ringDistance(house, [1, 0]), 6, 1e-9) && near(ringDistance(house, [7, 2]), 5, 1e-9));
 }

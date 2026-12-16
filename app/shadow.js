@@ -281,6 +281,28 @@ export function seenFromInside(ringXY, eye, wx, wy, normalAz) {
   return true;
 }
 
+/**
+ * 窓の一部（マス）を通った日差しが、室内のどこに当たるか。間仕切り壁は考えず、その階の外周 ring の中をまっすぐ進むものとする。
+ * cell：{ x, y（壁面上のマスの中心）, z（中心の高さ）, hw（幅の半分）, hh（高さの半分）, normalAz（壁の向き） }、sun：{ azimuth, altitude }、z0：床の高さ
+ * 返り値：{ on: 'floor'（床）| 'wall'（壁）, pts: [[x, y, z] ×4]（マスの4隅を太陽の向きに沿って映した四角） }。当たらなければ null
+ * 床と壁のどちらに当たるかは、マスの中心で決める（床より先に壁に当たれば壁）
+ */
+export function sunPatch(cell, sun, ring, z0) {
+  if (!sun || !(sun.altitude > 0.5) || !(cell.z > z0)) return null;
+  const R = Math.PI / 180, dx = -Math.sin(sun.azimuth * R), dy = -Math.cos(sun.azimuth * R), tn = Math.tan(sun.altitude * R); // dx, dy：光の進む向き（水平）
+  const a = cell.normalAz * R, tx = Math.cos(a), ty = -Math.sin(a), n = ring.length;
+  const along = (i, x, y) => { // 点 (x, y) から光の向きに進んで、辺 i の線に当たるまでの水平距離 s と、辺の上の位置 u
+    const p = ring[i], q = ring[(i + 1) % n], ex = q[0] - p[0], ey = q[1] - p[1], den = dx * ey - dy * ex;
+    if (Math.abs(den) < 1e-9) return null;
+    return { s: ((p[0] - x) * ey - (p[1] - y) * ex) / den, u: ((p[0] - x) * dy - (p[1] - y) * dx) / den };
+  };
+  let wall = null;
+  for (let i = 0; i < n; i++) { const h = along(i, cell.x, cell.y); if (h && h.s > 0.05 && h.u >= -1e-6 && h.u <= 1 + 1e-6 && (!wall || h.s < wall.s)) wall = { s: h.s, i }; } // 窓のある壁そのもの（s≒0）は数えない
+  const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [cell.x + tx * u * cell.hw, cell.y + ty * u * cell.hw, cell.z + v * cell.hh]);
+  if (!wall || (cell.z - z0) / tn <= wall.s) return { on: 'floor', pts: corners.map(([x, y, z]) => { const s = Math.max(0, z - z0) / tn; return [x + dx * s, y + dy * s, z0]; }) };
+  return { on: 'wall', pts: corners.map(([x, y, z]) => { const s = Math.max(0, along(wall.i, x, y)?.s ?? wall.s); return [x + dx * s, y + dy * s, Math.max(z0, z - s * tn)]; }) };
+}
+
 /** 点 c から外周 ringXY までの水平距離（いちばん近い辺まで。m） */
 export function ringDistance(ringXY, c) {
   let best = Infinity;

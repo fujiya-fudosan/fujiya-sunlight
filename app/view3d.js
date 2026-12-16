@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ, seenFromInside } from './shadow.js?v=394';
-import { sunLight } from './sun.js?v=394';
+import { roofFacets, planeZ, seenFromInside } from './shadow.js?v=395';
+import { sunLight } from './sun.js?v=395';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -24,6 +24,7 @@ export function createView3D(C) {
   const markMat = new THREE.MeshBasicMaterial({ color: 0xf08c00, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 }); // 周辺の家に置いた窓の位置の印
   const markLine = new THREE.LineBasicMaterial({ color: 0x7a3e00 });
   let markGroup = null, lastMarks = [];
+  let patchGroup = null, lastPatches = null; // 室内の日だまり
   let peekGroup = null, peek = new Map(); // 外から室内が見えるように描く建物（ID → 階ごとの床・天井・外周）
   let inEye = null, inRing = null; // 室内から眺めている目の位置と、その階の外周
   let skyGroup = null, lastSky = null, skyKey = '', skySun = null; // 眺めている間の空：太陽と、その日の通り道
@@ -64,6 +65,9 @@ export function createView3D(C) {
       peekGroup = new THREE.Group();
       scene.add(peekGroup);
       buildPeek();
+      patchGroup = new THREE.Group();
+      scene.add(patchGroup);
+      setSunPatches(lastPatches);
       garGroup = new THREE.Group();
       scene.add(garGroup);
       inGroup = new THREE.Group();
@@ -517,7 +521,7 @@ export function createView3D(C) {
   /** list：[{ id（建物）, floors: [{ z0（床）, z1（天井）。どちらも対象地点の地面から, xy（その階の外周） }] }]。null・空でやめる */
   function setPeek(list) {
     peek = new Map((list || []).filter((o) => o?.id && o.floors?.length).map((o) => [o.id, o.floors]));
-    buildPeek(); setWindows(lastWins);
+    buildPeek(); setWindows(lastWins); setSunPatches(lastPatches); // 日だまりの描き方（窓の穴の中だけ・室内）も合わせる
   }
   function buildPeek() {
     if (!peekGroup) return;
@@ -543,6 +547,26 @@ export function createView3D(C) {
     if (enabled) map.triggerRepaint();
   }
 
+  // ---------- 室内の日だまり：窓を通った日差しが当たる床・壁を、明るい黄色で描く ----------
+  const patchOpt = { color: 0xffe14a, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 };
+  const patchMat = new THREE.MeshBasicMaterial(patchOpt); // 室内から眺めるとき
+  const patchPeek = new THREE.MeshBasicMaterial({ ...patchOpt, stencilWrite: true, stencilRef: SB, stencilFuncMask: SB, stencilWriteMask: 0, stencilFunc: THREE.EqualStencilFunc }); // 外から窓ごしに見るとき（窓の穴の中だけ）
+  /** list：[{ floor（床に当たるなら true）, pts: [[x, y, z] ×4]（z は対象地点の地面から） }]。null・空で消す */
+  function setSunPatches(list) {
+    lastPatches = list || null;
+    if (!patchGroup) return;
+    for (const o of patchGroup.children) o.geometry.dispose();
+    patchGroup.clear();
+    if (list?.length) {
+      const pos = [];
+      for (const q of list) { const up = q.floor ? 0.05 : 0, [a, b, c, d] = q.pts; for (const p of [a, b, c, a, c, d]) pos.push(p[0], p[1], p[2] + up); } // 床の日だまりは、床の板より少し上に
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      const m = new THREE.Mesh(g, peek.size && stencilOk() ? patchPeek : patchMat); m.renderOrder = 22.5; m.frustumCulled = false; // 室内（順番22）のあと、印を消す（23）前
+      patchGroup.add(m);
+    }
+    if (enabled) map.triggerRepaint();
+  }
+
   /** 画面の点にある建物のIDを返す（いちばん手前の建物。なければ null） */
   function pickBuilding(pt) {
     if (!enabled || !lastMat || !pickTris) return null;
@@ -563,7 +587,7 @@ export function createView3D(C) {
   }
 
   return {
-    setWindows, setWallHighlight, pickWindow, pickBuilding, setGarages, setInside, setMarks, pickMark, setSky, setEye, setPeek,
+    setWindows, setWallHighlight, pickWindow, pickBuilding, setGarages, setInside, setMarks, pickMark, setSky, setEye, setPeek, setSunPatches,
     debugWin() { if (!lastMat || !lastWins.length) return null; const w = lastWins[0], cv = map.getCanvas(), v = new THREE.Vector3(w.x, w.y, w.z - (S.groundZ ?? 0)).applyMatrix4(lastMat); return [(v.x + 1) / 2 * cv.clientWidth, (1 - v.y) / 2 * cv.clientHeight, v.z]; },
     setEnabled(on) { enabled = on; if (on) update(); map.triggerRepaint(); },
     get enabled() { return enabled; },
