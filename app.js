@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=387';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=387';
-import { initFeatures, noteSaved } from './features.js?v=387';
-import { createView3D, RADIUS_3D } from './view3d.js?v=387';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=388';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=388';
+import { initFeatures, noteSaved } from './features.js?v=388';
+import { createView3D, RADIUS_3D } from './view3d.js?v=388';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -437,15 +437,26 @@ function draw() {
 }
 
 // 3D表示の照明を太陽の方位・高度に合わせる（太陽を向いた側面が明るく、反対側が暗くなる）
-let lastLight = '';
+let lastLight = '', lastNight = 0;
 function applySunLight(sun) {
   const up = sun.altitude > 0;
   const pos = [1.5, Math.round(sun.azimuth), Math.round(up ? Math.max(5, 90 - sun.altitude) : 90)];
   const L = sunLight(sun.altitude); // 太陽が低いほど弱く・夕日の色に（300mより外の立体）
   const st = Math.round(L.strength * 20) / 20, wm = Math.round(L.warm * 10) / 10;
-  const key = pos.join() + up + st + wm;
+  // 夜の空：太陽が地平線より下のときは空を暗くする（高さ0°〜−6°の間でなめらかに。昼の色は今までどおり）
+  const nt = Math.round(Math.min(1, Math.max(0, -sun.altitude / 6)) * 20) / 20;
+  const key = pos.join() + up + st + wm + '|' + nt;
   if (key === lastLight) return;
   lastLight = key;
+  if (nt !== lastNight) {
+    lastNight = nt;
+    const hx = (a, b) => `rgb(${[0, 1, 2].map((i) => Math.round(a[i] + (b[i] - a[i]) * nt)).join(',')})`;
+    try {
+      map.setSky?.({ 'sky-color': hx([156, 201, 240], [9, 15, 32]), 'horizon-color': hx([230, 240, 248], [30, 42, 70]), 'fog-color': hx([238, 243, 247], [22, 30, 48]), 'fog-ground-blend': 1, 'horizon-fog-blend': 0.5, 'sky-horizon-blend': 0.6, 'atmosphere-blend': 0 });
+      for (const id of ['pale', 'std', 'photo']) if (map.getLayer(id)) map.setPaintProperty(id, 'raster-brightness-max', 1 - 0.7 * nt); // 地面（地図）も暗く
+      if (map.getLayer('bg')) map.setPaintProperty('bg', 'background-color', hx([251, 250, 247], [40, 44, 52]));
+    } catch (e) { console.warn(e); }
+  }
   const mix = (a, b, t) => Math.round(a + (b - a) * t);
   const color = up ? `rgb(${mix(255, 255, wm)},${mix(246, 196, wm)},${mix(229, 140, wm)})` : '#c9d2dc';
   map.setLight({ anchor: 'map', position: pos, color, intensity: up ? 0.25 + 0.5 * st : 0.25 });

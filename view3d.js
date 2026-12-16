@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ } from './shadow.js?v=387';
-import { sunLight } from './sun.js?v=387';
+import { roofFacets, planeZ } from './shadow.js?v=388';
+import { sunLight } from './sun.js?v=388';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -220,7 +220,7 @@ export function createView3D(C) {
     sun.intensity = up ? 3.8 * L.strength : 0; // 日が当たる面をはっきり明るく
     sun.color.copy(SUN_DAY).lerp(SUN_DUSK, L.warm);
     sun.castShadow = up;
-    amb.intensity = up ? 1.2 : 1.0; // 日影の面の明るさ（日が当たる面との差が分かるように）
+    amb.intensity = up ? 1.2 : 1.0 - 0.6 * Math.min(1, -s.altitude / 6); // 日影の面の明るさ（日が当たる面との差が分かるように）。夜は建物も暗く
     ground.visible = up;
     if (enabled) map.triggerRepaint();
   }
