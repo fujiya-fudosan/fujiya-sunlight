@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=388';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=388';
-import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=388';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=389';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=389';
+import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=389';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -3355,7 +3355,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=388`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=389`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3368,7 +3368,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=388`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=389`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -4125,11 +4125,11 @@ export function initFeatures(C) {
     if (S.viewOnly) document.dispatchEvent(new CustomEvent('fs-viewlog', { detail: { type: '窓から眺める', detail: winLabel(w) } })); // お客様用画面の閲覧記録
     return true;
   }
-  /** 窓から眺める：室内（壁から1m内側）・その階の床から1.5mの目の高さ。その建物の窓はガラスを描かず、窓の形に外が見える */
+  /** 窓から眺める：室内の窓際（窓ガラスのすぐ内側。壁の面から0.2m）・その階の床から1.5mの目の高さ。その建物の窓はガラスを描かず、窓の形に外が見える */
   function lookWin(b, w, g) {
     const g0 = S.groundZ ?? 0, a = (g.normalAz * Math.PI) / 180, rel = g.z - b.base; // 窓の中心の高さ（建物の地面から）
     const floor = flAt(b, floorIdxOf(b, rel)); // その階の床（建物の地面から）
-    const z = b.base - g0 + floor + 1.5, IN = 1.0; // 室内：壁から1m内側・その階の床から1.5m
+    const z = b.base - g0 + floor + 1.5, IN = 0.2; // 室内の窓際：窓ガラスのすぐ内側（壁の面から0.2m）・その階の床から1.5m。部屋の中へは「後ろへ」で下がる
     lookFrom(g.x - Math.sin(a) * (0.3 + IN), g.y - Math.cos(a) * (0.3 + IN), z, g.normalAz, winLabel(w) + '（室内）', b.id, z - 1.5, ringAt(b, w.h));
     { const st = flAt(b, floorIdxOf(b, rel) + 1) - floor; if (LK && st > 2.4 && st < 4.5) { LK.ceil = Math.round((st - 0.4) * 20) / 20; lookInfo(); } } // 天井の高さ：階の高さ−天井のふところ0.4m（スライダーの上限）
   }
@@ -4421,7 +4421,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=388`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=389`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
