@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=379';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=379';
-import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=379';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=380';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=380';
+import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=380';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -3351,7 +3351,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=379`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=380`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3364,7 +3364,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=379`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=380`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -4390,7 +4390,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=379`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=380`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -4986,7 +4986,7 @@ export function initFeatures(C) {
   }
   // ---------- A3資料（日当たりと住まいにかかるお金） ----------
   const A3_KEY = 'fujiya-sunlight-a3', A3U_KEY = 'fujiya-sunlight-a3unit';
-  const A3_UNIT_NAME = { wallSpecial: ['光セラなどの再塗装（専用下塗り）（仮）', '円/㎡'], plasterPatch: ['スイス漆喰の簡易補修（仮）', '円/㎡'], plasterCoat: ['スイス漆喰の塗り替え（仮）', '円/㎡'], scaf: ['足場（養生ネット含む）', '円/㎡'], scaf3: ['3階建ての足場追加', '円/㎡'], guard: ['防護管', '円/式'], board: ['目隠しボード', '円/式'], road: ['道路使用許可', '円/式'], man: ['ガードマン', '円/人'], roofScaf: ['屋根足場', '円/㎡'], wash: ['高圧洗浄', '円/㎡'], wall: ['外壁塗装', '円/㎡'], roof: ['屋根塗装', '円/㎡'], seal: ['シーリング打替え', '円/m'], jointPerM2: ['外壁の目地の長さ', 'm/㎡'], bal: ['防水（ウレタン）', '円/㎡'], waste: ['産業廃棄物処理', '円/式'], keihi: ['諸経費', '%'], gas: ['ガス給湯器の交換', '円'], eco: ['エコキュートの交換', '円'], kitchen: ['キッチンの交換', '円'], bath: ['浴室の交換', '円'], senmen: ['洗面化粧台の交換', '円'], toilet: ['トイレの交換（1台）', '円'], kitchenCyc: ['キッチンの周期', '年'], bathCyc: ['浴室の周期', '年'], senmenCyc: ['洗面の周期', '年'], toiletCyc: ['トイレの周期', '年'], waterCyc: ['給湯器の周期', '年'], roofCover: ['屋根カバー工法（仮）', '円/㎡'], roofReplace: ['屋根葺き替え（仮）', '円/㎡'], wallCover: ['外壁カバー工法（仮）', '円/㎡'], wallReplace: ['外壁張り替え（仮）', '円/㎡'], ant: ['防蟻処理（仮）', '円/回'], antCyc: ['防蟻処理の周期', '年'] };
+  const A3_UNIT_NAME = { wallSpecial: ['光セラなどの再塗装（専用下塗り）（仮）', '円/㎡'], plasterPatch: ['スイス漆喰の簡易補修（仮）', '円/㎡'], plasterCoat: ['スイス漆喰の塗り替え（仮）', '円/㎡'], scaf: ['足場（養生ネット含む）', '円/㎡'], scaf3: ['3階建ての足場追加', '円/㎡'], guard: ['防護管', '円/式'], board: ['目隠しボード', '円/式'], road: ['道路使用許可', '円/式'], man: ['ガードマン', '円/人'], roofScaf: ['屋根足場', '円/㎡'], wash: ['高圧洗浄', '円/㎡'], wall: ['外壁塗装', '円/㎡'], roof: ['屋根塗装', '円/㎡'], seal: ['シーリング打替え', '円/m'], jointPerM2: ['外壁の目地の長さ', 'm/㎡'], bal: ['防水', '円/㎡'], waste: ['産業廃棄物処理', '円/式'], keihi: ['諸経費', '%'], gas: ['ガス給湯器の交換', '円'], eco: ['エコキュートの交換', '円'], kitchen: ['キッチンの交換', '円'], bath: ['浴室の交換', '円'], senmen: ['洗面化粧台の交換', '円'], toilet: ['トイレの交換（1台）', '円'], kitchenCyc: ['キッチンの周期', '年'], bathCyc: ['浴室の周期', '年'], senmenCyc: ['洗面の周期', '年'], toiletCyc: ['トイレの周期', '年'], waterCyc: ['給湯器の周期', '年'], roofCover: ['屋根カバー工法（仮）', '円/㎡'], roofReplace: ['屋根葺き替え（仮）', '円/㎡'], wallCover: ['外壁カバー工法（仮）', '円/㎡'], wallReplace: ['外壁張り替え（仮）', '円/㎡'], ant: ['防蟻処理（仮）', '円/回'], antCyc: ['防蟻処理の周期', '年'] };
   /** 窓の1日の日当たり：6:00〜18:00の30分ごとの状態（0当たらない・1一部・2全体）と、1日の合計（分） */
   function winDayA3(g, pts, ymd, lat, lng) {
     const t = sunTimes(ymd, lat, lng), cells = [];
