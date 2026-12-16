@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ, seenFromInside } from './shadow.js?v=395';
-import { sunLight } from './sun.js?v=395';
+import { roofFacets, planeZ, seenFromInside } from './shadow.js?v=396';
+import { sunLight } from './sun.js?v=396';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -548,7 +548,7 @@ export function createView3D(C) {
   }
 
   // ---------- 室内の日だまり：窓を通った日差しが当たる床・壁を、明るい黄色で描く ----------
-  const patchOpt = { color: 0xffe14a, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 };
+  const patchOpt = { color: 0xffe033, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 };
   const patchMat = new THREE.MeshBasicMaterial(patchOpt); // 室内から眺めるとき
   const patchPeek = new THREE.MeshBasicMaterial({ ...patchOpt, stencilWrite: true, stencilRef: SB, stencilFuncMask: SB, stencilWriteMask: 0, stencilFunc: THREE.EqualStencilFunc }); // 外から窓ごしに見るとき（窓の穴の中だけ）
   /** list：[{ floor（床に当たるなら true）, pts: [[x, y, z] ×4]（z は対象地点の地面から） }]。null・空で消す */
