@@ -2,7 +2,7 @@ const A3 = await import('./a3report.js');
 // 計算の自動検証（依頼書「17．動作確認」と国立天文台の暦要項との照合）
 // 実行: node app/test.mjs
 import { sunPosition, sunTimes, seasonalPoints, jstDate, fmtTime, sunLight } from './sun.js';
-import { makeProjector, facingWall, walkWall, ringDistance, shadowExtent, isSunlit, shadowPolygons, pointInRing, pointInShadow, placeWindow, windowSunlit, rectRing, attachPieces, azDiff, sunBlocker, minRect, heightLimit, slopeParts, buildingShadow, splitByConvex, ringArea, northWalls, slopePlanes, slopeLayers, roofFacets, capLevel, roofZ, planeZ, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js';
+import { makeProjector, facingWall, walkWall, seenFromInside, ringDistance, shadowExtent, isSunlit, shadowPolygons, pointInRing, pointInShadow, placeWindow, windowSunlit, rectRing, attachPieces, azDiff, sunBlocker, minRect, heightLimit, slopeParts, buildingShadow, splitByConvex, ringArea, northWalls, slopePlanes, slopeLayers, roofFacets, capLevel, roofZ, planeZ, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js';
 import { parseCityGml } from '../converter/parse.mjs';
 
 let ok = 0, ng = 0;
@@ -556,6 +556,14 @@ function convexHullRef(pts) {
     let l = { edge: f.edge, pos: f.pos }; hops = 0;
     for (let k = 0; k < 12 && !hops; k++) { l = walkWall(r, l.edge, l.pos, -0.5); if (l.hop) hops++; }
     check(`左へ進むと西の壁へ（${nm}）`, hops === 1 && near(l.normalAz, 270, 0.01), `向き${l.normalAz.toFixed(0)}°`);
+  }
+  { // 室内から直接見える窓だけ、壁に穴をあける。L字の建物：南へ出っ張った部分（x 6〜10・y -6〜0）と本体（x 0〜10・y 0〜8）
+    const L = [[0, 0], [6, 0], [6, -6], [10, -6], [10, 8], [0, 8]], eye = [2, 0.2]; // 本体の南の壁（y=0）のすぐ内側に立つ
+    check('目の前の窓は室内から見える', seenFromInside(L, eye, 2.5, 0, 180));
+    check('同じ部屋の北の壁の窓も見える', seenFromInside(L, eye, 4, 8, 0));
+    check('出っ張りの西の壁（外から見ている窓）は穴にしない', !seenFromInside(L, eye, 6, -3, 270));
+    check('出っ張りの東の壁（手前の壁に隠れる窓）は穴にしない', !seenFromInside(L, [2, 1], 10, -3, 90));
+    check('時計回りの外周でも同じ', seenFromInside(L.slice().reverse(), eye, 2.5, 0, 180) && !seenFromInside(L.slice().reverse(), [2, 1], 10, -3, 90));
   }
   check('外周までの距離', near(ringDistance(house, [1, 0]), 6, 1e-9) && near(ringDistance(house, [7, 2]), 5, 1e-9));
 }

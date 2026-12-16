@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ } from './shadow.js?v=391';
-import { sunLight } from './sun.js?v=391';
+import { roofFacets, planeZ, seenFromInside } from './shadow.js?v=392';
+import { sunLight } from './sun.js?v=392';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -24,6 +24,7 @@ export function createView3D(C) {
   const markMat = new THREE.MeshBasicMaterial({ color: 0xf08c00, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 }); // 周辺の家に置いた窓の位置の印
   const markLine = new THREE.LineBasicMaterial({ color: 0x7a3e00 });
   let markGroup = null, lastMarks = [];
+  let inEye = null, inRing = null; // 室内から眺めている目の位置と、その階の外周
   let skyGroup = null, lastSky = null, skyKey = '', skySun = null; // 眺めている間の空：太陽と、その日の通り道
   const boxGeo = new THREE.BoxGeometry(1, 1, 1);
   const shBox = new THREE.MeshLambertMaterial({ color: 0x8f989e }); // シャッターボックス
@@ -233,6 +234,7 @@ export function createView3D(C) {
   const stencilOk = () => { if (stOk == null && renderer) stOk = !!renderer.getContext().getContextAttributes()?.stencil; return !!stOk; };
   /** 室内から眺める建物を決める（null で終える）。その建物の窓を抜いて、外が見えるように描く */
   function setInside(id, floor) { // floor：{ z（床の高さ。対象地点の地面から）, xy（その階の外周） }
+    inRing = id && floor?.xy?.length >= 3 ? floor.xy : null; // 壁に穴をあける窓の判定に使う（その階の外周）
     if (inFloor) { for (const o of inFloor.children) o.geometry.dispose(); inFloor.clear(); }
     if (id && floor?.xy?.length >= 3 && inFloor) { // 床：その階の外周の形の板（木の床の色。光の計算はしない）
       const g = new THREE.ShapeGeometry(new THREE.Shape(floor.xy.map(([x, y]) => new THREE.Vector2(x, y)))); g.translate(0, 0, floor.z + 0.02);
@@ -257,7 +259,7 @@ export function createView3D(C) {
     lastWins = list;
     const g0 = S.groundZ ?? 0;
     for (const w of list) {
-      if (inId && w.bid === inId && stencilOk()) { // 室内から眺めている建物の窓：ガラスは描かず、窓の形に印を付けて壁を抜く（建物を描く前に印、描いたあとに消す）
+      if (inId && w.bid === inId && stencilOk() && (w.inner || inSeen(w))) { // 室内から眺めている建物の窓：ガラスは描かず、窓の形に印を付けて壁を抜く（建物を描く前に印、描いたあとに消す）。手前の壁に隠れる窓・外から見ている窓は、ふつうの窓として描く
         if (w.inner) continue;
         const a = (w.normalAz * Math.PI) / 180, nx = Math.sin(a), ny = Math.cos(a), x = w.x - nx * 0.3, y = w.y - ny * 0.3, z = w.z - g0;
         for (const [mat, ord] of [[inMask, -2], [inUnmask, 1]]) { const m = new THREE.Mesh(winGeo, mat); m.position.set(x, y, z); m.up.set(0, 0, 1); m.lookAt(x + nx, y + ny, z); m.scale.set(w.ww || 1.69, w.wh || 2.03, 1); m.renderOrder = ord; inGroup.add(m); }
@@ -386,6 +388,19 @@ export function createView3D(C) {
     return best;
   }
 
+  /** 室内から眺めている目の位置（[x, y, z]。null で消す）。動いたら、壁に穴をあける窓を決め直す */
+  function setEye(e) {
+    const same = (!e && !inEye) || (e && inEye && Math.hypot(e[0] - inEye[0], e[1] - inEye[1]) < 0.01);
+    inEye = e ? [e[0], e[1], e[2]] : null;
+    if (!same && inId) setWindows(lastWins);
+  }
+  /** 室内から眺めている建物の窓 w が、今の目の位置から室内側から直接見えるか（目の位置が分からないときは見えることにする） */
+  function inSeen(w) {
+    const ring = inRing || S.byId?.get(inId)?.xy; if (!inEye || !ring) return true;
+    const a = (w.normalAz * Math.PI) / 180;
+    return seenFromInside(ring, inEye, w.x - Math.sin(a) * 0.3, w.y - Math.cos(a) * 0.3, w.normalAz);
+  }
+
   /** 窓を付ける壁を青く塗る。seg：{ p, q（壁の両端の平面座標）, nx, ny（外向き）, z0, z1（標高）}、null で消す */
   function setWallHighlight(seg) {
     if (!hlGroup) return;
@@ -502,7 +517,7 @@ export function createView3D(C) {
   }
 
   return {
-    setWindows, setWallHighlight, pickWindow, pickBuilding, setGarages, setInside, setMarks, pickMark, setSky,
+    setWindows, setWallHighlight, pickWindow, pickBuilding, setGarages, setInside, setMarks, pickMark, setSky, setEye,
     debugWin() { if (!lastMat || !lastWins.length) return null; const w = lastWins[0], cv = map.getCanvas(), v = new THREE.Vector3(w.x, w.y, w.z - (S.groundZ ?? 0)).applyMatrix4(lastMat); return [(v.x + 1) / 2 * cv.clientWidth, (1 - v.y) / 2 * cv.clientHeight, v.z]; },
     setEnabled(on) { enabled = on; if (on) update(); map.triggerRepaint(); },
     get enabled() { return enabled; },

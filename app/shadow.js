@@ -263,6 +263,24 @@ export function walkWall(ringXY, edge, pos, ds, margin = 0.3) {
   return { edge: i, pos: sign > 0 ? t : 1 - t, normalAz: ((Math.atan2(nx, ny) * 180) / Math.PI + 360) % 360, hop };
 }
 
+/**
+ * 室内の目の位置 eye（[x, y]）から、外周 ringXY の壁にある窓（壁面上の点 wx, wy・壁の向き normalAz）が、室内側から直接見えるか。
+ * 目が窓の壁の外側にあるとき（窓を外から見ている）と、目と窓の間にその建物のほかの壁があるとき（手前の壁に隠れる）は false。
+ * 室内から眺めるとき、壁に窓の形の穴をあけるかどうかの判定に使う（高さは見ない）
+ */
+export function seenFromInside(ringXY, eye, wx, wy, normalAz) {
+  const a = (normalAz * Math.PI) / 180, nx = Math.sin(a), ny = Math.cos(a);
+  if ((eye[0] - wx) * nx + (eye[1] - wy) * ny > -0.02) return false; // 目が壁の外側（または壁の面の上）
+  const dx = wx - eye[0], dy = wy - eye[1];
+  for (let i = 0, n = ringXY.length; i < n; i++) {
+    const p = ringXY[i], q = ringXY[(i + 1) % n], ex = q[0] - p[0], ey = q[1] - p[1];
+    const den = dx * ey - dy * ex; if (Math.abs(den) < 1e-9) continue; // 平行
+    const t = ((p[0] - eye[0]) * ey - (p[1] - eye[1]) * ex) / den, u = ((p[0] - eye[0]) * dy - (p[1] - eye[1]) * dx) / den;
+    if (u >= 0 && u <= 1 && t > 0.02 && t < 0.97) return false; // 目と窓の間に、ほかの壁がある（窓のある壁そのものは t≒1 なので数えない）
+  }
+  return true;
+}
+
 /** 点 c から外周 ringXY までの水平距離（いちばん近い辺まで。m） */
 export function ringDistance(ringXY, c) {
   let best = Infinity;
