@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ, seenFromInside } from './shadow.js?v=392';
-import { sunLight } from './sun.js?v=392';
+import { roofFacets, planeZ, seenFromInside } from './shadow.js?v=393';
+import { sunLight } from './sun.js?v=393';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -24,6 +24,7 @@ export function createView3D(C) {
   const markMat = new THREE.MeshBasicMaterial({ color: 0xf08c00, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 }); // 周辺の家に置いた窓の位置の印
   const markLine = new THREE.LineBasicMaterial({ color: 0x7a3e00 });
   let markGroup = null, lastMarks = [];
+  let peekGroup = null, peek = new Map(); // 外から室内が見えるように描く建物（ID → 階ごとの床・天井・外周）
   let inEye = null, inRing = null; // 室内から眺めている目の位置と、その階の外周
   let skyGroup = null, lastSky = null, skyKey = '', skySun = null; // 眺めている間の空：太陽と、その日の通り道
   const boxGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -60,6 +61,9 @@ export function createView3D(C) {
       skyGroup = new THREE.Group();
       scene.add(skyGroup);
       setSky(lastSky);
+      peekGroup = new THREE.Group();
+      scene.add(peekGroup);
+      buildPeek();
       garGroup = new THREE.Group();
       scene.add(garGroup);
       inGroup = new THREE.Group();
@@ -263,6 +267,15 @@ export function createView3D(C) {
         if (w.inner) continue;
         const a = (w.normalAz * Math.PI) / 180, nx = Math.sin(a), ny = Math.cos(a), x = w.x - nx * 0.3, y = w.y - ny * 0.3, z = w.z - g0;
         for (const [mat, ord] of [[inMask, -2], [inUnmask, 1]]) { const m = new THREE.Mesh(winGeo, mat); m.position.set(x, y, z); m.up.set(0, 0, 1); m.lookAt(x + nx, y + ny, z); m.scale.set(w.ww || 1.69, w.wh || 2.03, 1); m.renderOrder = ord; inGroup.add(m); }
+        continue;
+      }
+      if (!inId && peek.has(w.bid) && !w.inner && stencilOk()) { // 外から室内を見る建物の窓：窓の形に壁をくり抜いて、中（peekGroup）を見せる。窓枠の線だけ残す
+        const a = (w.normalAz * Math.PI) / 180, nx = Math.sin(a), ny = Math.cos(a), x = w.x - nx * 0.26, y = w.y - ny * 0.26, z = w.z - g0, W = w.ww || 1.69, H = w.wh || 2.03;
+        const plate = (obj, ord) => { obj.position.set(x, y, z); obj.up.set(0, 0, 1); obj.lookAt(x + nx, y + ny, z); obj.scale.set(W, H, 1); obj.renderOrder = ord; winGroup.add(obj); return obj; };
+        plate(new THREE.Mesh(garGeo, garMask), 20); // 1. 窓の見えている部分に印を付ける
+        plate(new THREE.Mesh(garGeo, garDepth), 21); // 2. 印の部分だけ奥行きを消す（外壁の面を消す）。3. 中は peekGroup（順番22）
+        plate(new THREE.Mesh(garGeo, garClear), 23); // 4. 印を消す
+        const fr = new THREE.LineSegments(winEdge, winFrame); fr.renderOrder = 24; plate(new THREE.Object3D(), 24).add(fr); // 窓の枠
         continue;
       }
       const n0 = winGroup.children.length;
@@ -497,6 +510,34 @@ export function createView3D(C) {
     }
     map.triggerRepaint();
   }
+  // ---------- 外から室内を見る（周辺の建物からプランの家を眺めるとき）：窓をくり抜いて、その階全体の室内を描く ----------
+  // 間仕切り壁のデータはないので、階ごとに1つの広い部屋として描く（床は茶色、天井と壁は白っぽい色。光の計算はしない）
+  const peekFloor = garShade(0x8f5f36), peekCeil = garShade(0xe9e6df), peekWallA = garShade(0xf3f0ea), peekWallB = garShade(0xd9d5cc);
+  /** list：[{ id（建物）, floors: [{ z0（床）, z1（天井）。どちらも対象地点の地面から, xy（その階の外周） }] }]。null・空でやめる */
+  function setPeek(list) {
+    peek = new Map((list || []).filter((o) => o?.id && o.floors?.length).map((o) => [o.id, o.floors]));
+    buildPeek(); setWindows(lastWins);
+  }
+  function buildPeek() {
+    if (!peekGroup) return;
+    for (const o of peekGroup.children) o.geometry.dispose();
+    peekGroup.clear();
+    const add = (g, mat) => { const m = new THREE.Mesh(g, mat); m.renderOrder = 22; m.frustumCulled = false; peekGroup.add(m); };
+    for (const floors of peek.values()) for (const f of floors) {
+      const xy = f.xy, n = xy.length; if (!(n >= 3) || !(f.z1 - f.z0 > 0.5)) continue;
+      const z0 = f.z0 + 0.02, z1 = f.z1, A = [], B = [];
+      for (let i = 0; i < n; i++) { // 壁：向きで2色に分けて、奥行きが分かるようにする
+        const p = xy[i], q = xy[(i + 1) % n], ex = q[0] - p[0], ey = q[1] - p[1]; if (Math.hypot(ex, ey) < 0.05) continue;
+        (Math.abs(ex) >= Math.abs(ey) ? A : B).push(p[0], p[1], z0, q[0], q[1], z0, q[0], q[1], z1, p[0], p[1], z0, q[0], q[1], z1, p[0], p[1], z1);
+      }
+      for (const [pos, mat] of [[A, peekWallA], [B, peekWallB]]) if (pos.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); add(g, mat); }
+      const shape = new THREE.Shape(xy.map(([x, y]) => new THREE.Vector2(x, y)));
+      const flat = (z) => { const g = new THREE.ShapeGeometry(shape); g.translate(0, 0, z); return g; };
+      add(flat(z1), peekCeil); add(flat(z0), peekFloor);
+    }
+    if (enabled) map.triggerRepaint();
+  }
+
   /** 画面の点にある建物のIDを返す（いちばん手前の建物。なければ null） */
   function pickBuilding(pt) {
     if (!enabled || !lastMat || !pickTris) return null;
@@ -517,7 +558,7 @@ export function createView3D(C) {
   }
 
   return {
-    setWindows, setWallHighlight, pickWindow, pickBuilding, setGarages, setInside, setMarks, pickMark, setSky, setEye,
+    setWindows, setWallHighlight, pickWindow, pickBuilding, setGarages, setInside, setMarks, pickMark, setSky, setEye, setPeek,
     debugWin() { if (!lastMat || !lastWins.length) return null; const w = lastWins[0], cv = map.getCanvas(), v = new THREE.Vector3(w.x, w.y, w.z - (S.groundZ ?? 0)).applyMatrix4(lastMat); return [(v.x + 1) / 2 * cv.clientWidth, (1 - v.y) / 2 * cv.clientHeight, v.z]; },
     setEnabled(on) { enabled = on; if (on) update(); map.triggerRepaint(); },
     get enabled() { return enabled; },
