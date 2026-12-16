@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=381';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=381';
-import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=381';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=382';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=382';
+import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=382';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -90,7 +90,7 @@ export function initFeatures(C) {
   // ---------- 作業データの書き出し・読み込み（別の端末で使う・バックアップ） ----------
   $('exportData').addEventListener('click', () => {
     const data = { app: 'fujiya-sunlight', format: 1, exported: new Date().toISOString(), edits: S.edits, scenarios: S.scenarios, extra: S.extra, windows: WS.all(), attach: AS.all(), trash: S.trash,
-      load: loadStore, season: { ...season }, floors: FLS, wintypes: customTypes }; // 冷暖房負荷の設定・冷暖房の期間・床の高さ・追加した窓の種類
+      load: loadStore, season: { ...season }, floors: FLS, wintypes: customTypes, nbr: nbrStore }; // 冷暖房負荷の設定・冷暖房の期間・床の高さ・追加した窓の種類
     const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const d = new Date(); const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -146,6 +146,7 @@ export function initFeatures(C) {
     }
     for (const sc of scen) { const i = S.scenarios.findIndex((x) => x.id === sc.id); if (i >= 0) S.scenarios[i] = sc; else S.scenarios.push(sc); }
     for (const a of extra) { const i = S.extra.findIndex((x) => x.id === a.id); if (i >= 0) S.extra[i] = a; else S.extra.push(a); }
+    if (isObj(d.nbr)) { for (const [k, a] of Object.entries(d.nbr)) if (Array.isArray(a) && /^[\w.#-]{0,80}$/.test(k)) nbrStore[k] = a.map(cleanNbr).filter(Boolean).slice(0, 30); saveNbr(); } // 周辺の家の窓の位置
     WS.merge(wins, S.scenarios);
     AS.merge(atts, S.scenarios); saveAtt();
     for (const t of (Array.isArray(d.trash) ? d.trash : []).filter((t) => isObj(t) && typeof t.id === 'string' && isObj(t.item) && ring(t.item.ring))) if (!S.trash.some((x) => x.id === t.id)) S.trash.push(t);
@@ -749,6 +750,7 @@ export function initFeatures(C) {
     // 窓・バルコニー・庇も、コピーした検討プランへ写す（建物IDは付け替え）
     const copyScope = (cur) => { const o = {}; for (const [id, list] of Object.entries(cur || {})) o[idMap[id] || id] = JSON.parse(JSON.stringify(list)); return o; };
     WS.all().scopes[sc.id] = copyScope(S.windows); AS.all().scopes[sc.id] = copyScope(S.attach);
+    if (nbrStore[S.scenario.id]?.length) { nbrStore[sc.id] = JSON.parse(JSON.stringify(nbrStore[S.scenario.id])).map((v) => ({ ...v, id: uid('nv') })); saveNbr(); } // 周辺の家の窓の位置も写す
     { const a3 = a3Get(); if (a3) { const all = a3All(); all[`${a3Loc()}|${sc.id}`] = JSON.parse(JSON.stringify(a3)); save('fujiya-sunlight-a3', all); } } // A3資料の入力（修繕費・住まいのお金）も写す
     S.scenarios.push(sc); saveScen(); saveWin(); saveAtt(); setScenario(sc.id);
   });
@@ -772,6 +774,7 @@ export function initFeatures(C) {
   $('scenDelete').addEventListener('click', () => {
     if (!S.scenario) return;
     if ($('scenDelete').dataset.confirm !== '1') { $('scenDelete').dataset.confirm = '1'; $('scenDelete').textContent = 'もう一度押すと削除'; setTimeout(() => { $('scenDelete').dataset.confirm = ''; $('scenDelete').textContent = '検討プランを削除'; }, 3000); return; }
+    if (nbrStore[S.scenario.id]) { delete nbrStore[S.scenario.id]; saveNbr(); } // 周辺の家の窓の位置（1つ戻すで戻せる）
     S.scenarios = S.scenarios.filter((s) => s !== S.scenario); saveScen();
     $('scenDelete').dataset.confirm = ''; $('scenDelete').textContent = '検討プランを削除';
     setScenario('');
@@ -1338,6 +1341,7 @@ export function initFeatures(C) {
     ws[a.id] = o.wins.map((w) => { const g = wallAt(rings[w.f], T([w.x, w.y])); const dn = dirName(g.az), ck = `${w.f}${dn}`; if (w.auto) cnt[ck] = (cnt[ck] || 0) + 1; return { id: uid('w'), name: w.auto ? `${dn}の窓${cnt[ck]}` : w.name, t: w.t, h: Math.round((o.a1 + o.h * w.f + w.top - w.wh / 2) * 1000) / 1000, az: Math.round(g.az), pos: g.pos, edge: g.edge, ww: w.ww, wh: w.wh, flv: 2 }; });
     if (o.bal && P.balconies.length + P.parapets.length + P.wings.length) as[a.id] = [...P.balconies.map((b) => ({ ...b, kind: 'balcony' })), ...P.parapets.map((b) => ({ ...b, kind: 'parapet' })), ...P.wings.map((b) => ({ ...b, kind: 'wing' }))].map((b) => { const g = wallAt(rings[b.f], T([b.x, b.y])), z = Math.round((o.a1 + o.h * b.f) * 1000) / 1000; return b.kind === 'wing' ? { id: uid('at'), kind: 'wing', az: Math.round(g.az), edge: g.edge, pos: g.pos, w: 0.15, d: b.d / 1000, z: b.f === 0 ? 0 : z, zfix: 1, h: b.h ?? (b.f === 0 ? h1 : o.h) } : { id: uid('at'), kind: b.kind, az: Math.round(g.az), edge: g.edge, pos: g.pos, w: b.w / 1000, d: b.d / 1000, z, zfix: 1, ...(b.kind === 'balcony' ? { rail: 1.1 } : { h: b.h }) }; });
     WS.all().scopes[sc.id] = ws; AS.all().scopes[sc.id] = as;
+    if (src && nbrStore[src.id]?.length) { nbrStore[sc.id] = cp(nbrStore[src.id]).map((v) => ({ ...v, id: uid('nv') })); saveNbr(); } // 周辺の家の窓の位置も写す
     if (src) { const a3 = a3Get(); if (a3) { const all = a3All(); all[`${a3Loc()}|${sc.id}`] = cp(a3); save('fujiya-sunlight-a3', all); } }
     { const pb = (src?.added || []).find((q) => !q.ex), lc = pb && loadStore[pb.id]; if (lc) { loadStore[a.id] = cp(lc); save(LOAD_KEY, loadStore); } } // 冷暖房負荷の設定（建売仕様・断熱等級・C値など）も今の計画建物から写す（写さないと仕様の初期値が入り、A3資料の長期優良住宅などの設定まで戻ってしまう）
     if (n > 1) { (FLS.last ||= {})[a.id] = [o.a1, ...Array.from({ length: n }, (_, i) => Math.round((h1 + o.h * i) * 1000) / 1000)]; save(FLV_KEY, FLS); } // 窓を付けたときの床の高さ（あとで階の高さを変えたら、窓も一緒に動く）
@@ -2506,7 +2510,7 @@ export function initFeatures(C) {
   function renderBuildingExtra(b) {
     // 途中で止まっても、窓・バルコニー・日影の原因の欄は必ず作り直す（止まると窓の編集や冷暖房負荷が出なくなるため）
     try { renderBuildingExtra0(b); } catch (e) { console.error(e); toast(`建物の欄の表示でエラー：${e.message}`); }
-    finally { for (const f of [renderWindows, renderAttach, renderCauses]) { try { f(); } catch (e) { console.error(e); } } }
+    finally { for (const f of [renderWindows, renderAttach, renderCauses, renderNbr]) { try { f(); } catch (e) { console.error(e); } } }
   }
   function renderBuildingExtra0(b) {
     $('shapeTools').hidden = false;
@@ -3351,7 +3355,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=381`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=382`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3364,7 +3368,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=381`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=382`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -4391,7 +4395,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=381`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=382`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -5975,11 +5979,142 @@ export function initFeatures(C) {
     S.ymd = keep.ymd; S.minutes = keep.minutes; C.refreshAll();
   });
 
+  // ---------- 周辺の家から見る（向かいの家の窓の位置から、建て替え後の建物がどう見えるか） ----------
+  // 周辺の家の窓の位置は建物データ（PLATEAU）にないので、当社が現地・写真で確かめた位置を置く。お客様用の画面は、置いた位置から見るだけ。
+  // 検討プランごとに保存：{ 検討プランID（現況は ''）: [{ id, bid（その家）, e（壁の番号）, pos（外から見て壁の左端0〜右端100）, h（その家の地面からの目の高さ m）, name, n（壁の向き）, la, ln（置いたときの位置） }] }
+  // この機能をやめるときは、この区画と「nbr」の付く行（このファイル、index.html の nbrSection・vNbr、style.css、view3d.js の setMarks、app.js の nv）を消す。
+  const NBR_KEY = 'fujiya-sunlight-nbrviews-v1';
+  const nbrStore = load(NBR_KEY, {});
+  let nbrViewList = [], nbrOpen = null; // お客様用の画面の分（URLから）、変更欄を開いている位置
+  const nbrList = () => (S.viewOnly ? nbrViewList : (nbrStore[S.scenario?.id || ''] ||= []));
+  const saveNbr = () => { for (const k of Object.keys(nbrStore)) if (!nbrStore[k]?.length) delete nbrStore[k]; save(NBR_KEY, nbrStore); };
+  /** 読み込んだ値・URLの値を確かめて、使う項目だけにする（おかしければ null） */
+  function cleanNbr(v) {
+    if (!v || typeof v !== 'object' || typeof v.bid !== 'string' || !/^[\w.#-]{1,80}$/.test(v.bid) || !Number.isFinite(v.h) || v.h < 0.3 || v.h > 100) return null;
+    const o = { id: typeof v.id === 'string' && /^[\w-]{1,40}$/.test(v.id) ? v.id : uid('nv'), bid: v.bid, e: Number.isInteger(v.e) && v.e >= 0 && v.e < 1000 ? v.e : null, pos: Number.isFinite(v.pos) ? Math.min(100, Math.max(0, v.pos)) : 50, h: Math.round(v.h * 100) / 100,
+      name: (typeof v.name === 'string' ? v.name.replace(/[\u0000-\u001f<>]/g, '').slice(0, 30) : '') || '周辺の家の窓', n: Number.isFinite(v.n) ? ((v.n % 360) + 360) % 360 : 180 };
+    if (Number.isFinite(v.la) && Number.isFinite(v.ln) && Math.abs(v.la) <= 90 && Math.abs(v.ln) <= 180) { o.la = v.la; o.ln = v.ln; }
+    return o;
+  }
+  /** 見られる側の建物：検討プランの計画建物。なければ対象建物 */
+  const nbrGoals = () => { const p = (S.buildings || []).filter((b) => !b.deleted && b.kind === 'plan' && b.xy?.length >= 3); return p.length ? p : S.targetBldg && !S.targetBldg.deleted && S.targetBldg.xy?.length >= 3 ? [S.targetBldg] : []; };
+  const nbrGoalName = (t) => (t.kind === 'plan' ? '建て替え後の建物' : '対象の建物');
+  const ringMid = (xy) => { let x = 0, y = 0; for (const p of xy) { x += p[0]; y += p[1]; } return [x / xy.length, y / xy.length]; };
+  const azTo = (x0, y0, x1, y1) => ((Math.atan2(x1 - x0, y1 - y0) * 180) / Math.PI + 360) % 360;
+  /** 置いた位置の今の座標：{ x, y（壁の0.3m外）, z（対象地点の地面からの目の高さ）, n（壁の向き）, e（壁の番号）, b（その家） }。家が見つからなければ置いたときの位置 */
+  function nbrGeom(v) {
+    const g0 = S.groundZ ?? 0, b = S.byId?.get(v.bid);
+    if (b && !b.deleted && b.kind !== 'attach' && b.xy?.length >= 3) {
+      const ring = ringAt(b, v.h), pw = placeWindow(ring, v.n, v.pos / 100, v.e != null && v.e < ring.length ? v.e : null);
+      if (pw) return { x: pw.x, y: pw.y, z: b.base - g0 + v.h, n: pw.normalAz, e: pw.edge, b };
+    }
+    if (S.proj && Number.isFinite(v.la)) { const [x, y] = S.proj.toXY(v.ln, v.la); return { x, y, z: v.h, n: v.n, e: null, b: null }; }
+    return null;
+  }
+  /** 見る先：いちばん近い見られる側の建物。{ t, d（壁からその建物までの水平距離）, az（その建物の中心への向き） } */
+  function nbrAim(g) {
+    let best = null;
+    for (const t of nbrGoals()) { if (t === g.b) continue; const d = ringDistance(t.xy, [g.x, g.y]); if (!best || d < best.d) best = { t, d }; }
+    if (!best) return null;
+    const c = ringMid(best.t.xy);
+    return { t: best.t, d: best.d + 0.3, az: azTo(g.x, g.y, c[0], c[1]) };
+  }
+  const nbrDesc = (v, g, a) => (g ? `${dirName(g.n)}向きの壁・地面から${v.h.toFixed(1)}m${a ? `・${nbrGoalName(a.t)}まで約${a.d.toFixed(1)}m` : ''}` : 'この家が建物データに見つかりません');
+  /** 置いた位置から、見られる側の建物の方を見る */
+  function nbrLook(v) {
+    const g = nbrGeom(v); if (!g) { toast('この位置の家が見つかりませんでした'); return; }
+    const a = nbrAim(g), k = (g.n * Math.PI) / 180;
+    const away = a && azDiff(a.az, g.n) > 85; // この壁からは見えない向き（壁の裏側）
+    if (!a) toast('見る先の建物（計画建物・対象建物）がないので、壁の正面を向きます');
+    else if (away) toast(`この壁は${nbrGoalName(a.t)}の方を向いていません。壁の正面を向きます`);
+    lookFrom(g.x + Math.sin(k) * 0.2, g.y + Math.cos(k) * 0.2, g.z, a && !away ? a.az : g.n, `${v.name}${a ? `（${nbrGoalName(a.t)}まで約${a.d.toFixed(1)}m）` : ''}`, g.b?.id, g.z - 1.5);
+    if (LK) LK.nbr = v.id; // この位置から眺めている印（変更欄で直したら景色も合わせる）
+    if (S.viewOnly) document.dispatchEvent(new CustomEvent('fs-viewlog', { detail: { type: '周辺から眺める', detail: v.name } })); // お客様用画面の閲覧記録
+  }
+  /** 選んでいる家に、窓の位置を置く（見られる側の建物の方を向いた、いちばん近い壁） */
+  function nbrAdd() {
+    const b = S.selected, goals = nbrGoals(), h = Number($('nbrFloor').value) || 1.5;
+    if (!S.target) { toast('先に対象物件を指定してください'); return; }
+    if (!goals.length) { toast('見られる側の建物がありません。検討プランに計画建物を入れるか、対象の建物がある場所を指定してください'); return; }
+    if (!b || b.deleted || b.kind === 'attach' || !(b.xy?.length >= 3)) { toast('先に、周辺の家を選んでください（3D表示はダブルクリック）'); return; }
+    if (goals.includes(b)) { toast('それは見られる側の建物です。周辺の家を選んでください'); return; }
+    if (h > b.top - b.base - 0.3) { toast(`この家の高さ（${(b.top - b.base).toFixed(1)}m）より高い位置です。階を下げてください`); return; }
+    if (nbrList().length >= 30) { toast('置ける位置は1つの検討プランに30か所までです'); return; }
+    const bc = ringMid(b.xy), goal = goals.reduce((p, t) => (ringDistance(t.xy, bc) < ringDistance(p.xy, bc) ? t : p)), gc = ringMid(goal.xy);
+    const f = facingWall(ringAt(b, h), gc);
+    if (!f) { toast(`この家には、${nbrGoalName(goal)}の方を向いた壁が見つかりませんでした`); return; }
+    const fl = h < 3 ? 1 : h < 6 ? 2 : Math.floor(h / 3) + 1, base = `${dirName(azTo(gc[0], gc[1], bc[0], bc[1]))}側の家・${fl}階の窓`;
+    let name = base; for (let k = 2; nbrList().some((x) => x.name === name); k++) name = `${base}${k}`;
+    const [ln, la] = S.proj.toLL(f.x, f.y);
+    const v = { id: uid('nv'), bid: b.id, e: f.edge, pos: Math.round(f.pos * 100), h, name, n: Math.round(f.normalAz * 10) / 10, la: +la.toFixed(7), ln: +ln.toFixed(7) };
+    nbrList().push(v); saveNbr(); nbrOpen = null; renderNbr();
+    toast(`「${name}」を置きました。位置は「変更」で直せます`);
+    nbrLook(v);
+  }
+  /** 一覧（当社用は変更・削除つき、お客様用は見るだけ）と、3Dの壁の印 */
+  function renderNbr() {
+    const box = $('nbrList'); if (!box) return;
+    const list = nbrList(), goals = nbrGoals();
+    if (S.viewOnly) { const vn = $('vNbr'); if (vn) { vn.hidden = !list.length; if (list.length && box.parentElement !== vn) vn.append(box); } }
+    else { const b = S.selected, hs = $('nbrHost'); if (hs) hs.textContent = !b || b.kind === 'attach' ? '選ばれていません（周辺の家を選んでください。3D表示はダブルクリック）' : goals.includes(b) ? '見られる側の建物を選んでいます（周辺の家を選んでください）' : C.describe(b); }
+    box.replaceChildren();
+    const marks = [];
+    for (const v of list) {
+      const g = nbrGeom(v), a = g && nbrAim(g);
+      if (g?.b) marks.push({ x: g.x, y: g.y, z: g.z, normalAz: g.n });
+      const card = el('div', 'nbr-card');
+      card.append(el('div', 'nbr-name', v.name), el('div', 'hint nbr-desc', nbrDesc(v, g, a)));
+      const row = el('div', 'row wrap nbr-btns');
+      const look = el('button', 'mini nbr-look', 'ここから見る'); look.type = 'button'; look.disabled = !g;
+      look.addEventListener('click', () => nbrLook(v));
+      row.append(look);
+      if (!S.viewOnly) {
+        const edit = el('button', 'mini', nbrOpen === v.id ? '閉じる' : '変更'); edit.type = 'button';
+        edit.addEventListener('click', () => { nbrOpen = nbrOpen === v.id ? null : v.id; renderNbr(); });
+        const del = el('button', 'mini', '削除'); del.type = 'button';
+        del.addEventListener('click', () => { const i = list.indexOf(v); if (i >= 0) list.splice(i, 1); if (LK?.nbr === v.id) lookEnd(true); saveNbr(); renderNbr(); });
+        row.append(edit, del);
+      }
+      card.append(row);
+      if (!S.viewOnly && nbrOpen === v.id) card.append(nbrEditor(v, g));
+      box.append(card);
+    }
+    if (!S.viewOnly && !list.length) box.append(el('p', 'hint', 'まだ置いていません。周辺の家を選んで「この家に窓の位置を置く」を押してください。'));
+    C.V?.setMarks?.(marks);
+  }
+  /** 置いた位置の変更欄：名前・壁・壁の上の位置・高さ */
+  function nbrEditor(v, g) {
+    const box = el('div', 'nbr-edit');
+    const done = () => { // 変更を保存して、印と（眺めている途中なら）景色を合わせる
+      const g2 = nbrGeom(v);
+      if (g2?.b) { v.n = Math.round(g2.n * 10) / 10; v.e = g2.e; const [ln, la] = S.proj.toLL(g2.x - Math.sin((g2.n * Math.PI) / 180) * 0.3, g2.y - Math.cos((g2.n * Math.PI) / 180) * 0.3); v.la = +la.toFixed(7); v.ln = +ln.toFixed(7); }
+      saveNbr(); renderNbr(); if (LK?.nbr === v.id) nbrLook(v);
+    };
+    const field = (label, input) => { const l = el('label', 'nbr-f'); l.append(label, input); input.addEventListener('keydown', (e) => e.stopPropagation()); return l; };
+    const nm = el('input'); nm.type = 'text'; nm.maxLength = 30; nm.value = v.name;
+    nm.addEventListener('change', () => { v.name = nm.value.replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 30) || v.name; done(); });
+    box.append(field('名前', nm));
+    if (g?.b) {
+      const ws = wallList(ringAt(g.b, v.h)), sel = el('select');
+      for (const w of ws) { const o = el('option', null, `${dirName(w.az)}向きの壁（長さ${w.len.toFixed(1)}m）`); o.value = String(w.i); o.selected = w.i === g.e; sel.append(o); }
+      sel.addEventListener('change', () => { const w = ws.find((x) => x.i === Number(sel.value)); if (!w) return; v.e = w.i; v.n = w.az; v.pos = 50; done(); });
+      box.append(field('壁', sel));
+      const pos = el('input'); pos.type = 'range'; pos.min = '0'; pos.max = '100'; pos.step = '1'; pos.value = String(v.pos);
+      pos.addEventListener('change', () => { v.pos = Math.min(100, Math.max(0, Number(pos.value) || 0)); done(); });
+      box.append(field('壁の上の位置（外から見て左端0〜右端100）', pos));
+      const hi = el('input'); hi.type = 'number'; hi.min = '0.3'; hi.step = '0.1'; hi.max = String(Math.max(0.3, Math.floor((g.b.top - g.b.base - 0.3) * 10) / 10)); hi.value = String(v.h);
+      hi.addEventListener('change', () => { const x = Number(hi.value); if (x >= 0.3 && x <= g.b.top - g.b.base - 0.3) { v.h = Math.round(x * 100) / 100; done(); } else { toast(`高さは0.3m〜${hi.max}m（この家の高さまで）で入力してください`); hi.value = String(v.h); } });
+      box.append(field('地面からの高さ（m。1階の窓1.5・2階の窓4.5・3階の窓7.5が目安）', hi));
+    }
+    return box;
+  }
+  $('nbrAdd')?.addEventListener('click', nbrAdd);
+
   // ---------- 1つ戻す ----------
   // 保存するデータ（建物の修正・検討プラン・地図にない建物・窓・バルコニー・庇・削除した建物）を、変わる前の状態で最大30回分残す。
   // 1秒以内に続けた変更（スライダーを動かす・移動ボタンを続けて押すなど）は1回分にまとめる
-  const UNDO_LABEL = { edits: '建物の修正', scenarios: '検討プラン', extra: '地図にない建物', windows: '窓', attach: 'バルコニー・庇', load: '冷暖房の設定（断熱等級など）', a3: 'A3資料の入力（外壁・屋根の材料など）' };
-  const snapOf = () => ({ edits: JSON.stringify(S.edits || {}), scenarios: JSON.stringify(S.scenarios || []), extra: JSON.stringify(S.extra || []), windows: WS.dump(), attach: AS.dump(), trash: JSON.stringify(S.trash || []), load: JSON.stringify(loadStore), a3: localStorage.getItem(A3_KEY) || '{}' });
+  const UNDO_LABEL = { edits: '建物の修正', scenarios: '検討プラン', extra: '地図にない建物', windows: '窓', attach: 'バルコニー・庇', load: '冷暖房の設定（断熱等級など）', a3: 'A3資料の入力（外壁・屋根の材料など）', nbr: '周辺の家の窓の位置' };
+  const snapOf = () => ({ edits: JSON.stringify(S.edits || {}), scenarios: JSON.stringify(S.scenarios || []), extra: JSON.stringify(S.extra || []), windows: WS.dump(), attach: AS.dump(), trash: JSON.stringify(S.trash || []), load: JSON.stringify(loadStore), a3: localStorage.getItem(A3_KEY) || '{}', nbr: JSON.stringify(nbrStore) });
   const undoStack = [];
   let lastSnap = snapOf(), lastAt = 0, restoring = false;
   const undoBtn = $('undoBtn');
@@ -6004,6 +6139,7 @@ export function initFeatures(C) {
       C.saveEdits(); saveScen(); saveExtra(); saveWin(); saveAtt(); saveTrash();
       // 冷暖房の設定・A3資料の入力：変わっていれば戻して、欄を作り直す
       if (prev.load !== cur.load) { const o = JSON.parse(prev.load || '{}'); for (const k of Object.keys(loadStore)) delete loadStore[k]; Object.assign(loadStore, o); save(LOAD_KEY, loadStore); }
+      if (prev.nbr !== cur.nbr) { const o = JSON.parse(prev.nbr || '{}'); for (const k of Object.keys(nbrStore)) delete nbrStore[k]; Object.assign(nbrStore, o); save(NBR_KEY, nbrStore); }
       if (prev.a3 !== cur.a3) { try { localStorage.setItem(A3_KEY, prev.a3); } catch { /* 保存できない環境 */ } }
       if (prev.load !== cur.load || prev.a3 !== cur.a3) { const ro = $('repairWrap')?.querySelector('details.repair-box')?.open; renderWindows(); if (ro) setTimeout(() => document.querySelector('#loadWrap .load-box')?._start?.(), 0); }
     } finally { restoring = false; }
@@ -6049,7 +6185,8 @@ export function initFeatures(C) {
   return {
     saveScenarios: () => saveScen(),
     compose, onMapClick, renderBuildingExtra, winHost, openWindow, openAttach, pickWin, lookWindow, lookEnd, isLooking: () => !!LK, ensureLoadHost, envInfo, garagesOf, viewWindows, viewLoad, setViewLoad, viewTypes: () => { const used = new Set(Object.values(viewWindows()).flat().map((w) => w.t)); return customTypes.filter((t) => used.has(t.id)); }, setViewTypes: (a) => { for (const t of Array.isArray(a) ? a : []) if (okWT(t)) addTypeDef(t); }, floorSet: (ids) => { const b = {}; for (const id of ids || []) if (FLS.b[id]) b[id] = FLS.b[id]; return { g: FLS.g, b }; }, setViewFloors: (v) => { const g = okFlv(v?.g) ? v.g : okFlv(v) ? v : FLV_DEF.slice(), b = {}; for (const [k, a] of Object.entries(v?.b || {})) if (okFlv(a)) b[k] = a; FLS = { g, b }; }, editBuilding, resetBuilding, paintExtra,
-    onRefresh() { renderWindows(); renderAttach(); renderCompare(); renderScenList(); renderCauses(); renderElevation(); renderChanges(); },
+    viewNbr: () => nbrList().map(cleanNbr).filter(Boolean), setViewNbr: (a) => { nbrViewList = (Array.isArray(a) ? a : []).slice(0, 30).map(cleanNbr).filter(Boolean); },
+    onRefresh() { renderWindows(); renderAttach(); renderCompare(); renderScenList(); renderCauses(); renderElevation(); renderChanges(); renderNbr(); },
     onDraw(sun) { windowsNow(sun); },
   };
 }

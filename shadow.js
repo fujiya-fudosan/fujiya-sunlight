@@ -206,6 +206,43 @@ export function placeWindow(ringXY, az, pos = 0.5, edgeIndex = null) {
 }
 
 /**
+ * 外周 ringXY の壁のうち、点 c（平面座標）の方を向いていて c にいちばん近い壁と、その壁の上で c にいちばん近い位置を返す。
+ * 周辺の家から計画建物を見るときの「窓の位置」の初期値に使う。壁の端からは margin（m）だけ離す。
+ * 返り値：{ edge（辺の番号）, pos（外から見て左端0〜右端1）, normalAz（壁の向き）, x, y（壁面上の点）, d（c までの水平距離） }。向いている壁がなければ null
+ */
+export function facingWall(ringXY, c, margin = 0.6) {
+  const n = ringXY.length;
+  let area = 0;
+  for (let i = 0; i < n; i++) { const p = ringXY[i], q = ringXY[(i + 1) % n]; area += p[0] * q[1] - q[0] * p[1]; }
+  const sign = area > 0 ? 1 : -1;
+  let best = null;
+  for (let i = 0; i < n; i++) {
+    const p = ringXY[i], q = ringXY[(i + 1) % n];
+    const ex = q[0] - p[0], ey = q[1] - p[1], len = Math.hypot(ex, ey);
+    if (len < 0.5) continue;
+    const nx = (sign * ey) / len, ny = (-sign * ex) / len; // 外向きの単位法線
+    const m = Math.min(0.5, margin / len);
+    const t = Math.max(m, Math.min(1 - m, ((c[0] - p[0]) * ex + (c[1] - p[1]) * ey) / (len * len)));
+    const x = p[0] + ex * t, y = p[1] + ey * t;
+    if ((c[0] - x) * nx + (c[1] - y) * ny <= 0.01) continue; // c が壁の裏側
+    const d = Math.hypot(c[0] - x, c[1] - y);
+    if (!best || d < best.d) best = { edge: i, pos: sign > 0 ? t : 1 - t, normalAz: ((Math.atan2(nx, ny) * 180) / Math.PI + 360) % 360, x, y, d };
+  }
+  return best;
+}
+
+/** 点 c から外周 ringXY までの水平距離（いちばん近い辺まで。m） */
+export function ringDistance(ringXY, c) {
+  let best = Infinity;
+  for (let i = 0, n = ringXY.length; i < n; i++) {
+    const p = ringXY[i], q = ringXY[(i + 1) % n], ex = q[0] - p[0], ey = q[1] - p[1], L2 = ex * ex + ey * ey;
+    const t = L2 ? Math.max(0, Math.min(1, ((c[0] - p[0]) * ex + (c[1] - p[1]) * ey) / L2)) : 0;
+    best = Math.min(best, Math.hypot(c[0] - p[0] - ex * t, c[1] - p[1] - ey * t));
+  }
+  return best;
+}
+
+/**
  * 窓面への直射日光の判定。太陽が壁の正面側（壁の向きとの差が90°未満）にあり、
  * 窓から太陽の方向が周辺建物にも窓のある建物自身にも遮られていないとき true。
  * win: { x, y, z（窓中心の標高）, normalAz }

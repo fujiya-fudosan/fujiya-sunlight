@@ -615,3 +615,13 @@ select.pre-diff { background: #fff1e3; border: 2px solid #ef8a3a; font-weight: 7
 .fpr[hidden] { display: none; }
 .fp-bar { position: fixed; top: 76px; left: 50%; transform: translateX(-30%); z-index: 900; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 620px; padding: 10px 14px; background: #fff; border: 2px solid #2e5e4e; border-radius: 10px; box-shadow: 0 3px 14px rgba(0, 0, 0, .25); }
 .fp-bar b { flex-basis: 100%; line-height: 1.5; }
+
+/* 周辺の家からの見え方（置いた窓の位置の一覧） */
+.nbr-card { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--line); border-left: 4px solid #f08c00; border-radius: 8px; }
+.nbr-name { font-weight: 600; }
+.nbr-card .nbr-desc { margin: 2px 0 6px; }
+.nbr-edit { margin-top: 8px; padding: 8px; background: #f3f7f5; border: 1.5px solid #2f5d50; border-radius: 6px; display: grid; gap: 8px; }
+.nbr-f { display: grid; gap: 3px; font-size: 13px; }
+.nbr-f input, .nbr-f select { width: 100%; }
+#nbrFloor { flex: 1 1 150px; min-width: 0; }
+body.viewer .nbr-look { font-size: 15px; padding: 8px 14px; }
