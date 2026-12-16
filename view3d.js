@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ } from './shadow.js?v=386';
-import { sunLight } from './sun.js?v=386';
+import { roofFacets, planeZ } from './shadow.js?v=387';
+import { sunLight } from './sun.js?v=387';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -24,6 +24,7 @@ export function createView3D(C) {
   const markMat = new THREE.MeshBasicMaterial({ color: 0xf08c00, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 }); // 周辺の家に置いた窓の位置の印
   const markLine = new THREE.LineBasicMaterial({ color: 0x7a3e00 });
   let markGroup = null, lastMarks = [];
+  let skyGroup = null, lastSky = null, skyKey = '', skySun = null; // 眺めている間の空：太陽と、その日の通り道
   const boxGeo = new THREE.BoxGeometry(1, 1, 1);
   const shBox = new THREE.MeshLambertMaterial({ color: 0x8f989e }); // シャッターボックス
   const sudMat = new THREE.MeshBasicMaterial({ color: 0xb8925a, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }); // すだれ・オーニング
@@ -55,6 +56,9 @@ export function createView3D(C) {
       markGroup = new THREE.Group();
       scene.add(markGroup);
       setMarks(lastMarks);
+      skyGroup = new THREE.Group();
+      scene.add(skyGroup);
+      setSky(lastSky);
       garGroup = new THREE.Group();
       scene.add(garGroup);
       inGroup = new THREE.Group();
@@ -300,6 +304,49 @@ export function createView3D(C) {
     if (enabled) map.triggerRepaint();
   }
 
+  // ---------- 眺めている間の空：太陽（黄色い丸）と、その日の太陽の通り道（点と1時間ごとの目印） ----------
+  // 目の位置から見た太陽の方向に置き、奥行きはいちばん奥にするので、建物の後ろに回ると隠れる。
+  // どれも「点」として描く（画面上の大きさが決まった点。この地図の描き方では、板を視線に向ける部品が使えないため）
+  const SKY_D = 700;
+  const skyTex = (w, h, paint) => { const c = document.createElement('canvas'); c.width = w; c.height = h; paint(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
+  let sunTex = null, dotTex = null; const hourTex = new Map();
+  const getSunTex = () => (sunTex ||= skyTex(128, 128, (g) => { const r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(255,255,235,1)'); r.addColorStop(0.3, 'rgba(255,226,74,1)'); r.addColorStop(0.42, 'rgba(255,196,40,0.95)'); r.addColorStop(0.5, 'rgba(255,200,60,0.35)'); r.addColorStop(1, 'rgba(255,200,60,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); }));
+  const getDotTex = () => (dotTex ||= skyTex(32, 32, (g) => { g.beginPath(); g.arc(16, 16, 13, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill(); }));
+  const getHourTex = (h) => { if (!hourTex.has(h)) hourTex.set(h, skyTex(128, 128, (g) => { g.font = 'bold 44px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 9; g.strokeStyle = 'rgba(255,255,255,.95)'; g.strokeText(`${h}時`, 64, 66); g.fillStyle = '#9a4a00'; g.fillText(`${h}時`, 64, 66); })); return hourTex.get(h); };
+  const skyPts = (list, size, opt) => { // list：[[x, y, z]]、size：画面上の大きさ（px）
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(list.flat(), 3));
+    const mat = new THREE.PointsMaterial({ size: size * (window.devicePixelRatio || 1), sizeAttenuation: false, transparent: true, depthWrite: true, ...opt }); // 奥行きも書く（あとから空を塗る描き方でも、上書きされないように）
+    // 奥行きは「いちばん奥」にする：地図の描ける距離の外でも切れず、どの建物よりも後ろになる（建物の後ろに回ると隠れる）
+    mat.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  gl_Position.z = gl_Position.w * 0.9999;'); };
+    const m = new THREE.Points(g, mat);
+    m.frustumCulled = false; return m;
+  };
+  /** o：{ eye: [x, y, z]（目の位置。z は対象地点の地面から）, sun: { azimuth, altitude }, path: [{ az, alt, hour }], showPath, key（通り道が変わる目印：日付など） }。null で消す */
+  function setSky(o) {
+    lastSky = o;
+    if (!skyGroup) return;
+    const RAD = Math.PI / 180;
+    const P = (az, alt, d) => { const a = az * RAD, h = alt * RAD; return [o.eye[0] + Math.sin(a) * Math.cos(h) * d, o.eye[1] + Math.cos(a) * Math.cos(h) * d, o.eye[2] + Math.sin(h) * d]; };
+    const key = o ? `${o.key}|${o.eye.map((v) => v.toFixed(1)).join(',')}|${o.showPath ? 1 : 0}` : '';
+    if (key !== skyKey) { // 通り道は、日付・目の位置・表示の切り替えが変わったときだけ作り直す
+      skyKey = key;
+      for (const c of skyGroup.children) { c.geometry.dispose(); c.material.dispose(); }
+      skyGroup.clear(); skySun = null;
+      if (o) {
+        if (o.showPath && o.path?.length) {
+          skyGroup.add(skyPts(o.path.map((p) => P(p.az, p.alt, SKY_D)), 4, { map: getDotTex(), color: 0xe8890c, alphaTest: 0.4 }));
+          const hours = o.path.filter((p) => p.hour != null);
+          if (hours.length) skyGroup.add(skyPts(hours.map((p) => P(p.az, p.alt, SKY_D)), 9, { map: getDotTex(), color: 0xc55a00, alphaTest: 0.4 }));
+          for (const p of hours) skyGroup.add(skyPts([P(p.az, p.alt + 2.8, SKY_D)], 34, { map: getHourTex(p.hour), alphaTest: 0.05 })); // 目印の少し上に「9時」など
+        }
+        skySun = skyPts([[0, 0, 0]], 46, { map: getSunTex(), alphaTest: 0.02 }); skySun.renderOrder = 5;
+        skyGroup.add(skySun);
+      }
+    }
+    if (o && skySun) { skySun.visible = o.sun?.altitude > -0.5; if (skySun.visible) skySun.position.set(...P(o.sun.azimuth, o.sun.altitude, SKY_D * 0.985)); } // 夜は太陽を描かない
+    if (enabled) map.triggerRepaint();
+  }
+
   /** 周辺の家の壁に、置いた窓の位置の印（橙色の四角）を描く。list：{ id, bid（その家）, x, y（壁の0.3m外）, z（対象地点の地面からの高さ）, normalAz（壁の向き） } */
   function setMarks(list) {
     lastMarks = list || [];
@@ -451,7 +498,7 @@ export function createView3D(C) {
   }
 
   return {
-    setWindows, setWallHighlight, pickWindow, pickBuilding, setGarages, setInside, setMarks, pickMark,
+    setWindows, setWallHighlight, pickWindow, pickBuilding, setGarages, setInside, setMarks, pickMark, setSky,
     debugWin() { if (!lastMat || !lastWins.length) return null; const w = lastWins[0], cv = map.getCanvas(), v = new THREE.Vector3(w.x, w.y, w.z - (S.groundZ ?? 0)).applyMatrix4(lastMat); return [(v.x + 1) / 2 * cv.clientWidth, (1 - v.y) / 2 * cv.clientHeight, v.z]; },
     setEnabled(on) { enabled = on; if (on) update(); map.triggerRepaint(); },
     get enabled() { return enabled; },
