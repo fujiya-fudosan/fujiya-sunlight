@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=382" rel="stylesheet">
+<link href="style.css?v=383" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -84,7 +84,7 @@
         </div>
         <div id="vNbr" hidden>
           <h2>周辺の家からの見え方（想定）</h2>
-          <p class="hint">周辺の家の窓の位置は、当社が想定で置いたものです。建物は箱の形で表しており、植栽・塀・カーテンなどは入っていません。あくまでも目安としてご覧ください。</p>
+          <p class="hint">周辺の家の窓の位置は、当社が想定で置いたものです。建物は箱の形で表しており、植栽・塀・カーテンなどは入っていません。あくまでも目安としてご覧ください。建物の壁の橙色の印を2回続けてタップしても、そこからの眺めに切り替わります。</p>
         </div>
         <p id="vNote" class="hint" hidden>建物の形や窓の位置は計画段階の想定にもとづく目安です。実際の設計や周辺の建て替え、庇・バルコニーなどにより変わります。</p>
       </section>
@@ -564,7 +564,7 @@
 
       <section id="nbrSection">
         <h2>周辺の家からの見え方</h2>
-        <p class="hint">向かいの家などの窓の位置から、建て替え後の建物がどう見えるかを確かめます。周辺の家の窓の位置は建物データにないので、現地や写真で確かめた位置を置いてください。置いた位置は検討プランごとに保存され、お客様用の画面にも出ます。</p>
+        <p class="hint">向かいの家などの窓の位置から、建て替え後の建物がどう見えるかを確かめます。周辺の家の窓の位置は建物データにないので、現地や写真で確かめた位置を置いてください。置いた位置は検討プランごとに保存され、お客様用の画面にも出ます。3D表示では、壁の橙色の印をダブルタップ（ダブルクリック）しても、そこから眺められます。</p>
         <p class="kv1">選んでいる家：<b id="nbrHost"></b></p>
         <div class="row wrap">
           <select id="nbrFloor" aria-label="窓の階">
@@ -698,6 +698,6 @@
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=382"></script>
+<script type="module" src="app.js?v=383"></script>
 </body>
 </html>
