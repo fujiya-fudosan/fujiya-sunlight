@@ -15,7 +15,7 @@ export const A3_UNIT = {
   roof: 5200, // 屋根塗装（タスペーサー含む）円/㎡
   seal: 1200, // シーリング打替え 円/m
   jointPerM2: 1.46, // 外壁の目地の長さ m/㎡（見積もり：外壁173.2㎡に目地252.8m）
-  bal: 8800, // バルコニー・屋上の防水（ウレタン）円/㎡
+  bal: 8800, // バルコニー・屋上の防水円/㎡
   waste: 40000, // 産業廃棄物処理 1式
   keihi: 10, // 諸経費 %
   roofCover: 14000, // 屋根カバー工法（ガルバリウム鋼板・ルーフィング込み）円/㎡（相場から出した仮の単価。30坪で総額 約123万円）
@@ -145,10 +145,10 @@ export function partItems(q, u, opt, part, matKey, act) {
       it.push(['シーリング打替え', wm.seal ? `目地（外壁×${u.jointPerM2}m/㎡）＋窓まわり＋出隅入隅` : '窓まわり', (wm.seal ? q.wall * u.jointPerM2 + q.corner : 0) + q.winPerim, 'm', u.seal]);
     }
     const wp = q.bal + (q.lowerRoof || 0);
-    if (wp > 0.05) it.push(['防水（ウレタン）', 'バルコニー＋下の階の屋上', wp, '㎡', u.bal]);
+    if (wp > 0.05) it.push(['防水', 'バルコニー＋下の階の屋上', wp, '㎡', u.bal]);
   } else if (part === 'r') {
     const rm = ROOF_MAT[matKey] || ROOF_MAT.slate;
-    if (roofFlat) { if (q.roof > 0.05) it.push(['屋上の防水（ウレタン）', '屋上の面積', q.roof, '㎡', u.bal]); }
+    if (roofFlat) { if (q.roof > 0.05) it.push(['屋上の防水', '屋上の面積', q.roof, '㎡', u.bal]); }
     else if (act === 'renew') {
       if (opt.roofScaf) it.push(['屋根足場', '屋根の面積', q.roof, '㎡', u.roofScaf]);
       it.push([`屋根の${RENEW_NAME[method][1]}（ガルバリウム鋼板）`, `屋根の面積${method === 'replace' ? '（既存の撤去・処分、防水シートの張り替え込み）' : '（ルーフィング込み）'}`, q.roof, '㎡', method === 'replace' ? u.roofReplace : u.roofCover]);
