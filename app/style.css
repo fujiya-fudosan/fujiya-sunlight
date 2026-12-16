@@ -655,3 +655,9 @@ body.look-docked .panel-nav { top: var(--look-h, 0px); }
 .look-bar.docked .look-time input[type="range"] { max-width: none; flex: 1 1 100%; order: 3; }
 .look-bar.docked .look-time .look-clock { white-space: normal; }
 @media (max-width: 600px) { .look-time input[type="range"] { flex: 1 1 100px; min-width: 80px; } .look-clock { font-size: 12px; } }
+
+/* 眺めている間の操作盤：床からの目の高さ（スライダー） */
+.look-hs { width: 120px; margin: 0 4px; }
+.look-hval { font-weight: 700; font-size: 13px; min-width: 44px; text-align: right; white-space: nowrap; }
+.look-bar.docked .look-hs { flex: 1 1 auto; width: auto; }
+@media (max-width: 600px) { .look-hs { width: 90px; } }
