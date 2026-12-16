@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=389';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=389';
-import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=389';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=390';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=390';
+import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=390';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -3355,7 +3355,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=389`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=390`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3368,7 +3368,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=389`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=390`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -4421,7 +4421,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=389`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=390`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -6238,6 +6238,7 @@ export function initFeatures(C) {
     const sp = seasonalPoints(Number(S.ymd.slice(0, 4)));
     document.querySelectorAll('#lookTime [data-lday]').forEach((b) => b.classList.toggle('on', sp[b.dataset.lday]?.ymd === S.ymd));
     $('lookPath').setAttribute('aria-pressed', String(skyPathOn)); $('lookPath').classList.toggle('on', skyPathOn);
+    const pb = $('lookPlay'), on = !!C.animOn; pb.textContent = on ? '❚❚ 一時停止' : '▶ 再生'; pb.classList.toggle('on', on);
   }
   { // 操作盤の「日付・時刻」の行（当社用・お客様用とも）
     const wrap = el('div', 'look-btns look-time'); wrap.id = 'lookTime';
@@ -6257,7 +6258,11 @@ export function initFeatures(C) {
     for (const [k, t] of [['spring', '春分'], ['summer', '夏至'], ['autumn', '秋分'], ['winter', '冬至']]) { const b = mk(t, `${t}の日にする`, () => { C.setYmd(seasonalPoints(Number(S.ymd.slice(0, 4)))[k].ymd); log('日付切替', t); }); b.dataset.lday = k; g3.append(b); }
     const path = mk('太陽の通り道', 'その日の太陽の通り道（点と1時間ごとの目印）を出す・消す', () => { skyPathOn = !skyPathOn; skyUpdate(C.lastSun); lookTimeSync(); }); path.id = 'lookPath';
     g3.append(path);
-    wrap.append(g1, g2, g3); $('lookBack').before(wrap);
+    // 再生：朝（日の出）から夕方（日の入り）まで。「再生」は今の時刻から続ける（再生中は一時停止）
+    const g4 = el('span', 'look-grp');
+    const play = mk('▶ 再生', '今の時刻から再生する・再生中は一時停止する', () => { const was = C.animOn; C.playDay(false); if (!was) log('再生', '窓から眺めて再生'); lookTimeSync(); }); play.id = 'lookPlay';
+    g4.append(mk('↺ 朝から夕方まで再生', '日の出から日の入りまで再生する', () => { C.playDay(true); log('再生', '窓から眺めて朝から夕方まで再生'); lookTimeSync(); }), play);
+    wrap.append(g1, g2, g4, g3); $('lookBack').before(wrap);
   }
 
   // ---------- 1つ戻す ----------
