@@ -2,7 +2,7 @@ const A3 = await import('./a3report.js');
 // 計算の自動検証（依頼書「17．動作確認」と国立天文台の暦要項との照合）
 // 実行: node app/test.mjs
 import { sunPosition, sunTimes, seasonalPoints, jstDate, fmtTime, sunLight } from './sun.js';
-import { makeProjector, facingWall, ringDistance, shadowExtent, isSunlit, shadowPolygons, pointInRing, pointInShadow, placeWindow, windowSunlit, rectRing, attachPieces, azDiff, sunBlocker, minRect, heightLimit, slopeParts, buildingShadow, splitByConvex, ringArea, northWalls, slopePlanes, slopeLayers, roofFacets, capLevel, roofZ, planeZ, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js';
+import { makeProjector, facingWall, walkWall, ringDistance, shadowExtent, isSunlit, shadowPolygons, pointInRing, pointInShadow, placeWindow, windowSunlit, rectRing, attachPieces, azDiff, sunBlocker, minRect, heightLimit, slopeParts, buildingShadow, splitByConvex, ringArea, northWalls, slopePlanes, slopeLayers, roofFacets, capLevel, roofZ, planeZ, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js';
 import { parseCityGml } from '../converter/parse.mjs';
 
 let ok = 0, ng = 0;
@@ -540,6 +540,23 @@ function convexHullRef(pts) {
   const far = facingWall(house, [30, 0]); // 斜め向こう：東の壁の、端から0.6m内側に置く
   check('壁の端から0.6m離して置く', !!far && near(far.normalAz, 90, 0.01) && near(far.x, 4, 1e-9) && near(far.y, 6.6, 1e-9), far && `向き${far.normalAz.toFixed(0)}° (${far.x.toFixed(2)}, ${far.y.toFixed(2)})`);
   check('家の中の点には向いた壁がない', facingWall(house, [0, 10]) === null);
+  { // 高さの足りない部分の壁は外す：南の壁を使えないことにすると、次に近い向いた壁（なければ null）
+    const f2 = facingWall(house, [10, 0], 0.6, (x, y, az) => !near(az, 180, 1));
+    check('使えない壁を外して選ぶ', !!f2 && near(f2.normalAz, 90, 0.01), f2 && `向き${f2.normalAz.toFixed(0)}°`);
+    check('使える壁がなければ null', facingWall(house, [1, 0], 0.6, () => false) === null);
+  }
+  for (const [nm, r] of [['反時計回り', house], ['時計回り', house.slice().reverse()]]) { // 壁に沿って動かす：端まで来たら隣の壁へ
+    const f = facingWall(r, [0, 0]); // 南の壁の真ん中（x=0）
+    const a = walkWall(r, f.edge, f.pos, 0.5), wa = placeWindow(r, a.normalAz, a.pos, a.edge); // 外から見て右へ：南の壁を外から（北向きに）見ると右は東
+    check(`壁に沿って右へ0.5m（${nm}）`, !a.hop && near(wa.x, 0.5, 1e-6) && near(wa.y, 5.7, 1e-6), `(${wa.x.toFixed(2)}, ${wa.y.toFixed(2)})`);
+    let c = { edge: f.edge, pos: f.pos }, hops = 0;
+    for (let k = 0; k < 12 && !hops; k++) { c = walkWall(r, c.edge, c.pos, 0.5); if (c.hop) hops++; }
+    const wc = placeWindow(r, c.normalAz, c.pos, c.edge);
+    check(`端まで来たら隣（東）の壁へ（${nm}）`, hops === 1 && near(c.normalAz, 90, 0.01) && near(wc.x, 4.3, 1e-6) && near(wc.y, 6.3, 1e-6), `向き${c.normalAz.toFixed(0)}° (${wc.x.toFixed(2)}, ${wc.y.toFixed(2)})`);
+    let l = { edge: f.edge, pos: f.pos }; hops = 0;
+    for (let k = 0; k < 12 && !hops; k++) { l = walkWall(r, l.edge, l.pos, -0.5); if (l.hop) hops++; }
+    check(`左へ進むと西の壁へ（${nm}）`, hops === 1 && near(l.normalAz, 270, 0.01), `向き${l.normalAz.toFixed(0)}°`);
+  }
   check('外周までの距離', near(ringDistance(house, [1, 0]), 6, 1e-9) && near(ringDistance(house, [7, 2]), 5, 1e-9));
 }
 

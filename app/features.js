@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=384';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=384';
-import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=384';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=385';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=385';
+import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=385';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -3355,7 +3355,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=384`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=385`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3368,7 +3368,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=384`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=385`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -4396,7 +4396,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=384`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=385`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -6009,6 +6009,21 @@ export function initFeatures(C) {
     for (let k = 1; k <= n; k++) { const h = Math.round(((k - 1) * per + 1.5) * 10) / 10; if (h <= H - 0.3 || k === 1) list.push({ fl: k, h: Math.min(h, Math.max(0.3, Math.round((H - 0.3) * 10) / 10)) }); }
     return list;
   }
+  /** 壁のその位置（x, y は壁の0.3m外、n は壁の向き）の建物の高さ（地面から）。一部の高さを変えた建物は、その部分の高さ */
+  function nbrTopAt(b, x, y, n) {
+    const k = (n * Math.PI) / 180, px = x - Math.sin(k) * 0.8, py = y - Math.cos(k) * 0.8; // 壁の0.5m内側
+    const tops = (b.parts || []).filter((p) => p.bbox[0] <= px && p.bbox[2] >= px && p.bbox[1] <= py && p.bbox[3] >= py && pointInRing(px, py, p.xy)).map((p) => p.top);
+    return (tops.length ? Math.max(...tops) : b.top) - b.base;
+  }
+  /** その位置の高さに収まらない階なら、収まるいちばん上の階へ下げる（下げたら true） */
+  function nbrFit(v) {
+    const g = nbrGeom(v); if (!g?.b) return false;
+    const top = nbrTopAt(g.b, g.x, g.y, g.n); if (v.h <= top - 0.3 + 1e-6) return false;
+    const fls = nbrFloors(g.b).filter((f) => f.h <= top - 0.3 + 1e-6), f = fls[fls.length - 1] || { fl: 1, h: Math.max(0.3, Math.round((top - 0.3) * 10) / 10) }, cur = nbrFlOf(v, g.b);
+    v.name = v.name.replace(`${cur}階の窓`, `${f.fl}階の窓`); v.fl = f.fl; v.h = f.h;
+    toast(`この部分は高さ${top.toFixed(1)}mなので、${f.fl}階の窓にしました`);
+    return true;
+  }
   const nbrFlOf = (v, b) => v.fl || (b ? nbrFloors(b).reduce((p, f) => (Math.abs(f.h - v.h) < Math.abs(p.h - v.h) ? f : p)).fl : v.h < 3 ? 1 : v.h < 6 ? 2 : Math.floor(v.h / 3) + 1);
   const nbrNoun = (b) => ([412, 414].includes(Number(b?.r?.u)) ? 'マンション' : [411, 413, 415].includes(Number(b?.r?.u)) ? '家' : '建物');
   const ringMid = (xy) => { let x = 0, y = 0; for (const p of xy) { x += p[0]; y += p[1]; } return [x / xy.length, y / xy.length]; };
@@ -6037,7 +6052,9 @@ export function initFeatures(C) {
   function nbrMove(v) {
     const g = nbrGeom(v); if (!g || !LK) return;
     const k = (g.n * Math.PI) / 180;
-    LK.x = g.x + Math.sin(k) * 0.2; LK.y = g.y + Math.cos(k) * 0.2; LK.z = g.z; LK.floor = g.z - 1.5; LK.what = nbrWhat(v, nbrAim(g));
+    const a = nbrAim(g);
+    LK.x = g.x + Math.sin(k) * 0.2; LK.y = g.y + Math.cos(k) * 0.2; LK.z = g.z; LK.floor = g.z - 1.5; LK.what = nbrWhat(v, a);
+    if (azDiff(LK.az, g.n) > 80) { LK.az = a && azDiff(a.az, g.n) <= 85 ? a.az : g.n; LK.az0 = LK.az; } // 隣の壁へ移って建物の中を向いてしまうときは、見る向きを合わせ直す
     lookApply();
   }
   /** 眺めている窓の位置を動かす（操作盤のボタン）。df：階（＋1 上の階、−1 下の階）、ds：壁に沿って（m。室内から外を見て右が＋） */
@@ -6047,14 +6064,17 @@ export function initFeatures(C) {
     if (df) {
       const fls = nbrFloors(g.b), cur = nbrFlOf(v, g.b), nx = fls.find((f) => f.fl === cur + df);
       if (!nx) { toast(df > 0 ? 'いちばん上の階です' : '1階です'); return; }
+      const top = nbrTopAt(g.b, g.x, g.y, g.n);
+      if (df > 0 && nx.h > top - 0.3 + 1e-6) { toast(`この部分の高さは${top.toFixed(1)}mなので、これより上の階はありません（左右へ動かすと、高い部分の壁へ移れます）`); return; }
       v.name = v.name.replace(`${cur}階の窓`, `${nx.fl}階の窓`); v.fl = nx.fl; v.h = nx.h;
       const g2 = nbrGeom(v); if (g2) { v.e = g2.e; v.n = Math.round(g2.n * 10) / 10; } // 階で外周が変わる建物（上の階が小さいなど）は、同じ向きの壁に付け直す
     }
     if (ds) {
-      const len = wallList(ringAt(g.b, v.h)).find((w) => w.i === g.e)?.len; if (!len) return;
-      const m = Math.min(50, (0.3 / len) * 100), p = Math.min(100 - m, Math.max(m, v.pos - (ds / len) * 100)); // 外から見て左端0〜右端100なので、室内から見て右へは値を減らす
-      if (Math.abs(p - v.pos) < 1e-6) { toast('壁の端です'); return; }
-      v.pos = Math.round(p * 100) / 100;
+      const w = walkWall(ringAt(g.b, v.h), g.e, v.pos / 100, -ds); // 外から見て右へが＋なので、室内から見て右へは逆向き。壁の端まで来たら隣の壁へ移る
+      if (!w) { toast('これ以上は動かせません'); return; }
+      v.e = w.edge; v.pos = Math.round(w.pos * 10000) / 100; v.n = Math.round(w.normalAz * 10) / 10;
+      if (w.hop) toast(`${dirName(w.normalAz)}向きの壁へ移りました`);
+      nbrFit(v); // 低い部分の壁へ移ったら、収まる階へ下げる
     }
     const g3 = nbrGeom(v);
     if (g3?.b && S.proj) { const k = (g3.n * Math.PI) / 180, [ln, la] = S.proj.toLL(g3.x - Math.sin(k) * 0.3, g3.y - Math.cos(k) * 0.3); v.la = +la.toFixed(7); v.ln = +ln.toFixed(7); }
@@ -6088,14 +6108,15 @@ export function initFeatures(C) {
     const fls = nbrFloors(b), F0 = fls.find((f) => f.fl === Number($('nbrFloor').value)) || fls[0], h = F0.h, fl = F0.fl;
     if (nbrList().length >= 30) { toast('置ける位置は1つの検討プランに30か所までです'); return; }
     const bc = ringMid(b.xy), goal = goals.reduce((p, t) => (ringDistance(t.xy, bc) < ringDistance(p.xy, bc) ? t : p)), gc = ringMid(goal.xy);
-    const f = facingWall(ringAt(b, h), gc);
+    const ring0 = ringAt(b, h), f = facingWall(ring0, gc, 0.6, (x, y, az) => nbrTopAt(b, x + Math.sin((az * Math.PI) / 180) * 0.3, y + Math.cos((az * Math.PI) / 180) * 0.3, az) >= h + 0.3 - 1e-6) || facingWall(ring0, gc); // 選んだ階の高さがある部分の壁を優先（なければ、近い壁に置いて階を下げる）
     if (!f) { toast(`この建物には、${nbrGoalName(goal)}の方を向いた壁が見つかりませんでした`); return; }
     const base = `${dirName(azTo(gc[0], gc[1], bc[0], bc[1]))}側の${nbrNoun(b)}・${fl}階の窓`;
     let name = base; for (let k = 2; nbrList().some((x) => x.name === name); k++) name = `${base}${k}`;
     const [ln, la] = S.proj.toLL(f.x, f.y);
     const v = { id: uid('nv'), bid: b.id, e: f.edge, pos: Math.round(f.pos * 100), h, fl, name, n: Math.round(f.normalAz * 10) / 10, la: +la.toFixed(7), ln: +ln.toFixed(7) };
+    const low = nbrFit(v);
     nbrList().push(v); saveNbr(); nbrOpen = null; renderNbr();
-    toast(`「${name}」を置きました。位置は「変更」で直せます`);
+    if (!low) toast(`「${v.name}」を置きました。眺めながら「窓の位置を動かす」で階と左右を直せます`);
     nbrLook(v);
   }
   /** 一覧（当社用は変更・削除つき、お客様用は見るだけ）と、3Dの壁の印 */
@@ -6154,10 +6175,10 @@ export function initFeatures(C) {
     if (g?.b) {
       const ws = wallList(ringAt(g.b, v.h)), sel = el('select');
       for (const w of ws) { const o = el('option', null, `${dirName(w.az)}向きの壁（長さ${w.len.toFixed(1)}m）`); o.value = String(w.i); o.selected = w.i === g.e; sel.append(o); }
-      sel.addEventListener('change', () => { const w = ws.find((x) => x.i === Number(sel.value)); if (!w) return; v.e = w.i; v.n = w.az; v.pos = 50; done(); });
+      sel.addEventListener('change', () => { const w = ws.find((x) => x.i === Number(sel.value)); if (!w) return; v.e = w.i; v.n = w.az; v.pos = 50; nbrFit(v); done(); });
       box.append(field('壁', sel));
       const pos = el('input'); pos.type = 'range'; pos.min = '0'; pos.max = '100'; pos.step = '1'; pos.value = String(v.pos);
-      pos.addEventListener('change', () => { v.pos = Math.min(100, Math.max(0, Number(pos.value) || 0)); done(); });
+      pos.addEventListener('change', () => { v.pos = Math.min(100, Math.max(0, Number(pos.value) || 0)); nbrFit(v); done(); });
       box.append(field('壁の上の位置（外から見て左端0〜右端100）', pos));
       const hi = el('input'); hi.type = 'number'; hi.min = '0.3'; hi.step = '0.1'; hi.max = String(Math.max(0.3, Math.floor((g.b.top - g.b.base - 0.3) * 10) / 10)); hi.value = String(v.h);
       hi.addEventListener('change', () => { const x = Number(hi.value); if (x >= 0.3 && x <= g.b.top - g.b.base - 0.3) { v.h = Math.round(x * 100) / 100; delete v.fl; done(); } else { toast(`高さは0.3m〜${hi.max}m（この建物の高さまで）で入力してください`); hi.value = String(v.h); } });
