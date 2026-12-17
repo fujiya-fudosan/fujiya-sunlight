@@ -668,3 +668,8 @@ body.looking .win-marker { display: none !important; }
 /* パソコン・iPadで眺めている間は、左パネルに操作盤だけを出す（ほかの欄は眺め終わると戻る）。
    パネルの中身が長いまま操作盤が加わると、画面の部品が一度に描ける長さ（16,384ピクセル）を超え、描き直した部分が白く抜けるため */
 body.look-docked #panel > :not(#lookBar) { display: none !important; }
+/* 間仕切り：選んで消す */
+#drawPartDel, .look-part-del { background: #c0392b; color: #fff; border-color: #c0392b; }
+.look-bar.docked .look-part-del { width: 100%; }
+#partList .part-name { text-align: left; }
+#partList li.part-on .part-name { border-color: #1e7bd6; background: #e8f1fb; color: #134f8a; font-weight: 600; }

@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=404';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=404';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=404';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=405';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=405';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=405';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1607,6 +1607,7 @@ export function initFeatures(C) {
       : dm.kind === 'roofline' ? (dm.h === 'shed' ? '片流れの高い側の辺' : '切妻の棟の線')
       : addKind() === 'extra' ? '地図にない建物' : '計画建物';
     if (dm.kind === 'roofline') return `${what}の両端を、地図で2回タップして「完了」を押してください（2点目は軒の辺と平行にそろいます。Shift＋クリックで自由な向き）`;
+    if (dm.kind === 'pline' && dm.selMode) return `${(dm.li ?? 0) + 1}階の間仕切りを選んでいます。消したい赤い線を押して「選んだ線を削除」。描くのに戻るときは「線を描くに戻す」`;
     if (dm.kind === 'pline') return `${(dm.li ?? 0) + 1}階の間仕切りの両端を、地図で2回タップしてください（縦・横にそろい、外壁・方眼・ほかの間仕切りに合います。Shift＋クリックで自由な向き）。続けて次の間仕切りを描けます。終わったら「完了」`;
     if (dm.editShape && dm.pts.length === 0) return (dm.kind === 'relevel' ? `${(dm.li ?? 0) + 1}階だけ` : '') + '形を直す：緑の外周の辺（丸）や角（四角）を引っぱるか、長方形を描いて「＋この形を足す」「－この形を引く」。' + (canDimEdit(dm) ? '4つ角の形は「寸法で直す（R）」で横・縦を数字で入れて長方形にそろえられます（角の□を押すとその角が基準）。' : '') + '終わったら「完了」';
     const dimTip = dm.pts.length <= 1 ? '。1点置いて「寸法で入力（R）」を押すと、横・縦の長さを数字で入れられます' : '';
@@ -1901,7 +1902,7 @@ export function initFeatures(C) {
     updateDraft(); C.openSheet(false);
     if (extra.editShape && extra.acc) setTimeout(() => { if (S.drawMode?.editShape) fitDrawRing(S.drawMode.acc); }, 650); // 2Dに戻す動きが終わってから
   }
-  function endDraw() { if (S.drawMode?.rectWas != null) S.drawRect = S.drawMode.rectWas; S.drawMode = null; document.body.classList.remove('drawing'); rectDrag = null; $('drawBar').hidden = true; C.setDrawView(false); map.setMaxZoom(S.view3d ? 22 : 20); map.boxZoom.enable(); updateDraft(); }
+  function endDraw() { if (S.drawMode?.kind === 'pline') { $('drawPartSel').hidden = true; $('drawPartDel').hidden = true; } if (S.drawMode?.rectWas != null) S.drawRect = S.drawMode.rectWas; S.drawMode = null; document.body.classList.remove('drawing'); rectDrag = null; $('drawBar').hidden = true; C.setDrawView(false); map.setMaxZoom(S.view3d ? 22 : 20); map.boxZoom.enable(); updateDraft(); }
   // MacのCtrl＋クリックは右クリック扱いになるため、描いている間は（線・角に合わせる）点として受け付ける
   map.on('contextmenu', (e) => { if (S.drawMode && e.originalEvent?.ctrlKey) { e.preventDefault(); onMapClick(e); } });
   // 描いている辺の長さのラベル（地図上、各辺の真ん中）
@@ -1961,6 +1962,7 @@ export function initFeatures(C) {
     }
     $('drawCheck').textContent = '確認';
     $('drawRect').hidden = S.drawMode?.kind === 'pline'; $('drawUndo').hidden = false;
+    { const pl = S.drawMode?.kind === 'pline'; $('drawPartSel').hidden = !pl; $('drawPartDel').hidden = !(pl && partSel?.bid === S.drawMode.bid); if (pl) { $('drawPartSel').classList.toggle('on', !!S.drawMode.selMode); $('drawPartSel').textContent = S.drawMode.selMode ? '線を描くに戻す' : '線を選ぶ'; } }
     if (S.drawRect && S.drawMode && S.drawMode.kind !== 'roofline') $('drawAlign').hidden = false;
     let pts = S.drawMode?.pts || [];
     let size = '';
@@ -1975,6 +1977,7 @@ export function initFeatures(C) {
     // 階ごとに描くときは、ほかの階（下の階）の外周も表示する
     for (const r of S.drawMode?.levels?.length ? S.drawMode.levels : S.drawMode?.ref || []) feats.push({ type: 'Feature', properties: { ref: 1 }, geometry: { type: 'LineString', coordinates: [...r, r[0]] } });
     if (pts.length >= 2) feats.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: pts.length >= 3 ? [...pts, pts[0]] : pts } });
+    if (S.drawMode?.kind === 'pline' && partSel?.bid === S.drawMode.bid) { const v = S.byId.get(partSel.bid)?.userItem?.parts?.[partSel.i]; if (v && okPart(v)) feats.push({ type: 'Feature', properties: { sel: 1 }, geometry: { type: 'LineString', coordinates: [v.a, v.b] } }); } // 選んだ間仕切り（青い太線）
     // 辺の長さ：描いた辺（3点以上なら閉じる辺も）と、1点ずつ描くときは最後の点からマウスの位置まで
     const segs = [];
     if (S.drawMode && S.drawMode.kind !== 'roofline') {
@@ -2117,7 +2120,7 @@ export function initFeatures(C) {
     if (dm.kind === 'pline' && !dm.pts.length) { // 間仕切り：描きかけの点がなければ、この階で最後に足した線を消す
       const b = S.byId.get(dm.bid), a = b?.userItem, i = (a?.parts || []).map((v) => v.fl).lastIndexOf(dm.li);
       if (i < 0) { toast('この階の間仕切りはありません'); return; }
-      a.parts.splice(i, 1); if (!a.parts.length) delete a.parts; persist(b); dm.ref = partRefs(b, dm.li); renderParts(b); toast('最後に描いた間仕切りを消しました'); updateDraft(); return;
+      a.parts.splice(i, 1); if (!a.parts.length) delete a.parts; persist(b); partSel = null; dm.ref = partRefs(b, dm.li); renderParts(b); toast('最後に描いた間仕切りを消しました'); updateDraft(); return;
     }
     if (!dm.pts.length && dm.editShape && dm.pieces?.length === 1) { toast('元の形は消せません。やめるときは「取消」を押してください'); return; }
     if (!dm.pts.length && dm.pieces?.length) { // 描きかけの点がなければ、1つ前に足した・引いた形を取り消す
@@ -2131,6 +2134,8 @@ export function initFeatures(C) {
     updateDraft();
   });
   $('drawCancel').addEventListener('click', endDraw);
+  $('drawPartSel')?.addEventListener('click', () => { const dm = S.drawMode; if (dm?.kind !== 'pline') return; dm.selMode = !dm.selMode; dm.pts = []; if (!dm.selMode) partSel = null; updateDraft(); if (dm.selMode) toast('消したい間仕切り（赤い線）を押してください'); });
+  $('drawPartDel')?.addEventListener('click', () => { const b = partSel && S.byId.get(partSel.bid); if (b) deletePart(b, partSel.i); });
 
   // ---------- 形の合体（足す・引く） ----------
   // 長方形などをいくつか描いて足したり引いたりし、1つの外周にする。図形の合成は polygon-clipping を使う
@@ -2510,6 +2515,12 @@ export function initFeatures(C) {
     const oe = e.originalEvent, snapped = oe?.ctrlKey || oe?.metaKey;
     if (plainClick(oe) && dm.kind !== 'roofline') p = gridSnap(dm, p); // 方眼・外周の辺に合わせる
     if (orthKind(dm) && !wantsFree(oe) && !snapped) { p = orthPoint(dm, p); dm.orth = true; } // 原則は直角
+    if (dm.kind === 'pline' && dm.selMode) { // 「線を選ぶ」：押した所にいちばん近い、この階の間仕切りを選ぶ（画面の上で14px以内）
+      const b = S.byId.get(dm.bid), pt = e.point; let best = null, bd = 14;
+      (b?.userItem?.parts || []).forEach((v, i) => { if (!okPart(v) || v.fl !== dm.li) return; const A = map.project(v.a), B = map.project(v.b), ex = B.x - A.x, ey = B.y - A.y, t = Math.max(0, Math.min(1, ((pt.x - A.x) * ex + (pt.y - A.y) * ey) / (ex * ex + ey * ey || 1))), d = Math.hypot(A.x + ex * t - pt.x, A.y + ey * t - pt.y); if (d < bd) { bd = d; best = i; } });
+      selectPart(b, best); if (best == null) toast('近くに間仕切りがありません。赤い線の上を押してください');
+      return true;
+    }
     if (dm.kind === 'pline') { // 間仕切り：2点置くたびに1本足して、続けて次の線を描く
       dm.pts.push(p);
       if (dm.pts.length === 2) { if (segLen(dm.pts[0], dm.pts[1]) < 0.2) { dm.pts.pop(); toast('短すぎます。壁の端から端まで描いてください'); } else addPartLine(dm); }
@@ -3396,7 +3407,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=404`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=405`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3409,7 +3420,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=404`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=405`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3998,6 +4009,7 @@ export function initFeatures(C) {
     if (!restore && LK && why) toast(`${why}ので、眺めるのを終えました`); // 自動で終えたときは理由を出す（操作盤が急に消えたように見えないように）
     const back2D = restore && lookSaved?.was2D;
     if (restore && lookSaved) { const { was2D, ...v } = lookSaved; try { map.jumpTo(v); } catch (e) { console.warn(e); } }
+    partSel = null; lookPartBtn();
     lookSaved = null; LK = null; S.looking = false; C.V?.setSky?.(null); C.V?.setEye?.(null); C.V?.setLookShadow?.(null); C.V?.setPeek?.(null); C.V?.setSunPatches?.(null);
     if (S.times && (S.minutes < S.times.sunrise || S.minutes > S.times.sunset)) C.setMinutes(720); // 夜の時刻のまま終えたら、12時に戻す（ふだんの画面は日の出〜日の入りだけ）
     $('lookBar').hidden = true; lookDock(); C.V?.setInside?.(null); lookLines(true);
@@ -4097,11 +4109,12 @@ export function initFeatures(C) {
     } catch (e) { console.warn(e); lookPR = null; }
   }
   function lookFrom(x, y, z, az, what, hostId, floor = z - 1.5, inside = null, ceilH = 2.4, room = null) {
+    partSel = null; lookPartBtn(); // 選んでいた間仕切りは外す（室内を描き直すため）
     lookLight(true); // ceilH：天井の高さ（床から）。室内から眺めるときは天井の板を描く // floor：立つ床の高さ（対象地点の地面から）。inside：室内から眺めるときの、その階の外周（その建物の窓を抜き、壁を白く、床を描く）
     C.V?.setInside?.(inside ? hostId : null, inside && { z: floor, zc: floor + ceilH, xy: inside, room }); lookLines(!inside); // room：全部の階の床・天井（吹き抜けの穴つき）
     if (!lookSaved) lookSaved = { center: map.getCenter(), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing(), elevation: map.getCenterElevation?.() ?? 0, was2D: !S.view3d }; // 続けて別の場所から眺めても、最初の視点に戻る
     const o = lookOut(x, y, z, az, hostId);
-    LK = { x: o.x, y: o.y, z, az, p: 90, az0: az, what, floor, ceil: ceilH, in: inside ? hostId : null }; S.looking = true; C.V?.setPeek?.(null); sunPatches(C.lastSun); // 眺めている間は、夜の時刻も昼へ戻さない
+    LK = { x: o.x, y: o.y, z, az, p: 90, az0: az, what, floor, ceil: ceilH, in: inside ? hostId : null, inXY: inside || null }; S.looking = true; C.V?.setPeek?.(null); sunPatches(C.lastSun); // 眺めている間は、夜の時刻も昼へ戻さない
     if (o.stuck) toast('目の位置がほかの建物の中にあります。「前へ」で外へ出してください（重なっている既存建物は「この建物を除外」で外せます）');
     else if (o.moved) toast(`ほかの建物の中だったので、${o.moved.toFixed(2)}m前に出ました`);
     if (!LK.again) $('lookBar').classList.toggle('folded', matchMedia('(max-width: 600px)').matches); // スマホは最初はたたんで出す
@@ -4487,7 +4500,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=404`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=405`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -6371,8 +6384,10 @@ export function initFeatures(C) {
   const partsOf = (b) => (Array.isArray(b?.userItem?.parts) ? b.userItem.parts.filter(okPart) : []);
   /** 階 k（0始まり）の間仕切り（平面座標の線 [[x,y],[x,y]]） */
   function partsXY(b, k) {
-    if (!S.proj) return [];
-    return partsOf(b).filter((v) => v.fl === k).map((v) => [S.proj.toXY(v.a[0], v.a[1]), S.proj.toXY(v.b[0], v.b[1])]).filter(([p, q]) => Math.hypot(q[0] - p[0], q[1] - p[1]) >= 0.1);
+    const all = b?.userItem?.parts; if (!S.proj || !Array.isArray(all)) return [];
+    const out = [];
+    all.forEach((v, i) => { if (!okPart(v) || v.fl !== k) return; const sg = [S.proj.toXY(v.a[0], v.a[1]), S.proj.toXY(v.b[0], v.b[1])]; if (Math.hypot(sg[1][0] - sg[0][0], sg[1][1] - sg[0][1]) < 0.1) return; sg.i = i; out.push(sg); }); // i：保存の並びの番号（選んで消すときに使う）
+    return out;
   }
   /** 描くときに合わせる線：その階の外周と、その階の間仕切り */
   function partRefs(b, k) {
@@ -6388,6 +6403,55 @@ export function initFeatures(C) {
     persist(b); dm.pts = []; dm.ref = partRefs(b, dm.li); renderParts(b);
     toast(`間仕切りを足しました（${dm.li + 1}階 ${partsOf(b).filter((q) => q.fl === dm.li).length}本）。続けて描けます`);
   }
+  /** 間仕切りの向き：建物のいちばん長い辺に対して（建物が傾いていても分かるように） */
+  function partDir(b, p, q) {
+    const th = longestAngle(b.xy || []), a = Math.atan2(q[1] - p[1], q[0] - p[0]), d = Math.abs((((a - th) % Math.PI) + Math.PI) % Math.PI); // 0〜π
+    return d < Math.PI / 8 || d > (7 * Math.PI) / 8 ? '長い辺の向き' : Math.abs(d - Math.PI / 2) < Math.PI / 8 ? '短い辺の向き' : '斜め';
+  }
+  // 選んでいる間仕切り { bid, i }（一覧の行・3Dの室内・地図で描いている間に選ぶ）
+  let partSel = null;
+  /** 間仕切りを選ぶ（i：保存の並びの番号。null で外す）。一覧・室内の赤い表示・地図の青い線をそろえる */
+  function selectPart(b, i) {
+    partSel = i == null || !b ? null : { bid: b.id, i };
+    C.V?.setPartSel?.(partSel && LK?.in === partSel.bid ? partSel.i : null);
+    if (S.drawMode?.kind === 'pline') updateDraft();
+    else partMapSel();
+    lookPartBtn();
+    if (S.selected?.id === b?.id) renderParts(b);
+  }
+  /** 描いていないとき：選んだ間仕切りを地図に青い線で一時的に出す（ふだんの地図には間仕切りは出さない） */
+  function partMapSel() {
+    const src = map.getSource('draft'); if (!src || S.drawMode || LK) return;
+    const v = partSel && S.byId.get(partSel.bid)?.userItem?.parts?.[partSel.i];
+    src.setData({ type: 'FeatureCollection', features: v && okPart(v) ? [{ type: 'Feature', properties: { sel: 1 }, geometry: { type: 'LineString', coordinates: [v.a, v.b] } }] : [] });
+  }
+  /** 間仕切りを消す（一覧の削除・室内で選んで削除・地図で選んで削除） */
+  function deletePart(b, i) {
+    const a = b?.userItem; if (!a?.parts?.[i]) return;
+    a.parts.splice(i, 1); if (!a.parts.length) delete a.parts; persist(b);
+    partSel = null; C.V?.setPartSel?.(null); lookPartBtn();
+    if (S.drawMode?.kind === 'pline' && S.drawMode.bid === b.id) { S.drawMode.ref = partRefs(b, S.drawMode.li); updateDraft(); } else partMapSel();
+    if (LK?.in === b.id) { C.V?.setInside?.(b.id, { z: LK.floor, zc: LK.floor + LK.ceil, xy: LK.inXY, room: roomLevels(b) }); sunPatches(C.lastSun); } // 室内の壁と日だまりを描き直す
+    if (LK?.nbr) { peekUpdate(); sunPatches(C.lastSun); }
+    if (S.selected?.id === b.id) renderParts(b);
+    toast('間仕切りを消しました');
+  }
+  /** 眺めている間の操作盤：「選んだ間仕切りを削除」ボタン（当社用。選んでいるときだけ） */
+  function lookPartBtn() {
+    const bar = $('lookBar'); if (!bar) return;
+    let bt = $('lookPartDel');
+    if (!bt) { bt = el('button', 'look-part-del', '選んだ間仕切りを削除'); bt.id = 'lookPartDel'; bt.type = 'button'; bt.addEventListener('click', () => { const b = partSel && S.byId.get(partSel.bid); if (b) deletePart(b, partSel.i); }); bar.insertBefore(bt, $('lookBack')); }
+    bt.hidden = !(partSel && LK && !S.viewOnly);
+  }
+  /** 室内から眺めている間に押した所：間仕切りなら選ぶ（当社用）。選んだら true */
+  function pickPart(e) {
+    if (S.viewOnly || !LK?.in) return false;
+    const i = C.V?.pickPart?.(e.point), b = S.byId.get(LK.in);
+    if (i == null || !b?.userItem) { if (partSel) { selectPart(b, null); return true; } return false; }
+    selectPart(b, partSel?.i === i ? null : i);
+    if (partSel) toast('間仕切りを選びました。消すときは操作盤の「選んだ間仕切りを削除」を押してください');
+    return true;
+  }
   /** 「選択した建物」の欄：間仕切りの階ごとの一覧と、描くボタン */
   function renderParts(b) {
     const box = $('partBox'); if (!box) return;
@@ -6397,14 +6461,17 @@ export function initFeatures(C) {
     const sel = $('partFloor'), prev = sel.value; sel.replaceChildren();
     for (let i = 0; i < n; i++) { const c = partsOf(b).filter((v) => v.fl === i).length, o = el('option', null, `${i + 1}階（${c}本）`); o.value = String(i); sel.append(o); }
     if ([...sel.options].some((o) => o.value === prev)) sel.value = prev;
-    const k = Number(sel.value), ul = $('partList'); ul.replaceChildren();
+    const k = Number(sel.value), ul = $('partList'); ul.replaceChildren(); let cnt = 0;
     (a.parts || []).forEach((v, i) => {
       if (!okPart(v) || v.fl !== k) return;
       const p = S.proj.toXY(v.a[0], v.a[1]), q = S.proj.toXY(v.b[0], v.b[1]), li = el('li');
-      li.append(el('span', 'lv-info', `長さ 約${Math.hypot(q[0] - p[0], q[1] - p[1]).toFixed(2)}m（${(() => { const d = ((((Math.atan2(q[0] - p[0], q[1] - p[1]) * 180) / Math.PI) % 180) + 180) % 180; return d < 22.5 || d > 157.5 ? '南北' : d > 67.5 && d < 112.5 ? '東西' : '斜め'; })()}の向き） `));
+      const no = ++cnt, on = partSel?.bid === b.id && partSel.i === i;
+      li.classList.toggle('part-on', on);
+      const nm = el('button', 'mini part-name', `${no}．長さ 約${Math.hypot(q[0] - p[0], q[1] - p[1]).toFixed(2)}m（${partDir(b, p, q)}）`); nm.type = 'button'; nm.title = 'この線を地図・3Dで光らせる';
+      nm.addEventListener('click', () => selectPart(b, on ? null : i));
       const del = el('button', 'mini', '削除'); del.type = 'button';
-      del.addEventListener('click', () => { a.parts.splice(i, 1); if (!a.parts.length) delete a.parts; persist(b); renderParts(b); C.refreshAll(); });
-      li.append(del); ul.append(li);
+      del.addEventListener('click', () => deletePart(b, i));
+      li.append(nm, del); ul.append(li);
     });
     const all = $('partClear'); all.hidden = !partsOf(b).some((v) => v.fl === k);
   }
@@ -6417,7 +6484,7 @@ export function initFeatures(C) {
   $('partClear')?.addEventListener('click', () => {
     const b = S.selected, a = b?.userItem; if (!a?.parts) return;
     const k = Number($('partFloor').value), c = partsOf(b).filter((v) => v.fl === k).length; if (!c || !confirm(`${k + 1}階の間仕切り${c}本をすべて消します。よろしいですか。`)) return;
-    a.parts = a.parts.filter((v) => v.fl !== k); if (!a.parts.length) delete a.parts; persist(b); renderParts(b); C.refreshAll();
+    a.parts = a.parts.filter((v) => v.fl !== k); if (!a.parts.length) delete a.parts; persist(b); partSel = null; partMapSel(); renderParts(b); C.refreshAll();
   });
 
   // ---------- 室内の日だまり：窓を通った日差しが、室内の床・壁のどこに当たるかを描く ----------
@@ -6587,7 +6654,7 @@ export function initFeatures(C) {
 
   return {
     saveScenarios: () => saveScen(),
-    compose, onMapClick, renderBuildingExtra, winHost, openWindow, openAttach, pickWin, lookWindow, lookEnd, isLooking: () => !!LK, ensureLoadHost, envInfo, garagesOf, viewWindows, viewLoad, setViewLoad, viewTypes: () => { const used = new Set(Object.values(viewWindows()).flat().map((w) => w.t)); return customTypes.filter((t) => used.has(t.id)); }, setViewTypes: (a) => { for (const t of Array.isArray(a) ? a : []) if (okWT(t)) addTypeDef(t); }, floorSet: (ids) => { const b = {}; for (const id of ids || []) if (FLS.b[id]) b[id] = FLS.b[id]; return { g: FLS.g, b }; }, setViewFloors: (v) => { const g = okFlv(v?.g) ? v.g : okFlv(v) ? v : FLV_DEF.slice(), b = {}; for (const [k, a] of Object.entries(v?.b || {})) if (okFlv(a)) b[k] = a; FLS = { g, b }; }, editBuilding, resetBuilding, paintExtra,
+    compose, onMapClick, renderBuildingExtra, winHost, openWindow, openAttach, pickWin, lookWindow, lookEnd, pickPart, isLooking: () => !!LK, ensureLoadHost, envInfo, garagesOf, viewWindows, viewLoad, setViewLoad, viewTypes: () => { const used = new Set(Object.values(viewWindows()).flat().map((w) => w.t)); return customTypes.filter((t) => used.has(t.id)); }, setViewTypes: (a) => { for (const t of Array.isArray(a) ? a : []) if (okWT(t)) addTypeDef(t); }, floorSet: (ids) => { const b = {}; for (const id of ids || []) if (FLS.b[id]) b[id] = FLS.b[id]; return { g: FLS.g, b }; }, setViewFloors: (v) => { const g = okFlv(v?.g) ? v.g : okFlv(v) ? v : FLV_DEF.slice(), b = {}; for (const [k, a] of Object.entries(v?.b || {})) if (okFlv(a)) b[k] = a; FLS = { g, b }; }, editBuilding, resetBuilding, paintExtra,
     lookNbr: (id) => { const v = nbrList().find((x) => x.id === id); if (v) nbrLook(v); return !!v; }, // 3Dで印を2回続けて押したとき
     viewNbr: () => nbrList().map(cleanNbr).filter(Boolean), setViewNbr: (a) => { nbrViewList = (Array.isArray(a) ? a : []).slice(0, 30).map(cleanNbr).filter(Boolean); },
     onRefresh() { renderWindows(); renderAttach(); renderCompare(); renderScenList(); renderCauses(); renderElevation(); renderChanges(); renderNbr(); },
