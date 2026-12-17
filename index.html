@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=402" rel="stylesheet">
+<link href="style.css?v=404" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -284,6 +284,16 @@
               <button id="voidDraw" type="button">吹き抜けの範囲を描く</button>
             </div>
             <ul id="voidList" class="att-list level-list"></ul>
+          </div>
+          <div id="partBox" hidden>
+            <h3 class="sub-h">間仕切り</h3>
+            <p class="hint">部屋を分ける壁を、階を選んで地図に線で描きます（両端を2回タップ。縦・横にそろい、外壁や方眼に合います）。床から天井までの壁として、3Dで窓から眺めるときの室内と日差しに反映します（ふだんの地図には出しません）。ドアの所は線を切って描いてください（扉なしの開口になります）。チラシの間取り図から作るときは、自動で読み取ります。</p>
+            <div class="row wrap">
+              <select id="partFloor" aria-label="間仕切りを描く階"></select>
+              <button id="partDraw" type="button">間仕切りを描く</button>
+              <button id="partClear" type="button" class="mini" hidden>この階を全部消す</button>
+            </div>
+            <ul id="partList" class="att-list level-list"></ul>
           </div>
           <label id="planDemoRow" class="check"><input id="planDemolish" type="checkbox" checked> 計画地の既存建物を取り壊す</label>
           <p id="planDemoInfo" class="hint"></p>
@@ -705,6 +715,6 @@
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=402"></script>
+<script type="module" src="app.js?v=404"></script>
 </body>
 </html>

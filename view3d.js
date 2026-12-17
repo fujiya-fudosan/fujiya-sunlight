@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ, seenFromInside, ringDistance } from './shadow.js?v=402';
-import { sunLight } from './sun.js?v=402';
+import { roofFacets, planeZ, seenFromInside, ringDistance } from './shadow.js?v=404';
+import { sunLight } from './sun.js?v=404';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -101,7 +101,7 @@ export function createView3D(C) {
   };
   map.on('load', () => map.addLayer(layer));
 
-  // 眺めている間の影：目のまわり120mだけを、1024の影の画像で描く（影の細かさは約0.23mで、ふだんの標準とほぼ同じ。画面の部品の負担は4分の1）。
+  // 眺めている間の影：目のまわり300mを、1024の影の画像で描く（画面の部品の負担は標準の4分の1）。
   // 日当たりの時間・日だまりは別の計算（影の画像は使わない）なので、結果は変わらない
   let lookShadow = null, userQ = 2048;
   function setLookShadow(eye) {
@@ -134,7 +134,7 @@ export function createView3D(C) {
     let r = Math.max(40, Math.min(full, Math.hypot(cv.clientWidth, cv.clientHeight) * mpp * (1 + map.getPitch() / 45)));
     let [cx, cy] = S.proj.toXY(c.lng, c.lat);
     if (r >= full) { cx = 0; cy = 0; } // 広く見ているときは対象地点を中心に
-    if (lookShadow) { cx = lookShadow.x; cy = lookShadow.y; r = 120; } // 眺めている間は、目のまわり120m
+    if (lookShadow) { cx = lookShadow.x; cy = lookShadow.y; r = 300; } // 眺めている間は、目のまわり300m（近くの高い建物の影も入る。影の細かさは約0.6m）
     const key = `${Math.round(cx)},${Math.round(cy)},${Math.round(r)},${sunDir.x.toFixed(4)},${sunDir.y.toFixed(4)},${sunDir.z.toFixed(4)},${quality}`;
     if (key === shadowKey) return;
     shadowKey = key;
@@ -266,6 +266,20 @@ export function createView3D(C) {
     for (let i = 0; i < n; i++) { const p = r.xy[i], q = r.xy[(i + 1) % n]; pos.push(p[0], p[1], r.z0, q[0], q[1], r.z0, q[0], q[1], r.z1, p[0], p[1], r.z0, q[0], q[1], r.z1, p[0], p[1], r.z1); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); return g;
   }
+  const inPartA = new THREE.MeshBasicMaterial({ color: 0xe9e6df, side: THREE.DoubleSide }), inPartB = new THREE.MeshBasicMaterial({ color: 0xd4d0c7, side: THREE.DoubleSide }); // 間仕切り（向きで2色にして、奥行きが分かるように）
+  /** 間仕切り（[[x,y],[x,y]] の線）を、厚さ t・高さ z0〜z1 の薄い板にする。返り値 [A, B]（面の向きで分けた2つ）（ないときは null） */
+  function partGeo(parts, z0, z1, t = 0.1) {
+    if (!parts?.length || !(z1 > z0)) return [null, null];
+    const A = [], B = [], quad = (arr, a, b) => arr.push(a[0], a[1], z0, b[0], b[1], z0, b[0], b[1], z1, a[0], a[1], z0, b[0], b[1], z1, a[0], a[1], z1);
+    for (const [p, q] of parts) {
+      const ex = q[0] - p[0], ey = q[1] - p[1], L = Math.hypot(ex, ey); if (L < 0.05) continue;
+      const nx = (-ey / L) * t / 2, ny = (ex / L) * t / 2, P1 = [p[0] + nx, p[1] + ny], Q1 = [q[0] + nx, q[1] + ny], P2 = [p[0] - nx, p[1] - ny], Q2 = [q[0] - nx, q[1] - ny];
+      const side = Math.abs(ny) >= Math.abs(nx) ? A : B, cap = side === A ? B : A; // 面の向き（法線）で色を分ける（外周の壁と同じ：東西に延びる面がA）
+      quad(side, P1, Q1); quad(side, P2, Q2); quad(cap, P1, P2); quad(cap, Q1, Q2);
+    }
+    const mk = (pos) => { if (!pos.length) return null; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); return g; };
+    return [mk(A), mk(B)];
+  }
   let stOk = null;
   const stencilOk = () => { if (stOk == null && renderer) stOk = !!renderer.getContext().getContextAttributes()?.stencil; return !!stOk; };
   /** 室内から眺める建物を決める（null で終える）。その建物の窓を抜いて、外が見えるように描く */
@@ -273,7 +287,10 @@ export function createView3D(C) {
     inRing = id && floor?.xy?.length >= 3 ? floor.xy : null; // 壁に穴をあける窓の判定に使う（その階の外周）
     if (inFloor) { for (const o of inFloor.children) o.geometry.dispose(); inFloor.clear(); }
     if (id && floor?.room?.floors?.length && inFloor) { // 全部の階の床と天井（吹き抜けの穴つき）と、吹き抜けのふちの立ち上がり。今いる階から見えるのは、吹き抜けの穴ごしだけ
-      for (const f of floor.room.floors) { inFloor.add(new THREE.Mesh(plateGeo(f.xy, f.fh, f.z0 + 0.02), inFloorMat)); inFloor.add(new THREE.Mesh(plateGeo(f.xy, f.ch, f.z1), inCeilMat)); }
+      for (const f of floor.room.floors) {
+        inFloor.add(new THREE.Mesh(plateGeo(f.xy, f.fh, f.z0 + 0.02), inFloorMat)); inFloor.add(new THREE.Mesh(plateGeo(f.xy, f.ch, f.z1), inCeilMat));
+        const [pa, pb] = partGeo(f.parts, f.z0 + 0.02, f.z1); if (pa) inFloor.add(new THREE.Mesh(pa, inPartA)); if (pb) inFloor.add(new THREE.Mesh(pb, inPartB)); // 間仕切り（床から天井まで）
+      }
       for (const r of floor.room.rims || []) { const g = rimGeo(r); if (g) inFloor.add(new THREE.Mesh(g, inRimMat)); }
     } else if (id && floor?.xy?.length >= 3 && inFloor) { // 床：その階の外周の形の板（木の床の色。光の計算はしない）
       inFloor.add(new THREE.Mesh(plateGeo(floor.xy, null, floor.z + 0.02), inFloorMat));
@@ -575,6 +592,7 @@ export function createView3D(C) {
       }
       for (const [pos, mat] of [[A, peekWallA], [B, peekWallB]]) if (pos.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); add(g, mat); }
       add(plateGeo(xy, f.ch, z1), peekCeil); add(plateGeo(xy, f.fh, z0), peekFloor); // 吹き抜けの範囲は穴をあける
+      { const [pa, pb] = partGeo(f.parts, z0, z1); if (pa) add(pa, peekWallA); if (pb) add(pb, peekWallB); } // 間仕切り
     }
     if (enabled) map.triggerRepaint();
   }
