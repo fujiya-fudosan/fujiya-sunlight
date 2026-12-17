@@ -554,6 +554,7 @@ function convexHullRef(pts) {
     const f = facingWall(r, [0, 0]); // 南の壁の真ん中（x=0）
     const a = walkWall(r, f.edge, f.pos, 0.5), wa = placeWindow(r, a.normalAz, a.pos, a.edge); // 外から見て右へ：南の壁を外から（北向きに）見ると右は東
     check(`壁に沿って右へ0.5m（${nm}）`, !a.hop && near(wa.x, 0.5, 1e-6) && near(wa.y, 5.7, 1e-6), `(${wa.x.toFixed(2)}, ${wa.y.toFixed(2)})`);
+    { let c = { edge: f.edge, pos: f.pos, end: false }; for (let k = 0; k < 40 && !c.end; k++) c = walkWall(r, c.edge, c.pos, 0.5, 0.3, true); check(`壁の端で止まる（${nm}）`, c.end === true && c.edge === f.edge); }
     let c = { edge: f.edge, pos: f.pos }, hops = 0;
     for (let k = 0; k < 12 && !hops; k++) { c = walkWall(r, c.edge, c.pos, 0.5); if (c.hop) hops++; }
     const wc = placeWindow(r, c.normalAz, c.pos, c.edge);
