@@ -628,8 +628,10 @@ body.viewer .nbr-look { font-size: 15px; padding: 8px 14px; }
 #lookNbr[hidden] { display: none !important; }
 #lookNbr .look-lab { color: #b35f00; font-weight: 600; }
 
-/* パソコン・iPad：眺めている間、操作盤を左の操作パネルのいちばん上に入れる（景色の上は小さな帯だけ） */
-.look-bar.docked { position: static; top: auto; left: auto; bottom: auto; transform: none; width: auto; max-width: none; margin: 0; border-radius: 0; border-width: 0 0 2px 0; box-shadow: none; z-index: auto; justify-content: flex-start; padding: 8px 10px; gap: 6px; }
+/* パソコン・iPad：眺めている間は左の操作パネルを隠し、同じ場所に操作盤だけを出す（景色の上は小さな帯だけ）。
+   左のパネル（長い中身をスクロールする欄）の中に入れると、グラフィック機能が控えめなパソコン（Intel HD 620 など）で操作盤が白く抜けるため、パネルとは別の部品として置く */
+.look-bar.docked { position: fixed; top: 0; left: 0; bottom: 0; transform: none; width: var(--panel-w); max-width: none; margin: 0; border-radius: 0; border-width: 0 2px 0 0; box-shadow: none; z-index: 6; justify-content: flex-start; align-content: flex-start; overflow-y: auto; overscroll-behavior: contain; padding: 8px 10px; gap: 6px; }
+body.look-docked #mapWrap { margin-left: var(--panel-w); }
 .look-bar.docked #lookMsg { padding-right: 0; text-align: left; font-size: 13px; }
 .look-bar.docked .look-fold { display: none; }
 .look-bar.docked .look-btns { flex-direction: column; align-items: stretch; gap: 6px; width: 100%; }
@@ -665,9 +667,8 @@ body.look-docked .panel-nav { top: var(--look-h, 0px); }
 /* 眺めている間は、地図の上の窓の向きの印（▲。地面の位置に出る2D用の印）を隠す */
 body.looking .win-marker { display: none !important; }
 
-/* パソコン・iPadで眺めている間は、左パネルに操作盤だけを出す（ほかの欄は眺め終わると戻る）。
-   パネルの中身が長いまま操作盤が加わると、画面の部品が一度に描ける長さ（16,384ピクセル）を超え、描き直した部分が白く抜けるため */
-body.look-docked #panel > :not(#lookBar) { display: none !important; }
+/* パソコン・iPadで眺めている間は、左の操作パネルを隠す（眺め終わると戻る） */
+body.look-docked #panel { display: none !important; }
 /* 間仕切り：選んで消す */
 #drawPartDel, .look-part-del { background: #c0392b; color: #fff; border-color: #c0392b; }
 .look-bar.docked .look-part-del { width: 100%; }
