@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ, seenFromInside, ringDistance } from './shadow.js?v=402';
-import { sunLight } from './sun.js?v=402';
+import { roofFacets, planeZ, seenFromInside, ringDistance } from './shadow.js?v=403';
+import { sunLight } from './sun.js?v=403';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -101,7 +101,7 @@ export function createView3D(C) {
   };
   map.on('load', () => map.addLayer(layer));
 
-  // 眺めている間の影：目のまわり120mだけを、1024の影の画像で描く（影の細かさは約0.23mで、ふだんの標準とほぼ同じ。画面の部品の負担は4分の1）。
+  // 眺めている間の影：目のまわり300mを、1024の影の画像で描く（画面の部品の負担は標準の4分の1）。
   // 日当たりの時間・日だまりは別の計算（影の画像は使わない）なので、結果は変わらない
   let lookShadow = null, userQ = 2048;
   function setLookShadow(eye) {
@@ -134,7 +134,7 @@ export function createView3D(C) {
     let r = Math.max(40, Math.min(full, Math.hypot(cv.clientWidth, cv.clientHeight) * mpp * (1 + map.getPitch() / 45)));
     let [cx, cy] = S.proj.toXY(c.lng, c.lat);
     if (r >= full) { cx = 0; cy = 0; } // 広く見ているときは対象地点を中心に
-    if (lookShadow) { cx = lookShadow.x; cy = lookShadow.y; r = 120; } // 眺めている間は、目のまわり120m
+    if (lookShadow) { cx = lookShadow.x; cy = lookShadow.y; r = 300; } // 眺めている間は、目のまわり300m（近くの高い建物の影も入る。影の細かさは約0.6m）
     const key = `${Math.round(cx)},${Math.round(cy)},${Math.round(r)},${sunDir.x.toFixed(4)},${sunDir.y.toFixed(4)},${sunDir.z.toFixed(4)},${quality}`;
     if (key === shadowKey) return;
     shadowKey = key;
