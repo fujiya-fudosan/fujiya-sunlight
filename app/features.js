@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=399';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=399';
-import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=399';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=400';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=400';
+import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=400';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -3364,7 +3364,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=399`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=400`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3377,7 +3377,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=399`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=400`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3962,6 +3962,7 @@ export function initFeatures(C) {
   let lookFov0 = null, lookFov = 80; // 眺める前の画角（縦・度）と、眺めるときの画角
   let LK = null; // 眺めている視点：{ x, y（平面座標）, z（対象地点の地面からの目の高さ）, az（向き）, p（傾き 90＝水平）, az0（正面）, what }
   function lookEnd(restore, why) {
+    lookLight(false); // 地図の描画の細かさを元に戻す
     if (!restore && LK && why) toast(`${why}ので、眺めるのを終えました`); // 自動で終えたときは理由を出す（操作盤が急に消えたように見えないように）
     const back2D = restore && lookSaved?.was2D;
     if (restore && lookSaved) { const { was2D, ...v } = lookSaved; try { map.jumpTo(v); } catch (e) { console.warn(e); } }
@@ -4052,7 +4053,16 @@ export function initFeatures(C) {
   }
   /** 室内から眺める間は、地図の建物の外周の線を消す（壁の上に重なって見えるため）。終えたら戻す */
   function lookLines(on) { for (const id of ['bldg-line', 'bldg-line-est', 'bldg-sel', 'bldg-plan', 'bldg-target']) try { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'); } catch (e) { console.warn(e); } }
-  function lookFrom(x, y, z, az, what, hostId, floor = z - 1.5, inside = null, ceilH = 2.4, room = null) { // ceilH：天井の高さ（床から）。室内から眺めるときは天井の板を描く // floor：立つ床の高さ（対象地点の地面から）。inside：室内から眺めるときの、その階の外周（その建物の窓を抜き、壁を白く、床を描く）
+  /** 眺めている間は、地図の描画の細かさを1倍に下げて軽くする（目の高さでは近くの壁が画面いっぱいになり、影の計算が重くなるため）。on=false で元に戻す */
+  let lookPR = null;
+  function lookLight(on) {
+    try {
+      if (on && lookPR == null && (window.devicePixelRatio || 1) > 1.05 && map.setPixelRatio) { lookPR = map.getPixelRatio?.() ?? window.devicePixelRatio; map.setPixelRatio(1); }
+      else if (!on && lookPR != null) { map.setPixelRatio(lookPR); lookPR = null; }
+    } catch (e) { console.warn(e); lookPR = null; }
+  }
+  function lookFrom(x, y, z, az, what, hostId, floor = z - 1.5, inside = null, ceilH = 2.4, room = null) {
+    lookLight(true); // ceilH：天井の高さ（床から）。室内から眺めるときは天井の板を描く // floor：立つ床の高さ（対象地点の地面から）。inside：室内から眺めるときの、その階の外周（その建物の窓を抜き、壁を白く、床を描く）
     C.V?.setInside?.(inside ? hostId : null, inside && { z: floor, zc: floor + ceilH, xy: inside, room }); lookLines(!inside); // room：全部の階の床・天井（吹き抜けの穴つき）
     if (!lookSaved) lookSaved = { center: map.getCenter(), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing(), elevation: map.getCenterElevation?.() ?? 0, was2D: !S.view3d }; // 続けて別の場所から眺めても、最初の視点に戻る
     const o = lookOut(x, y, z, az, hostId);
@@ -4442,7 +4452,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=399`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=400`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;

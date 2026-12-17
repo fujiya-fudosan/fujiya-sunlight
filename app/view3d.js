@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ, seenFromInside, ringDistance } from './shadow.js?v=399';
-import { sunLight } from './sun.js?v=399';
+import { roofFacets, planeZ, seenFromInside, ringDistance } from './shadow.js?v=400';
+import { sunLight } from './sun.js?v=400';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -441,6 +441,7 @@ export function createView3D(C) {
   /** 窓を付ける壁を青く塗る。seg：{ p, q（壁の両端の平面座標）, nx, ny（外向き）, z0, z1（標高）}、null で消す */
   function setWallHighlight(seg) {
     if (!hlGroup) return;
+    for (const o of hlGroup.children) o.geometry?.dispose(); // 前の強調の部品を片付ける
     hlGroup.clear();
     if (seg) {
       const g0 = S.groundZ ?? 0, o = 0.12; // 壁面のすぐ外側に描く
@@ -515,6 +516,7 @@ export function createView3D(C) {
   }
   function setGarages(list) {
     if (!garGroup) return;
+    for (const o of garGroup.children) if (o.geometry && o.geometry !== garGeo) o.geometry.dispose(); // 前の中の床・壁の部品を片付ける（時刻を動かすたびに作り直すため。共通の板は残す）
     garGroup.clear();
     if (hasStencil == null && renderer) hasStencil = !!renderer.getContext().getContextAttributes()?.stencil;
     const g0 = S.groundZ ?? 0;
