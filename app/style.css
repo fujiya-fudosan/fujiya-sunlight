@@ -628,10 +628,12 @@ body.viewer .nbr-look { font-size: 15px; padding: 8px 14px; }
 #lookNbr[hidden] { display: none !important; }
 #lookNbr .look-lab { color: #b35f00; font-weight: 600; }
 
-/* パソコン・iPad：眺めている間は左の操作パネルを隠し、同じ場所に操作盤だけを出す（景色の上は小さな帯だけ）。
-   左のパネル（長い中身をスクロールする欄）の中に入れると、グラフィック機能が控えめなパソコン（Intel HD 620 など）で操作盤が白く抜けるため、パネルとは別の部品として置く */
-.look-bar.docked { position: fixed; top: 0; left: 0; bottom: 0; transform: none; width: var(--panel-w); max-width: none; margin: 0; border-radius: 0; border-width: 0 2px 0 0; box-shadow: none; z-index: 6; justify-content: flex-start; align-content: flex-start; overflow-y: auto; overscroll-behavior: contain; padding: 8px 10px; gap: 6px; }
-body.look-docked #mapWrap { margin-left: var(--panel-w); }
+/* パソコン・iPad：眺めている間は左の操作パネルを隠して景色を画面いっぱいに広げ、操作盤を景色の左端に重ねる（景色の上は小さな帯だけ）。
+   景色の外に置くと、グラフィック機能が控えめなパソコン（Intel HD 620 など）で操作盤が白く抜けるため。景色の中心は、操作盤の分だけ右へ寄せる（地図の余白） */
+.look-bar.docked { position: absolute; top: 0; left: 0; bottom: 0; transform: none; width: var(--panel-w); max-width: calc(100% - 240px); margin: 0; border-radius: 0; border-width: 0 2px 0 0; box-shadow: 2px 0 8px rgba(0,0,0,.15); z-index: 6; justify-content: flex-start; align-content: flex-start; overflow-y: auto; overscroll-behavior: contain; padding: 8px 10px; gap: 6px; }
+body.look-docked .look-chip, body.look-docked .clock { left: calc(50% + min(var(--panel-w), 100% - 240px) / 2); }
+body.look-docked .north { left: calc(min(var(--panel-w), 100% - 240px) + 10px); }
+body.look-docked .maplibregl-ctrl-bottom-left { left: min(var(--panel-w), 100% - 240px); }
 .look-bar.docked #lookMsg { padding-right: 0; text-align: left; font-size: 13px; }
 .look-bar.docked .look-fold { display: none; }
 .look-bar.docked .look-btns { flex-direction: column; align-items: stretch; gap: 6px; width: 100%; }
