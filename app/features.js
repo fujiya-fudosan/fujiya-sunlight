@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=408';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=408';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=408';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=409';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=409';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=409';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -3407,7 +3407,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=408`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=409`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3420,7 +3420,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=408`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=409`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -4514,7 +4514,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=408`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=409`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -6399,8 +6399,14 @@ export function initFeatures(C) {
   /** 階 k（0始まり）の間仕切り（平面座標の線 [[x,y],[x,y]]） */
   function partsXY(b, k) {
     const all = b?.userItem?.parts; if (!S.proj || !Array.isArray(all)) return [];
-    const out = [];
-    all.forEach((v, i) => { if (!okPart(v) || v.fl !== k) return; const sg = [S.proj.toXY(v.a[0], v.a[1]), S.proj.toXY(v.b[0], v.b[1])]; if (Math.hypot(sg[1][0] - sg[0][0], sg[1][1] - sg[0][1]) < 0.1) return; sg.i = i; out.push(sg); }); // i：保存の並びの番号（選んで消すときに使う）
+    const out = [], ring = ringAt(b, flAt(b, k) + 1.0) || [];
+    // 外壁と重なる線（外壁の線から15cm以内に沿っている）は描かない。同じ面が2枚重なると、ちらついてぎざぎざに見えるため
+    const onOuter = (p, q) => ring.some((a, j) => { const c = ring[(j + 1) % ring.length], ex = c[0] - a[0], ey = c[1] - a[1], L = Math.hypot(ex, ey); if (L < 0.1) return false; const d = (r) => Math.abs((r[0] - a[0]) * ey - (r[1] - a[1]) * ex) / L, t = (r) => ((r[0] - a[0]) * ex + (r[1] - a[1]) * ey) / (L * L); return d(p) < 0.15 && d(q) < 0.15 && Math.max(t(p), t(q)) > 0.02 && Math.min(t(p), t(q)) < 0.98; });
+    all.forEach((v, i) => { if (!okPart(v) || v.fl !== k) return; const sg = [S.proj.toXY(v.a[0], v.a[1]), S.proj.toXY(v.b[0], v.b[1])]; if (Math.hypot(sg[1][0] - sg[0][0], sg[1][1] - sg[0][1]) < 0.1 || onOuter(sg[0], sg[1])) return;
+      // 同じ線の上に重ねて描いた間仕切りは1本にまとめる（重なった面がちらつかないように）
+      const same = out.find((o) => { const ex = o[1][0] - o[0][0], ey = o[1][1] - o[0][1], L = Math.hypot(ex, ey), d = (r) => Math.abs((r[0] - o[0][0]) * ey - (r[1] - o[0][1]) * ex) / L, t = (r) => ((r[0] - o[0][0]) * ex + (r[1] - o[0][1]) * ey) / (L * L); return d(sg[0]) < 0.05 && d(sg[1]) < 0.05 && Math.max(t(sg[0]), t(sg[1])) > -0.01 && Math.min(t(sg[0]), t(sg[1])) < 1.01; });
+      if (same) { const ex = same[1][0] - same[0][0], ey = same[1][1] - same[0][1], L2 = ex * ex + ey * ey, ts = [0, 1, ...sg.map((r) => ((r[0] - same[0][0]) * ex + (r[1] - same[0][1]) * ey) / L2)], lo = Math.min(...ts), hi = Math.max(...ts), o = same[0].slice(); same[0] = [o[0] + ex * lo, o[1] + ey * lo]; same[1] = [o[0] + ex * hi, o[1] + ey * hi]; return; }
+      sg.i = i; out.push(sg); }); // i：保存の並びの番号（選んで消すときに使う）
     return out;
   }
   /** 描くときに合わせる線：その階の外周と、その階の間仕切り */

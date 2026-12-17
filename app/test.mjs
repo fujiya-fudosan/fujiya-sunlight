@@ -582,6 +582,8 @@ function convexHullRef(pts) {
     check('斜めの太陽は横の壁に当たる', !!e && e.on === 'wall' && e.pts.every((p) => near(p[0], 0, 1e-9)), e && `${e.on} x=${e.pts[0][0].toFixed(2)}`);
     const pz = sunPatch(cell, { azimuth: 180, altitude: 45 }, room, 0, [[[0, 1], [4, 1]]]); // 窓から1m奥に間仕切り：床（1.5m奥）より先に当たる
     check('間仕切りで日だまりが止まる', !!pz && pz.on === 'wall' && pz.pts.every((p) => near(p[1], 1, 1e-9)) && near(pz.pts.reduce((t, p) => t + p[2], 0) / 4, 0.5, 1e-9), pz && pz.on);
+    const ez = sunPatch(cell, { azimuth: 150, altitude: 12 }, room, 0, [[[2.3, 1], [2.5, 1]]]); // 短い間仕切りの端：はみ出す角は端に寄せる
+    check('間仕切りの日だまりは端からはみ出さない', !ez || ez.on !== 'wall' || ez.pts[0][1] !== 1 || ez.pts.every((p) => p[1] !== 1 || (p[0] >= 2.3 - 1e-9 && p[0] <= 2.5 + 1e-9)), ez && JSON.stringify(ez.pts.map((p) => p.map((v) => +v.toFixed(2)))));
     check('ドアの開口（間仕切りのない所）は通る', sunPatch(cell, { azimuth: 180, altitude: 45 }, room, 0, [[[0, 1], [1.5, 1]], [[2.5, 1], [4, 1]]])?.on === 'floor');
     check('夜は日だまりなし', sunPatch(cell, { azimuth: 180, altitude: -5 }, room, 0) === null);
   }

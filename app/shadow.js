@@ -303,7 +303,13 @@ export function sunPatch(cell, sun, ring, z0, parts = []) {
   for (let i = 0; i < n; i++) { const h = along(i, cell.x, cell.y); if (h && h.s > 0.05 && h.u >= -1e-6 && h.u <= 1 + 1e-6 && (!wall || h.s < wall.s)) wall = { s: h.s, i }; } // 窓のある壁そのもの（s≒0）は数えない
   const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [cell.x + tx * u * cell.hw, cell.y + ty * u * cell.hw, cell.z + v * cell.hh]);
   if (!wall || (cell.z - z0) / tn <= wall.s) return { on: 'floor', pts: corners.map(([x, y, z]) => { const s = Math.max(0, z - z0) / tn; return [x + dx * s, y + dy * s, z0]; }) };
-  return { on: 'wall', pts: corners.map(([x, y, z]) => { const s = Math.max(0, along(wall.i, x, y)?.s ?? wall.s); return [x + dx * s, y + dy * s, Math.max(z0, z - s * tn)]; }) };
+  // 当たった壁の上の点。間仕切りは長さが限られるので、端からはみ出す分は端に寄せる（何もない所に日だまりが浮かないように）
+  const [wp, wq] = E[wall.i], wex = wq[0] - wp[0], wey = wq[1] - wp[1], wL2 = wex * wex + wey * wey || 1, part = wall.i >= ring.length;
+  return { on: 'wall', pts: corners.map(([x, y, z]) => {
+    const s = Math.max(0, along(wall.i, x, y)?.s ?? wall.s); let hx = x + dx * s, hy = y + dy * s;
+    if (part) { const t = Math.max(0, Math.min(1, ((hx - wp[0]) * wex + (hy - wp[1]) * wey) / wL2)); hx = wp[0] + wex * t; hy = wp[1] + wey * t; }
+    return [hx, hy, Math.max(z0, z - s * tn)];
+  }) };
 }
 
 /** 点 c から外周 ringXY までの水平距離（いちばん近い辺まで。m） */
