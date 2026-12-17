@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=412';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=412';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=412';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=414';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=414';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=414';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -3407,7 +3407,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=412`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=414`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3420,7 +3420,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=412`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=414`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -4015,11 +4015,25 @@ export function initFeatures(C) {
     $('lookBar').hidden = true; lookDock(); C.V?.setInside?.(null); lookLines(true);
     if (document.body.classList.contains('looking')) { document.body.classList.remove('looking'); setTimeout(() => map.resize(), 50); } // 横向きスマホの左右分けを戻す
     // ふつうの視点操作に戻す（傾きは70°まで・地面のまわりを回る・拡大はズーム22まで）
+    lookNear(false); // 手前の描かない範囲を地図の自動に戻す
     try { if (lookFov0 != null) { map.setVerticalFieldOfView?.(lookFov0); lookFov0 = null; } } catch (e) { console.warn(e); } // 画角を元に戻す
     try { map.setMaxPitch(S.view3d ? (map.setCenterElevation ? 90 : 85) : 70); if (S.view3d) map.setMaxZoom(22); if (!restore) map.setCenterElevation?.(S.view3d ? 1.5 : 0); } catch (e) { console.warn(e); }
     if (back2D && S.view3d) $('view3d').click(); // 2D表示から眺め始めたときは、2D表示に戻す
   }
   /** 目の位置 (x,y,z) から az・p の向きを見る視点に移す */
+  /**
+   * 眺めている間：手前の描かない範囲（ニア面）を目から約20cmまで縮める。地図はニア面を画面の高さの1/50で決めるので、
+   * 画角を広げる（ズームが下がる）と1m以上になり、すぐ下の床や横の壁が切れて外が見えてしまうため。on=false で地図の自動に戻す
+   */
+  function lookNear(on) {
+    const t = map.transform; if (!t?.overrideNearFarZ) return;
+    try {
+      t.clearNearFarZOverride?.();
+      if (!on) return;
+      const ppm = t.pixelsPerMeter, near = Number.isFinite(ppm) && ppm > 0 ? Math.min(t.nearZ, 0.2 * ppm) : t.nearZ;
+      if (near < t.nearZ && t.farZ > near) t.overrideNearFarZ(near, t.farZ);
+    } catch (e) { console.warn(e); }
+  }
   function lookApply() {
     if (!LK) return;
     const g = (LK.az * Math.PI) / 180, el0 = ((LK.p - 90) * Math.PI) / 180, from = S.proj.toLL(LK.x, LK.y);
@@ -4029,6 +4043,7 @@ export function initFeatures(C) {
       let d = 20, [to, tz] = at(d), o = map.calculateCameraOptionsFromTo(from, LK.z, to, tz);
       for (let k = 0; k < 4 && o.zoom > map.getMaxZoom() - 0.1; k++) { d *= Math.pow(2, o.zoom - map.getMaxZoom() + 0.3); [to, tz] = at(d); o = map.calculateCameraOptionsFromTo(from, LK.z, to, tz); }
       LK.busy = true; map.jumpTo(o); LK.busy = false; // 動きながらだと中心の高さが変わらないので、すぐ移す
+      lookNear(true);
     } catch (e) { console.error(e); toast('この版の地図では視点を移せませんでした'); }
     lookInfo();
   }
@@ -4181,7 +4196,7 @@ export function initFeatures(C) {
     }
     { // 画角（縦）。広いほど近くが大きく、まわりまで映る
       const sel = el('select'); sel.id = 'lookFov';
-      for (const [v, t] of [[37, '標準 37°'], [60, '広角 60°'], [80, '超広角 80°']]) { const o = el('option', null, t); o.value = String(v); sel.append(o); }
+      for (const [v, t] of [[80, '超広角 80°'], [100, '広角 100°'], [120, '広角 120°']]) { const o = el('option', null, t); o.value = String(v); sel.append(o); }
       sel.addEventListener('change', () => { lookFov = Number(sel.value); if (LK && map.setVerticalFieldOfView) { map.setVerticalFieldOfView(lookFov); lookApply(); } });
       const lab = el('label', 'look-grp'); lab.append(lab0('画角', '画角'), sel); g1.append(lab);
       if (!map.setVerticalFieldOfView) lab.hidden = true;
@@ -4530,7 +4545,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=412`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=414`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
