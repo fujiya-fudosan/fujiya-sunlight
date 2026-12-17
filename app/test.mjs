@@ -441,6 +441,11 @@ function convexHullRef(pts) {
   { // 右下の角が文字などで隠れても、外壁を角まで延ばして読む（へこみは四角で読むので、画面で確かめてもらう）
     const d2 = d.slice(), w2 = { w, h, d: d2 }; for (let j = Math.round(Y(2.6)); j < Y(4) + 8; j++) for (let i = Math.round(X(6)); i < X(8) + 8; i++) d2[j * w + i] = 250;
     const o2 = SH.readOutline(w2, { masu: m, ref: [X(0), Y(0)], gray: 20 }); check('間取り図 隠れた外壁の角をつなぐ', o2.joined === true && !o2.part && SH.masuArea(SH.snapMasu(o2.ring)) / 0.8281 >= 40 && !o.joined, JSON.stringify(o2.ring && SH.snapMasu(o2.ring))); }
+  { const P = SH.readPartitions(o, r), has = (x0, y0, x1, y1) => P.some((v) => [v[0] - x0, v[1] - y0, v[2] - x1, v[3] - y1].every((t) => Math.abs(t) < 0.06));
+    check('間取り図 間仕切り（内側の太い線）を読む', P.length === 2 && has(2, 0, 2, 2) && has(0, 2, 2, 2), JSON.stringify(P)); }
+  { const d3 = d.slice(); for (let j = Math.round(Y(2) - T / 2); j < Y(2) + T / 2; j++) for (let i = Math.round(X(0.8)); i < X(1.4); i++) d3[j * w + i] = 250; // ドアの所（壁の切れ目）
+    const o3 = SH.readOutline({ w, h, d: d3 }, { masu: m, ref: [X(0), Y(0)], gray: 20 }), P3 = SH.readPartitions(o3, SH.snapMasu(o3.ring));
+    check('間取り図 ドアの所で間仕切りが分かれる', P3.filter((v) => v[1] === 2 && v[3] === 2).length === 2, JSON.stringify(P3)); }
   check('間取り図 外周に四角を足す・引く', near(SH.masuArea(SH.editRing(r, [{ add: false, a: [7, 0], b: [9, 1] }, { add: true, a: [8, 2], b: [9, 4] }])) / 0.8281, 42 - 1 + 2, 1e-6) && near(SH.masuArea(SH.editRing(null, [{ add: true, a: [0, 0], b: [3, 2] }])) / 0.8281, 6, 1e-6));
 }
 // ---------- A3資料のお金の計算 ----------
@@ -575,6 +580,9 @@ function convexHullRef(pts) {
     check('低い太陽は奥の壁に当たる', !!w && w.on === 'wall' && w.pts.every((p) => near(p[1], 4, 1e-9)) && near(wz, 1.5 - 4 * Math.tan((10 * Math.PI) / 180), 1e-9), w && `${w.on} 高さ${wz.toFixed(2)}`);
     const e = sunPatch(cell, { azimuth: 135, altitude: 20 }, room, 0); // 南東の太陽：光は北西へ進み、西の壁（x=0）に当たる
     check('斜めの太陽は横の壁に当たる', !!e && e.on === 'wall' && e.pts.every((p) => near(p[0], 0, 1e-9)), e && `${e.on} x=${e.pts[0][0].toFixed(2)}`);
+    const pz = sunPatch(cell, { azimuth: 180, altitude: 45 }, room, 0, [[[0, 1], [4, 1]]]); // 窓から1m奥に間仕切り：床（1.5m奥）より先に当たる
+    check('間仕切りで日だまりが止まる', !!pz && pz.on === 'wall' && pz.pts.every((p) => near(p[1], 1, 1e-9)) && near(pz.pts.reduce((t, p) => t + p[2], 0) / 4, 0.5, 1e-9), pz && pz.on);
+    check('ドアの開口（間仕切りのない所）は通る', sunPatch(cell, { azimuth: 180, altitude: 45 }, room, 0, [[[0, 1], [1.5, 1]], [[2.5, 1], [4, 1]]])?.on === 'floor');
     check('夜は日だまりなし', sunPatch(cell, { azimuth: 180, altitude: -5 }, room, 0) === null);
   }
   check('外周までの距離', near(ringDistance(house, [1, 0]), 6, 1e-9) && near(ringDistance(house, [7, 2]), 5, 1e-9));

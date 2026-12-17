@@ -287,12 +287,15 @@ export function seenFromInside(ringXY, eye, wx, wy, normalAz) {
  * 返り値：{ on: 'floor'（床）| 'wall'（壁）, pts: [[x, y, z] ×4]（マスの4隅を太陽の向きに沿って映した四角） }。当たらなければ null
  * 床と壁のどちらに当たるかは、マスの中心で決める（床より先に壁に当たれば壁）
  */
-export function sunPatch(cell, sun, ring, z0) {
+export function sunPatch(cell, sun, ring, z0, parts = []) {
   if (!sun || !(sun.altitude > 0.5) || !(cell.z > z0)) return null;
   const R = Math.PI / 180, dx = -Math.sin(sun.azimuth * R), dy = -Math.cos(sun.azimuth * R), tn = Math.tan(sun.altitude * R); // dx, dy：光の進む向き（水平）
-  const a = cell.normalAz * R, tx = Math.cos(a), ty = -Math.sin(a), n = ring.length;
+  const a = cell.normalAz * R, tx = Math.cos(a), ty = -Math.sin(a);
+  // 光が当たる壁：外周の辺と、間仕切り（parts：[[x0,y0],[x1,y1]]。床から天井まで）
+  const E = ring.map((p, i) => [p, ring[(i + 1) % ring.length]]); for (const s of parts || []) if (s?.length === 2) E.push(s);
+  const n = E.length;
   const along = (i, x, y) => { // 点 (x, y) から光の向きに進んで、辺 i の線に当たるまでの水平距離 s と、辺の上の位置 u
-    const p = ring[i], q = ring[(i + 1) % n], ex = q[0] - p[0], ey = q[1] - p[1], den = dx * ey - dy * ex;
+    const [p, q] = E[i], ex = q[0] - p[0], ey = q[1] - p[1], den = dx * ey - dy * ex;
     if (Math.abs(den) < 1e-9) return null;
     return { s: ((p[0] - x) * ey - (p[1] - y) * ex) / den, u: ((p[0] - x) * dy - (p[1] - y) * dx) / den };
   };
@@ -805,7 +808,7 @@ export function gableAsym(dPos, dNeg, roof) {
 // ---------- 間取りデータ ----------
 // 間取りデータ（チラシの間取り図から拾った外周・窓）の確認と、地図の座標への置き換え。画面に依存しない計算だけを置く
 // 形式：{ app:'fujiya-sunlight-plan', format:1, name, up（図面の上の方位。真北から時計回り°）,
-//   floors:[{ ring:[[x,y],…]（mm。x は図面の右、y は図面の下へ。階段の位置で各階をそろえた座標）, area（チラシの床面積㎡） }],
+//   floors:[{ ring:[[x,y],…]（mm。x は図面の右、y は図面の下へ。階段の位置で各階をそろえた座標）, area（チラシの床面積㎡）, parts:[[x0,y0,x1,y1]]（間仕切りの線 mm） }],
 //   windows:[{ f（0＝1階）, x, y（窓の中心 mm）, w（幅 mm）, t:'haki'|'koshi'|'tate'|'door', name }],
 //   garages:[{ ring, open（シャッターの辺の番号） }], balconies:[{ f, x, y（付く壁の中心 mm）, w, d（mm） }] }
 const num = Number.isFinite, isPt = (p) => Array.isArray(p) && p.length === 2 && p.every((v) => num(v) && Math.abs(v) <= 100000);
@@ -821,7 +824,7 @@ export function parsePlan(d) {
   const arr = (v) => (Array.isArray(v) ? v.slice(0, 100) : []);
   return {
     name: str(d.name, 30) || '間取り図の建物', up: num(d.up) ? ((d.up % 360) + 360) % 360 : num(d.road) ? null : 0, road: num(d.road) ? ((d.road % 360) + 360) % 360 : null, pin: isPt(d.pin) ? [...d.pin] : null, pin2: isPt(d.pin) && isPt(d.pin2) && Math.hypot(d.pin[0] - d.pin2[0], d.pin[1] - d.pin2[1]) >= 500 ? [...d.pin2] : null,
-    floors: d.floors.map((f) => ({ ring: f.ring.map((p) => [...p]), area: num(f.area) ? f.area : null, car: num(f.car) && f.car > 0 && f.car < 500 ? f.car : 0 })),
+    floors: d.floors.map((f) => ({ ring: f.ring.map((p) => [...p]), area: num(f.area) ? f.area : null, car: num(f.car) && f.car > 0 && f.car < 500 ? f.car : 0, parts: arr(f.parts).filter((v) => Array.isArray(v) && v.length === 4 && v.every((x) => num(x) && Math.abs(x) <= 100000)).map((v) => [...v]) })),
     windows: arr(d.windows).filter((w) => okF(w?.f) && isPt([w.x, w.y]) && num(w.w) && w.w >= 200 && w.w <= 10000).map((w) => ({ f: w.f, x: w.x, y: w.y, w: w.w, t: ['haki', 'koshi', 'tate', 'door'].includes(w.t) ? w.t : 'koshi', name: str(w.name, 20) || '窓', ...(w.auto === true ? { auto: true } : {}) })),
     garages: arr(d.garages).filter((g) => isRing(g?.ring)).map((g) => ({ ring: g.ring.map((p) => [...p]), open: Number.isInteger(g.open) && g.open >= -1 && g.open < g.ring.length ? g.open : null })),
     balconies: arr(d.balconies).filter((b) => okF(b?.f) && isPt([b.x, b.y]) && b.w >= 300 && b.w <= 50000 && b.d >= 100 && b.d <= 5000).map((b) => ({ f: b.f, x: b.x, y: b.y, w: b.w, d: b.d })),
@@ -995,6 +998,46 @@ export function readOpenings(o, ring) {
     }
   }
   return out;
+}
+/**
+ * 外周の内側の太い線（間仕切り壁）を読み取る。o：readOutline の返り値、ring：マス数の外周、snap：1/4マスにそろえる。
+ * 返り値：[[x0, y0, x1, y1]]（マス数。縦か横の線）。ドアの所は壁の切れ目なので、線が分かれる
+ */
+export function readPartitions(o, ring, snap = true) {
+  if (!o?.R || !o?.M || !(ring?.length >= 3)) return [];
+  const { R, M } = o, { W, H } = R, minRun = Math.round(0.35 * RS), maxT = Math.round(0.4 * RS);
+  const band = (hz) => { // 横（hz）なら行ごと、縦なら列ごとに壁の画素の続きを拾い、隣どうしで重なるものを1本の壁にまとめる
+    const A = hz ? M.h : M.v, n1 = hz ? W : H, n2 = hz ? H : W, at = (a, b) => A[hz ? b * W + a : a * W + b], out = [];
+    let open = [];
+    for (let b = 0; b < n2; b++) {
+      const runs = []; for (let a = 0, s = -1; a <= n1; a++) { const on = a < n1 && at(a, b); if (on && s < 0) s = a; if (!on && s >= 0) { if (a - s >= minRun) runs.push([s, a]); s = -1; } }
+      const next = [];
+      for (const [s, e] of runs) {
+        const g = open.find((x) => x.last === b - 1 && Math.min(e, x.e) - Math.max(s, x.s) >= 0.5 * Math.min(e - s, x.e - x.s));
+        if (g) { open = open.filter((x) => x !== g); g.last = b; g.n++; g.sum += b; g.s = Math.min(g.s, s); g.e = Math.max(g.e, e); next.push(g); } else next.push({ s, e, last: b, n: 1, sum: b });
+      }
+      for (const x of open) if (x.last < b) out.push(x);
+      open = next;
+    }
+    out.push(...open);
+    return out.filter((x) => x.n >= 3 && x.n <= maxT).map((x) => { const c = (x.sum / x.n + 0.5 - (hz ? R.oy : R.ox)) / RS, a0 = (x.s - (hz ? R.ox : R.oy)) / RS, a1 = (x.e - (hz ? R.ox : R.oy)) / RS; return { hz, c, a0, a1 }; });
+  };
+  let L = [...band(true), ...band(false)];
+  const q4 = (v) => (snap ? Math.round(v * 4) / 4 : Math.round(v * 100) / 100);
+  for (const l of L) l.c = q4(l.c);
+  // 外周の辺（縦・横）も、間仕切りの端を合わせる相手にする
+  const E = ring.map((p, i) => { const q = ring[(i + 1) % ring.length], hz = Math.abs(p[1] - q[1]) < Math.abs(p[0] - q[0]); return { hz, c: hz ? (p[1] + q[1]) / 2 : (p[0] + q[0]) / 2, a0: Math.min(hz ? p[0] : p[1], hz ? q[0] : q[1]), a1: Math.max(hz ? p[0] : p[1], hz ? q[0] : q[1]), outer: true }; });
+  // 外周の壁そのもの（内側0.35マス以内）は除く。長さの真ん中が建物の内側にあるものだけ
+  L = L.filter((l) => { const m = (l.a0 + l.a1) / 2, pt = l.hz ? [m, l.c] : [l.c, m]; return pointInRing(pt[0], pt[1], ring) && ringDistance(ring, pt) > 0.35; });
+  // 同じ通りで重なる・ほぼ続く線はつなぐ（0.15マス未満のすき間）
+  L.sort((x, y) => (x.hz === y.hz ? x.c - y.c || x.a0 - y.a0 : x.hz ? -1 : 1));
+  const J = []; for (const l of L) { const p = J[J.length - 1]; if (p && p.hz === l.hz && Math.abs(p.c - l.c) < 0.15 && l.a0 - p.a1 < 0.15) p.a1 = Math.max(p.a1, l.a1); else J.push({ ...l }); }
+  // 端を、近くの直角の壁（間仕切り・外周）の中心まで延ばす・縮める（0.45マス以内）
+  for (let pass = 0; pass < 2; pass++) for (const l of J) for (const k of ['a0', 'a1']) {
+    let best = null; for (const m of [...J, ...E]) { if (m.hz === l.hz || l.c < m.a0 - 0.3 || l.c > m.a1 + 0.3) continue; const d = Math.abs(m.c - l[k]); if (d <= 0.45 && (!best || d < best.d)) best = { d, c: m.c }; }
+    if (best) l[k] = best.c; else l[k] = q4(l[k]);
+  }
+  return J.filter((l) => l.a1 - l.a0 >= 0.4).slice(0, 100).map((l) => (l.hz ? [l.a0, l.c, l.a1, l.c] : [l.c, l.a0, l.c, l.a1]));
 }
 /** 枠の2辺以上に長くふれているかたまりは（バルコニーの線が枠にかかるだけなら残す）、間取り図の背景とみなして消す */
 function dropBackground(m, W, H) {
