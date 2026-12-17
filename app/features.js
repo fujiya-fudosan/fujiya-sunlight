@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=411';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=411';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=411';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=412';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=412';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=412';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -3407,7 +3407,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=411`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=412`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3420,7 +3420,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=411`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=412`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -4530,7 +4530,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=411`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=412`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -6225,12 +6225,19 @@ export function initFeatures(C) {
       const g2 = nbrGeom(v); if (g2) { v.e = g2.e; v.n = Math.round(g2.n * 10) / 10; } // 階で外周が変わる建物（上の階が小さいなど）は、同じ向きの壁に付け直す
     }
     if (ds) {
-      const w = walkWall(ringAt(g.b, v.h), g.e, v.pos / 100, -ds, 0.3, true); // 外から見て右へが＋なので、室内から見て右へは逆向き。壁の端で止まる（角を回って別の壁・別の階へ移らない）
-      if (!w) { toast('これ以上は動かせません'); return; }
-      if (w.end) { toast(`この壁の${ds < 0 ? '左' : '右'}端です（ほかの壁へ移るときは、地図で窓の位置を置き直してください）`); return; }
-      v.e = w.edge; v.pos = Math.round(w.pos * 10000) / 100; v.n = Math.round(w.normalAz * 10) / 10;
-      if (w.hop) toast(`${dirName(w.normalAz)}向きの壁へ移りました`);
-      nbrFit(v); // 低い部分の壁へ移ったら、収まる階へ下げる
+      // 外から見て右へが＋なので、室内から見て右へは逆向き。10cmずつ進み、壁の端か、建物がこの階より低くなる所（マンションの端など）で止まる
+      const ring = ringAt(g.b, v.h), step = -Math.sign(ds) * 0.1, n = Math.round(Math.abs(ds) / 0.1);
+      let cur = null, why = '';
+      const lowNow = v.h > nbrTopAt(g.b, g.x, g.y, g.n) - 0.3 + 1e-6; // 今の位置がすでに低い部分なら、高さでは止めない（高い部分へ戻れるように）
+      for (let k = 0; k < n; k++) {
+        const w = walkWall(ring, cur ? cur.edge : g.e, cur ? cur.pos : v.pos / 100, step, 0.3, true);
+        if (!w || w.end) { why = 'end'; break; }
+        const pw = placeWindow(ring, w.normalAz, w.pos, w.edge), top = pw ? nbrTopAt(g.b, pw.x, pw.y, w.normalAz) : 0;
+        if (!pw || (!lowNow && v.h > top - 0.3 + 1e-6)) { why = 'low'; break; }
+        cur = w;
+      }
+      if (!cur) { toast(why === 'low' ? `ここが建物の${ds < 0 ? '左' : '右'}端です（この先は${nbrFlOf(v, g.b)}階まで届かない低い部分です）` : `この壁の${ds < 0 ? '左' : '右'}端です（ほかの壁へ移るときは、地図で窓の位置を置き直してください）`); return; }
+      v.e = cur.edge; v.pos = Math.round(cur.pos * 10000) / 100; v.n = Math.round(cur.normalAz * 10) / 10;
     }
     const g3 = nbrGeom(v);
     if (g3?.b && S.proj) { const k = (g3.n * Math.PI) / 180, [ln, la] = S.proj.toLL(g3.x - Math.sin(k) * 0.3, g3.y - Math.cos(k) * 0.3); v.la = +la.toFixed(7); v.ln = +ln.toFixed(7); }
