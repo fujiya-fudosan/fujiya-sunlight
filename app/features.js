@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=396';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=396';
-import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=396';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=397';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=397';
+import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=397';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -3156,7 +3156,8 @@ export function initFeatures(C) {
   const winHost = () => S.selected || (S.viewOnly ? viewHost() : S.targetBldg);
   // 窓の種類と大きさ（サッシの規格寸法。掃き出し窓16520、腰窓16511）。1階の中心の高さは地面から
   const SHUTTER_MIN_W = 1.2; // シャッターを付けられる窓の幅（m）
-  const WIN_TYPES = { haki: { name: '掃き出し窓', w: 1.69, h: 2.03, z1: 1.5, slide: true }, koshi: { name: '腰窓', w: 1.69, h: 1.17, z1: 2.0, slide: true }, tate: { name: '縦すべり出し窓', w: 0.405, h: 1.17, z1: 2.0 }, door: { name: '玄関ドア', w: 0.92, h: 2.33, z1: 1.67, door: true } }; // 引き違いはサッシの規格寸法（16520・16511）、縦すべり出しはLIXILの03611程度、玄関ドアはLIXILジエスタ2の片開き（幅924×高さ2330）程度
+  const WIN_TYPES = { haki: { name: '掃き出し窓', w: 1.69, h: 2.03, z1: 1.5, slide: true }, koshi: { name: '腰窓', w: 1.69, h: 1.17, z1: 2.0, slide: true }, tate: { name: '縦すべり出し窓', w: 0.405, h: 1.17, z1: 2.0 }, tdoor: { name: 'テラスドア', w: 0.78, h: 2.03, z1: 1.5 }, door: { name: '玄関ドア', w: 0.92, h: 2.33, z1: 1.67, door: true } }; // 引き違いはサッシの規格寸法（16520・16511）、縦すべり出しはLIXILの03611程度、玄関ドアはLIXILジエスタ2の片開き（幅924×高さ2330）程度
+  // テラスドア：ガラス入りの開き戸（サッシの規格07420）。窓と同じ扱い（日差し・日射熱が入る。U値は検討プランの窓の設定。メーカーの資料でも窓のシリーズの一品種）。引き違いではないのでシャッターは付かない
   // 自分で追加した窓の種類（このブラウザに保存）：{ id, name, w, h, k: 'slide'（引き違い）|'win'（引き違い以外）|'door' }
   const WT_KEY = 'fujiya-sunlight-wintypes';
   const okWT = (t) => t && /^c-[\w-]{1,40}$/.test(t.id) && typeof t.name === 'string' && t.name.trim() && okDimV(t.w) && okDimV(t.h) && ['slide', 'win', 'door'].includes(t.k);
@@ -3355,7 +3356,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=396`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=397`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3368,7 +3369,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=396`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=397`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -4422,7 +4423,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=396`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=397`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
