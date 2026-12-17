@@ -239,7 +239,7 @@ export function facingWall(ringXY, c, margin = 0.6, accept = null) {
  * edge：今の辺の番号、pos：外から見て左端0〜右端1、ds：動かす長さ（m。外から見て右へが＋）、margin：壁の端から離す長さ
  * 返り値：{ edge, pos, normalAz, hop（隣の壁へ移ったら true） }。動かせなければ null
  */
-export function walkWall(ringXY, edge, pos, ds, margin = 0.3) {
+export function walkWall(ringXY, edge, pos, ds, margin = 0.3, stop = false) { // stop：壁の端に着いたら隣の壁へ移らず { end: true } を返す
   const n = ringXY.length;
   let area = 0;
   for (let i = 0; i < n; i++) { const p = ringXY[i], q = ringXY[(i + 1) % n]; area += p[0] * q[1] - q[0] * p[1]; }
@@ -252,6 +252,7 @@ export function walkWall(ringXY, edge, pos, ds, margin = 0.3) {
   let d = d0 + dir * Math.abs(ds), hop = false;
   if (dir > 0 ? d > lim : d < lim) {
     if (dir > 0 ? d0 < lim - 1e-6 : d0 > lim + 1e-6) d = lim; // まず今の壁の端まで
+    else if (stop) return { edge, pos, end: true }; // 端にいる：止まる
     else { // 端にいる：隣の壁へ
       let k = 0;
       do { i = (i + dir + n) % n; L = lenOf(i); k++; } while (L < 0.5 && k < n);
