@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ, seenFromInside, ringDistance } from './shadow.js?v=400';
-import { sunLight } from './sun.js?v=400';
+import { roofFacets, planeZ, seenFromInside, ringDistance } from './shadow.js?v=401';
+import { sunLight } from './sun.js?v=401';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -101,7 +101,18 @@ export function createView3D(C) {
   };
   map.on('load', () => map.addLayer(layer));
 
-  function setQuality(q) {
+  // 眺めている間の影：目のまわり120mだけを、1024の影の画像で描く（影の細かさは約0.23mで、ふだんの標準とほぼ同じ。画面の部品の負担は4分の1）。
+  // 日当たりの時間・日だまりは別の計算（影の画像は使わない）なので、結果は変わらない
+  let lookShadow = null, userQ = 2048;
+  function setLookShadow(eye) {
+    const same = (!eye && !lookShadow) || (eye && lookShadow && Math.hypot(eye[0] - lookShadow.x, eye[1] - lookShadow.y) < 0.01);
+    if (same) return; // 目の位置が変わらなければ何もしない（向きを変えるだけなら影は描き直さない）
+    lookShadow = eye ? { x: eye[0], y: eye[1] } : null;
+    const q = lookShadow ? Math.min(1024, userQ) : userQ;
+    if (q !== quality) applyQuality(q); else { shadowKey = ''; if (enabled) map.triggerRepaint(); }
+  }
+  function setQuality(q) { userQ = q; applyQuality(lookShadow ? Math.min(1024, q) : q); }
+  function applyQuality(q) {
     quality = q;
     if (!sun) return;
     sun.shadow.mapSize.set(q, q);
@@ -120,9 +131,10 @@ export function createView3D(C) {
     const c = map.getCenter(), z = map.getZoom(), cv = map.getCanvas();
     const mpp = (156543.03 * Math.cos((c.lat * Math.PI) / 180)) / 2 ** z; // 1画素あたりのm
     const full = RADIUS_3D * 1.3;
-    const r = Math.max(40, Math.min(full, Math.hypot(cv.clientWidth, cv.clientHeight) * mpp * (1 + map.getPitch() / 45)));
+    let r = Math.max(40, Math.min(full, Math.hypot(cv.clientWidth, cv.clientHeight) * mpp * (1 + map.getPitch() / 45)));
     let [cx, cy] = S.proj.toXY(c.lng, c.lat);
     if (r >= full) { cx = 0; cy = 0; } // 広く見ているときは対象地点を中心に
+    if (lookShadow) { cx = lookShadow.x; cy = lookShadow.y; r = 120; } // 眺めている間は、目のまわり120m
     const key = `${Math.round(cx)},${Math.round(cy)},${Math.round(r)},${sunDir.x.toFixed(4)},${sunDir.y.toFixed(4)},${sunDir.z.toFixed(4)},${quality}`;
     if (key === shadowKey) return;
     shadowKey = key;
@@ -607,7 +619,7 @@ export function createView3D(C) {
   }
 
   return {
-    setWindows, setWallHighlight, pickWindow, pickBuilding, setGarages, setInside, setMarks, pickMark, setSky, setEye, setPeek, setSunPatches,
+    setWindows, setWallHighlight, pickWindow, pickBuilding, setGarages, setInside, setMarks, pickMark, setSky, setEye, setPeek, setSunPatches, setLookShadow,
     debugWin() { if (!lastMat || !lastWins.length) return null; const w = lastWins[0], cv = map.getCanvas(), v = new THREE.Vector3(w.x, w.y, w.z - (S.groundZ ?? 0)).applyMatrix4(lastMat); return [(v.x + 1) / 2 * cv.clientWidth, (1 - v.y) / 2 * cv.clientHeight, v.z]; },
     setEnabled(on) { enabled = on; if (on) update(); map.triggerRepaint(); },
     get enabled() { return enabled; },
