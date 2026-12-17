@@ -664,3 +664,7 @@ body.look-docked .panel-nav { top: var(--look-h, 0px); }
 
 /* 眺めている間は、地図の上の窓の向きの印（▲。地面の位置に出る2D用の印）を隠す */
 body.looking .win-marker { display: none !important; }
+
+/* パソコン・iPadで眺めている間は、左パネルに操作盤だけを出す（ほかの欄は眺め終わると戻る）。
+   パネルの中身が長いまま操作盤が加わると、画面の部品が一度に描ける長さ（16,384ピクセル）を超え、描き直した部分が白く抜けるため */
+body.look-docked #panel > :not(#lookBar) { display: none !important; }
