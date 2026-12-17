@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ, seenFromInside } from './shadow.js?v=397';
-import { sunLight } from './sun.js?v=397';
+import { roofFacets, planeZ, seenFromInside, ringDistance } from './shadow.js?v=398';
+import { sunLight } from './sun.js?v=398';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -160,7 +160,7 @@ export function createView3D(C) {
       let pieces;
       if (b.roofPieces) {
         pieces = b.roofPieces.flatMap((rp) => roofFacets(rp.xy, rp.h, rp.planes).map((f) => ({
-          ring: f.xy, holes: [], base: rp.base,
+          ring: f.xy, holes: [], base: rp.base, outer: rp.xy, // outer：屋根の面で分ける前の外周
           z: f.pl ? (x, y) => b.base + Math.min(rp.h, planeZ(f.pl, x, y)) : () => b.base + rp.h,
           n: f.pl ? new THREE.Vector3(-f.pl.bx, -f.pl.by, 1).normalize() : new THREE.Vector3(0, 0, 1),
         })));
@@ -182,6 +182,8 @@ export function createView3D(C) {
           const p = ring[i], q = ring[(i + 1) % ring.length];
           const ex = q[0] - p[0], ey = q[1] - p[1], len = Math.hypot(ex, ey);
           if (len < 1e-3) continue;
+          // 屋根の面で分けた境目（棟の真下など）は壁にしない。外からは見えないが、室内から眺めると部屋の中に壁が立って見えるため
+          if (pc.outer && ringDistance(pc.outer, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]) > 0.02) continue;
           const nx = ey / len, ny = -ex / len;
           const zp = zt(p[0], p[1]), zq = zt(q[0], q[1]);
           push(p[0], p[1], z0, nx, ny, 0); push(q[0], q[1], z0, nx, ny, 0); push(q[0], q[1], zq, nx, ny, 0);
@@ -237,16 +239,21 @@ export function createView3D(C) {
   // 室内から眺めるとき用：窓の形の印を付ける・消す材質（奥行きは見ない。壁より先に描くため）
   const inMask = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false, side: THREE.DoubleSide, stencilWrite: true, stencilRef: 0x80, stencilFuncMask: 0x80, stencilWriteMask: 0x80, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp, stencilZFail: THREE.ReplaceStencilOp });
   const inUnmask = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false, side: THREE.DoubleSide, stencilWrite: true, stencilRef: 0, stencilFuncMask: 0x80, stencilWriteMask: 0x80, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp, stencilZFail: THREE.ReplaceStencilOp });
-  const inFloorMat = new THREE.MeshBasicMaterial({ color: 0xc9b392, side: THREE.DoubleSide });
+  const inFloorMat = new THREE.MeshBasicMaterial({ color: 0x8f5f36, side: THREE.DoubleSide }); // 床：茶色（周辺の建物から見るときと同じ色）
+  const inCeilMat = new THREE.MeshBasicMaterial({ color: 0xf4f2ed, side: THREE.DoubleSide }); // 天井：壁より少し明るい白
   let stOk = null;
   const stencilOk = () => { if (stOk == null && renderer) stOk = !!renderer.getContext().getContextAttributes()?.stencil; return !!stOk; };
   /** 室内から眺める建物を決める（null で終える）。その建物の窓を抜いて、外が見えるように描く */
-  function setInside(id, floor) { // floor：{ z（床の高さ。対象地点の地面から）, xy（その階の外周） }
+  function setInside(id, floor) { // floor：{ z（床の高さ。対象地点の地面から）, zc（天井の高さ。省くと天井なし）, xy（その階の外周） }
     inRing = id && floor?.xy?.length >= 3 ? floor.xy : null; // 壁に穴をあける窓の判定に使う（その階の外周）
     if (inFloor) { for (const o of inFloor.children) o.geometry.dispose(); inFloor.clear(); }
     if (id && floor?.xy?.length >= 3 && inFloor) { // 床：その階の外周の形の板（木の床の色。光の計算はしない）
       const g = new THREE.ShapeGeometry(new THREE.Shape(floor.xy.map(([x, y]) => new THREE.Vector2(x, y)))); g.translate(0, 0, floor.z + 0.02);
       inFloor.add(new THREE.Mesh(g, inFloorMat));
+      if (Number.isFinite(floor.zc) && floor.zc > floor.z + 1) { // 天井：上の階や屋根の裏まで見通せないように、その階の外周の形の板を天井の高さに描く
+        const c = new THREE.ShapeGeometry(new THREE.Shape(floor.xy.map(([x, y]) => new THREE.Vector2(x, y)))); c.translate(0, 0, floor.zc);
+        inFloor.add(new THREE.Mesh(c, inCeilMat));
+      }
     }
     if (inId !== (id || null)) { inId = id || null; update(); setWindows(lastWins); } else map.triggerRepaint();
   }
