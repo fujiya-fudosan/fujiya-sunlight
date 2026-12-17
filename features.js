@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=398';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=398';
-import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=398';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=399';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=399';
+import { snapWall, readOutline, readOpenings, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=399';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1378,6 +1378,7 @@ export function initFeatures(C) {
   // ---------- 階ごとの形（階ごとに描いた計画建物） ----------
   function renderLevels(b) {
     $('shapeFloorPick')?.remove();
+    renderVoids(b);
     const a = b.userItem, box = $('levelBox');
     box.hidden = !(a && b.kind === 'plan');
     if (box.hidden) return;
@@ -1579,7 +1580,7 @@ export function initFeatures(C) {
     return drawGuide0(dm);
   }
   function drawGuide0(dm) {
-    const what = dm.kind === 'part' ? `高さを${dm.h}mにする範囲` : dm.kind === 'lroof' ? '下屋・パラペットを載せる範囲' : dm.kind === 'reshape' ? '建物の新しい外周'
+    const what = dm.kind === 'part' ? `高さを${dm.h}mにする範囲` : dm.kind === 'void' ? `吹き抜けの範囲（${dm.li + 1}階の床をなくす部分）` : dm.kind === 'lroof' ? '下屋・パラペットを載せる範囲' : dm.kind === 'reshape' ? '建物の新しい外周'
       : dm.kind === 'level' ? `計画建物の${(dm.levels?.length ?? 0) + 1}階の外周（${(dm.levels?.length ?? 0) + 1}/${dm.n ?? '?'}）`
       : dm.kind === 'relevel' ? `${(dm.li ?? 0) + 1}階の新しい外周`
       : dm.kind === 'level-add' ? `追加する${(dm.ref?.length || 0) + 1}階の外周`
@@ -1634,7 +1635,7 @@ export function initFeatures(C) {
   const GRID = 0.455;
   /** 方眼の基準：原点・向き・範囲と、外周の辺の位置（向きにそろえた座標）。まだ形がなければ null */
   function gridInfo(dm) {
-    if (!dm || dm.kind === 'roofline' || dm.kind === 'part' || dm.kind === 'lroof') return null;
+    if (!dm || dm.kind === 'roofline' || dm.kind === 'part' || dm.kind === 'lroof' || dm.kind === 'void') return null;
     if (dm.gridFreeze) return dm.gridFreeze; // 辺・角を引っぱっている間は、引っぱる前の形で合わせる
     let rings = (dm.pieces || []).map((x) => x.ring);
     if (dm.acc) rings.push(dm.acc);
@@ -2109,7 +2110,7 @@ export function initFeatures(C) {
   // 長方形などをいくつか描いて足したり引いたりし、1つの外周にする。図形の合成は polygon-clipping を使う
   let PC = null;
   const loadPC = async () => (PC ||= (await import('https://cdn.jsdelivr.net/npm/polygon-clipping@0.15.7/+esm')).default);
-  const canPiece = (dm) => dm && !['part', 'roofline', 'garage', 'lroof'].includes(dm.kind); // ガレージは1つの形だけ（足す・引くは使わない）
+  const canPiece = (dm) => dm && !['part', 'roofline', 'garage', 'lroof', 'void'].includes(dm.kind); // ガレージは1つの形だけ（足す・引くは使わない）
   /** いま描いている形（長方形は4点そろったとき、1点ずつは3点以上）。なければ null */
   const curShape = (dm) => (S.drawRect ? (dm.pts.length === 4 ? dm.pts : null) : (dm.pts.length >= 3 ? closeOrth(dm, dm.pts) : null));
   /** 足す・引くの形を順に合成し、1つの外周（経度・緯度）にする。{ ring } か { err } */
@@ -2330,6 +2331,13 @@ export function initFeatures(C) {
       toast(dm.kind === 'relevel' ? `${dm.li + 1}階の外周を描き直しました` : `${a.levels.length}階を追加しました`);
       return;
     }
+    if (dm.kind === 'void') { // 吹き抜け：描いた範囲だけ、その階の床をなくす
+      const b = S.byId.get(dm.bid); const a = b?.userItem; if (!a) return;
+      (a.voids ||= []).push({ ring, fl: dm.li });
+      persist(b); C.applyHeights(); C.refreshAll(); C.selectBuilding(b.id);
+      toast(`${dm.li}階から${dm.li + 1}階の吹き抜けを追加しました（窓から眺めると確かめられます）`);
+      return;
+    }
     if (dm.kind === 'garage') {
       const b = S.byId.get(dm.bid); const a = b?.userItem; if (!a) return;
       const r2 = snapToOutline(b, ring);
@@ -2356,7 +2364,7 @@ export function initFeatures(C) {
   }
   function snapRingsBase(dm) {
     if (dm.kind === 'level') return dm.levels || [];
-    if (dm.kind === 'level-add' || dm.kind === 'garage' || dm.kind === 'lroof') return dm.ref || [];
+    if (dm.kind === 'level-add' || dm.kind === 'garage' || dm.kind === 'lroof' || dm.kind === 'void') return dm.ref || [];
     if (dm.kind === 'relevel') { const a = S.byId.get(dm.bid)?.userItem; return (a?.levels || []).filter((_, i) => i !== dm.li).map((l) => l.ring); }
     return [];
   }
@@ -3356,7 +3364,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=398`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=399`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3369,7 +3377,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=398`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=399`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -3988,6 +3996,7 @@ export function initFeatures(C) {
     const on = !!LK && !bar.hidden && matchMedia('(min-width: 900px)').matches && !matchMedia('(orientation: landscape) and (max-height: 500px)').matches; // 横向きの大きなスマホは今までどおり（左に操作盤・右に景色）
     if (on) {
       if (bar.parentElement !== panel) { panel.prepend(bar); bar.classList.add('docked'); bar.classList.remove('folded'); bar.style.bottom = ''; panel.scrollTop = 0; }
+      if (bar.style.display) bar.style.display = ''; // 出し直しの途中で消えたままになっていたら戻す
       panel.style.setProperty('--look-h', `${bar.offsetHeight}px`); // 見出しの行を、操作盤のすぐ下に貼り付ける
     } else if (bar.parentElement !== wrap) { chip.before(bar); bar.classList.remove('docked'); }
     document.body.classList.toggle('look-docked', on);
@@ -4005,8 +4014,16 @@ export function initFeatures(C) {
   }
   window.addEventListener('resize', () => { lookDock(); lookPos(); if (LK) setTimeout(() => { map.resize(); lookApply(); }, 80); }); // 向きを変えたら景色を描き直す
   /** 操作盤と方位の印を描き直させる（3Dの地図の上で、まれに表示されないことがあるため。視点を動かすたびに行う） */
+  let lookBarBusy = false; // 操作盤のボタン・スライダーを押している間
+  $('lookBar').addEventListener('pointerdown', () => { lookBarBusy = true; });
+  for (const ev of ['pointerup', 'pointercancel']) window.addEventListener(ev, () => { lookBarBusy = false; });
   function lookRepaint() {
-    for (const id of ['lookBar', 'north']) { const e = $(id); if (!e || e.hidden) continue; e.style.display = 'none'; void e.offsetHeight; e.style.display = ''; }
+    for (const id of ['lookBar', 'north']) {
+      const e = $(id); if (!e || e.hidden) continue;
+      // 操作盤が左のパネルにあるとき（地図の上にない）と、操作盤を押している間は出し直さない（出し直しの途中で描画が抜けたり、スライダーの操作が切れたりするため）
+      if (id === 'lookBar' && (e.classList.contains('docked') || lookBarBusy)) continue;
+      e.style.display = 'none'; void e.offsetHeight; e.style.display = '';
+    }
   }
   map.on('moveend', () => { if (LK) lookRepaint(); });
   function lookInfo() {
@@ -4035,8 +4052,8 @@ export function initFeatures(C) {
   }
   /** 室内から眺める間は、地図の建物の外周の線を消す（壁の上に重なって見えるため）。終えたら戻す */
   function lookLines(on) { for (const id of ['bldg-line', 'bldg-line-est', 'bldg-sel', 'bldg-plan', 'bldg-target']) try { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'); } catch (e) { console.warn(e); } }
-  function lookFrom(x, y, z, az, what, hostId, floor = z - 1.5, inside = null, ceilH = 2.4) { // ceilH：天井の高さ（床から）。室内から眺めるときは天井の板を描く // floor：立つ床の高さ（対象地点の地面から）。inside：室内から眺めるときの、その階の外周（その建物の窓を抜き、壁を白く、床を描く）
-    C.V?.setInside?.(inside ? hostId : null, inside && { z: floor, zc: floor + ceilH, xy: inside }); lookLines(!inside);
+  function lookFrom(x, y, z, az, what, hostId, floor = z - 1.5, inside = null, ceilH = 2.4, room = null) { // ceilH：天井の高さ（床から）。室内から眺めるときは天井の板を描く // floor：立つ床の高さ（対象地点の地面から）。inside：室内から眺めるときの、その階の外周（その建物の窓を抜き、壁を白く、床を描く）
+    C.V?.setInside?.(inside ? hostId : null, inside && { z: floor, zc: floor + ceilH, xy: inside, room }); lookLines(!inside); // room：全部の階の床・天井（吹き抜けの穴つき）
     if (!lookSaved) lookSaved = { center: map.getCenter(), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing(), elevation: map.getCenterElevation?.() ?? 0, was2D: !S.view3d }; // 続けて別の場所から眺めても、最初の視点に戻る
     const o = lookOut(x, y, z, az, hostId);
     LK = { x: o.x, y: o.y, z, az, p: 90, az0: az, what, floor, ceil: ceilH, in: inside ? hostId : null }; S.looking = true; C.V?.setPeek?.(null); sunPatches(C.lastSun); // 眺めている間は、夜の時刻も昼へ戻さない
@@ -4135,7 +4152,7 @@ export function initFeatures(C) {
     // 天井の高さ：階の高さ−天井のふところ0.4m（分からなければ2.4m。屋根より上にはしない）。床からの高さのスライダーの上限と、天井の板の高さに使う
     const st = flAt(b, floorIdxOf(b, rel) + 1) - floor, room = b.top - b.base - floor - 0.1;
     let ceilH = st > 2.4 && st < 4.5 ? Math.round((st - 0.4) * 20) / 20 : 2.4; if (room > 1.8 && room < ceilH) ceilH = Math.round(room * 20) / 20;
-    lookFrom(g.x - Math.sin(a) * (0.3 + IN), g.y - Math.cos(a) * (0.3 + IN), z, g.normalAz, winLabel(w) + '（室内）', b.id, z - 1.5, ringAt(b, w.h), ceilH);
+    lookFrom(g.x - Math.sin(a) * (0.3 + IN), g.y - Math.cos(a) * (0.3 + IN), z, g.normalAz, winLabel(w) + '（室内）', b.id, z - 1.5, ringAt(b, w.h), ceilH, roomLevels(b));
   }
   /** 窓の名前の下に、今の付属部材（昼・夜の内側、外側）を出す。一括のあとに窓ごとに変えた項目は色付き（紫＝内側、緑＝外側）。
    *  card を省くと画面の窓のカードを探して付け直す */
@@ -4425,7 +4442,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=398`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=399`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -4605,7 +4622,9 @@ export function initFeatures(C) {
     const gCeil = gs.reduce((t, G) => t + G.area, 0), gVol = gs.reduce((t, G) => t + G.area * Math.min(G.h, roomH1), 0); // 気積から除くのは、1階の部屋の高さまで
     const walls = Math.max(0, wall + (roofIns ? gable : 0) - gOut - baseA);
     floor = Math.max(0, floor - gCeil);
-    return { lv, wallAll: wall, baseA, base1, gableA: gable, sloped, roofTopA: roofTop, walls, top, lowerRoof, floor, ovh, gWall, gCeil, gOut, total: walls + top + lowerRoof + floor + ovh + gWall + gCeil, vol: Math.max(1, vol + (roofIns ? attic : 0) - gVol), roofIns, hasRoof: sloped != null, fa: Math.max(1, fa - gCeil), fa1: Math.max(0, fa1 - gCeil) };
+    // 吹き抜け：上の階の床の厚み（天井のふところ）の分だけ、暖める空気が増える。床面積は、国の計算方法（建築研究所「吹抜け等の仮想床面積の計算方法について」）に合わせて、仮想の床があるものとして今のまま数える
+    const voidA = voidAreaOf(b), voidVol = voidA * CEIL_GAP; vol += voidVol;
+    return { voidA, voidVol, lv, wallAll: wall, baseA, base1, gableA: gable, sloped, roofTopA: roofTop, walls, top, lowerRoof, floor, ovh, gWall, gCeil, gOut, total: walls + top + lowerRoof + floor + ovh + gWall + gCeil, vol: Math.max(1, vol + (roofIns ? attic : 0) - gVol), roofIns, hasRoof: sloped != null, fa: Math.max(1, fa - gCeil), fa1: Math.max(0, fa1 - gCeil) };
   }
   /** 「選択した建物」の欄に出す各階の床面積と外皮面積（冷暖房負荷の計算と同じ面積） */
   async function envInfo(b) {
@@ -4790,6 +4809,7 @@ export function initFeatures(C) {
       };
       const LS = lossOf(null);
       envLine.textContent = `外皮面積 ${env.total.toFixed(1)}㎡（壁${env.roofIns ? '・妻壁' : ''} ${env.walls.toFixed(1)}〔うち窓 ${(aWin - aInW).toFixed(1)}${cfg.winAOv ? '（手入力）' : ''}・ドア ${(aDoor - aInD).toFixed(1)}〕・${env.roofIns ? '屋根（勾配）' : '天井'} ${env.top.toFixed(1)}・下の階の屋上の天井 ${env.lowerRoof.toFixed(1)}・床 ${env.floor.toFixed(1)}${env.ovh > 0.05 ? `・張り出した床（ポーチの上など） ${env.ovh.toFixed(1)}` : ''}${env.gCeil ? `・${garKinds(b)}との間の壁 ${env.gWall.toFixed(1)}${aIn > 0.05 ? `〔うち窓 ${aInW.toFixed(1)}・ドア ${aInD.toFixed(1)}〕` : ''}・${garKinds(b)}の上の床 ${env.gCeil.toFixed(1)}` : ''}）→ 計算したUA値 ${LS.ua.toFixed(2)}${LS.fit ? `（${GRADE_SPEC[cfg.spec].name}の基準 ${GRADE_SPEC[cfg.spec].ua} に合わせて調整）` : ''}／気積 ${V.toFixed(0)}㎥${env.roofIns ? '（小屋裏を含む）' : ''} → 換気 ${Q.toFixed(0)}㎥/h${env.baseA > 0.05 ? `。壁は1階の床から上（基礎の立ち上がり ${env.base1.toFixed(2)}m・${env.baseA.toFixed(1)}㎡は除く）` : ''}${!env.hasRoof && cfg.ins === 'roof' ? '（この建物は屋根の形がないので平らな天井で計算）' : ''}`;
+      if (env.voidA > 0) envLine.textContent += `　吹き抜け ${env.voidA.toFixed(1)}㎡：気積に${env.voidVol.toFixed(1)}㎥を加算（床面積は仮想の床があるものとして数える。上下の温度差は計算に入らない）`;
       const xiH = xSat(season.tH, cfg.rhH), xiC = xSat(season.tC, cfg.rhC);
       // 窓の日射は先に1時間ごとに出しておく
       // gl を渡すと、ガラスを選んでいない窓はそのガラスで計算（等級の比較表用。等級4以下は一般複層、等級5・6はLow-E複層・日射遮蔽型）
@@ -6080,16 +6100,19 @@ export function initFeatures(C) {
   function peekUpdate() {
     if (!C.V?.setPeek) return;
     if (!LK?.nbr) { C.V.setPeek(null); return; }
-    const g0 = S.groundZ ?? 0;
-    C.V.setPeek(nbrGoals().map((b) => {
-      const H = b.top - b.base, floors = [];
-      for (let k = 0; k < 12; k++) { // 床：階の高さ。天井：次の階の床−天井のふところ0.4m（屋根より上にはしない）
-        const f = flAt(b, k); if (!(f + 1.8 <= H)) break;
-        const c = Math.min(flAt(b, k + 1) - 0.4, H - 0.15), ring = ringAt(b, f + 1.0);
-        if (ring?.length >= 3 && c - f > 1.5) floors.push({ z0: b.base - g0 + f, z1: b.base - g0 + c, xy: ring });
-      }
-      return { id: b.id, floors };
-    }));
+    C.V.setPeek(nbrGoals().map((b) => ({ id: b.id, ...roomLevels(b) })));
+  }
+  /** 建物の各階の室内の形：floors [{ z0（床）, z1（天井）。対象地点の地面から, xy（その階の外周）, fh（床にあいた吹き抜けの外周）, ch（天井にあいた吹き抜けの外周） }]、rims [{ xy, z0, z1 }]（吹き抜けのふちの立ち上がり） */
+  function roomLevels(b) {
+    const g0 = S.groundZ ?? 0, H = b.top - b.base, floors = [], rims = [], vr = new Map(), V = (k) => { if (!vr.has(k)) vr.set(k, voidRings(b, k)); return vr.get(k); };
+    for (let k = 0; k < 12; k++) { // 床：階の高さ。天井：次の階の床−天井のふところ0.4m（屋根より上にはしない）
+      const f = flAt(b, k); if (!(f + 1.8 <= H)) break;
+      const c = Math.min(flAt(b, k + 1) - 0.4, H - 0.15), ring = ringAt(b, f + 1.0);
+      if (!(ring?.length >= 3) || !(c - f > 1.5)) continue;
+      floors.push({ k, z0: b.base - g0 + f, z1: b.base - g0 + c, xy: ring, fh: k > 0 ? V(k) : [], ch: V(k + 1) });
+      for (const xy of V(k + 1)) rims.push({ xy, z0: b.base - g0 + c, z1: b.base - g0 + flAt(b, k + 1) + 0.02 }); // 天井から上の階の床まで
+    }
+    return { floors, rims };
   }
   const nbrWhat = (v, a) => `${v.name}${a ? `（${nbrGoalName(a.t)}まで約${a.d.toFixed(1)}m）` : ''}`;
   /** 眺めている途中で窓の位置を直したとき：向きはそのままで、目の位置だけ移す */
@@ -6233,6 +6256,66 @@ export function initFeatures(C) {
   }
   $('nbrAdd')?.addEventListener('click', nbrAdd);
 
+  // ---------- 吹き抜け（計画建物）：上の階の床がない範囲を、地図に描いて指定する ----------
+  // 保存：計画建物の項目に voids: [{ ring（[経度,緯度]の外周）, fl（床をなくす階。0始まり＝1なら2階の床） }]。
+  // 使うところ：室内から眺める・周辺の建物から眺めるときの床と天井の穴、日だまり（吹き抜けを通って下の階へ）、冷暖房負荷の気積。
+  // この機能をやめるときは、この区画と「void」「吹き抜け」の付く行（index.html の voidBox、view3d.js の holes・rims）を消す。
+  const okVoid = (v) => v && typeof v === 'object' && Number.isInteger(v.fl) && v.fl >= 1 && v.fl <= 11 && Array.isArray(v.ring) && v.ring.length >= 3 && v.ring.length <= 60 && v.ring.every((q) => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1]));
+  const voidsOf = (b) => (Array.isArray(b?.userItem?.voids) ? b.userItem.voids.filter(okVoid) : []);
+  /** 階の数（計画建物）：階ごとの形があればその数。なければ入力した階数（高さ3mごとに1階） */
+  const voidFloorsN = (b) => { const a = b.userItem; return Math.min(12, Math.max(1, a?.levels?.length || Math.round(a?.floors || (b.top - b.base) / 3) || 1)); };
+  /** 外周 ring の上で、点 c にいちばん近い点 */
+  function nearestOnRing(ring, c) {
+    let best = null, bd = Infinity;
+    for (let i = 0, n = ring.length; i < n; i++) {
+      const p = ring[i], q = ring[(i + 1) % n], ex = q[0] - p[0], ey = q[1] - p[1], L2 = ex * ex + ey * ey;
+      const t = L2 ? Math.max(0, Math.min(1, ((c[0] - p[0]) * ex + (c[1] - p[1]) * ey) / L2)) : 0, x = p[0] + ex * t, y = p[1] + ey * t, d = Math.hypot(c[0] - x, c[1] - y);
+      if (d < bd) { bd = d; best = [x, y]; }
+    }
+    return best || c;
+  }
+  /** 階 fl（0始まり）の床にあいている吹き抜けの外周（平面座標）。その階の外周からはみ出した角は外周の上へ戻し、全体を2cm内側へ寄せる（床の板に穴をあけるとき、ふちが重ならないように） */
+  function voidRings(b, fl) {
+    const vs = voidsOf(b).filter((v) => v.fl === fl); if (!vs.length || !S.proj) return [];
+    const ring = ringAt(b, flAt(b, fl) + 1.0), out = []; if (!(ring?.length >= 3)) return [];
+    for (const v of vs) {
+      let xy = v.ring.map((q) => S.proj.toXY(q[0], q[1])).map(([x, y]) => (pointInRing(x, y, ring) ? [x, y] : nearestOnRing(ring, [x, y])));
+      const cx = xy.reduce((t, q) => t + q[0], 0) / xy.length, cy = xy.reduce((t, q) => t + q[1], 0) / xy.length;
+      xy = xy.map(([x, y]) => { const dd = Math.hypot(x - cx, y - cy) || 1, kk = Math.max(0, (dd - 0.02) / dd); return [cx + (x - cx) * kk, cy + (y - cy) * kk]; });
+      if (ringArea(xy) > 0.2) out.push(xy);
+    }
+    return out;
+  }
+  /** 吹き抜けの面積の合計（㎡） */
+  function voidAreaOf(b) { let t = 0; try { for (const fl of new Set(voidsOf(b).map((v) => v.fl))) for (const r of voidRings(b, fl)) t += ringArea(r); } catch (e) { console.warn(e); } return t; }
+  /** 「選択した建物」の欄：吹き抜けの一覧と、描くボタン */
+  function renderVoids(b) {
+    const box = $('voidBox'); if (!box) return;
+    const a = b?.userItem, n = a && b.kind === 'plan' ? voidFloorsN(b) : 0;
+    box.hidden = !(n >= 2);
+    if (box.hidden) return;
+    const sel = $('voidFloor'), prev = sel.value; sel.replaceChildren();
+    for (let i = 1; i < n; i++) { const o = el('option', null, `${i}階から${i + 1}階（${i + 1}階の床をなくす）`); o.value = String(i); sel.append(o); }
+    if ([...sel.options].some((o) => o.value === prev)) sel.value = prev;
+    const ul = $('voidList'); ul.replaceChildren();
+    (a.voids || []).forEach((v, i) => {
+      if (!okVoid(v)) return;
+      const xy = v.ring.map((q) => S.proj.toXY(q[0], q[1])), mr = minRect(xy), li = el('li');
+      li.append(el('b', null, `${v.fl}階から${v.fl + 1}階`), el('span', 'lv-info', ` 約${mr.w.toFixed(2)}m×${mr.d.toFixed(2)}m・約${ringArea(xy).toFixed(1)}㎡ `));
+      const del = el('button', 'mini', '削除'); del.type = 'button';
+      del.addEventListener('click', () => { a.voids.splice(i, 1); if (!a.voids.length) delete a.voids; persist(b); C.applyHeights(); C.refreshAll(); C.selectBuilding(b.id); });
+      li.append(del); ul.append(li);
+    });
+  }
+  $('voidDraw')?.addEventListener('click', () => {
+    const b = S.selected; if (!b?.userItem || b.kind !== 'plan') return;
+    const fl = Number($('voidFloor').value); if (!(fl >= 1 && fl < voidFloorsN(b))) { toast('吹き抜けにする階を選んでください'); return; }
+    if ((b.userItem.voids || []).length >= 10) { toast('吹き抜けは1つの建物に10か所までです'); return; }
+    const rings = (b.levelParts || [{ xy: b.xy }]).map((p) => p.xy.map(([x, y]) => S.proj.toLL(x, y))); // 各階の外周の角・線に合わせられるように
+    for (const v of voidsOf(b)) rings.push(v.ring); // ほかの吹き抜けにも合わせられる（上下の階で同じ範囲を描くとき）
+    startDraw('void', b.id, null, { li: fl, ref: rings });
+  });
+
   // ---------- 室内の日だまり：窓を通った日差しが、室内の床・壁のどこに当たるかを描く ----------
   // 室内から眺めているとき（その建物）と、周辺の建物から眺めているとき（見られる側の建物）だけ計算する。
   // 窓を縦6×横6のマスに分け、日が届くマス（今の日影計算と同じ判定）を、太陽の向きに沿って床・壁へ映す。間仕切り壁・家具は考えない。
@@ -6241,7 +6324,7 @@ export function initFeatures(C) {
     if (!C.V?.setSunPatches) return;
     const ids = !LK ? [] : LK.nbr ? nbrGoals().map((b) => b.id) : LK.in ? [LK.in] : [];
     if (!ids.length || !sun || !(sun.altitude > 0.5)) { C.V.setSunPatches(null); return; }
-    const g0 = S.groundZ ?? 0, out = [];
+    const g0 = S.groundZ ?? 0, out = [], vrc = new Map(), VR = (b, k) => { const key = `${b.id}|${k}`; if (!vrc.has(key)) vrc.set(key, voidRings(b, k)); return vrc.get(key); };
     for (const bid of ids) {
       const b = S.byId.get(bid); if (!b || b.deleted) continue;
       for (const w of S.windows[bid] || []) {
@@ -6253,9 +6336,17 @@ export function initFeatures(C) {
           for (let i = 0; i < PATCH_N; i++) for (let j = 0; j < PATCH_N; j++) { const u = (i + 0.5) / PATCH_N - 0.5, v = (j + 0.5) / PATCH_N - 0.5; pts.push({ x: g.x + tx * u * d.w, y: g.y + ty * u * d.w, z: g.z + v * d.h }); }
           winLight(g, pts, sun, cells); if (!cells.some(Boolean)) continue;
           const f = flAt(b, floorIdxOf(b, w.h)), ring = ringAt(b, f + 1.0), z0 = b.base + f; if (!(ring?.length >= 3)) continue;
+          const k0 = floorIdxOf(b, w.h);
           pts.forEach((p, k) => {
             if (!cells[k]) return;
-            const sp = sunPatch({ x: p.x - nx * 0.3, y: p.y - ny * 0.3, z: p.z, hw: d.w / PATCH_N / 2, hh: d.h / PATCH_N / 2, normalAz: g.normalAz }, sun, ring, z0); // 判定点は壁の0.3m外なので、壁面へ戻す
+            const cell = { x: p.x - nx * 0.3, y: p.y - ny * 0.3, z: p.z, hw: d.w / PATCH_N / 2, hh: d.h / PATCH_N / 2, normalAz: g.normalAz }; // 判定点は壁の0.3m外なので、壁面へ戻す
+            let sp = sunPatch(cell, sun, ring, z0);
+            // 吹き抜け：床に当たる位置が吹き抜けの中なら、下の階の床まで進める（その前に壁に当たれば壁に描く）
+            for (let kk = k0; sp && sp.on === 'floor' && kk > 0; kk--) {
+              const cx = sp.pts.reduce((t, q) => t + q[0], 0) / 4, cy = sp.pts.reduce((t, q) => t + q[1], 0) / 4;
+              if (!VR(b, kk).some((r) => pointInRing(cx, cy, r))) break;
+              const fz = flAt(b, kk - 1); sp = sunPatch(cell, sun, ringAt(b, fz + 1.0), b.base + fz);
+            }
             if (sp) out.push({ floor: sp.on === 'floor', pts: sp.pts.map(([x, y, z]) => [x, y, z - g0]) });
           });
         } catch (e) { console.warn(e); }

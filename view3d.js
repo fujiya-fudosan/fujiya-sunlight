@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ, seenFromInside, ringDistance } from './shadow.js?v=398';
-import { sunLight } from './sun.js?v=398';
+import { roofFacets, planeZ, seenFromInside, ringDistance } from './shadow.js?v=399';
+import { sunLight } from './sun.js?v=399';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -241,19 +241,31 @@ export function createView3D(C) {
   const inUnmask = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false, side: THREE.DoubleSide, stencilWrite: true, stencilRef: 0, stencilFuncMask: 0x80, stencilWriteMask: 0x80, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp, stencilZFail: THREE.ReplaceStencilOp });
   const inFloorMat = new THREE.MeshBasicMaterial({ color: 0x8f5f36, side: THREE.DoubleSide }); // 床：茶色（周辺の建物から見るときと同じ色）
   const inCeilMat = new THREE.MeshBasicMaterial({ color: 0xf4f2ed, side: THREE.DoubleSide }); // 天井：壁より少し明るい白
+  const inRimMat = new THREE.MeshBasicMaterial({ color: 0xdedcd6, side: THREE.DoubleSide }); // 吹き抜けのふち（天井から上の階の床までの立ち上がり）
+  /** 外周 xy の形の水平な板（holes：あける穴の外周の並び）を、高さ z に作る */
+  function plateGeo(xy, holes, z) {
+    const sh = new THREE.Shape(xy.map(([x, y]) => new THREE.Vector2(x, y)));
+    for (const h of holes || []) if (h?.length >= 3) sh.holes.push(new THREE.Path(h.map(([x, y]) => new THREE.Vector2(x, y))));
+    const g = new THREE.ShapeGeometry(sh); g.translate(0, 0, z); return g;
+  }
+  /** 外周 r.xy に沿った、高さ r.z0〜r.z1 の立ち上がり（壁） */
+  function rimGeo(r) {
+    const pos = [], n = r.xy.length; if (!(n >= 3) || !(r.z1 > r.z0)) return null;
+    for (let i = 0; i < n; i++) { const p = r.xy[i], q = r.xy[(i + 1) % n]; pos.push(p[0], p[1], r.z0, q[0], q[1], r.z0, q[0], q[1], r.z1, p[0], p[1], r.z0, q[0], q[1], r.z1, p[0], p[1], r.z1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); return g;
+  }
   let stOk = null;
   const stencilOk = () => { if (stOk == null && renderer) stOk = !!renderer.getContext().getContextAttributes()?.stencil; return !!stOk; };
   /** 室内から眺める建物を決める（null で終える）。その建物の窓を抜いて、外が見えるように描く */
   function setInside(id, floor) { // floor：{ z（床の高さ。対象地点の地面から）, zc（天井の高さ。省くと天井なし）, xy（その階の外周） }
     inRing = id && floor?.xy?.length >= 3 ? floor.xy : null; // 壁に穴をあける窓の判定に使う（その階の外周）
     if (inFloor) { for (const o of inFloor.children) o.geometry.dispose(); inFloor.clear(); }
-    if (id && floor?.xy?.length >= 3 && inFloor) { // 床：その階の外周の形の板（木の床の色。光の計算はしない）
-      const g = new THREE.ShapeGeometry(new THREE.Shape(floor.xy.map(([x, y]) => new THREE.Vector2(x, y)))); g.translate(0, 0, floor.z + 0.02);
-      inFloor.add(new THREE.Mesh(g, inFloorMat));
-      if (Number.isFinite(floor.zc) && floor.zc > floor.z + 1) { // 天井：上の階や屋根の裏まで見通せないように、その階の外周の形の板を天井の高さに描く
-        const c = new THREE.ShapeGeometry(new THREE.Shape(floor.xy.map(([x, y]) => new THREE.Vector2(x, y)))); c.translate(0, 0, floor.zc);
-        inFloor.add(new THREE.Mesh(c, inCeilMat));
-      }
+    if (id && floor?.room?.floors?.length && inFloor) { // 全部の階の床と天井（吹き抜けの穴つき）と、吹き抜けのふちの立ち上がり。今いる階から見えるのは、吹き抜けの穴ごしだけ
+      for (const f of floor.room.floors) { inFloor.add(new THREE.Mesh(plateGeo(f.xy, f.fh, f.z0 + 0.02), inFloorMat)); inFloor.add(new THREE.Mesh(plateGeo(f.xy, f.ch, f.z1), inCeilMat)); }
+      for (const r of floor.room.rims || []) { const g = rimGeo(r); if (g) inFloor.add(new THREE.Mesh(g, inRimMat)); }
+    } else if (id && floor?.xy?.length >= 3 && inFloor) { // 床：その階の外周の形の板（木の床の色。光の計算はしない）
+      inFloor.add(new THREE.Mesh(plateGeo(floor.xy, null, floor.z + 0.02), inFloorMat));
+      if (Number.isFinite(floor.zc) && floor.zc > floor.z + 1) inFloor.add(new THREE.Mesh(plateGeo(floor.xy, null, floor.zc), inCeilMat)); // 天井：上の階や屋根の裏まで見通せないように
     }
     if (inId !== (id || null)) { inId = id || null; update(); setWindows(lastWins); } else map.triggerRepaint();
   }
@@ -525,9 +537,9 @@ export function createView3D(C) {
   // ---------- 外から室内を見る（周辺の建物からプランの家を眺めるとき）：窓をくり抜いて、その階全体の室内を描く ----------
   // 間仕切り壁のデータはないので、階ごとに1つの広い部屋として描く（床は茶色、天井と壁は白っぽい色。光の計算はしない）
   const peekFloor = garShade(0x8f5f36), peekCeil = garShade(0xe9e6df), peekWallA = garShade(0xf3f0ea), peekWallB = garShade(0xd9d5cc);
-  /** list：[{ id（建物）, floors: [{ z0（床）, z1（天井）。どちらも対象地点の地面から, xy（その階の外周） }] }]。null・空でやめる */
+  /** list：[{ id（建物）, floors: [{ z0（床）, z1（天井）。どちらも対象地点の地面から, xy（その階の外周）, fh・ch（床・天井にあける吹き抜けの穴） }], rims（吹き抜けのふち） }]。null・空でやめる */
   function setPeek(list) {
-    peek = new Map((list || []).filter((o) => o?.id && o.floors?.length).map((o) => [o.id, o.floors]));
+    peek = new Map((list || []).filter((o) => o?.id && o.floors?.length).map((o) => [o.id, { floors: o.floors, rims: o.rims || [] }]));
     buildPeek(); setWindows(lastWins); setSunPatches(lastPatches); // 日だまりの描き方（窓の穴の中だけ・室内）も合わせる
   }
   function buildPeek() {
@@ -535,7 +547,8 @@ export function createView3D(C) {
     for (const o of peekGroup.children) o.geometry.dispose();
     peekGroup.clear();
     const add = (g, mat) => { const m = new THREE.Mesh(g, mat); m.renderOrder = 22; m.frustumCulled = false; peekGroup.add(m); };
-    for (const floors of peek.values()) for (const f of floors) {
+    for (const pk of peek.values()) for (const r of pk.rims) { const g = rimGeo(r); if (g) add(g, peekWallB); } // 吹き抜けのふち
+    for (const pk of peek.values()) for (const f of pk.floors) {
       const xy = f.xy, n = xy.length; if (!(n >= 3) || !(f.z1 - f.z0 > 0.5)) continue;
       const z0 = f.z0 + 0.02, z1 = f.z1, A = [], B = [];
       let area = 0; for (let i = 0; i < n; i++) { const p = xy[i], q = xy[(i + 1) % n]; area += p[0] * q[1] - q[0] * p[1]; }
@@ -547,9 +560,7 @@ export function createView3D(C) {
         (Math.abs(ex) >= Math.abs(ey) ? A : B).push(p[0], p[1], z0, q[0], q[1], z0, q[0], q[1], z1, p[0], p[1], z0, q[0], q[1], z1, p[0], p[1], z1);
       }
       for (const [pos, mat] of [[A, peekWallA], [B, peekWallB]]) if (pos.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); add(g, mat); }
-      const shape = new THREE.Shape(xy.map(([x, y]) => new THREE.Vector2(x, y)));
-      const flat = (z) => { const g = new THREE.ShapeGeometry(shape); g.translate(0, 0, z); return g; };
-      add(flat(z1), peekCeil); add(flat(z0), peekFloor);
+      add(plateGeo(xy, f.ch, z1), peekCeil); add(plateGeo(xy, f.fh, z0), peekFloor); // 吹き抜けの範囲は穴をあける
     }
     if (enabled) map.triggerRepaint();
   }
