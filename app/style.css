@@ -673,3 +673,4 @@ body.look-docked #panel > :not(#lookBar) { display: none !important; }
 .look-bar.docked .look-part-del { width: 100%; }
 #partList .part-name { text-align: left; }
 #partList li.part-on .part-name { border-color: #1e7bd6; background: #e8f1fb; color: #134f8a; font-weight: 600; }
+body.look-docked .toast { bottom: 92px; } /* 眺めている間は、景色の上の帯に重ならないように */

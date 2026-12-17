@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=405';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=405';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=405';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=406';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=406';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=406';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -3407,7 +3407,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=405`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=406`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3420,7 +3420,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=405`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=406`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -4048,6 +4048,15 @@ export function initFeatures(C) {
     chip.hidden = !on;
   }
   $('lookChipBack').addEventListener('click', () => lookEnd(true));
+  /** 左の操作盤を描き直す（パソコンで操作盤が白いまま出てこないとき用）。full：いったん隠して出し直す（ボタンから）。false：描く層だけ作り直す（マウスを乗せたとき。入力中の操作は切らない） */
+  function panelRepaint(full) {
+    const p = $('panel'), bar = $('lookBar'); if (!p) return;
+    if (full) { const st = p.scrollTop; p.style.display = 'none'; void p.offsetHeight; p.style.display = ''; p.scrollTop = st; lookDock(); }
+    for (const e of [p, bar]) if (e) { e.style.transform = 'translateZ(0)'; void e.offsetHeight; }
+    requestAnimationFrame(() => requestAnimationFrame(() => { for (const e of [p, bar]) if (e) e.style.transform = ''; }));
+  }
+  $('lookChipRedraw')?.addEventListener('click', () => { panelRepaint(true); toast('操作盤を出し直しました'); });
+  { let t0 = 0; $('panel').addEventListener('pointerenter', () => { if (!LK || !document.body.classList.contains('look-docked') || lookBarBusy) return; const t = performance.now(); if (t - t0 < 800) return; t0 = t; panelRepaint(false); }); } // 操作盤にマウスを乗せたら描き直す
   for (const ev of ['mousedown', 'wheel', 'dblclick']) $('lookChip').addEventListener(ev, (e) => e.stopPropagation());
   function lookFoldTxt() { const f = $('lookBar').classList.contains('folded'); const b = $('lookFold'); if (b) { const sp = matchMedia('(max-width: 600px)').matches; b.textContent = f ? '▼ 操作' : sp ? '▲' : '▲ たたむ'; b.title = f ? '操作ボタンを出す' : '操作ボタンをしまう'; } }
   /** 小窓の位置：スマホは下から出る欄の上に出す */
@@ -4500,7 +4509,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=405`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=406`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
