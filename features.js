@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=407';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=407';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=407';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=408';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=408';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=408';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -3407,7 +3407,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=407`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=408`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3420,7 +3420,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=407`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=408`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -4039,13 +4039,17 @@ export function initFeatures(C) {
   function lookDock() {
     const bar = $('lookBar'), chip = $('lookChip'), wrap = $('mapWrap');
     const on = !!LK && !bar.hidden && matchMedia('(min-width: 900px)').matches && !matchMedia('(orientation: landscape) and (max-height: 500px)').matches; // 横向きの大きなスマホは今までどおり（左に操作盤・右に景色）
-    // 操作盤は左の操作パネルの中ではなく、別の部品として同じ場所（画面の左端）に出す。左の操作パネルは隠す
+    // 操作盤は景色の左端に重ねる（景色の上に置いたものは、どのパソコンでも描ける）。左の操作パネルは隠す
     if (bar.parentElement !== wrap) chip.before(bar);
     if (on) { if (!bar.classList.contains('docked')) { bar.classList.add('docked'); bar.classList.remove('folded'); bar.style.bottom = ''; bar.scrollTop = 0; } if (bar.style.display) bar.style.display = ''; }
     else bar.classList.remove('docked');
     const was = document.body.classList.contains('look-docked');
     document.body.classList.toggle('look-docked', on);
-    if (was !== on) setTimeout(() => map.resize(), 0); // 左のパネルを隠した・戻した分、地図の大きさを合わせる
+    if (was !== on) setTimeout(() => { // 左のパネルを隠した・戻した分、地図の大きさを合わせ、景色の中心を操作盤の右側の真ん中にする
+      map.resize();
+      try { map.setPadding({ top: 0, bottom: 0, right: 0, left: on ? bar.offsetWidth : 0 }); } catch (e) { console.warn(e); }
+      if (LK) lookApply();
+    }, 0);
     chip.hidden = !on;
   }
   $('lookChipBack').addEventListener('click', () => lookEnd(true));
@@ -4510,7 +4514,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=407`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=408`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
