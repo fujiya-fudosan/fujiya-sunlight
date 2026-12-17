@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=409';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=409';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=409';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=410';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=410';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=410';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -3407,7 +3407,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=409`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=410`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3420,7 +3420,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=409`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=410`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -4116,9 +4116,25 @@ export function initFeatures(C) {
   function lookLines(on) { for (const id of ['bldg-line', 'bldg-line-est', 'bldg-sel', 'bldg-plan', 'bldg-target']) try { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'); } catch (e) { console.warn(e); } }
   /** 眺めている間は、地図の描画の細かさを1倍に下げて軽くする（目の高さでは近くの壁が画面いっぱいになり、影の計算が重くなるため）。on=false で元に戻す */
   let lookPR = null;
+  /**
+   * グラフィック機能が控えめなパソコン（Intel の HD・UHD Graphics など）か。眺めている間の3Dを軽くして、操作盤を描く余力を残すために使う。
+   * URL に ?lite=1 で必ず軽く、?lite=0 で軽くしない
+   */
+  let weakGpuV = null;
+  function weakGPU() {
+    if (weakGpuV != null) return weakGpuV;
+    const q = new URLSearchParams(location.search).get('lite'); if (q === '1' || q === '0') return (weakGpuV = q === '1');
+    try {
+      const cv = map.getCanvas(), gl = cv.getContext('webgl2') || cv.getContext('webgl'), ext = gl?.getExtension('WEBGL_debug_renderer_info'), r = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
+      weakGpuV = (/Intel/i.test(r) && /(HD|UHD) Graphics/i.test(r) && !/Iris/i.test(r)) || /SwiftShader|llvmpipe|Basic Render/i.test(r);
+    } catch (e) { weakGpuV = false; }
+    return weakGpuV;
+  }
   function lookLight(on) {
     try {
-      if (on && lookPR == null && (window.devicePixelRatio || 1) > 1.05 && map.setPixelRatio) { lookPR = map.getPixelRatio?.() ?? window.devicePixelRatio; map.setPixelRatio(1); }
+      const lite = on && weakGPU(); C.V?.setLookLite?.(lite); // 影の画像も一段小さく
+      if (on && lookPR == null && lite && map.setPixelRatio) { lookPR = map.getPixelRatio?.() ?? window.devicePixelRatio; map.setPixelRatio(0.75); } // 景色の細かさを下げる（描く量はおよそ半分）
+      else if (on && lookPR == null && (window.devicePixelRatio || 1) > 1.05 && map.setPixelRatio) { lookPR = map.getPixelRatio?.() ?? window.devicePixelRatio; map.setPixelRatio(1); }
       else if (!on && lookPR != null) { map.setPixelRatio(lookPR); lookPR = null; }
     } catch (e) { console.warn(e); lookPR = null; }
   }
@@ -4514,7 +4530,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=409`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=410`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -6563,7 +6579,14 @@ export function initFeatures(C) {
     C.V.setSky({ eye: [LK.x, LK.y, LK.z], sun, path: skyPath, showPath: skyPathOn, key });
   }
   /** 操作盤の日付・時刻の欄を、今の日時に合わせる */
+  // 控えめなグラフィック機能のパソコンでは、再生中に操作盤の時刻・スライダーを書き換えるのを0.5秒に1回に間引く（操作盤を描き直す量を減らす）
+  let ltsAt = 0, ltsT = 0;
   function lookTimeSync() {
+    if (C.animOn && weakGPU()) {
+      const t = performance.now();
+      if (t - ltsAt < 500) { if (!ltsT) ltsT = setTimeout(() => { ltsT = 0; if (LK) lookTimeSync(); }, 500 - (t - ltsAt)); return; }
+      ltsAt = t;
+    }
     const d = $('lookDate'); if (!d) return;
     const mm = Math.min(1439, Math.round(S.minutes));
     if (document.activeElement !== d) d.value = S.ymd;

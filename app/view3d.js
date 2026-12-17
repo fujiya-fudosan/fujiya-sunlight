@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ, seenFromInside, ringDistance } from './shadow.js?v=409';
-import { sunLight } from './sun.js?v=409';
+import { roofFacets, planeZ, seenFromInside, ringDistance } from './shadow.js?v=410';
+import { sunLight } from './sun.js?v=410';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -103,15 +103,17 @@ export function createView3D(C) {
 
   // 眺めている間の影：目のまわり300mを、1024の影の画像で描く（画面の部品の負担は標準の4分の1）。
   // 日当たりの時間・日だまりは別の計算（影の画像は使わない）なので、結果は変わらない
-  let lookShadow = null, userQ = 2048;
+  let lookShadow = null, userQ = 2048, lookCap = 1024;
+  /** 控えめなグラフィック機能のパソコン：眺めている間の影の画像を一段小さくする（512） */
+  function setLookLite(on) { const c = on ? 512 : 1024; if (c === lookCap) return; lookCap = c; if (lookShadow) applyQuality(Math.min(lookCap, userQ)); }
   function setLookShadow(eye) {
     const same = (!eye && !lookShadow) || (eye && lookShadow && Math.hypot(eye[0] - lookShadow.x, eye[1] - lookShadow.y) < 0.01);
     if (same) return; // 目の位置が変わらなければ何もしない（向きを変えるだけなら影は描き直さない）
     lookShadow = eye ? { x: eye[0], y: eye[1] } : null;
-    const q = lookShadow ? Math.min(1024, userQ) : userQ;
+    const q = lookShadow ? Math.min(lookCap, userQ) : userQ;
     if (q !== quality) applyQuality(q); else { shadowKey = ''; if (enabled) map.triggerRepaint(); }
   }
-  function setQuality(q) { userQ = q; applyQuality(lookShadow ? Math.min(1024, q) : q); }
+  function setQuality(q) { userQ = q; applyQuality(lookShadow ? Math.min(lookCap, q) : q); }
   function applyQuality(q) {
     quality = q;
     if (!sun) return;
@@ -673,7 +675,7 @@ export function createView3D(C) {
   }
 
   return {
-    setWindows, setWallHighlight, pickWindow, pickPart, setPartSel, pickBuilding, setGarages, setInside, setMarks, pickMark, setSky, setEye, setPeek, setSunPatches, setLookShadow,
+    setWindows, setWallHighlight, pickWindow, pickPart, setPartSel, pickBuilding, setGarages, setInside, setMarks, pickMark, setSky, setEye, setPeek, setSunPatches, setLookShadow, setLookLite,
     debugWin() { if (!lastMat || !lastWins.length) return null; const w = lastWins[0], cv = map.getCanvas(), v = new THREE.Vector3(w.x, w.y, w.z - (S.groundZ ?? 0)).applyMatrix4(lastMat); return [(v.x + 1) / 2 * cv.clientWidth, (1 - v.y) / 2 * cv.clientHeight, v.z]; },
     setEnabled(on) { enabled = on; if (on) update(); map.triggerRepaint(); },
     get enabled() { return enabled; },
