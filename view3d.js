@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ, roofZ, seenFromInside, ringDistance } from './shadow.js?v=423';
-import { sunLight } from './sun.js?v=423';
+import { roofFacets, planeZ, roofZ, seenFromInside, ringDistance } from './shadow.js?v=424';
+import { sunLight } from './sun.js?v=424';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -268,8 +268,7 @@ export function createView3D(C) {
   const inMask = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false, side: THREE.DoubleSide, stencilWrite: true, stencilRef: 0x80, stencilFuncMask: 0x80, stencilWriteMask: 0x80, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp, stencilZFail: THREE.ReplaceStencilOp });
   const inUnmask = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false, side: THREE.DoubleSide, stencilWrite: true, stencilRef: 0, stencilFuncMask: 0x80, stencilWriteMask: 0x80, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp, stencilZFail: THREE.ReplaceStencilOp });
   const inFloorMat = new THREE.MeshBasicMaterial({ color: 0x8f5f36, side: THREE.DoubleSide }); // 床：茶色（周辺の建物から見るときと同じ色）
-  const inCeilMat = new THREE.MeshBasicMaterial({ color: 0xf4f2ed, side: THREE.DoubleSide }); // 天井：壁より少し明るい白
-  const inVoidCeilMat = new THREE.MeshBasicMaterial({ color: 0xd8c29a, side: THREE.DoubleSide }); // 吹き抜けの真上の天井（明るい木の色。吹き抜けがあることが分かるように、ほかの天井と色を変える）
+  const inCeilMat = new THREE.MeshBasicMaterial({ color: 0xd8c29a, side: THREE.DoubleSide }); // 天井：明るい木の色（白い壁と見分けられるように）
   const inRimMat = new THREE.MeshBasicMaterial({ color: 0xdedcd6, side: THREE.DoubleSide }); // 吹き抜けのふち（天井から上の階の床までの立ち上がり）
   /** 外周 xy の形の水平な板（holes：あける穴の外周の並び）を、高さ z に作る */
   function plateGeo(xy, holes, z) {
@@ -278,24 +277,25 @@ export function createView3D(C) {
     const g = new THREE.ShapeGeometry(sh); g.translate(0, 0, z); return g;
   }
   /**
-   * 吹き抜けの真上の天井：外周 xy の範囲を細かい三角形に分け、平らな天井の高さ z と屋根の裏（少し下）の低いほうに合わせる。
+   * いちばん上の階の天井：外周 xy（holes：さらに上へ続く吹き抜けの穴）の範囲を細かい三角形に分け、平らな天井の高さ z と屋根の裏（少し下）の低いほうに合わせる。
    * 屋根の勾配で天井が下がる部分（勾配天井）にも色が付くようにする。b：その建物（屋根の形を調べる）
    */
-  function voidCeilGeo(xy, z, b) {
-    const g0 = S.groundZ ?? 0, rps = b?.roofPieces;
+  function slopeCeilGeo(xy, holes, z, b) {
+    const g0 = S.groundZ ?? 0, rps = b.roofPieces;
     const zAt = (x, y) => { // その場所の天井の高さ
       let top = null;
-      for (const rp of rps || []) if (inPoly(x, y, rp.xy)) { const t = b.base + roofZ(rp.planes || [], x, y, rp.h) - g0; if (top == null || t > top) top = t; }
+      for (const rp of rps) if (inPoly(x, y, rp.xy)) { const t = b.base + roofZ(rp.planes || [], x, y, rp.h) - g0; if (top == null || t > top) top = t; }
       return top == null ? z : Math.min(z, top - 0.04);
     };
-    const pts = xy.map(([x, y]) => new THREE.Vector2(x, y)), pos = [];
-    const put = (A, B, C, d) => { // 辺が25cmより長い三角形は4つに分ける
+    const V = (r) => r.map(([x, y]) => new THREE.Vector2(x, y));
+    const con = V(xy), hs = (holes || []).filter((h) => h?.length >= 3).map(V), pts = con.concat(...hs), pos = [];
+    const put = (A, B, C, d) => { // 辺が30cmより長い三角形は4つに分ける
       const L = Math.max(Math.hypot(A[0] - B[0], A[1] - B[1]), Math.hypot(B[0] - C[0], B[1] - C[1]), Math.hypot(C[0] - A[0], C[1] - A[1]));
-      if (!rps?.length || L <= 0.25 || d >= 7) { for (const p of [A, B, C]) pos.push(p[0], p[1], zAt(p[0], p[1])); return; }
+      if (L <= 0.3 || d >= 6) { for (const p of [A, B, C]) pos.push(p[0], p[1], zAt(p[0], p[1])); return; }
       const ab = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], bc = [(B[0] + C[0]) / 2, (B[1] + C[1]) / 2], ca = [(C[0] + A[0]) / 2, (C[1] + A[1]) / 2];
       put(A, ab, ca, d + 1); put(ab, B, bc, d + 1); put(ca, bc, C, d + 1); put(ab, bc, ca, d + 1);
     };
-    for (const [a, bb, c] of THREE.ShapeUtils.triangulateShape(pts, [])) put([pts[a].x, pts[a].y], [pts[bb].x, pts[bb].y], [pts[c].x, pts[c].y], 0);
+    for (const [a, bb, c] of THREE.ShapeUtils.triangulateShape(con, hs)) put([pts[a].x, pts[a].y], [pts[bb].x, pts[bb].y], [pts[c].x, pts[c].y], 0);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); return g;
   }
   /** 外周 r.xy に沿った、高さ r.z0〜r.z1 の立ち上がり（壁） */
@@ -360,9 +360,11 @@ export function createView3D(C) {
     if (inFloor) { for (const o of inFloor.children) o.geometry.dispose(); inFloor.clear(); }
     inParts = []; setPartSel(null);
     if (id && floor?.room?.floors?.length && inFloor) { // 全部の階の床と天井（吹き抜けの穴つき）と、吹き抜けのふちの立ち上がり。今いる階から見えるのは、吹き抜けの穴ごしだけ
-      for (const f of floor.room.floors) {
-        inFloor.add(new THREE.Mesh(plateGeo(f.xy, f.fh, f.z0 + 0.02), inFloorMat)); inFloor.add(new THREE.Mesh(plateGeo(f.xy, f.ch, f.z1), inCeilMat));
-        if (!(f.ch || []).length) for (const h of f.fh || []) if (h?.length >= 3) inFloor.add(new THREE.Mesh(voidCeilGeo(h, f.z1 - 0.01, S.byId?.get(id)), inVoidCeilMat)); // 吹き抜けの真上の天井（さらに上の階へ続く吹き抜けは、いちばん上の階の天井だけ）
+      const fls = floor.room.floors, hb = S.byId?.get(id);
+      for (const f of fls) {
+        inFloor.add(new THREE.Mesh(plateGeo(f.xy, f.fh, f.z0 + 0.02), inFloorMat));
+        // 天井：いちばん上の階は、屋根の勾配で下がっている部分（勾配天井）まで同じ色にする。ほかの階は平らな板
+        inFloor.add(new THREE.Mesh(f === fls[fls.length - 1] && hb?.roofPieces?.length ? slopeCeilGeo(f.xy, f.ch, f.z1, hb) : plateGeo(f.xy, f.ch, f.z1), inCeilMat));
         const [pa, pb] = partGeo(f.parts, f.z0 + 0.02, f.z1); if (pa) inFloor.add(new THREE.Mesh(pa, inPartA)); if (pb) inFloor.add(new THREE.Mesh(pb, inPartB)); // 間仕切り（床から天井まで）
         for (const s of f.parts || []) inParts.push({ i: s.i, p: s[0], q: s[1], z0: f.z0 + 0.02, z1: f.z1 }); // 押して選ぶ判定用
       }
