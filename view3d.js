@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ, roofZ, seenFromInside, ringDistance } from './shadow.js?v=424';
-import { sunLight } from './sun.js?v=424';
+import { roofFacets, planeZ, roofZ, seenFromInside, ringDistance } from './shadow.js?v=425';
+import { sunLight } from './sun.js?v=425';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -281,10 +281,13 @@ export function createView3D(C) {
    * 屋根の勾配で天井が下がる部分（勾配天井）にも色が付くようにする。b：その建物（屋根の形を調べる）
    */
   function slopeCeilGeo(xy, holes, z, b) {
-    const g0 = S.groundZ ?? 0, rps = b.roofPieces;
+    const g0 = S.groundZ ?? 0;
+    // この階の屋根だけを見る（下の階の箱は外す。壁ぎわの点が下の階の高さを拾うと、天井が垂れ下がって穴があいたように見える）
+    const tops = b.roofPieces.filter((rp) => b.base + rp.h - g0 > z - 0.5), rps = tops.length ? tops : b.roofPieces;
     const zAt = (x, y) => { // その場所の天井の高さ
       let top = null;
       for (const rp of rps) if (inPoly(x, y, rp.xy)) { const t = b.base + roofZ(rp.planes || [], x, y, rp.h) - g0; if (top == null || t > top) top = t; }
+      if (top == null) { let bd = Infinity; for (const rp of rps) { const d = ringDistance(rp.xy, [x, y]); if (d < bd) { bd = d; top = b.base + roofZ(rp.planes || [], x, y, rp.h) - g0; } } } // 外周の線の上の点：いちばん近い屋根の面で
       return top == null ? z : Math.min(z, top - 0.04);
     };
     const V = (r) => r.map(([x, y]) => new THREE.Vector2(x, y));
