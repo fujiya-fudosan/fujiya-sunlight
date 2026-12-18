@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=425';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=425';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=425';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=426';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=426';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=426';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1778,6 +1778,42 @@ export function initFeatures(C) {
   let shiftDown = false;
   window.addEventListener('keydown', (e) => { if (e.key === 'Shift') shiftDown = true; });
   window.addEventListener('keyup', (e) => { if (e.key === 'Shift') shiftDown = false; });
+  // Ctrl（⌘）を押しながら角・辺を引っぱる：直下の階の角・線にぴったり合わせる
+  let ctrlDown = false;
+  window.addEventListener('keydown', (e) => { if (e.key === 'Control' || e.key === 'Meta') ctrlDown = true; });
+  window.addEventListener('keyup', (e) => { if (e.key === 'Control' || e.key === 'Meta') ctrlDown = false; });
+  window.addEventListener('blur', () => { ctrlDown = false; });
+  /** 引っぱって合わせる相手の外周（XY）：階の形を直すときは直下の階（1階はすぐ上の階）。ほかは、クリックで合わせるときと同じ */
+  function dragSnapRings(dm) {
+    let rs = snapRingsBase(dm);
+    if (dm.kind === 'relevel') { const lv = S.byId.get(dm.bid)?.userItem?.levels || [], o = lv[dm.li > 0 ? dm.li - 1 : 1]; if (o?.ring) rs = [o.ring]; }
+    return rs.map((r) => r.map((q) => S.proj.toXY(...q)));
+  }
+  /** 引っぱっている角・辺（def）を、相手の外周の角（優先）・線に合わせた外周（XY）。画面の上で20px以内に相手がなければ null。ml：つまみの位置 */
+  function dragSnap(dm, def, xy0, ml) {
+    const rings = dragSnapRings(dm); if (!rings.length) return null;
+    const P = S.proj.toXY(ml.lng, ml.lat), sp = map.project(ml), q = map.unproject([sp.x + 20, sp.y]), Q = S.proj.toXY(q.lng, q.lat), tol = Math.hypot(Q[0] - P[0], Q[1] - P[1]);
+    const N = xy0.length, out = xy0.map((p) => p.slice());
+    const onLine = (p, a, b, clamp) => { const ux = b[0] - a[0], uy = b[1] - a[1], L2 = ux * ux + uy * uy; if (L2 < 1e-6) return null; let t = ((p[0] - a[0]) * ux + (p[1] - a[1]) * uy) / L2; if (clamp) t = Math.max(0, Math.min(1, t)); return [a[0] + ux * t, a[1] + uy * t]; };
+    if (def.k === 'v') { // 角：相手の角へ。なければ相手の線の上へ
+      let best = null, bd = tol;
+      for (const r of rings) for (const v of r) { const d = Math.hypot(v[0] - P[0], v[1] - P[1]); if (d <= bd) { bd = d; best = v; } }
+      if (!best) { bd = tol; for (const r of rings) for (let i = 0; i < r.length; i++) { const c = onLine(P, r[i], r[(i + 1) % r.length], true); if (!c) continue; const d = Math.hypot(c[0] - P[0], c[1] - P[1]); if (d <= bd) { bd = d; best = c; } } }
+      if (!best) return null;
+      out[def.i] = best.slice(); return { xy: out, what: '直下の階の角・線に合わせています' };
+    }
+    // 辺：向きが近い相手の線のうち、いちばん近いものの上へ、両端を移す
+    const j = (def.i + 1) % N, a = xy0[def.i], b = xy0[j], el = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    let best = null, bd = tol;
+    for (const r of rings) for (let i = 0; i < r.length; i++) {
+      const c = r[i], e = r[(i + 1) % r.length], L = Math.hypot(e[0] - c[0], e[1] - c[1]); if (L < 0.05) continue;
+      if (Math.abs(((b[0] - a[0]) * (e[0] - c[0]) + (b[1] - a[1]) * (e[1] - c[1])) / (el * L)) < 0.94) continue; // 向きが20°以上違う線は相手にしない
+      const f = onLine(P, c, e, true), d = Math.hypot(f[0] - P[0], f[1] - P[1]); if (d <= bd) { bd = d; best = [c, e]; }
+    }
+    if (!best) return null;
+    out[def.i] = onLine(a, best[0], best[1], false); out[j] = onLine(b, best[0], best[1], false);
+    return { xy: out, what: '直下の階の線に合わせています' };
+  }
   const polyHandles = [];
   let polyDrag = null;
   /** 外周（XY）の辺 i の外向き・内向きを問わない単位法線 */
@@ -1841,6 +1877,9 @@ export function initFeatures(C) {
         m.on('drag', () => {
           if (!polyDrag || !S.drawMode) return;
           const { def, xy0 } = polyDrag, ml = m.getLngLat();
+          const sn = ctrlDown ? dragSnap(S.drawMode, def, xy0, ml) : null;
+          polyDrag.snapped = !!sn;
+          if (sn) { S.drawMode.acc = sn.xy.map((p) => S.proj.toLL(...p)); updateDraft(); $('drawCount').textContent = sn.what; return; }
           const pp = shiftDown ? [ml.lng, ml.lat] : gridSnap(S.drawMode, [ml.lng, ml.lat]);
           const P = S.proj.toXY(...pp), N = xy0.length;
           let xy;
@@ -1866,10 +1905,11 @@ export function initFeatures(C) {
         });
         m.on('dragend', () => {
           setTimeout(() => { m._moved = false; }, 50);
-          const dm2 = S.drawMode; polyDrag = null;
+          skipClick = true; setTimeout(() => { skipClick = false; }, 80); // 少しだけ引っぱったあと、指を離した所に点が置かれないように
+          const dm2 = S.drawMode, snapped = polyDrag?.snapped; polyDrag = null;
           if (!dm2) return;
           dm2.gridFreeze = null;
-          const r = combinePieces([{ op: 'add', ring: dm2.acc.map((q) => q.slice()) }]); // 細い壁・ひげを整理
+          const r = snapped ? {} : combinePieces([{ op: 'add', ring: dm2.acc.map((q) => q.slice()) }]); // 細い壁・ひげを整理（直下の階に合わせたときは、合わせた位置がずれないようにそのまま）
           if (r.ring) dm2.acc = r.ring;
           dm2.pieces = [{ op: 'add', ring: dm2.acc.map((q) => q.slice()) }]; // 直した形を新しい1つ目の形にする
           if (dm2.acc.length !== 4) dm2.baseCorner = null;
@@ -3409,7 +3449,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=425`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=426`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3422,7 +3462,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=425`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=426`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -4547,7 +4587,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=425`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=426`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
