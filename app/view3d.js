@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ, roofZ, seenFromInside, ringDistance } from './shadow.js?v=427';
-import { sunLight } from './sun.js?v=427';
+import { roofFacets, planeZ, roofZ, seenFromInside, ringDistance } from './shadow.js?v=428';
+import { sunLight } from './sun.js?v=428';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -272,7 +272,7 @@ export function createView3D(C) {
     const mat0 = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     if (inT1 > inT0 && stencilOk()) { // 室内から眺めている建物だけ、窓の印（ステンシル）のある所には描かない
       const n = pos.length / 3; geo.addGroup(0, inT0 * 3, 0); geo.addGroup(inT0 * 3, (inT1 - inT0) * 3, 1); geo.addGroup(inT1 * 3, n - inT1 * 3, 0);
-      const mat1 = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xb4b4b0, side: THREE.DoubleSide, stencilWrite: true, stencilRef: 0x80, stencilFuncMask: 0x80, stencilWriteMask: 0, stencilFunc: THREE.NotEqualStencilFunc }); // 室内の壁は白（影の中でも暗くなりすぎないように、少し自分で光らせる）
+      const mat1 = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xb4b4b0, side: THREE.DoubleSide }); // 窓は壁に本当の穴をあけるので、印（ステンシル）では抜かない（地図の地面の描画と印が重なり、壁が消えることがあるため） // 室内の壁は白（影の中でも暗くなりすぎないように、少し自分で光らせる）
       mesh = new THREE.Mesh(geo, [mat0, mat1]);
     } else mesh = new THREE.Mesh(geo, mat0);
     mesh.castShadow = true; mesh.receiveShadow = true;
@@ -298,8 +298,6 @@ export function createView3D(C) {
   }
 
   // 室内から眺めるとき用：窓の形の印を付ける・消す材質（奥行きは見ない。壁より先に描くため）
-  const inMask = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false, side: THREE.DoubleSide, stencilWrite: true, stencilRef: 0x80, stencilFuncMask: 0x80, stencilWriteMask: 0x80, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp, stencilZFail: THREE.ReplaceStencilOp });
-  const inUnmask = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false, side: THREE.DoubleSide, stencilWrite: true, stencilRef: 0, stencilFuncMask: 0x80, stencilWriteMask: 0x80, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp, stencilZFail: THREE.ReplaceStencilOp });
   const inFloorMat = new THREE.MeshBasicMaterial({ color: 0x8f5f36, side: THREE.DoubleSide }); // 床：茶色（周辺の建物から見るときと同じ色）
   const inCeilMat = new THREE.MeshBasicMaterial({ color: 0xd8c29a, side: THREE.DoubleSide }); // 天井：明るい木の色（白い壁と見分けられるように）
   const inRimMat = new THREE.MeshBasicMaterial({ color: 0xdedcd6, side: THREE.DoubleSide }); // 吹き抜けのふち（天井から上の階の床までの立ち上がり）
@@ -437,13 +435,7 @@ export function createView3D(C) {
         const fr = new THREE.LineSegments(winEdge, winFrame); fr.position.set(x, y, z); fr.up.set(0, 0, 1); fr.lookAt(x + nx, y + ny, z); fr.scale.set(w.ww || 1.69, w.wh || 2.03, 1); inGroup.add(fr);
         continue;
       }
-      if (inId && w.bid === inId && stencilOk() && (w.inner || inSeen(w))) { // 室内から眺めている建物の窓：ガラスは描かず、窓の形に印を付けて壁を抜く（建物を描く前に印、描いたあとに消す）。手前の壁に隠れる窓・外から見ている窓は、ふつうの窓として描く
-        if (w.inner) continue;
-        if (inHoles.has(w.id)) continue; // 壁に本当の穴をあけた窓は、印も板も描かない
-        const a = (w.normalAz * Math.PI) / 180, nx = Math.sin(a), ny = Math.cos(a), x = w.x - nx * 0.3, y = w.y - ny * 0.3, z = w.z - g0;
-        for (const [mat, ord] of [[inMask, -2], [inUnmask, 1]]) { const m = new THREE.Mesh(winGeo, mat); m.position.set(x, y, z); m.up.set(0, 0, 1); m.lookAt(x + nx, y + ny, z); m.scale.set(w.ww || 1.69, w.wh || 2.03, 1); m.renderOrder = ord; inGroup.add(m); }
-        continue;
-      }
+      if (inId && w.bid === inId && w.inner) continue; // 室内から眺めている建物の、ポーチの奥の窓・ドアは描かない。壁に穴をあけられなかった窓は、ふつうの窓として描く
       if (!inId && peek.has(w.bid) && !w.inner && stencilOk()) { // 外から室内を見る建物の窓：窓の形に壁をくり抜いて、中（peekGroup）を見せる。窓枠の線だけ残す
         const a = (w.normalAz * Math.PI) / 180, nx = Math.sin(a), ny = Math.cos(a), x = w.x - nx * 0.26, y = w.y - ny * 0.26, z = w.z - g0, W = w.ww || 1.69, H = w.wh || 2.03;
         const plate = (obj, ord) => { obj.position.set(x, y, z); obj.up.set(0, 0, 1); obj.lookAt(x + nx, y + ny, z); obj.scale.set(W, H, 1); obj.renderOrder = ord; winGroup.add(obj); return obj; };
