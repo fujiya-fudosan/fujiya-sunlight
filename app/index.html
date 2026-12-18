@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=428" rel="stylesheet">
+<link href="style.css?v=429" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -508,10 +508,10 @@
           <label>窓の高さ（m）<input id="winHt" type="number" min="0.2" max="10" step="0.01" value="2.03"></label>
         </div>
         <p class="hint">窓の種類を選ぶと規格の寸法が入ります。実際の窓に合わせて数字を直せます。日当たりは窓の中の9点（横3×縦3）で判定し、「窓全体に当たる」「一部に当たる」を分けて表示します。</p>
-        <div class="chips"><button type="button" data-winf="0">1階</button><button type="button" data-winf="1">2階</button><button type="button" data-winf="2">3階</button></div>
+        <div class="chips" id="winFloorBtns"></div>
         <label class="inline">窓上の高さ（その階の床から）<input id="winTop" type="number" min="0.3" max="6" step="0.01" value="2.0"> m</label>
         <input id="winH" type="hidden" value="1.5">
-        <p class="hint">階のボタンで階を選び、その階の床から窓の上端までの高さ（内法）を入れます。最初は掃き出し窓・腰窓が2.0m、玄関ドアが2.33mです。床の高さは地面から1階0.45m・2階3.15m・3階5.85m（以降2.7mごと）としています。3D表示では、窓をサッシの規格寸法（掃き出し窓16520、腰窓16511）の大きさで描きます。</p>
+        <p class="hint">階のボタンで階を選び、その階の床から窓の上端までの高さ（内法）を入れます。最初は掃き出し窓・腰窓が2.0m、玄関ドアが2.33mです。床の高さは地面から1階0.45m・2階3.15m・3階5.85m（以降2.7mごと）としています。マンションなど、地図の建物データに地上階数が入っている4階建て以上の建物は、その階数で建物の高さを等間隔に割って床の高さを決めます。3D表示では、窓をサッシの規格寸法（掃き出し窓16520、腰窓16511）の大きさで描きます。</p>
         <label class="inline">壁の上の位置（外から見て左端0〜右端100）<input id="winPos" type="range" min="0" max="100" value="50"></label>
         <button id="winAdd" type="button" class="primary full">窓を追加</button>
         <div id="winList"></div>
@@ -717,6 +717,6 @@
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=428"></script>
+<script type="module" src="app.js?v=429"></script>
 </body>
 </html>
