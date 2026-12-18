@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ, roofZ, seenFromInside, ringDistance } from './shadow.js?v=426';
-import { sunLight } from './sun.js?v=426';
+import { roofFacets, planeZ, roofZ, seenFromInside, ringDistance } from './shadow.js?v=427';
+import { sunLight } from './sun.js?v=427';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -10,7 +10,7 @@ export const RADIUS_3D = 300; // 立体にする範囲（対象地点からの�
 
 export function createView3D(C) {
   const { S, map } = C;
-  let renderer, scene, camera, sun, amb, ground, mesh, winGroup, hlGroup, enabled = false, quality = 2048, lastMat = null, lastWins = [], pickTris = null, garGroup, inId = null, inZ = null, inRoom = null, inGroup, inFloor; // inId：室内から眺めている建物（窓を抜いて描く）。inZ：そのとき立っている階の床の高さ（対象地点の地面から）
+  let renderer, scene, camera, sun, amb, ground, mesh, winGroup, hlGroup, enabled = false, quality = 2048, lastMat = null, lastWins = [], pickTris = null, garGroup, inId = null, inZ = null, inRoom = null, inHoles = new Set(), inHoleSig = '', inGroup, inFloor; // inId：室内から眺めている建物（窓を抜いて描く）。inZ：そのとき立っている階の床の高さ（対象地点の地面から）
   const hlMat = new THREE.MeshBasicMaterial({ color: 0x1e7bd6, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
   const hlLine = new THREE.LineBasicMaterial({ color: 0x0b4f99 });
   const sunDir = new THREE.Vector3(0, 0, 1); // 太陽の方向（単位ベクトル）
@@ -152,6 +152,16 @@ export function createView3D(C) {
   }
 
   /** 建物（対象地点から半径300m）を1つの立体にまとめる。座標は対象地点を原点に 東=x・北=y・上=z（m） */
+  /** 室内から眺めている建物の窓（ポーチの奥のものは除く）：壁の上の位置（対象地点からの座標）・向き・大きさ */
+  function holeWins() {
+    if (!inId) return [];
+    const g0 = S.groundZ ?? 0;
+    return lastWins.filter((w) => w.bid === inId && !w.inner && Number.isFinite(w.x) && Number.isFinite(w.z)).map((w) => {
+      const a = (w.normalAz * Math.PI) / 180, nx = Math.sin(a), ny = Math.cos(a);
+      return { id: w.id, x: w.x - nx * 0.3, y: w.y - ny * 0.3, nx, ny, zc: w.z - g0, hw: (w.ww || 1.69) / 2, hh: (w.wh || 2.03) / 2 };
+    });
+  }
+  const holeSig = (hw) => hw.map((w) => [w.id, w.x.toFixed(2), w.y.toFixed(2), w.zc.toFixed(2), w.hw.toFixed(2), w.hh.toFixed(2)].join(',')).join(';');
   const inPoly = (x, y, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const p = r[i], q = r[j]; if ((p[1] > y) !== (q[1] > y) && x < ((q[0] - p[0]) * (y - p[1])) / (q[1] - p[1]) + p[0]) c = !c; } return c; };
   function update() {
     if (!scene) return;
@@ -164,6 +174,8 @@ export function createView3D(C) {
     const owners = []; // 三角形ごとの建物のID（3D表示で建物を押したときの判定用）
     // 室内から眺めている建物の、今いる階の床より低い屋上・屋根の面（ルーフバルコニーの床など）。窓の形に抜かずに描くので、建物の列のあとにまとめて足す
     const late = { pos: [], nor: [], col: [] }, lateC = new THREE.Color(COLORS.attach);
+    // 室内から眺めている建物の窓：壁のその場所に本当の穴をあける（画面で重なった奥の壁まで消さないように）。穴をあけられた窓は inHoles に入れ、窓の印・板は描かない
+    const hw = holeWins(); inHoleSig = holeSig(hw); inHoles = new Set();
     for (const b of S.buildings) {
       if (b.deleted || Math.hypot(b.cx, b.cy) > RADIUS_3D) continue;
       const t0 = pos.length / 9;
@@ -205,8 +217,29 @@ export function createView3D(C) {
           if (pc.outer && ringDistance(pc.outer, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]) > 0.02) continue;
           const nx = ey / len, ny = -ex / len;
           const zp = zt(p[0], p[1]), zq = zt(q[0], q[1]);
-          push(p[0], p[1], z0, nx, ny, 0); push(q[0], q[1], z0, nx, ny, 0); push(q[0], q[1], zq, nx, ny, 0);
-          push(p[0], p[1], z0, nx, ny, 0); push(q[0], q[1], zq, nx, ny, 0); push(p[0], p[1], zp, nx, ny, 0);
+          // この壁にある窓（室内から眺めている建物だけ）：壁の線の上にあり、向きが同じで、高さがこの壁の中に入るもの
+          const hs = [];
+          if (b.id === inId) for (const w of hw) {
+            if (w.nx * nx + w.ny * ny < 0.9) continue;
+            const s = ((w.x - p[0]) * ex + (w.y - p[1]) * ey) / len, d = Math.abs((w.x - p[0]) * nx + (w.y - p[1]) * ny);
+            const s0 = Math.max(0, s - w.hw), s1 = Math.min(len, s + w.hw), top = Math.min(zp, zq);
+            if (d > 0.12 || s1 - s0 < 0.05 || w.zc < z0 || w.zc > top) continue;
+            hs.push({ s0, s1, zb: Math.max(z0, w.zc - w.hh), zt: Math.min(top - 0.02, w.zc + w.hh) }); inHoles.add(w.id);
+          }
+          if (!hs.length) {
+            push(p[0], p[1], z0, nx, ny, 0); push(q[0], q[1], z0, nx, ny, 0); push(q[0], q[1], zq, nx, ny, 0);
+            push(p[0], p[1], z0, nx, ny, 0); push(q[0], q[1], zq, nx, ny, 0); push(p[0], p[1], zp, nx, ny, 0);
+          } else { // 壁を縦の帯に分け、窓のある帯は窓の下と上だけを描く
+            const cuts = [...new Set([0, len, ...hs.flatMap((h) => [h.s0, h.s1])])].sort((a, c) => a - c);
+            const at = (sv, z) => push(p[0] + (ex * sv) / len, p[1] + (ey * sv) / len, z, nx, ny, 0), topAt = (sv) => zp + ((zq - zp) * sv) / len;
+            const quad = (sa, sb, la, lb, ha, hb) => { if (ha - la < 1e-3 && hb - lb < 1e-3) return; at(sa, la); at(sb, lb); at(sb, hb); at(sa, la); at(sb, hb); at(sa, ha); };
+            for (let i = 0; i + 1 < cuts.length; i++) {
+              const sa = cuts[i], sb = cuts[i + 1]; if (sb - sa < 1e-4) continue;
+              let lo = z0;
+              for (const h of hs.filter((h) => h.s0 <= sa + 1e-4 && h.s1 >= sb - 1e-4).sort((a, c) => a.zb - c.zb)) { if (h.zb > lo) quad(sa, sb, lo, lo, h.zb, h.zb); lo = Math.max(lo, h.zt); }
+              quad(sa, sb, lo, lo, topAt(sa), topAt(sb));
+            }
+          }
         }
         // 屋根（中庭の穴も反映）
         const contour = ring.map(([x, y]) => new THREE.Vector2(x, y));
@@ -378,7 +411,7 @@ export function createView3D(C) {
     }
     const z = id && Number.isFinite(floor?.z) ? floor.z : null;
     inRoom = (id && floor?.room) || null; // 吹き抜けの範囲（階の境目の面に穴をあけるのに使う）
-    if (inId !== (id || null) || inZ !== z) { const same = inId === (id || null); inId = id || null; inZ = z; update(); if (!same) setWindows(lastWins); else map.triggerRepaint(); } else map.triggerRepaint(); // 階が変わったら、描く屋上の面も決め直す
+    if (inId !== (id || null) || inZ !== z) { const same = inId === (id || null); inId = id || null; inZ = z; update(); setWindows(lastWins); } else map.triggerRepaint(); // 階が変わったら、描く屋上の面も決め直す
   }
   /** ポーチの中に描くもの用：開口の印（ステンシル）がある所だけに描く材質（元の材質ごとに1つ作って使い回す） */
   const stCache = new Map();
@@ -393,12 +426,20 @@ export function createView3D(C) {
   /** 窓を壁に描く（日が当たっている窓は黄色、当たらない窓は灰色） */
   function setWindows(list) {
     if (!winGroup) return;
-    winGroup.clear(); inGroup.clear();
     lastWins = list;
+    if (inId && scene && holeSig(holeWins()) !== inHoleSig) update(); // 眺めている建物の窓の位置・大きさが変わったら、壁の穴も作り直す
+    winGroup.clear(); inGroup.clear();
     const g0 = S.groundZ ?? 0;
     for (const w of list) {
+      if (inId && w.bid === inId && inHoles.has(w.id)) { // 壁に本当の穴をあけた窓：ガラスは描かない。外側から見える窓（いる部屋の壁にない窓）だけ、枠の線を描く
+        const a = (w.normalAz * Math.PI) / 180, nx = Math.sin(a), ny = Math.cos(a), x = w.x - nx * 0.3, y = w.y - ny * 0.3, z = w.z - g0;
+        if (inSeen(w)) continue; // いる部屋の壁の窓は、枠も描かない（目のすぐ前に線が出ないように）
+        const fr = new THREE.LineSegments(winEdge, winFrame); fr.position.set(x, y, z); fr.up.set(0, 0, 1); fr.lookAt(x + nx, y + ny, z); fr.scale.set(w.ww || 1.69, w.wh || 2.03, 1); inGroup.add(fr);
+        continue;
+      }
       if (inId && w.bid === inId && stencilOk() && (w.inner || inSeen(w))) { // 室内から眺めている建物の窓：ガラスは描かず、窓の形に印を付けて壁を抜く（建物を描く前に印、描いたあとに消す）。手前の壁に隠れる窓・外から見ている窓は、ふつうの窓として描く
         if (w.inner) continue;
+        if (inHoles.has(w.id)) continue; // 壁に本当の穴をあけた窓は、印も板も描かない
         const a = (w.normalAz * Math.PI) / 180, nx = Math.sin(a), ny = Math.cos(a), x = w.x - nx * 0.3, y = w.y - ny * 0.3, z = w.z - g0;
         for (const [mat, ord] of [[inMask, -2], [inUnmask, 1]]) { const m = new THREE.Mesh(winGeo, mat); m.position.set(x, y, z); m.up.set(0, 0, 1); m.lookAt(x + nx, y + ny, z); m.scale.set(w.ww || 1.69, w.wh || 2.03, 1); m.renderOrder = ord; inGroup.add(m); }
         continue;
