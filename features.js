@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=428';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=428';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=428';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=429';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=429';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=429';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -3273,7 +3273,16 @@ export function initFeatures(C) {
   let FLS = (() => { const v = load(FLV_KEY, null); if (okFlv(v)) return { g: v, b: {} }; const g = okFlv(v?.g) ? v.g : FLV_DEF.slice(), b = {}; for (const [k, a] of Object.entries(v?.b || {})) if (okFlv(a)) b[k] = a; const last = {}; for (const [k, a] of Object.entries(v?.last || {})) if (Array.isArray(a) && a.length >= 2 && a.every(Number.isFinite)) last[k] = a; return { g, b, last }; })();
   /** 階ごとに描いた建物の床の高さ：1階は設定の値、2階より上は各階の部分の下端、最後に最上階の上端（その上は同じ間隔） */
   const levelFloors = (b, f1) => { const lv = [...b.levelParts].sort((p, q) => p.base - q.base); return [f1, ...lv.slice(1).map((p) => p.base - b.base), lv[lv.length - 1].top - b.base].map((v) => Math.round(v * 1000) / 1000); };
-  const lvOf = (b) => { const own = (b && FLS.b[b.id]) || (Number.isFinite(b?.userItem?.fl1) ? [b.userItem.fl1, ...FLS.g.slice(1)] : FLS.g); return b?.levelParts?.length ? levelFloors(b, own[0]) : own; };
+  /**
+   * マンションなど（地図の建物データに地上階数が入っている4階建て以上の建物）：床の高さを、建物の高さ÷階数の等間隔で割り出す（1階の床は地面から0.3m）。
+   * 1階あたり2.2〜4.5mに収まらないとき・計画建物・階ごとの形の建物・3階建て以下は null（今までの決め方）
+   */
+  const autoFloors = (b) => {
+    const n = b?.r?.s; if (!b || b.userItem || b.levelParts?.length || b.kind === 'attach' || !Number.isInteger(n) || n < 4 || n > 60) return null;
+    const p = (b.top - b.base - 0.3) / n; if (!(p >= 2.2 && p <= 4.5)) return null;
+    return [0.3, 0.3 + p, 0.3 + 2 * p].map((v) => Math.round(v * 1000) / 1000);
+  };
+  const lvOf = (b) => { const own = (b && FLS.b[b.id]) || (Number.isFinite(b?.userItem?.fl1) ? [b.userItem.fl1, ...FLS.g.slice(1)] : autoFloors(b) || FLS.g); return b?.levelParts?.length ? levelFloors(b, own[0]) : own; };
   const flvAt = (L, k) => { const m = L.length - 1; return k <= m ? L[k] : L[m] + (k - m) * (L[m] - L[m - 1]); };
   const flIdx = (L, hc) => { let k = 0; for (let i = 0; i < 60; i++) { if (hc >= flvAt(L, i) - 0.05) k = i; else break; } return k; };
   function floorLevels(b) {
@@ -3341,6 +3350,7 @@ export function initFeatures(C) {
     if (!b) return 3;
     if (b.levelParts?.length) return b.levelParts.length;
     const f = b.userItem?.floors; if (Number.isInteger(f) && f >= 1 && f <= 60) return f;
+    if (!FLS.b[b.id] && autoFloors(b)) return b.r.s; // 地図の建物データの地上階数
     const H = (b.roof ? b.roof.eave : b.top - b.base) || 9, L = lvOf(b); let n = 0;
     while (n < 60 && flvAt(L, n) + 2.0 <= H + 1e-6) n++;
     return Math.max(1, n);
@@ -3449,7 +3459,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=428`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=429`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3462,7 +3472,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=428`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=429`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -4455,7 +4465,7 @@ export function initFeatures(C) {
     const b = winHost(), L = lvOf(b);
     const lvB = !!b?.levelParts?.length;
     [0, 1, 2].forEach((i) => { const e = $('flv' + i); if (e && document.activeElement !== e) { e.value = flvAt(L, i).toFixed(2); e.disabled = !b || (lvB && i > 0); } });
-    const t = $('flvWho'); if (t) t.textContent = !b ? '（建物を選んでください）' : (lvB ? '（2階より上は階ごとの形から）' : '') + (FLS.b[b.id] ? '（この建物の設定）' : '（初期値）');
+    const t = $('flvWho'); if (t) t.textContent = !b ? '（建物を選んでください）' : (lvB ? '（2階より上は階ごとの形から）' : '') + (FLS.b[b.id] ? '（この建物の設定）' : autoFloors(b) ? `（地上${b.r.s}階・建物の高さから割り出し）` : '（初期値）');
   }
   function applyFlv(a) {
     const b = winHost(); if (!b) { toast('先に建物を選んでください'); return; }
@@ -4465,12 +4475,22 @@ export function initFeatures(C) {
   // 窓の中心の高さ（計算に使う、建物の地面から）＝その階の床＋窓上（床から）−窓の高さの半分
   function syncWinH() {
     const b = winHost(), top = Number($('winTop').value), wh = Number($('winHt').value);
-    if (!(top > 0) || !(wh > 0)) return;
+    if (b && winFloor >= nFloors(b)) winFloor = nFloors(b) - 1; // 前の建物より階が少ないとき
+    if (!(top > 0) || !(wh > 0)) { fillWinFloors(); return; }
     $('winH').value = String(Math.round((flAt(b, winFloor) + top - wh / 2) * 1000) / 1000);
-    document.querySelectorAll('[data-winf]').forEach((x) => x.classList.toggle('on', Number(x.dataset.winf) === winFloor));
+    fillWinFloors();
   }
   const setWinH = () => { syncWinH(); hlFrom = 'win'; winHlOn = true; fillWallSelect(); showWallHl(); };
-  document.querySelectorAll('[data-winf]').forEach((b) => b.addEventListener('click', () => { winFloor = Number(b.dataset.winf); setWinH(); }));
+  /** 窓の追加欄の階のボタン：選んでいる建物の階の数だけ出す（建物を選んでいないときは3つ） */
+  function fillWinFloors() {
+    const box = $('winFloorBtns'); if (!box) return;
+    const b = winHost(), n = Math.max(1, b ? nFloors(b) : 3);
+    if (box.children.length !== n) {
+      box.replaceChildren();
+      for (let f = 0; f < n; f++) { const bt = el('button', null, `${f + 1}階`); bt.type = 'button'; bt.addEventListener('click', () => { winFloor = f; setWinH(); }); box.append(bt); }
+    }
+    [...box.children].forEach((x, i) => x.classList.toggle('on', i === winFloor));
+  }
   /** 窓の種類の一覧（追加欄）を作り直す */
   function fillTypeSel(keep) {
     const sel = $('winType'), prev = keep ?? sel.value; sel.replaceChildren();
@@ -4587,7 +4607,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=428`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=429`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
