@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=432';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=432';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=432';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=433';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=433';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=433';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -3459,7 +3459,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=432`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=433`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3472,7 +3472,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=432`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=433`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -4641,7 +4641,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=432`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=433`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -6754,7 +6754,38 @@ export function initFeatures(C) {
   const undoStack = [];
   let lastSnap = snapOf(), lastAt = 0, restoring = false;
   const undoBtn = $('undoBtn');
-  const updUndo = () => { undoBtn.disabled = !undoStack.length; undoBtn.textContent = undoStack.length ? `↶ 1つ戻す（${undoStack.length}）` : '↶ 1つ戻す'; };
+  /**
+   * 次に戻す内容：prev（戻した先）と cur（今）を比べる。{ short（ボタンに出す短い言い方）, full（名前まで） }
+   * 窓・バルコニー・庇は、追加・削除・変更の区別と名前まで。ほかは項目の種類まで
+   */
+  const ATT_KIND = { balcony: 'バルコニー', eave: '庇', wing: '袖壁', parapet: 'パラペット', shedroof: '下屋', lroof: '下屋' };
+  function undoWhat(prev, cur) {
+    const flat = (str, nameOf) => { const m = new Map(); try { const o = JSON.parse(str || '{}'); for (const sc of Object.values({ ...(o.scopes || {}), _legacy: o.legacy || {} })) for (const list of Object.values(sc || {})) if (Array.isArray(list)) for (const it of list) if (it?.id) m.set(it.id, [nameOf(it), JSON.stringify(it)]); } catch { /* 読めない形はそのまま */ } return m; };
+    const diff = (key, label, nameOf) => {
+      if (prev[key] === cur[key]) return null;
+      const A = flat(prev[key], nameOf), B = flat(cur[key], nameOf), add = [], del = [], chg = [];
+      for (const [id, [n, j]] of B) { const a = A.get(id); if (!a) add.push(n); else if (a[1] !== j) chg.push(n); }
+      for (const [id, [n]] of A) if (!B.has(id)) del.push(n);
+      const act = add.length && !del.length && !chg.length ? '追加' : del.length && !add.length && !chg.length ? '削除' : '変更';
+      const names = [...new Set(act === '追加' ? add : act === '削除' ? del : [...chg, ...add, ...del])].filter(Boolean);
+      return { short: `${label}の${act}`, full: `${label}${names.length ? `「${names.slice(0, 2).join('」「')}」${names.length > 2 ? `ほか${names.length - 2}件` : ''}` : ''}の${act}` };
+    };
+    const parts = [];
+    for (const k of Object.keys(UNDO_LABEL)) {
+      if (prev[k] === cur[k]) continue;
+      const d = k === 'windows' ? diff(k, '窓', (w) => w.name) : k === 'attach' ? diff(k, 'バルコニー・庇', (a) => ATT_KIND[a.kind] || 'バルコニー・庇') : null;
+      parts.push(d || { short: `${UNDO_LABEL[k].replace(/（.*）$/, '')}の変更`, full: `${UNDO_LABEL[k]}の変更` });
+    }
+    if (!parts.length && prev.trash !== cur.trash) parts.push({ short: '削除した建物の変更', full: '削除した建物の変更' });
+    if (!parts.length) return { short: '', full: '' };
+    return { short: parts[0].short + (parts.length > 1 ? 'ほか' : ''), full: parts.map((x) => x.full).join('・') };
+  }
+  const updUndo = () => {
+    const n = undoStack.length; undoBtn.disabled = !n;
+    const w = n ? undoWhat(undoStack[n - 1], lastSnap) : null; // 次に戻す内容
+    undoBtn.textContent = n ? `↶ 1つ戻す${w.short ? `：${w.short}` : ''}（${n}）` : '↶ 1つ戻す';
+    undoBtn.title = n && w.full ? `次に戻す内容：${w.full}（Ctrl＋Z、Macは⌘＋Z でも戻せます）` : 'Ctrl＋Z（Macは⌘＋Z）でも戻せます';
+  };
   saveHook = () => {
     if (restoring || S.viewOnly) return;
     const cur = snapOf();
@@ -6767,7 +6798,7 @@ export function initFeatures(C) {
     const prev = undoStack.pop();
     if (!prev) { toast('戻せる操作がありません'); return; }
     const cur = snapOf();
-    const changed = Object.keys(UNDO_LABEL).filter((k) => prev[k] !== cur[k]).map((k) => UNDO_LABEL[k]);
+    const what = undoWhat(prev, cur).full;
     restoring = true;
     try {
       S.edits = JSON.parse(prev.edits); S.scenarios = JSON.parse(prev.scenarios); S.extra = JSON.parse(prev.extra);
@@ -6786,7 +6817,7 @@ export function initFeatures(C) {
     if (S.target) { C.applyHeights(); C.refreshAll(); }
     if (!S.selected) C.selectBuilding(null);
     updUndo();
-    toast(`${changed.join('・') || '操作'}の変更を1つ戻しました`);
+    toast(what ? `${what}を1つ戻しました` : '操作を1つ戻しました');
   }
   undoBtn.addEventListener('click', undo);
   document.addEventListener('keydown', (e) => {
