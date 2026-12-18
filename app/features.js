@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=434';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=434';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=434';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=435';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=435';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=435';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -3459,7 +3459,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=434`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=435`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3472,7 +3472,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=434`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=435`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -4641,7 +4641,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=434`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=435`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -4946,7 +4946,7 @@ export function initFeatures(C) {
     const r7n = el('div', 'heat-sub', '平日・休日は分けません。開始と終了を同じにすると、その枠は使いません（例：12〜12）。23〜6のように日をまたぐ時間帯も入れられます。');
     if (ro) { box.classList.add('load-ro'); sumMain.textContent = '冷暖房の電気代の目安'; box.append(res); } else { box.append(res, rPre, r1, r1b, envLine, r2, r6, capLine, r3, r4, r5, r7, r7c, r7n); markDiff(); }
     let data = null, env = null;
-    const run = async () => {
+    const run0 = async () => {
       res.replaceChildren(el('div', 'heat-sub', '計算中…'));
       env = await envelopeOf(b, cfg.ins);
       const [temp, hum] = await Promise.all([loadTemp(st.code), loadHum(st.code)]);
@@ -5234,6 +5234,14 @@ export function initFeatures(C) {
       const det = el('details', 'heat-note'); det.append(el('summary', null, '計算のしかた'));
       det.append(el('p', 'hint', `1時間ごとに「外皮（部位ごとのU値×面積×温度差）＋換気（${cfg.vent === 1 ? `第一種換気、${cfg.ach}回/h×気積${cfg.hx > 0 ? `、熱交換${cfg.hx}%` : ''}` : `第三種換気、${cfg.ach}回/h×気積`}、比容積0.83）＋すき間風（㎥/h＝C値×床面積×(0.0144×Cp×風速²＋0.0049×室内外の温度差)^(1/1.5)。Cp＝0.1〈市街密集地〉、風速は気象庁の東京の平年値〈1991〜2020年〉の月ごとの平均、温度差は1時間ごと。趙・荏原・吉野 1998の簡易予測式）＋窓の日射（この建物の${data.wins.length}か所の窓。影・付属部材・ガラスの入射角の補正込み。散乱光は窓から見える空の割合、照り返しは窓から見える地面に日が当たっている割合を掛ける）＋外壁・屋根の日射（0.034×U値×面積×その面の日射量。周りの建物の影込み。屋根は水平面の日射量）＋人（1人 顕熱${PSN_S}W・潜熱${PSN_L}W）＋家電」を足し、建物の熱容量で室温を1時間ずつ持ち越して計算します（室温＝（外気温＋発熱÷熱損失−前の室温）×（1−e^(−熱損失÷熱容量×時間)）＋前の室温、PASS環境デザインサポートの室温予測と同じ考え方）。暖房期は室温が${season.tH}℃を下回る分を暖房負荷とし、日射で上がった熱は${cfg.tUp}℃までためて夜に使います。冷房期は${season.tC}℃を上回る分を冷房負荷（冷房する時間は湿気の潜熱も）とします。熱容量は、天井7.9・外壁10.4（等級6は16.6）・床25.1 kJ/㎡K×各面積＋間仕切り・床組など延床面積×40 kJ/㎡K（蓄熱ありは1階に土間コンクリート100mm 200 kJ/㎡K）に、家具などの分として2割を足した値です。エアコンの電気量は負荷÷COP（暖房${cfg.copH}・冷房${cfg.copC}）、電気代は電気量×${cfg.price}円/kWhです（初期値は32円/kWh）。「24時間」は暖房期・冷房期とも24時間ずっと室温を保つ前提なので、実際の使い方より大きめに出ます。「間歇」は、決めた時間帯（${opL}）だけ運転し、止めている時間は冷暖房せずに室温を成り行き（外気・日射・人・家電・熱容量で変化）にして計算します。運転を始めた時間は、下がった（上がった）室温を設定温度に戻す分（建物の熱容量×温度差）も負荷に入れています。エアコンの能力の上限は入れていません。除湿・加湿の潜熱も運転している時間だけ数えます。省エネ基準でルームエアコンに使う「居室間歇運転」に近い考え方ですが、冷暖房する範囲は家全体のままです。外皮の熱損失は、壁（窓・ドアを除く）・天井または屋根・下の階の屋上の天井・床（温度差係数0.7）・各窓・玄関ドアの「U値×面積」の合計に、熱橋の分として「外皮面積×割増」を足したもので（割増は等級5・6が0.03〈梁・土台・金物・基礎まわり。柱・間柱は壁のU値に含む〉、等級4以下が0.10〈古い仕様で気流止めがないなどの分を含む〉、手入力は${tbOf(cfg)}）、UA値はそれを外皮面積で割った値です（熱橋は部位ごとに計算せず、外皮全体に一律で割増した概算です）。部位のU値の初期値は、等級4が仕様基準（天井0.24・壁0.53・床0.48、窓はアルミ＋一般複層 U4.65）、等級5がLIXILのモデル住宅（天井HG16-38 155mm・壁100mm・床XPS 60mm）、等級6がパラマウント硝子工業の等級6推奨仕様（天井200mm・壁105mm・床80mm）から計算した値です。外壁・屋根に当たる日射は入れていない概算です。気温・日射はNEDO METPV-20（平均年）「${st.name}」、湿度は気象庁「東京」の1時間ごとの蒸気圧（平均年と同じ年・月）から出した絶対湿度です。外皮面積は、天井断熱では最上階の天井と下の階の屋上の天井を平らな面積で、屋根断熱では最上階を屋根の勾配どおりの面積（妻壁を含む）で数え、パラペット・バルコニーは外皮に入れていません。`));
       res.append(det);
+    };
+    // 計算が途中で失敗したとき（気象データを読み込めなかったなど）：「計算中…」のまま止めず、やり直せるようにする
+    const run = async () => {
+      try { await run0(); } catch (e) {
+        console.error(e); started = false;
+        const again = el('button', 'mini', 'もう一度計算する'); again.type = 'button'; again.addEventListener('click', () => { started = true; run(); });
+        res.replaceChildren(el('div', 'heat-sub', `計算できませんでした（${e?.message === 'stale' ? '建物のデータが変わりました' : '気象データなどを読み込めなかった可能性があります'}）。`), again);
+      }
     };
     if (box.open) { started = true; run(); }
     return box;
@@ -6750,7 +6758,7 @@ export function initFeatures(C) {
   // 保存するデータ（建物の修正・検討プラン・地図にない建物・窓・バルコニー・庇・削除した建物）を、変わる前の状態で最大30回分残す。
   // 1秒以内に続けた変更（スライダーを動かす・移動ボタンを続けて押すなど）は1回分にまとめる
   const UNDO_LABEL = { edits: '建物の修正', scenarios: '検討プラン', extra: '地図にない建物', windows: '窓', attach: 'バルコニー・庇', load: '冷暖房の設定（断熱等級など）', a3: 'A3資料の入力（外壁・屋根の材料など）', nbr: '周辺の建物の窓の位置' };
-  const snapOf = () => ({ edits: JSON.stringify(S.edits || {}), scenarios: JSON.stringify(S.scenarios || []), extra: JSON.stringify(S.extra || []), windows: WS.dump(), attach: AS.dump(), trash: JSON.stringify(S.trash || []), load: JSON.stringify(loadStore), a3: localStorage.getItem(A3_KEY) || '{}', nbr: JSON.stringify(nbrStore) });
+  const snapOf = () => ({ edits: JSON.stringify(S.edits || {}), scenarios: JSON.stringify(S.scenarios || []), extra: JSON.stringify(S.extra || []), windows: WS.dump(), attach: AS.dump(), trash: JSON.stringify(S.trash || []), load: JSON.stringify(loadStore), a3: localStorage.getItem(A3_KEY) || '{}', nbr: JSON.stringify(Object.fromEntries(Object.entries(nbrStore).filter(([, a]) => a?.length))) });  // 周辺の建物の窓の位置：中身が空のリスト（プランを開いただけでできる）は数えない
   const undoStack = [];
   let lastSnap = snapOf(), lastAt = 0, restoring = false;
   const undoBtn = $('undoBtn');
