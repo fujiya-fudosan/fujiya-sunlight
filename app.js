@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=417';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=417';
-import { initFeatures, noteSaved } from './features.js?v=417';
-import { createView3D, RADIUS_3D } from './view3d.js?v=417';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=418';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=418';
+import { initFeatures, noteSaved } from './features.js?v=418';
+import { createView3D, RADIUS_3D } from './view3d.js?v=418';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -89,6 +89,7 @@ const F = initFeatures({
   z0: () => z0(), excludeId: () => excludeId(), screenTransform: () => screenTransform(),
   get lastSun() { return S.lastSun; },
   describe: (b) => describe(b), setDrawView: (on) => setDrawView(on),
+  setSel3d: (o) => setSel3d(o),
   mapPadding: () => mapPadding(), updateBuildingLayer: () => updateBuildingLayer(),
   setTarget: (lat, lng, info) => setTarget(lat, lng, info),
   // 作業データの読み込み：建物の修正（高さ・除外・一部の高さ・斜線）を今のデータに追加する
@@ -206,19 +207,23 @@ function pickNbrMark(e) {
   if (hit && hit !== mk.bid && hb?.host !== mk.bid) return false;
   return !!F.lookNbr?.(mk.id);
 }
+/** 3Dで選んだバルコニー・庇・屋根などを青く表示する（null で消す） */
+function setSel3d(o) { S.sel3d = o || null; V.setSel3d?.(); }
 /** 3D表示で、押した窓（その窓を直す）・建物の箱を選ぶ */
 function pick3d(e) {
   if (F.isLooking?.()) return; // 眺めている間は、選び直さない
   if (S.viewOnly) { const wid = V.pickWindow(e.point); if (wid) F.lookWindow?.(wid); else pickNbrMark(e); return; } // お客様用：2回続けて押した窓・周辺の家の印から眺める（ほかは何も変えない）
   if (pickNbrMark(e)) return; // 周辺の家に置いた窓の位置（橙色の印）：そこから眺める
+  setSel3d(null); // 前に選んだバルコニー・庇・屋根の青い表示は消す
   const wid = V.pickWindow(e.point); if (wid && F.openWindow(wid)) return; // 窓をダブルクリック：その窓の変更欄を開く（眺めるのは窓の欄の「この窓から眺める」）
-  const bid = V.pickBuilding(e.point);
+  const face = V.pickFace(e.point), bid = face?.id;
   const ab = bid && S.byId.get(bid);
-  if (ab?.kind === 'attach') { // バルコニー・庇はその変更欄を開く。ルーフバルコニーの手すり壁は付いている建物を選ぶ
-    if (ab.item && F.openAttach(ab.host, ab.item.id)) return;
-    if (ab.host && S.byId.get(ab.host)) { selectBuilding(ab.host); return; }
+  const toRoof = () => { const box = $('roofBox'); if (!box || box.hidden || !box.offsetParent) return false; requestAnimationFrame(() => box.scrollIntoView({ block: 'start', behavior: 'smooth' })); return true; }; // 「屋根」の欄が出ていれば、そこまで送る
+  if (ab?.kind === 'attach') { // バルコニー・庇・袖壁・パラペット・下屋：青く表示して、その変更欄を開く。ルーフバルコニーの手すり壁は付いている建物の「屋根」の欄（手すり壁の設定）を開く
+    if (ab.item && F.openAttach(ab.host, ab.item.id)) { setSel3d({ host: ab.host, aid: ab.item.id }); return; }
+    if (ab.host && S.byId.get(ab.host)) { selectBuilding(ab.host); if (!ab.item && toRoof()) setSel3d({ host: ab.host, rail: true }); return; }
   }
-  if (ab) { selectBuilding(bid); return; }
+  if (ab) { selectBuilding(bid); if (face.top && toRoof()) setSel3d({ host: bid, roof: true }); return; } // 屋根・屋上の面：屋根を青く表示して「屋根」の欄を開く（壁は今までどおり建物を選ぶ）
   const f = map.getLayer('bldg-fill') && map.queryRenderedFeatures(e.point, { layers: ['bldg-fill'] })[0];
   selectBuilding(f ? f.properties.id : null);
 }
@@ -683,6 +688,7 @@ function describe(b) {
 function selectBuilding(id) {
   { const ab = id ? S.byId.get(id) : null; if (ab?.kind === 'attach' && ab.item?.kind === 'lroof' && S.byId.get(ab.host)) id = ab.host; } // 下屋・パラペットを押したら付いている建物を選ぶ
   S.selected = id ? S.byId.get(id) : null;
+  if (S.sel3d && S.sel3d.host !== id) setSel3d(null); // 別の建物を選んだら、バルコニー・庇・屋根の青い表示は消す
   disarmBldgTarget();
   map.setFilter('bldg-sel', ['==', ['get', 'id'], id || '']);
   $('bldgSection').hidden = !S.selected;
