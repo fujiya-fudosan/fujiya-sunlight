@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=419" rel="stylesheet">
+<link href="style.css?v=421" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -278,7 +278,7 @@
           </div>
           <div id="voidBox" hidden>
             <h3 class="sub-h">吹き抜け</h3>
-            <p class="hint">上の階の床がない範囲を、地図に描いて指定します。窓から眺めたときの床・天井と日差し（吹き抜けを通って下の階の床や壁に届く）、冷暖房負荷の気積に反映します。3階まで続く吹き抜けは、「1階から2階」と「2階から3階」の両方に同じ範囲を描いてください。</p>
+            <p class="hint">上の階の床がない範囲を、地図に描いて指定します。窓から眺めたときの床・天井と日差し（吹き抜けを通って下の階の床や壁に届く）、冷暖房負荷の気積に反映します。3階まで続く吹き抜けは、「1階から2階」と「2階から3階」の両方に同じ範囲を描いてください。描くときは、45.5cmの点線と建物の壁の線（各階の外周・ほかの吹き抜け。20cm以内）に自動で合います。</p>
             <div class="row wrap">
               <select id="voidFloor" aria-label="吹き抜けにする階"></select>
               <button id="voidDraw" type="button">吹き抜けの範囲を描く</button>
@@ -717,6 +717,6 @@
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=419"></script>
+<script type="module" src="app.js?v=421"></script>
 </body>
 </html>

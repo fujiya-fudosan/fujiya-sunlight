@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ, seenFromInside, ringDistance } from './shadow.js?v=419';
-import { sunLight } from './sun.js?v=419';
+import { roofFacets, planeZ, seenFromInside, ringDistance } from './shadow.js?v=421';
+import { sunLight } from './sun.js?v=421';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -10,7 +10,7 @@ export const RADIUS_3D = 300; // 立体にする範囲（対象地点からの�
 
 export function createView3D(C) {
   const { S, map } = C;
-  let renderer, scene, camera, sun, amb, ground, mesh, winGroup, hlGroup, enabled = false, quality = 2048, lastMat = null, lastWins = [], pickTris = null, garGroup, inId = null, inZ = null, inGroup, inFloor; // inId：室内から眺めている建物（窓を抜いて描く）。inZ：そのとき立っている階の床の高さ（対象地点の地面から）
+  let renderer, scene, camera, sun, amb, ground, mesh, winGroup, hlGroup, enabled = false, quality = 2048, lastMat = null, lastWins = [], pickTris = null, garGroup, inId = null, inZ = null, inRoom = null, inGroup, inFloor; // inId：室内から眺めている建物（窓を抜いて描く）。inZ：そのとき立っている階の床の高さ（対象地点の地面から）
   const hlMat = new THREE.MeshBasicMaterial({ color: 0x1e7bd6, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
   const hlLine = new THREE.LineBasicMaterial({ color: 0x0b4f99 });
   const sunDir = new THREE.Vector3(0, 0, 1); // 太陽の方向（単位ベクトル）
@@ -152,6 +152,7 @@ export function createView3D(C) {
   }
 
   /** 建物（対象地点から半径300m）を1つの立体にまとめる。座標は対象地点を原点に 東=x・北=y・上=z（m） */
+  const inPoly = (x, y, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const p = r[i], q = r[j]; if ((p[1] > y) !== (q[1] > y) && x < ((q[0] - p[0]) * (y - p[1])) / (q[1] - p[1]) + p[0]) c = !c; } return c; };
   function update() {
     if (!scene) return;
     if (mesh) { scene.remove(mesh); mesh.geometry.dispose(); [].concat(mesh.material).forEach((m) => m.dispose()); mesh = null; }
@@ -209,7 +210,10 @@ export function createView3D(C) {
         }
         // 屋根（中庭の穴も反映）
         const contour = ring.map(([x, y]) => new THREE.Vector2(x, y));
-        const holes = pc.holes.map((h) => h.map(([x, y]) => new THREE.Vector2(x, y)));
+        // 室内から眺めている建物：階の境目の面（下の階の箱の上面・上の階の箱の底面）にも、吹き抜けの範囲に穴をあける（床の板だけ穴があいていても、この面が残ると穴がふさがって見える）
+        const voidAt = (z) => (b.id === inId && inRoom?.floors ? inRoom.floors.filter((f) => Math.abs(f.z0 - z) < 0.3).flatMap((f) => f.fh || []).filter((h) => h?.length >= 3 && h.every(([x, y]) => inPoly(x, y, ring))) : []);
+        const zs = ring.map(([x, y]) => zt(x, y)), flat = Math.max(...zs) - Math.min(...zs) < 1e-3;
+        const holes = pc.holes.concat(flat ? voidAt(zs[0]) : []).map((h) => h.map(([x, y]) => new THREE.Vector2(x, y)));
         const pts = contour.concat(...holes);
         const tris = THREE.ShapeUtils.triangulateShape(contour, holes);
         // 室内から眺めている建物：今いる階の床より低い屋上・屋根（ルーフバルコニーの床・下の階の屋根）は、窓ごしに見えるように別に描く（色は手すり壁・バルコニーと同じ）
@@ -222,7 +226,8 @@ export function createView3D(C) {
         }
         // 宙に浮いた部分（階ごとの建物の張り出し・バルコニー・庇）は底面も描く
         if (z0 > b.base - g0 + 0.01 || b.kind === 'attach') {
-          for (const [a, bb, cc] of tris) for (const k of [a, cc, bb]) push(pts[k].x, pts[k].y, z0, 0, 0, -1);
+          const hb = pc.holes.concat(voidAt(z0)).map((h) => h.map(([x, y]) => new THREE.Vector2(x, y))), pb = contour.concat(...hb);
+          for (const [a, bb, cc] of THREE.ShapeUtils.triangulateShape(contour, hb)) for (const k of [a, cc, bb]) push(pb[k].x, pb[k].y, z0, 0, 0, -1);
         }
       }
     }
@@ -344,6 +349,7 @@ export function createView3D(C) {
       if (Number.isFinite(floor.zc) && floor.zc > floor.z + 1) inFloor.add(new THREE.Mesh(plateGeo(floor.xy, null, floor.zc), inCeilMat)); // 天井：上の階や屋根の裏まで見通せないように
     }
     const z = id && Number.isFinite(floor?.z) ? floor.z : null;
+    inRoom = (id && floor?.room) || null; // 吹き抜けの範囲（階の境目の面に穴をあけるのに使う）
     if (inId !== (id || null) || inZ !== z) { const same = inId === (id || null); inId = id || null; inZ = z; update(); if (!same) setWindows(lastWins); else map.triggerRepaint(); } else map.triggerRepaint(); // 階が変わったら、描く屋上の面も決め直す
   }
   /** ポーチの中に描くもの用：開口の印（ステンシル）がある所だけに描く材質（元の材質ごとに1つ作って使い回す） */
