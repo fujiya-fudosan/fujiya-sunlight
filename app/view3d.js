@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ, seenFromInside, ringDistance } from './shadow.js?v=417';
-import { sunLight } from './sun.js?v=417';
+import { roofFacets, planeZ, seenFromInside, ringDistance } from './shadow.js?v=418';
+import { sunLight } from './sun.js?v=418';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -170,6 +170,7 @@ export function createView3D(C) {
     }
     if (late.pos.length) { for (let k = 0; k < late.pos.length / 9; k++) owners.push(inId); for (const v of late.pos) pos.push(v); for (const v of late.nor) nor.push(v); for (const v of late.col) col.push(v); }
     pickTris = { pos: Float32Array.from(pos), owners };
+    setSel3d();
     function build1(b) {
       { const h = b.kind === 'attach' && b.item?.kind === 'lroof' ? S.byId?.get(b.host) : null; const cb = h || b; c.set(cb === S.targetBldg ? COLORS.target : COLORS[cb.state] || COLORS.plateau); } // 下屋・パラペットは付いている建物と同じ色
       const push = (x, y, z, nx, ny, nz) => { pos.push(x, y, z); nor.push(nx, ny, nz); col.push(c.r, c.g, c.b); };
@@ -665,26 +666,54 @@ export function createView3D(C) {
   }
 
   /** 画面の点にある建物のIDを返す（いちばん手前の建物。なければ null） */
-  function pickBuilding(pt) {
+  // 3Dでダブルクリックして選んだもの（S.sel3d）を青く重ねて表示する：{ host, aid }＝バルコニー・庇など、{ host, rail }＝ルーフバルコニーの手すり壁、{ host, roof }＝屋根の面
+  let selGroup = null;
+  const selMat = new THREE.MeshBasicMaterial({ color: 0x1e7bd6, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  const isTop = (P, o) => { // 上を向いた面（屋根・屋上）か
+    const ux = P[o + 3] - P[o], uy = P[o + 4] - P[o + 1], uz = P[o + 5] - P[o + 2], vx = P[o + 6] - P[o], vy = P[o + 7] - P[o + 1], vz = P[o + 8] - P[o + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; return nz > 0.25 * Math.hypot(nx, ny, nz);
+  };
+  function setSel3d() {
+    if (selGroup) { for (const o of selGroup.children) o.geometry.dispose(); selGroup.clear(); }
+    const sel = S.sel3d;
+    if (sel && scene && pickTris) {
+      const P = pickTris.pos, out = [], memo = new Map();
+      const want = (id) => { if (!memo.has(id)) { const b = S.byId?.get(id); memo.set(id, !!b && (sel.roof ? id === sel.host : b.kind === 'attach' && b.host === sel.host && (sel.aid ? b.item?.id === sel.aid : !b.item))); } return memo.get(id); };
+      for (let k = 0; k < pickTris.owners.length; k++) {
+        const id = pickTris.owners[k]; if (!id || !want(id)) continue;
+        const o = k * 9; if (sel.roof && !isTop(P, o)) continue;
+        for (let j = 0; j < 9; j++) out.push(P[o + j]);
+      }
+      if (out.length) {
+        if (!selGroup) { selGroup = new THREE.Group(); scene.add(selGroup); }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
+        const m = new THREE.Mesh(g, selMat); m.renderOrder = 23.6; m.frustumCulled = false; selGroup.add(m);
+      }
+    }
+    if (enabled) map.triggerRepaint();
+  }
+  /** 画面の点 pt で押した建物（手前のもの）と、押した面が屋根・屋上（上向きの面）か。なければ null */
+  function pickFace(pt) { return pickBuilding(pt, true); }
+  function pickBuilding(pt, face = false) {
     if (!enabled || !lastMat || !pickTris) return null;
     const cv = map.getCanvas(), x = (pt.x / cv.clientWidth) * 2 - 1, y = 1 - (pt.y / cv.clientHeight) * 2;
     const inv = lastMat.clone().invert();
     const a = new THREE.Vector3(x, y, -1).applyMatrix4(inv), b = new THREE.Vector3(x, y, 1).applyMatrix4(inv);
     const ray = new THREE.Ray(a, b.clone().sub(a).normalize());
     const P = pickTris.pos, v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), hit = new THREE.Vector3();
-    let best = null, bd = Infinity;
+    let best = null, bd = Infinity, bo = 0;
     for (let k = 0; k < pickTris.owners.length; k++) {
       const id = pickTris.owners[k]; if (!id) continue;
       const o = k * 9;
       v0.set(P[o], P[o + 1], P[o + 2]); v1.set(P[o + 3], P[o + 4], P[o + 5]); v2.set(P[o + 6], P[o + 7], P[o + 8]);
       if (!ray.intersectTriangle(v0, v1, v2, false, hit)) continue;
-      const d = hit.distanceTo(a); if (d < bd) { bd = d; best = id; }
+      const d = hit.distanceTo(a); if (d < bd) { bd = d; best = id; bo = o; }
     }
-    return best;
+    return face ? (best ? { id: best, top: isTop(P, bo) } : null) : best;
   }
 
   return {
-    setWindows, setWallHighlight, pickWindow, pickPart, setPartSel, pickBuilding, setGarages, setInside, setMarks, pickMark, setSky, setEye, setPeek, setSunPatches, setLookShadow, setLookLite,
+    setWindows, setWallHighlight, pickWindow, pickPart, setPartSel, pickBuilding, pickFace, setSel3d, setGarages, setInside, setMarks, pickMark, setSky, setEye, setPeek, setSunPatches, setLookShadow, setLookLite,
     debugWin() { if (!lastMat || !lastWins.length) return null; const w = lastWins[0], cv = map.getCanvas(), v = new THREE.Vector3(w.x, w.y, w.z - (S.groundZ ?? 0)).applyMatrix4(lastMat); return [(v.x + 1) / 2 * cv.clientWidth, (1 - v.y) / 2 * cv.clientHeight, v.z]; },
     setEnabled(on) { enabled = on; if (on) update(); map.triggerRepaint(); },
     get enabled() { return enabled; },
