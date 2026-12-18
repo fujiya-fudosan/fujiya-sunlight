@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=429';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=429';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=429';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=430';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=430';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=430';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -3459,7 +3459,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=429`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=430`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3472,7 +3472,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=429`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=430`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -4168,7 +4168,7 @@ export function initFeatures(C) {
       el('span', 'lm-short', `${LK.what}　${dirName(az)}${az.toFixed(0)}°・${tl}・床から${hf.toFixed(1)}m`)); // たたんだときの1行
     $('lookChipMsg').textContent = `${LK.what}　${dirName(az)}向き・${tl}`; // 景色の上の小さな帯（パソコン・iPad）
     const hi = $('lookH'); if (hi) { hi.max = String(LK.ceil || 2.4); if (document.activeElement !== hi) hi.value = String(Math.round(hf * 20) / 20); $('lookHVal').textContent = `${hf.toFixed(2)}m`; }
-    const ng = $('lookNbr'); if (ng) ng.hidden = !LK.nbr;
+    const ng = $('lookNbr'); if (ng) ng.hidden = !(LK.nbr || (LK.win && !S.viewOnly)); // 窓から眺めているとき（当社用）も、窓を上下の階・左右へ動かせる
     C.V?.setEye?.([LK.x, LK.y, LK.z]); C.V?.setLookShadow?.([LK.x, LK.y]); // 影は目のまわりだけ細かく（軽くするため） // 壁に穴をあける窓（室内から直接見える窓だけ）を、今の立つ位置で決め直す
     skyUpdate(C.lastSun); lookTimeSync(); // 空の太陽・通り道と、操作盤の日付・時刻を合わせる // 周辺の建物から眺めているときだけ「窓の位置」のボタンを出す
   }
@@ -4308,6 +4308,40 @@ export function initFeatures(C) {
     const st = flAt(b, floorIdxOf(b, rel) + 1) - floor, room = b.top - b.base - floor - 0.1;
     let ceilH = st > 2.4 && st < 4.5 ? Math.round((st - 0.4) * 20) / 20 : 2.4; if (room > 1.8 && room < ceilH) ceilH = Math.round(room * 20) / 20;
     lookFrom(g.x - Math.sin(a) * (0.3 + IN), g.y - Math.cos(a) * (0.3 + IN), z, g.normalAz, winLabel(w) + '（室内）', b.id, z - 1.5, ringAt(b, w.h), ceilH, roomLevels(b));
+    if (LK && !w.gar) { LK.win = w.id; LK.winB = b.id; lookInfo(); } // この窓から眺めている印（操作盤に「窓の位置」のボタンを出す）
+  }
+  /**
+   * 眺めている窓を動かす（操作盤のボタン。周辺の建物から眺めるときと同じ）。df：階（＋1 上の階、−1 下の階）、ds：壁に沿って（m。外を見て右が＋）
+   * 窓そのものの階・位置が変わる（保存する）。目の位置も窓へ移し、見ている向き・目の高さ（床から）はそのまま
+   */
+  function winShift(df, ds) {
+    const b = LK?.winB && S.byId.get(LK.winB), w = b && (S.windows[b.id] || []).find((x) => x.id === LK.win);
+    if (!w) { toast('この窓が見つからないため、動かせません'); return; }
+    const keep = { h: w.h, edge: w.edge, pos: w.pos, az: w.az }, d = winDims(w);
+    if (df) {
+      const k = floorIdxOf(b, w.h), nk = k + df, nF = nFloors(b);
+      if (nk < 0) { toast('1階です'); return; }
+      if (nk >= nF) { toast('いちばん上の階です'); return; }
+      const nh = Math.round((flAt(b, nk) + winTopOf(b, w) - d.h / 2) * 1000) / 1000;
+      const g = windowGeom(b, w), top = g ? nbrTopAt(b, g.x - Math.sin((g.normalAz * Math.PI) / 180) * 0.3, g.y - Math.cos((g.normalAz * Math.PI) / 180) * 0.3, g.normalAz) : b.top - b.base;
+      if (df > 0 && nh + d.h / 2 > top - 0.05) { toast(`この部分の高さは${top.toFixed(1)}mなので、これより上の階には付けられません`); return; }
+      w.h = nh;
+    }
+    if (ds) {
+      const ring = ringAt(b, w.h), pw = placeWindow(ring, w.az, (w.pos ?? 50) / 100, Number.isInteger(w.edge) && w.edge < ring.length ? w.edge : null);
+      if (!pw) { toast('この窓の壁が見つからないため、動かせません'); return; }
+      const step = -Math.sign(ds) * 0.1, n = Math.round(Math.abs(ds) / 0.1), mg = d.w / 2 + 0.05; // 外から見て右へが＋なので、室内から見て右へは逆向き。窓が壁の端からはみ出さない所まで
+      let cur = null;
+      for (let i = 0; i < n; i++) { const wk = walkWall(ring, cur ? cur.edge : pw.edge, cur ? cur.pos : (w.pos ?? 50) / 100, step, mg, true); if (!wk || wk.end) break; cur = wk; }
+      if (!cur) { toast(`この壁の${ds < 0 ? '左' : '右'}端です（ほかの壁へ移すときは、窓の「変更」で壁を選び直してください）`); return; }
+      w.edge = cur.edge; w.pos = Math.round(cur.pos * 10000) / 100; w.az = Math.round(cur.normalAz * 10) / 10;
+    }
+    const g2 = windowGeom(b, w);
+    if (!g2) { Object.assign(w, keep); toast('この位置には動かせません'); return; }
+    saveWin(); renderWindows(); C.scheduleDraw();
+    const az = LK.az, p = LK.p, hf = LK.z - LK.floor;
+    lookWin(b, w, g2);
+    if (LK) { LK.az = az; LK.p = p; LK.z = LK.floor + Math.max(0.3, Math.min(hf, LK.ceil || hf)); lookApply(); }
   }
   /** 窓の名前の下に、今の付属部材（昼・夜の内側、外側）を出す。一括のあとに窓ごとに変えた項目は色付き（紫＝内側、緑＝外側）。
    *  card を省くと画面の窓のカードを探して付け直す */
@@ -4607,7 +4641,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=429`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=430`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -6321,11 +6355,12 @@ export function initFeatures(C) {
     if (g3?.b && S.proj) { const k = (g3.n * Math.PI) / 180, [ln, la] = S.proj.toLL(g3.x - Math.sin(k) * 0.3, g3.y - Math.cos(k) * 0.3); v.la = +la.toFixed(7); v.ln = +ln.toFixed(7); }
     saveNbr(); renderNbr(); nbrMove(v);
   }
-  { // 操作盤の「窓の位置」のボタン（周辺の建物から眺めているときだけ出す）
+  const mvShift = (df, ds) => (LK?.nbr ? nbrShift(df, ds) : winShift(df, ds)); // 周辺の建物の窓の位置か、眺めている窓そのものか
+  { // 操作盤の「窓の位置」のボタン（周辺の建物から眺めているとき・窓から眺めているときに出す）
     const wrap = el('div', 'look-btns'); wrap.id = 'lookNbr'; wrap.hidden = true;
     const grp = el('span', 'look-grp'), lab = el('span', 'look-lab'); lab.append(el('span', 't-long', '窓の位置を動かす'), el('span', 't-short', '窓の位置'));
     const mk = (lg, sh, title, fn) => { const b = el('button', 'mini'); b.type = 'button'; b.title = title; b.append(el('span', 't-long', lg), el('span', 't-short', sh)); b.addEventListener('click', fn); return b; };
-    grp.append(lab, mk('▲ 上の階', '▲階', '1つ上の階の窓へ', () => nbrShift(1, 0)), mk('▼ 下の階', '▼階', '1つ下の階の窓へ', () => nbrShift(-1, 0)), mk('◀ 左へ', '◀窓', '窓の位置を、外を見て左へ0.5m', () => nbrShift(0, -0.5)), mk('右へ ▶', '窓▶', '窓の位置を、外を見て右へ0.5m', () => nbrShift(0, 0.5)));
+    grp.append(lab, mk('▲ 上の階', '▲階', '1つ上の階の窓へ', () => mvShift(1, 0)), mk('▼ 下の階', '▼階', '1つ下の階の窓へ', () => mvShift(-1, 0)), mk('◀ 左へ', '◀窓', '窓の位置を、外を見て左へ0.5m', () => mvShift(0, -0.5)), mk('右へ ▶', '窓▶', '窓の位置を、外を見て右へ0.5m', () => mvShift(0, 0.5)));
     wrap.append(grp); $('lookBack').before(wrap);
   }
   /** 置いた位置から、見られる側の建物の方を見る */
