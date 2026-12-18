@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=436';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=436';
-import { initFeatures, noteSaved } from './features.js?v=436';
-import { createView3D, RADIUS_3D } from './view3d.js?v=436';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=437';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=437';
+import { initFeatures, noteSaved } from './features.js?v=437';
+import { createView3D, RADIUS_3D } from './view3d.js?v=437';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -996,6 +996,8 @@ $('view3d').addEventListener('click', () => {
   map.setLayoutProperty('shadowOuter', 'visibility', S.view3d ? 'visible' : 'none'); // 300mより外の建物の影
   V.setEnabled(S.view3d);
   map.setMaxZoom(S.drawMode ? 23 : S.view3d ? 22 : 20); // 3Dは近くまで寄れる（眺める小窓のときは24まで）
+  // 3D表示の拡大・縮小（ピンチ・マウスホイール）は、画面の中心を基準にする。指の真ん中の地面を基準にすると、視点を寝かせたときに遠くの地面へ向かって数十m飛ぶことがあるため。2D表示は指の位置が基準
+  try { const o = S.view3d ? { around: 'center' } : {}; map.touchZoomRotate.enable(o); map.scrollZoom.disable(); map.scrollZoom.enable(o); } catch (e) { console.warn(e); } // パソコンのマウスホイール・トラックパッドも同じ
   // 3D表示は水平より上（110°）まで傾けられる。回る中心は目の高さ（選んだ建物の2階の床＋1.5m、なければ地面＋1.5m）
   const up = !!map.setCenterElevation; // 地図の部品 5系だけ（4系は水平まで）
   if (!S.view3d) F.lookEnd?.(false, '2D表示にした'); // 2D表示にしたら眺めるのを終える
