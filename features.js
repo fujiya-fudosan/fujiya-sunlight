@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=416';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=416';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=416';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=417';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=417';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=417';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1246,13 +1246,15 @@ export function initFeatures(C) {
   /** 選んでいる建物を、地図でクリックした場所へ移す（建物の真ん中がクリックした所に来る。向きは変えない） */
   function placePick() {
     const b = S.selected; if (!b?.userItem || !S.scenario || roadPick) { if (!roadPick) toast('先に、検討プランの計画建物を選んでください'); return; }
-    const id = b.id, sc = S.scenario, was3d = S.view3d; if (was3d) $('view3d').click();
+    const id = b.id, sc = S.scenario, photo = !S.drawView; if (photo) C.setDrawView(true); // 選んでいる間は航空写真にする（外周を描くときと同じ。3D表示はいったん2Dに戻り、終えたら元に戻る）
+    const tint = (on) => { try { map.setPaintProperty('draft-fill', 'fill-color', on ? '#5dff8f' : '#2f5d50'); map.setPaintProperty('draft-fill', 'fill-opacity', on ? 0.35 : 0.25); map.setPaintProperty('draft-acc', 'line-color', on ? '#5dff8f' : '#2f5d50'); map.setPaintProperty('draft-acc', 'line-opacity', on ? 1 : 0.85); } catch (e) { console.warn(e); } }; // 置く場所の形：写真の上でも見えるように明るい緑
+    if (photo) tint(true);
     for (const l of ['draft-fill', 'draft-acc', 'draft-sel', 'draft-line', 'draft-pt']) if (map.getLayer(l)) map.moveLayer(l);
     const xy = b.xy.map((p) => p.slice()), m = minRect(xy), c0 = [m.cx, m.cy]; let to = null;
     const bar = el('div', 'fp-bar'), msg = el('b', null, '建物を置きたい場所の真ん中をクリックしてください。地図はドラッグで動かせます。'), mk = (t, fn, c) => { const x = el('button', c || null, t); x.type = 'button'; x.addEventListener('click', fn); return x; };
     const tg = el('input'), tl = el('label', 'check'); tg.type = 'checkbox'; tg.checked = true; tl.append(tg, ' 対象物件の地点（赤い印）も一緒に移す'); tl.hidden = true;
     const show = (ll) => { const p = S.proj.toXY(...ll), r = ringLL(xy.map(([x, y]) => [x + p[0] - c0[0], y + p[1] - c0[1]])); fpDraft([{ type: 'Feature', properties: { prev: 1 }, geometry: { type: 'Polygon', coordinates: [[...r, r[0]]] } }, { type: 'Feature', properties: { acc: 1 }, geometry: { type: 'LineString', coordinates: [...r, r[0]] } }]); };
-    const end = () => { roadPick = null; bar.remove(); fpDraft(); if (was3d && !S.view3d) $('view3d').click(); C.openSheet?.(true); };
+    const end = () => { roadPick = null; bar.remove(); fpDraft(); if (photo) { tint(false); C.setDrawView(false); } C.openSheet?.(true); };
     const ok = mk('ここに置く', async () => {
       if (S.scenario !== sc || !S.byId.get(id)) { end(); toast('検討プランが変わったため、移動をやめました'); return; }
       const p = S.proj.toXY(...to), dx = p[0] - c0[0], dy = p[1] - c0[1], mv = !tl.hidden && tg.checked; ok.disabled = true;
@@ -3407,7 +3409,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=416`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=417`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3420,7 +3422,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=416`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=417`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -4545,7 +4547,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=416`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=417`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
