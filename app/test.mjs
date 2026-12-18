@@ -451,7 +451,7 @@ function convexHullRef(pts) {
 // ---------- A3資料のお金の計算 ----------
 {
   const { computeMoney, exteriorPlan, dueYears, quakeOf } = A3;
-  check('A3 PDFの名前は「物件名_お客様名様」', A3.a3FileName('東京都北区西ケ原四丁目２０番', '山田 太郎') === '北区西ケ原四丁目２０番_山田太郎様' && A3.a3FileName('西ケ原', '山田様') === '西ケ原_山田様' && A3.a3FileName('西ケ原/4', '') === '西ケ原4' && A3.a3FileName('', '') === '物件');
+  { const T = '日当たりと住まいにかかるお金のシミュレーション'; check('A3 PDFの名前は「住所 お客様名様の日当たりと住まいにかかるお金のシミュレーション」', A3.a3FileName('東京都北区西ケ原四丁目２０番', '山田 太郎') === `北区西ケ原四丁目２０番 山田太郎様の${T}` && A3.a3FileName('西ケ原', '山田様') === `西ケ原 山田様の${T}` && A3.a3FileName('西ケ原/4', '') === `西ケ原4 ${T}` && A3.a3FileName('', '') === `物件 ${T}`); }
   check('A3 所在地は大きな物件名と同じなら繰り返さない', A3.a3Place('西ケ原４-20', '名前', '西ケ原4-20') === '' && A3.a3Place('西ケ原4-20', '名前', '西ケ原3-48') === '西ケ原3-48' && A3.a3Place('', '名前', '住所') === '名前');
   
   const q = { perim: 36, eave: 6, floors: 3, wall: 180, roof: 60, sloped: true, bal: 3.6, lowerRoof: 0, winPerim: 50, corner: 36 };
