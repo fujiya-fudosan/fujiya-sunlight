@@ -384,11 +384,11 @@ const condNote = (c) => {
   if (!c || n(c.tH) == null || n(c.tC) == null) return '';
   return `冷暖房費の前提：家全体を冷暖房、設定温度は暖房${n(c.tH)}℃・冷房${n(c.tC)}℃${n(c.copH) != null && n(c.copC) != null ? `、エアコンのCOPは暖房${n(c.copH)}・冷房${n(c.copC)}` : ''}${n(c.h1) != null && n(c.c1) != null ? `、暖房${n(c.h1)}〜${n(c.h2)}月・冷房${n(c.c1)}〜${n(c.c2)}月` : ''}。`;
 };
-/** PDFの名前：「物件名_お客様名様」（お客様名が空なら物件名だけ）。ファイル名に使えない文字と空白、先頭の「東京都」は除く */
+/** PDFの名前：「住所 お客様名様の日当たりと住まいにかかるお金のシミュレーション」（お客様名が空なら「住所 日当たりと…」）。ファイル名に使えない文字と空白、先頭の「東京都」は除く */
 export function a3FileName(prop, customer) {
   const c = (s) => String(s ?? '').replace(/[\\/:*?"<>|\s]/g, '');
-  const cu = c(customer).replace(/様$/, '');
-  return `${c(prop).replace(/^東京都/, '') || '物件'}${cu ? `_${cu}様` : ''}`;
+  const cu = c(customer).replace(/様$/, ''), T = '日当たりと住まいにかかるお金のシミュレーション';
+  return `${c(prop).replace(/^東京都/, '') || '物件'} ${cu ? `${cu}様の` : ''}${T}`;
 }
 /** 題の下の行の所在地・物件名。大きく出す物件名（propName）と同じ所在地は繰り返さない */
 export function a3Place(propName, name, address) {
