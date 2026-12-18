@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=418';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=418';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=418';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=419';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=419';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=419';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -3409,7 +3409,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=418`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=419`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3422,7 +3422,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=418`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=419`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -4547,7 +4547,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=418`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=419`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -5609,7 +5609,7 @@ export function initFeatures(C) {
     if (!(z >= 0 && z <= 300)) { toast('高さは0〜300mで入力してください'); return; }
     if (kind !== 'wing' && !(w >= 0.3 && w <= 50)) { toast('幅は0.3〜50mで入力してください'); return; }
     if (!(d >= 0.1 && d <= 5)) { toast('出幅は0.1〜5mで入力してください'); return; }
-    if (z >= b.H) { toast(`建物の高さ（${b.H}m）より低い位置にしてください`); return; }
+    if (kind === 'eave' ? z > b.H + 0.5 : z >= b.H) { toast(kind === 'eave' ? `庇は、建物の高さ（${b.H}m）＋0.5mまでの位置にしてください` : `建物の高さ（${b.H}m）より低い位置にしてください`); return; } // 庇は屋根のすぐ上（軒の位置）にも付けられる
     const az = Number($('attAz').value), wallV = $('attWall').value;
     const edge = wallV !== '' ? Number(wallV) : placeWindow(ringAt(b, z), az, 0.5, null)?.edge;
     if (!Number.isInteger(edge)) { toast('付ける壁が見つかりませんでした'); return; }
@@ -5701,6 +5701,7 @@ export function initFeatures(C) {
     }
     if ([...wall.options].some((o) => Number(o.value) === cur)) wall.value = String(cur);
     const z = num(a.z, 0, 300, 0.1), w = num(a.w, 0.3, 50, 0.1), d = num(a.d, 0.1, 5, 0.05);
+    const z0 = a.z, zOk = (v) => v < b.H || (a.kind === 'eave' && v <= b.H + 0.5) || v <= z0 + 1e-6; // 高さの上限：庇は建物の高さ＋0.5mまで。今の高さより上げなければ、ほかの項目はそのまま直せる
     // 高さは「階」と「その階の床からの高さ」で入れる（z は計算に使う地面からの高さ）
     let fk = attFloor(a, b) - 1;
     const rel = num(Math.round(attRelOf(a, b) * 100) / 100, -1, 10, 0.01);
@@ -5711,7 +5712,7 @@ export function initFeatures(C) {
     // 入力に合わせて、すぐ3D表示・地図の影に反映する（範囲外の値の間は反映しない）
     const live = () => {
       const nz = Number(z.value), nw = Number(w.value), nd = Number(d.value);
-      if (nz >= 0 && nz < b.H) { a.z = nz; a.zfix = 1; }
+      if (nz >= 0 && zOk(nz)) { a.z = nz; a.zfix = 1; }
       if (a.kind !== 'wing' && nw >= 0.3 && nw <= 50) a.w = nw;
       if (nd >= 0.1 && nd <= 5) a.d = nd;
       a.pos = Number(pos.value); posV.textContent = pos.value;
@@ -5754,7 +5755,7 @@ export function initFeatures(C) {
     ok.addEventListener('click', () => {
       const nz = Number(z.value), nw = Number(w.value), nd = Number(d.value);
       if (!(nz >= 0 && nz <= 300)) { toast('高さは0〜300mで入力してください'); return; }
-      if (nz >= b.H) { toast(`建物の高さ（${b.H}m）より低い位置にしてください`); return; }
+      if (!zOk(nz)) { toast(a.kind === 'eave' ? `庇は、建物の高さ（${b.H}m）＋0.5mまでの位置にしてください` : `建物の高さ（${b.H}m）より低い位置にしてください`); return; }
       if (a.kind !== 'wing' && !(nw >= 0.3 && nw <= 50)) { toast('幅は0.3〜50mで入力してください'); return; }
       if (!(nd >= 0.1 && nd <= 5)) { toast('出幅は0.1〜5mで入力してください'); return; }
       if (wingH && (a.kind === 'wing' || wingSel?.value) && !(Number(wingH.value) >= 0.3 && Number(wingH.value) <= 10)) { toast('袖壁の高さは0.3〜10mで入力してください'); return; }
