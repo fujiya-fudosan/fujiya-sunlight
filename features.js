@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=445';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=445';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=445';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=446';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=446';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=446';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -585,11 +585,27 @@ export function initFeatures(C) {
    * 点で形を描いたバルコニー：床板（厚さ15cm）と、建物の壁に接していない辺の手すり（厚さ10cm、内側）。
    * 返り値は attachPieces と同じ [{ xy, z0, z1 }]（z は地面から）
    */
+  /**
+   * 点で描いたバルコニーの角を、近く（30cm以内）にある建物の壁の線に合わせる（方眼に合わせて描くと、壁から半マスずれることがあるため）。
+   * 壁の線が2本近ければ（へこみの角）その交点、1本ならその線の上へ動かす。xy・wall は平面座標
+   */
+  function balSnapWalls(xy, wall, tol = 0.3) {
+    const lines = wall.map((p, i) => { const q = wall[(i + 1) % wall.length], ex = q[0] - p[0], ey = q[1] - p[1], L = Math.hypot(ex, ey); return L > 0.2 ? { p, ux: ex / L, uy: ey / L, L } : null; }).filter(Boolean);
+    return xy.map((v) => {
+      const near = [];
+      for (const ln of lines) { const t = (v[0] - ln.p[0]) * ln.ux + (v[1] - ln.p[1]) * ln.uy, d = (v[0] - ln.p[0]) * -ln.uy + (v[1] - ln.p[1]) * ln.ux; if (t > -0.5 && t < ln.L + 0.5 && Math.abs(d) <= tol) near.push({ ln, d: Math.abs(d), sd: d }); }
+      near.sort((u, w) => u.d - w.d); if (!near.length) return v;
+      const a1 = near[0], a2 = near.find((x) => Math.abs(x.ln.ux * a1.ln.uy - x.ln.uy * a1.ln.ux) > 0.5); // 向きの違う（ほぼ直角の）2本目
+      if (a2) { const p1 = a1.ln.p, d1 = [a1.ln.ux, a1.ln.uy], p2 = a2.ln.p, d2 = [a2.ln.ux, a2.ln.uy], den = d1[0] * d2[1] - d1[1] * d2[0], s1 = ((p2[0] - p1[0]) * d2[1] - (p2[1] - p1[1]) * d2[0]) / den, c = [p1[0] + d1[0] * s1, p1[1] + d1[1] * s1]; if (Math.hypot(c[0] - v[0], c[1] - v[1]) <= tol * 1.5) return c; }
+      return [v[0] + a1.ln.uy * a1.sd, v[1] - a1.ln.ux * a1.sd];
+    });
+  }
   function balPolyPieces(host, a) {
-    const xy = balRing(a).map((q) => S.proj.toXY(...q)), n = xy.length, z = a.z, rail = a.rail ?? 1.1;
+    const wall0 = ringAt(host, a.z + 0.3) || host.xy || [];
+    const xy = balSnapWalls(balRing(a).map((q) => S.proj.toXY(...q)), wall0), n = xy.length, z = a.z, rail = a.rail ?? 1.1;
     const out = [{ xy, z0: z - 0.15, z1: z }];
     if (!(rail > 0)) return out;
-    const wall = ringAt(host, z + 0.3) || host.xy || [], sg = polyArea(xy) > 0 ? 1 : -1, th = 0.1;
+    const wall = wall0, sg = polyArea(xy) > 0 ? 1 : -1, th = 0.1;
     const dSeg = (pt, a0, a1) => { const ex = a1[0] - a0[0], ey = a1[1] - a0[1], L2 = ex * ex + ey * ey || 1, t = Math.max(0, Math.min(1, ((pt[0] - a0[0]) * ex + (pt[1] - a0[1]) * ey) / L2)); return Math.hypot(a0[0] + ex * t - pt[0], a0[1] + ey * t - pt[1]); };
     const onWall = (pt) => { for (let i = 0; i < wall.length; i++) if (dSeg(pt, wall[i], wall[(i + 1) % wall.length]) < 0.08) return true; return false; };
     for (let i = 0; i < n; i++) {
@@ -2979,8 +2995,9 @@ export function initFeatures(C) {
     }
     if (dm.kind === 'balring') { // バルコニーの形：点で描いた床の範囲
       const b = S.byId.get(dm.bid), a = (S.attach?.[dm.bid] || []).find((x) => x.id === dm.aid); if (!b || !a) return;
-      const xy = ring.map((q) => S.proj.toXY(...q)), ar = Math.abs(polyArea(xy));
+      const xy = balSnapWalls(ring.map((q) => S.proj.toXY(...q)), ringAt(b, a.z + 0.3) || b.xy || []), ar = Math.abs(polyArea(xy)); // 壁の近くの角は壁の線に合わせる
       if (ar < 0.2) { toast('形が小さすぎます。もう一度描いてください'); return; }
+      ring = ringLL(xy);
       const m = minRect(xy); a.ring = ring.map((q) => q.map((v) => Math.round(v * 1e9) / 1e9)); a.w = Math.max(0.3, Math.min(50, m.w)); a.d = Math.max(0.1, Math.min(5, m.d));
       const g = wallAt(ringAt(b, a.z + 0.3), [m.cx, m.cy]); a.edge = g.edge; a.az = Math.round(g.az); a.pos = g.pos; // 一覧の「〇向きの壁」と、四角に戻したときの位置
       saveAtt(); C.applyHeights(); C.refreshAll(); C.selectBuilding(b.id);
@@ -4042,7 +4059,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=445`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=446`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4055,7 +4072,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=445`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=446`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -5224,7 +5241,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=445`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=446`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
