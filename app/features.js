@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=448';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=448';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=448';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=449';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=449';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=449';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -4065,7 +4065,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=448`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=449`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4078,7 +4078,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=448`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=449`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -5247,7 +5247,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=448`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=449`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -7012,17 +7012,68 @@ export function initFeatures(C) {
     const fls = nbrFloors(b), F0 = fls.find((f) => f.fl === Number($('nbrFloor').value)) || fls[0], h = F0.h, fl = F0.fl;
     if (nbrList().length >= 30) { toast('置ける位置は1つの検討プランに30か所までです'); return; }
     const bc = ringMid(b.xy), goal = goals.reduce((p, t) => (ringDistance(t.xy, bc) < ringDistance(p.xy, bc) ? t : p)), gc = ringMid(goal.xy);
-    const ring0 = ringAt(b, h), f = facingWall(ring0, gc, 0.6, (x, y, az) => nbrTopAt(b, x + Math.sin((az * Math.PI) / 180) * 0.3, y + Math.cos((az * Math.PI) / 180) * 0.3, az) >= h + 0.3 - 1e-6) || facingWall(ring0, gc); // 選んだ階の高さがある部分の壁を優先（なければ、近い壁に置いて階を下げる）
-    if (!f) { toast(`この建物には、${nbrGoalName(goal)}の方を向いた壁が見つかりませんでした`); return; }
+    const ring0 = ringAt(b, h), wv = $('nbrWall')?.value ?? '', we = wv !== '' ? Number(wv) : null;
+    const f = we != null && we < ring0.length ? nbrOnWall(ring0, we, gc) // 「壁」の欄で選んだ壁：その壁の上で、見られる建物にいちばん近い所
+      : facingWall(ring0, gc, 0.6, (x, y, az) => nbrTopAt(b, x + Math.sin((az * Math.PI) / 180) * 0.3, y + Math.cos((az * Math.PI) / 180) * 0.3, az) >= h + 0.3 - 1e-6) || facingWall(ring0, gc); // 自動：選んだ階の高さがある部分の壁を優先（なければ、近い壁に置いて階を下げる）
+    if (!f) { toast(we != null ? '選んだ壁が見つかりませんでした。「壁」の欄を選び直してください' : `この建物には、${nbrGoalName(goal)}の方を向いた壁が見つかりませんでした`); return; }
     const base = `${dirName(azTo(gc[0], gc[1], bc[0], bc[1]))}側の${nbrNoun(b)}・${fl}階の窓`;
     let name = base; for (let k = 2; nbrList().some((x) => x.name === name); k++) name = `${base}${k}`;
     const [ln, la] = S.proj.toLL(f.x, f.y);
     const v = { id: uid('nv'), bid: b.id, e: f.edge, pos: Math.round(f.pos * 100), h, fl, name, n: Math.round(f.normalAz * 10) / 10, la: +la.toFixed(7), ln: +ln.toFixed(7) };
     const low = nbrFit(v);
-    nbrList().push(v); saveNbr(); nbrOpen = null; renderNbr();
+    nbrList().push(v); saveNbr(); nbrOpen = null; nbrHlOn = false; nbrWallHl(); renderNbr();
     if (!low) toast(`「${v.name}」を置きました。眺めながら「窓の位置を動かす」で階と左右を直せます`);
     nbrLook(v);
   }
+  /** 壁 e（辺の番号）の上で、点 c にいちばん近い位置（壁の端から0.6m離す）。facingWall と同じ形で返す */
+  function nbrOnWall(ring, e, c) {
+    const az = wallList(ring).find((w) => w.i === e)?.az; if (az == null) return null;
+    const L = placeWindow(ring, az, 0, e), R = placeWindow(ring, az, 1, e); if (!L || !R) return null;
+    const ex = R.x - L.x, ey = R.y - L.y, len2 = ex * ex + ey * ey, m = Math.min(0.5, 0.6 / Math.sqrt(len2 || 1));
+    const t = Math.max(m, Math.min(1 - m, len2 ? ((c[0] - L.x) * ex + (c[1] - L.y) * ey) / len2 : 0.5));
+    const k = (L.normalAz * Math.PI) / 180;
+    return { edge: e, pos: t, normalAz: L.normalAz, x: L.x + ex * t - Math.sin(k) * 0.3, y: L.y + ey * t - Math.cos(k) * 0.3 }; // x, y は壁面上（placeWindow は0.3m外なので戻す）
+  }
+  /** 「壁」の欄で選んでいる壁を、地図と3Dで青く光らせる（欄を操作したときだけ。窓の位置を置いたら消す） */
+  let nbrHlOn = false;
+  function nbrWallHl() {
+    const b = S.selected, sel = $('nbrWall');
+    let seg = null;
+    if (nbrHlOn && !S.viewOnly && b && b.kind !== 'attach' && b.xy?.length >= 3 && sel && sel.value !== '') {
+      const fl = nbrFloors(b).find((f) => f.fl === Number($('nbrFloor').value)) || nbrFloors(b)[0], ring = ringAt(b, fl.h), i = Number(sel.value);
+      const w = wallList(ring).find((x) => x.i === i);
+      if (w) { const a = (w.az * Math.PI) / 180; seg = { p: ring[i], q: ring[(i + 1) % ring.length], nx: Math.sin(a), ny: Math.cos(a), z0: b.base, z1: b.top }; }
+    }
+    if (!seg && !nbrHlOn && !nbrHlWas) return; // 光らせていないときは、窓・バルコニーの欄の青い表示を消さない
+    nbrHlWas = !!seg;
+    map.getSource('wall-hl')?.setData({ type: 'FeatureCollection', features: seg ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [S.proj.toLL(...seg.p), S.proj.toLL(...seg.q)] } }] : [] });
+    C.V?.setWallHighlight?.(seg);
+  }
+  let nbrHlWas = false;
+  /** 「壁」の欄の選択肢：選んでいる建物の、選んだ階の高さの壁。見られる建物の方を向いた壁を上に（★建物側） */
+  function fillNbrWall(b, ok, goals) {
+    const sel = $('nbrWall'); if (!sel) return;
+    const fl = ok ? (nbrFloors(b).find((f) => f.fl === Number($('nbrFloor').value)) || nbrFloors(b)[0]) : null;
+    const ring = ok ? ringAt(b, fl.h) : null, key = ok ? `${b.id}|${fl.h}|${ring.length}|${goals.map((t) => t.id).join(',')}` : '';
+    if (sel.dataset.key === key) return;
+    const keep = sel.dataset.key?.split('|')[0] === (ok ? b.id : '') ? sel.value : '';
+    const o0 = el('option', null, '壁：自動（見られる建物の方を向いた壁）'); o0.value = '';
+    const opts = [o0];
+    if (ok) {
+      const bc = ringMid(b.xy), goal = goals.length ? goals.reduce((p, t) => (ringDistance(t.xy, bc) < ringDistance(p.xy, bc) ? t : p)) : null, gc = goal && ringMid(goal.xy);
+      const ws = wallList(ring).map((w) => { // 壁の中央から見て、見られる建物の中心が壁の表側にあれば「建物側」
+        const p = ring[w.i], q = ring[(w.i + 1) % ring.length], a = (w.az * Math.PI) / 180;
+        return { ...w, face: !!gc && (gc[0] - (p[0] + q[0]) / 2) * Math.sin(a) + (gc[1] - (p[1] + q[1]) / 2) * Math.cos(a) > 0.01 };
+      });
+      ws.sort((p, q) => (q.face - p.face) || q.len - p.len);
+      for (const w of ws) { const o = el('option', null, `${w.face ? '★建物側　' : ''}${dirName(w.az)}向きの壁（${w.az.toFixed(0)}°・長さ${w.len.toFixed(1)}m）`); o.value = String(w.i); opts.push(o); }
+    }
+    sel.replaceChildren(...opts); sel.disabled = !ok;
+    sel.value = keep !== '' && opts.some((o) => o.value === keep) ? keep : '';
+    sel.dataset.key = key;
+  }
+  $('nbrWall')?.addEventListener('change', () => { nbrHlOn = true; nbrWallHl(); });
+  $('nbrFloor')?.addEventListener('change', () => { renderNbr(); if (nbrHlOn) nbrWallHl(); });
   /** 一覧（当社用は変更・削除つき、お客様用は見るだけ）と、3Dの壁の印 */
   function renderNbr() {
     const box = $('nbrList'); if (!box) return;
@@ -7038,6 +7089,7 @@ export function initFeatures(C) {
         sel.replaceChildren(...fls.map((f) => { const o = el('option', null, `${f.fl}階の窓（地面から${f.h.toFixed(1)}m）`); o.value = String(f.fl); return o; }));
         sel.value = String(fls.some((f) => f.fl === keep) ? keep : 1); sel.dataset.key = key;
       }
+      fillNbrWall(b, ok, goals); if (nbrHlOn) nbrWallHl(); // 窓を置く壁の選択肢（建物・階に合わせる）
     }
     box.replaceChildren();
     const marks = [];
