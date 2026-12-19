@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=441';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=441';
-import { initFeatures, noteSaved } from './features.js?v=441';
-import { createView3D, RADIUS_3D } from './view3d.js?v=441';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=442';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=442';
+import { initFeatures, noteSaved } from './features.js?v=442';
+import { createView3D, RADIUS_3D } from './view3d.js?v=442';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -957,19 +957,32 @@ function renderClock(sun) {
 }
 
 // ---------- 表示の切り替え ----------
-// 建物の外周を描いている間は、航空写真にして影と建物の塗りつぶしを消す（塀や道路の端を見ながら描けるように）
+// 建物の外周を描いている間は、航空写真（または選んだ地図）にして影と建物の塗りつぶしを消す（塀や道路の端を見ながら描けるように）
 let drawKeep = null;
+const DRAW_BASE_KEY = 'fujiya-sunlight-drawbase';
+S.drawBase = (() => { try { const v = localStorage.getItem(DRAW_BASE_KEY); return ['photo', 'pale', 'std'].includes(v) ? v : 'photo'; } catch { return 'photo'; } })();
+/** 描いている間の背景（航空写真・淡色地図・標準地図）と、周りの建物の線の色 */
+function applyDrawBase() {
+  const ph = S.drawBase === 'photo';
+  for (const id of ['pale', 'std', 'photo']) map.setLayoutProperty(id, 'visibility', id === S.drawBase ? 'visible' : 'none');
+  map.setPaintProperty('bldg-line', 'line-color', ph ? '#ffe066' : '#4a4a46'); map.setPaintProperty('bldg-line', 'line-width', ph ? 1.4 : 1.1);
+  map.setPaintProperty('bldg-line-est', 'line-color', ph ? '#ffe066' : '#4a4a46');
+  $('drawBase').value = S.drawBase;
+}
+$('drawBase').value = S.drawBase;
+$('drawBase').addEventListener('change', (e) => {
+  S.drawBase = e.target.value; try { localStorage.setItem(DRAW_BASE_KEY, S.drawBase); } catch { /* 保存できない環境 */ }
+  if (S.drawView) { applyDrawBase(); map.triggerRepaint(); }
+});
 function setDrawView(on) {
   if (on && !drawKeep) {
     drawKeep = { view3d: S.view3d };
     if (S.view3d) $('view3d').click(); // 立体は描きにくいので、いったん2Dに戻す
     S.drawView = true;
-    for (const id of ['pale', 'std', 'photo']) map.setLayoutProperty(id, 'visibility', id === 'photo' ? 'visible' : 'none');
     map.setPaintProperty('bldg-fill', 'fill-opacity', 0);
-    map.setPaintProperty('bldg-line', 'line-color', '#ffe066'); map.setPaintProperty('bldg-line', 'line-width', 1.4);
-    map.setPaintProperty('bldg-line-est', 'line-color', '#ffe066');
+    applyDrawBase(); $('drawBaseBox').hidden = false;
   } else if (!on && drawKeep) {
-    S.drawView = false;
+    S.drawView = false; $('drawBaseBox').hidden = true;
     for (const id of ['pale', 'std', 'photo']) map.setLayoutProperty(id, 'visibility', id === S.base ? 'visible' : 'none');
     map.setPaintProperty('bldg-fill', 'fill-opacity', S.view3d ? 0 : 0.88);
     map.setPaintProperty('bldg-line', 'line-color', '#8a8a84'); map.setPaintProperty('bldg-line', 'line-width', 0.6);

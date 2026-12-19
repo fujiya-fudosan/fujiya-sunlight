@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=441" rel="stylesheet">
+<link href="style.css?v=442" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -246,7 +246,7 @@
             <option value="extra">地図にない既存建物（この検討プランに追加）</option>
           </select>
         </label>
-        <p class="hint">計画建物は、土地をご検討の方向けに建てる予定の建物や、建て替え後を想定した建物です。地図にない既存建物は、PLATEAUのデータ整備後に建った建物などで、選んでいる検討プランだけに追加されます（検討プランがなければ新しく作ります）。「地図に外周を描く」を押し、建物の角を順にクリックして描いてください。長方形の建物は、描いている間に「長方形（3点）」を押すと、1辺の両端の角2つと奥行きの3回のクリックで描けます。描いている間は航空写真に切り替わり、影と建物の塗りつぶしが消えるので、塀や道路の端を目安にできます。</p>
+        <p class="hint">計画建物は、土地をご検討の方向けに建てる予定の建物や、建て替え後を想定した建物です。地図にない既存建物は、PLATEAUのデータ整備後に建った建物などで、選んでいる検討プランだけに追加されます（検討プランがなければ新しく作ります）。「地図に外周を描く」を押し、建物の角を順にクリックして描いてください。長方形の建物は、描いている間に「長方形（3点）」を押すと、1辺の両端の角2つと奥行きの3回のクリックで描けます。描いている間は航空写真（地図の左下の「背景」で淡色地図・標準地図にも切り替えられます）になり、影と建物の塗りつぶしが消えるので、塀や道路の端を目安にできます。</p>
         <label class="inline" id="planHRow">高さ（m）<input id="planH" type="number" min="0.5" max="300" step="0.1" value="9"></label>
         <label class="check"><input id="planLevels" type="checkbox"> 階ごとに外周を描く（上の階が小さい・張り出している建物）</label>
         <div id="planLevelRow" class="grid2" hidden>
@@ -706,6 +706,7 @@
   <main id="mapWrap">
     <div id="map" aria-label="地図"></div>
     <div id="north" class="north" aria-label="真北"><span>N</span><i></i></div>
+    <label id="drawBaseBox" class="draw-base" hidden>背景 <select id="drawBase" aria-label="描いている間の背景"><option value="photo">航空写真</option><option value="pale">淡色地図</option><option value="std">標準地図</option></select></label>
     <div id="clock" class="clock" aria-live="off" hidden></div>
     <div id="lookBar" class="look-bar" hidden><span id="lookMsg"></span><button id="lookBack" type="button" class="primary">元の視点に戻る</button></div>
     <div id="lookChip" class="look-chip" hidden><span id="lookChipMsg"></span><button id="lookChipRedraw" type="button" title="左の操作盤が白いまま出てこないときに押します">操作盤を出し直す</button><button id="lookChipBack" type="button" class="primary">元の視点に戻る</button></div>
@@ -733,6 +734,6 @@
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=441"></script>
+<script type="module" src="app.js?v=442"></script>
 </body>
 </html>
