@@ -635,6 +635,10 @@ function convexHullRef(pts) {
   check('へこみのバルコニー：壁側の横の手すりなし', rails.length === 2, `手すり ${rails.length}枚（前と、壁のない横）`);
   const flat = attachPieces([[0, 0], [10, 0], [10, 8], [0, 8]], 0, 0.5, 4, 1.5, 'balcony', 3, 1.1);
   check('ふつうのバルコニー：手すり3面', flat.length === 4, `部品 ${flat.length}`);
+  const pp = attachPieces(L, e, 0.5, 4, 1.5, 'parapet', 3, 0.6);
+  check('へこみのパラペット：壁側の立ち上がりなし', pp.length === 2, `立ち上がり ${pp.length}面`);
+  const pf = attachPieces([[0, 0], [10, 0], [10, 8], [0, 8]], 0, 0.5, 4, 1.5, 'parapet', 3, 0.6);
+  check('ふつうのパラペット：立ち上がり3面', pf.length === 3, `立ち上がり ${pf.length}面`);
 }
 
 console.log(`\n結果: OK ${ok} / NG ${ng}`);
