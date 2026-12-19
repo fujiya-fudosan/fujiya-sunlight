@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=447';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=447';
-import { initFeatures, noteSaved } from './features.js?v=447';
-import { createView3D, RADIUS_3D } from './view3d.js?v=447';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=448';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=448';
+import { initFeatures, noteSaved } from './features.js?v=448';
+import { createView3D, RADIUS_3D } from './view3d.js?v=448';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -1150,7 +1150,9 @@ $('makeViewUrl').addEventListener('click', async () => {
   try {
     const url = `${location.origin}${location.pathname}#view=${await packView(payload)}`;
     $('viewUrlOut').value = url; $('viewUrlOpen').href = url; $('viewUrlBox').hidden = false;
+    const big = url.length > 49000; // スプレッドシートの1つのセルには50,000文字まで
     $('viewUrlMsg').textContent = `${sc ? `検討プラン「${sc.n}」` : '現況'}・${S.ymd.slice(5).replace('-', '月')}日 ${fmtTime(S.minutes)}・高さ${S.hm}mで作成しました（${url.length.toLocaleString()}文字）。${cu ? `お客様No「${cu}」の閲覧記録を取るURLです（お名前は入っていません）。` : 'お客様の名前などは入っていません（閲覧記録なし）。'}`;
+    if (!cu) $('viewUrlMsg').textContent += big ? ' このURLは長すぎて、物件チェック表のセル（50,000文字まで）には入りません。' : ' お客様用マップの物件チェック表の「日当たりシミュレーション」の列に貼ると、マップの物件詳細にボタンが出ます。';
     try { await navigator.clipboard.writeText(url); $('viewUrlMsg').textContent += ' URLをコピーしました。'; } catch { /* コピーできない環境では欄から選んでコピー */ }
   } catch { $('viewUrlMsg').textContent = 'URLを作成できませんでした（このブラウザでは圧縮機能が使えません）'; }
 });
@@ -1259,7 +1261,9 @@ async function openViewer(token) {
   // 3D表示の切り替えで地図が動いても、必ず物件を中心に表示し直す
   map.stop();
   map.jumpTo({ center: [p.t.ln, p.t.la], zoom: Math.max(map.getZoom(), 17.5), pitch: S.view3d ? 55 : 0, padding: mapPadding() });
-  startViewLog(p.cu, `${str(p.t.n, 60) || '物件'}｜${S.scenario ? S.scenario.name : '現況'}`);
+  // お客様用マップのボタンから開いたときは、マップがお客様Noを「?cu=」で付ける（物件チェック表にはNoなしのURLを貼るため）。付いていればそちらを使う
+  const qcu = new URLSearchParams(location.search).get('cu');
+  startViewLog(qcu && /^C\d{1,5}$/.test(qcu) ? qcu : p.cu, `${str(p.t.n, 60) || '物件'}｜${S.scenario ? S.scenario.name : '現況'}`);
   return true;
 }
 
