@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=439" rel="stylesheet">
+<link href="style.css?v=440" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -228,11 +228,14 @@
         <h2>敷地（建物を入れる前に登録）</h2>
         <div class="row wrap">
           <button id="siteDraw" type="button" class="primary">敷地を囲む</button>
+          <button id="siteFlyer" type="button">チラシから敷地を取り込む</button>
+          <button id="siteMove" type="button" hidden>敷地を動かす・回す</button>
           <button id="siteDel" type="button" class="mini" hidden>敷地を消す</button>
+          <input id="siteFile" type="file" multiple accept=".pdf,application/pdf,image/png,image/jpeg" hidden>
         </div>
         <p id="siteTo" class="hint"></p>
         <div id="siteInfo"></div>
-        <p class="hint">地図（航空写真）で敷地の角を順にクリックして囲むと、敷地面積と各辺の長さが出ます。囲んだあと、チラシや測量図の辺の長さ・土地面積を入れて、形をその数字に合わせられます。検討プランごとに登録し、すでにある検討プランにも登録できます。登録した敷地は緑の線で地図と3Dに出て、建物を描くときの長方形の向きがいちばん近い敷地の辺にそろいます（Ctrl＋クリックで敷地の角・線にぴったり合います）。チラシ・図面から建物を作るときは、地図で押す目印が敷地の角に合います。</p>
+        <p class="hint">地図（航空写真）で敷地の角を順にクリックして囲むと、敷地面積と各辺の長さが出ます。囲んだあと、チラシや測量図の辺の長さ・土地面積を入れて、形をその数字に合わせられます。「チラシから敷地を取り込む」では、チラシの敷地図で敷地の角をクリックし、辺の長さか土地面積を入れて、地図で道路側の2つの角を押して置きます。あとから「敷地を動かす・回す」で、位置と向きを直せます（計画建物も一緒に動かせます）。検討プランごとに登録し、すでにある検討プランにも登録できます。登録した敷地は緑の線で地図と3Dに出て、建物を描くときの長方形の向きがいちばん近い敷地の辺にそろいます（Ctrl＋クリックで敷地の角・線にぴったり合います）。チラシ・図面から建物を作るときは、地図で押す目印が敷地の角に合います。</p>
       </section>
 
       <section id="addSection">
@@ -730,6 +733,6 @@
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=439"></script>
+<script type="module" src="app.js?v=440"></script>
 </body>
 </html>
