@@ -716,16 +716,21 @@ export function attachPieces(ringXY, edge, pos, w, d, kind, z, rail = 0, wing = 
     return rail > 0 ? [{ xy: box(s0, s1, d - t, d), z0: z, z1: z + rail }, { xy: box(s0, s0 + t, 0, d - t), z0: z, z1: z + rail }, { xy: box(s1 - t, s1, 0, d - t), z0: z, z1: z + rail }] : [];
   }
   const out = [{ xy: box(s0, s1, 0, d), z0: z - 0.15, z1: z }];
+  // 建物の壁に沿った面（へこんだ所に入れたバルコニーの横や前など）には手すりを付けない：その面の線が外周の壁から15cm以内なら壁があるとみなす
+  const dSeg = (c, a, b) => { const fx = b[0] - a[0], fy = b[1] - a[1], L2 = fx * fx + fy * fy || 1, t = Math.max(0, Math.min(1, ((c[0] - a[0]) * fx + (c[1] - a[1]) * fy) / L2)); return Math.hypot(a[0] + fx * t - c[0], a[1] + fy * t - c[1]); };
+  const onWall = (c) => { for (let i = 0; i < n; i++) if (i !== edge && dSeg(c, ringXY[i], ringXY[(i + 1) % n]) < 0.15) return true; return false; };
+  const walled = (a, b) => [a, b, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]].every(onWall);
+  const wallS0 = walled(pt(s0, 0.05), pt(s0, d)), wallS1 = walled(pt(s1, 0.05), pt(s1, d)), wallF = walled(pt(s0, d), pt(s1, d));
   // 袖壁（バルコニーの左右の一面を高い壁にする）：外から見て左は s0 側（外周が時計回りなら s1 側）
   const th = Math.min(0.1, d / 2), tw = Math.min(0.15, d / 2);
   const leftIsS0 = sign > 0;
   const wl = wing?.h > 0 && (wing.side === 'both' || wing.side === (leftIsS0 ? 'l' : 'r'));
   const wr = wing?.h > 0 && (wing.side === 'both' || wing.side === (leftIsS0 ? 'r' : 'l'));
-  if (rail > 0) out.push({ xy: box(s0, s1, d - th, d), z0: z, z1: z + rail }); // 前の手すり
+  if (rail > 0 && !wallF) out.push({ xy: box(s0, s1, d - th, d), z0: z, z1: z + rail }); // 前の手すり
   if (wl) out.push({ xy: box(s0, s0 + tw, 0, d), z0: z, z1: z + wing.h }); // s0 側の袖壁
-  else if (rail > 0) out.push({ xy: box(s0, s0 + th, 0, d - th), z0: z, z1: z + rail }); // 左右の手すり
+  else if (rail > 0 && !wallS0) out.push({ xy: box(s0, s0 + th, 0, d - th), z0: z, z1: z + rail }); // 左右の手すり
   if (wr) out.push({ xy: box(s1 - tw, s1, 0, d), z0: z, z1: z + wing.h }); // s1 側の袖壁
-  else if (rail > 0) out.push({ xy: box(s1 - th, s1, 0, d - th), z0: z, z1: z + rail });
+  else if (rail > 0 && !wallS1) out.push({ xy: box(s1 - th, s1, 0, d - th), z0: z, z1: z + rail });
   return out;
 }
 
