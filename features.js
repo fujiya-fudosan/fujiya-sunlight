@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=443';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=443';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=443';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=444';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=444';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=444';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1731,6 +1731,108 @@ export function initFeatures(C) {
     const o = S.proj.toLL(...c0); map.easeTo({ center: o, zoom: Math.min(Math.max(map.getZoom(), 17.5), 19), pitch: 0, bearing: 0, duration: 400 }); C.openSheet?.(false);
   }
   $('placePick').addEventListener('click', placePick);
+  // ---------- チラシを地図に重ねて、建物の形を直す（チラシで建物の角2点 → 地図で同じ角2点。位置・向き・縮尺を合わせて半透明で重ねる） ----------
+  let flyerOv = null; // { url, ll: [左上, 右上, 右下, 左下]（経度・緯度）, op }
+  /** 重ねたチラシは、形を描く・直す間（航空写真などに切り替わっている間）だけ出す（3D表示で建物に重なって見えにくくならないように） */
+  const flyerOvVis = () => { const on = !!flyerOv && !!S.drawView; $('flyerOvBox').hidden = !on; try { if (map.getLayer('flyer-ov')) map.setLayoutProperty('flyer-ov', 'visibility', on ? 'visible' : 'none'); } catch { /* 準備前 */ } };
+  { const sdv = C.setDrawView; C.setDrawView = (on) => { sdv(on); flyerOvVis(); }; }
+  function flyerOvShow() {
+    try {
+      if (map.getLayer('flyer-ov')) map.removeLayer('flyer-ov'); if (map.getSource('flyer-ov')) map.removeSource('flyer-ov');
+      $('flyerOvBox').hidden = !flyerOv; if (!flyerOv) return;
+      map.addSource('flyer-ov', { type: 'image', url: flyerOv.url, coordinates: flyerOv.ll });
+      map.addLayer({ id: 'flyer-ov', type: 'raster', source: 'flyer-ov', paint: { 'raster-opacity': flyerOv.op, 'raster-fade-duration': 0 } }, map.getLayer('bldg-fill') ? 'bldg-fill' : undefined); // 背景の地図・写真の上、建物の線の下
+      $('flyerOvOp').value = String(flyerOv.op); flyerOvVis();
+    } catch (e) { console.warn(e); toast('チラシを地図に重ねられませんでした'); }
+  }
+  $('flyerOvOp').addEventListener('input', (e) => { if (!flyerOv) return; flyerOv.op = Number(e.target.value); try { map.setPaintProperty('flyer-ov', 'raster-opacity', flyerOv.op); } catch { /* 準備前 */ } });
+  $('flyerOvOff').addEventListener('click', () => { flyerOv = null; flyerOvShow(); });
+  $('flyerOvBtn').addEventListener('click', () => {
+    const b = S.selected; if (!b) return;
+    if (!S.scenario && !b.userItem) { toast('既存建物の形の変更は、検討プランを作成してから行ってください'); return; }
+    if (roadPick || S.drawMode || siteTool) { toast('いまの操作を終えてから押してください'); return; }
+    $('flyerOvFile').click();
+  });
+  $('flyerOvFile').addEventListener('change', async (e) => {
+    const fs = [...(e.target.files || [])]; e.target.value = ''; if (!fs.length || !S.selected) return;
+    toast('チラシを開いています…');
+    try { flyerOvStart(await fprPages(fs), S.selected.id); } catch (err) { console.error(err); toast('チラシを開けませんでした（PDF・JPEG・PNGを選んでください）'); }
+  });
+  function flyerOvStart(pages, bid) {
+    const ov = el('div', 'fpr'), left = el('div', 'fpr-view'), side = el('div', 'fpr-side'), cv = el('canvas'), cx = cv.getContext('2d'); left.append(cv); ov.append(left, side); document.body.append(ov);
+    let pg = 0, page = null, zoom = 1, pts = [], spg = 0;
+    const cache = new Map(), close = () => ov.remove();
+    async function goPage(i) {
+      pg = Math.max(0, Math.min(pages.length - 1, i)); const want = pg; page = cache.get(want) || null; zoom = 1; panel(); draw(); if (page) return;
+      try { const c = await pages[want].get(); cache.set(want, c); for (const k of [...cache.keys()]) if (cache.size > 2 && k !== want && k !== pg) cache.delete(k); if (pg === want) { page = c; panel(); draw(); } } catch (err) { console.error(err); toast('このページを開けませんでした'); }
+    }
+    function draw() {
+      if (!page) { cv.width = 520; cv.height = 120; cx.fillStyle = '#fff'; cx.fillRect(0, 0, 520, 120); cx.fillStyle = '#555'; cx.font = '16px sans-serif'; cx.fillText('ページを開いています…', 20, 64); return; }
+      const k = Math.min((left.clientWidth - 24) / page.width, (left.clientHeight - 24) / page.height) * zoom; cv.width = Math.round(page.width * k); cv.height = Math.round(page.height * k);
+      cx.imageSmoothingQuality = 'high'; cx.drawImage(page, 0, 0, cv.width, cv.height);
+      if (spg !== pg) return;
+      if (pts.length === 2) { cx.beginPath(); cx.moveTo(pts[0][0] * k, pts[0][1] * k); cx.lineTo(pts[1][0] * k, pts[1][1] * k); cx.strokeStyle = '#c8102e'; cx.lineWidth = 2; cx.stroke(); }
+      pts.forEach((p, i) => { const x = p[0] * k, y = p[1] * k; const cr = () => { cx.beginPath(); cx.moveTo(x - 12, y); cx.lineTo(x + 12, y); cx.moveTo(x, y - 12); cx.lineTo(x, y + 12); cx.stroke(); }; cx.strokeStyle = '#fff'; cx.lineWidth = 7; cr(); cx.strokeStyle = '#c8102e'; cx.lineWidth = 3; cr(); cx.font = 'bold 15px sans-serif'; cx.lineWidth = 4; cx.strokeStyle = '#fff'; cx.strokeText(`建物の角${i + 1}`, x + 12, y - 8); cx.fillStyle = '#c8102e'; cx.fillText(`建物の角${i + 1}`, x + 12, y - 8); });
+    }
+    cv.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); if (!page) return; const r = cv.getBoundingClientRect(), p = [((e.clientX - r.left) / r.width) * page.width, ((e.clientY - r.top) / r.height) * page.height];
+      if (pts.length >= 2) pts = []; if (pts.length && spg !== pg) pts = [];
+      if (pts.length === 1 && Math.hypot(pts[0][0] - p[0], pts[0][1] - p[1]) < 25) { toast('建物の角1から離れた角を選んでください（離れているほど正確です）'); return; }
+      spg = pg; pts.push(p); panel(); draw();
+    });
+    function panel() {
+      side.replaceChildren(); const bt = (t, fn, cls) => { const b = el('button', cls || null, t); b.type = 'button'; b.addEventListener('click', fn); return b; }, row = (...x) => { const r = el('div', 'row wrap'); r.append(...x); side.append(r); return r; };
+      side.append(el('b', 'fpr-h', 'チラシを重ねて形を直す'));
+      if (pages.length > 1) row(el('span', 'heat-sub', 'ページ'), ...pages.map((x, i) => { const b = bt(`${i + 1}`, () => goPage(i), `mini${pg === i ? ' on' : ''}`); b.title = x.name; return b; }));
+      row(bt('拡大', () => { zoom = Math.min(5, zoom * 1.4); draw(); }, 'mini'), bt('縮小', () => { zoom = Math.max(1, zoom / 1.4); draw(); }, 'mini'));
+      side.append(el('p', 'fpr-do', pts.length === 0 ? '直したい階の間取り図で、建物の角を1つクリックしてください（地図でも分かる外壁の角）。' : pts.length === 1 ? '建物の角2をクリックしてください（角1から離れた外壁の角。対角の角がいちばん正確です）。' : '2つの角を選びました。「次へ」を押して、地図で今の建物の同じ角をクリックします。選び直すときは、もう一度チラシをクリックします。'));
+      side.append(el('p', 'hint', 'チラシの上で選んだ2つの角と、地図の建物の同じ2つの角が重なるように、チラシの位置・向き・大きさを合わせて地図に重ねます。'));
+      side.append(el('hr'));
+      const go = bt('次へ（地図で同じ角を押す）', () => { ov.hidden = true; flyerOvPlace(page, pts.map((p) => p.slice()), bid, { show: () => { ov.hidden = false; panel(); draw(); }, end: close }); }, 'primary'); go.disabled = pts.length < 2;
+      row(go, bt('やめる', close));
+    }
+    addEventListener('resize', function rs() { if (!ov.isConnected) removeEventListener('resize', rs); else if (!ov.hidden) draw(); });
+    goPage(0);
+  }
+  /** 地図で建物の角2点を押して、チラシ（page の画像、pts：チラシで選んだ2点の画素）を重ねる。終わったら「形を直す」を始める */
+  function flyerOvPlace(page, pts, bid, from) {
+    const b0 = S.byId.get(bid); if (!b0) { from.end(); return; }
+    const corners = () => { const b = S.byId.get(bid); const rs = b?.levelParts?.length ? b.levelParts.map((p) => p.xy) : b?.xy ? [b.xy] : []; return rs.flat().map((q) => S.proj.toLL(...q)); };
+    const snap = (ll) => { const p = map.project(ll); let best = null, bd = 16; for (const q of corners()) { const s2 = map.project(q), d = Math.hypot(s2.x - p.x, s2.y - p.y); if (d <= bd) { bd = d; best = q; } } return best || ll; };
+    // 画像を軽くする（長い辺2,400px）
+    const k0 = Math.min(1, 2400 / Math.max(page.width, page.height)), sm = document.createElement('canvas'); sm.width = Math.round(page.width * k0); sm.height = Math.round(page.height * k0); sm.getContext('2d').drawImage(page, 0, 0, sm.width, sm.height);
+    const url = sm.toDataURL('image/jpeg', 0.85), W = page.width, H = page.height;
+    const mp = [], photo = !S.drawView; if (photo) C.setDrawView(true);
+    for (const id of ['draft-fill', 'draft-acc', 'draft-sel', 'draft-line', 'draft-pt']) if (map.getLayer(id)) map.moveLayer(id);
+    const bar = el('div', 'fp-bar'), msg = el('b'), mk = (t, fn, c) => { const x = el('button', c || null, t); x.type = 'button'; x.addEventListener('click', fn); return x; };
+    /** チラシの画素 → 地図（平面座標）。図面は下向きが y の正なので、上下を反転してから回転・拡大・移動する */
+    const calc = (m1, m2) => {
+      const A = S.proj.toXY(...m1), B = S.proj.toXY(...m2), f = (p) => [p[0], -p[1]], P = f(pts[0]), Q = f(pts[1]);
+      const dx = Q[0] - P[0], dy = Q[1] - P[1], ex = B[0] - A[0], ey = B[1] - A[1], d2 = dx * dx + dy * dy || 1;
+      const ar = (ex * dx + ey * dy) / d2, ai = (ey * dx - ex * dy) / d2, T = (p) => { const z = f(p), x = z[0] - P[0], y = z[1] - P[1]; return [A[0] + ar * x - ai * y, A[1] + ai * x + ar * y]; };
+      return { ll: [[0, 0], [W, 0], [W, H], [0, H]].map((p) => S.proj.toLL(...T(p))), scale: Math.hypot(ar, ai) * W / Math.max(1, sm.width) };
+    };
+    const end = () => { roadPick = null; bar.remove(); fpDraft(); if (photo) C.setDrawView(false); C.openSheet?.(true); };
+    const ok = mk('重ねて形を直す', () => {
+      const r = calc(mp[0], mp[1]); flyerOv = { url, ll: r.ll, op: flyerOv?.op ?? 0.6 }; end(); from.end(); flyerOvShow();
+      const b = S.byId.get(bid); if (b) { C.selectBuilding(b.id); setTimeout(() => { if (!S.drawMode) $('shapeEdit').click(); }, 50); }
+      toast(`チラシを地図に重ねました。${S.byId.get(bid)?.userItem?.levels?.length > 1 || (S.byId.get(bid)?.userItem?.floors || 1) > 1 ? '直す階を選ぶと形を直す画面になります。' : ''}チラシの線に合わせて角や辺を動かしてください（濃さは地図の左下で変えられます。重ねたチラシは、形を描く・直す間だけ出ます）`);
+    }, 'primary'), backB = mk('1点戻す', () => { mp.pop(); upd(); });
+    function upd() {
+      const fs = mp.map((q) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: q } })); fpDraft(fs);
+      if (mp.length === 2) { const r = calc(mp[0], mp[1]); flyerOv = { url, ll: r.ll, op: flyerOv?.op ?? 0.6 }; flyerOvShow(); } // 確認用に重ねて見せる
+      ok.hidden = mp.length < 2; backB.disabled = !mp.length;
+      msg.textContent = mp.length === 0 ? '① チラシで選んだ「建物の角1」にあたる、今の建物の角を地図でクリックしてください（角の近くを押すと角に合います）。' : mp.length === 1 ? '② 「建物の角2」にあたる角をクリックしてください。' : 'チラシを重ねました。チラシの建物と地図の建物が重なっていれば「重ねて形を直す」。ずれているときは「1点戻す」で押し直します。';
+    }
+    roadPick = { move: () => {}, click: (ll) => {
+      if (mp.length >= 2) { toast('直すときは「1点戻す」を押してください'); return; }
+      const p = snap(ll); if (mp.length === 1) { const [a, c] = [mp[0], p].map((q) => S.proj.toXY(...q)); if (Math.hypot(a[0] - c[0], a[1] - c[1]) < 0.5) { toast('角1から離れた角をクリックしてください'); return; } }
+      mp.push(p); upd();
+    } };
+    bar.append(msg, ok, backB, mk('チラシに戻る', () => { end(); from.show(); }), mk('やめる', () => { end(); from.end(); })); document.body.append(bar); upd();
+    { const xy = b0.xy; let w = Infinity, so = Infinity, e = -Infinity, n = -Infinity; for (const q of xy) { const [x, y] = S.proj.toLL(...q); w = Math.min(w, x); e = Math.max(e, x); so = Math.min(so, y); n = Math.max(n, y); } try { map.fitBounds([[w, so], [e, n]], { padding: { top: Math.min(250, Math.round(map.getContainer().clientHeight * 0.35)), bottom: 60, left: 60, right: 60 }, maxZoom: 21, pitch: 0, bearing: 0, duration: 500 }); } catch { /* 画面が小さいとき */ } }
+    C.openSheet?.(false);
+  }
   map.on('mousemove', (e) => roadPick?.move([e.lngLat.lng, e.lngLat.lat]));
   function fpForm(P, from = null) {
     const mm = from?.memo || {}, quit = () => { fpDraft(); box.hidden = true; box.replaceChildren(); };
@@ -3940,7 +4042,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=443`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=444`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3953,7 +4055,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=443`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=444`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -5122,7 +5224,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=443`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=444`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;

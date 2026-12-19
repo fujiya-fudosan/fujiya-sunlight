@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=443" rel="stylesheet">
+<link href="style.css?v=444" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -324,6 +324,8 @@
         </label>
         <div class="row wrap">
           <button id="shapeEdit" type="button" class="primary" title="今の外周の辺や角を引っぱったり、長方形を足し引きして直します">形を直す</button>
+          <button id="flyerOvBtn" type="button" title="チラシの間取り図を地図に重ねて、見ながら形を直します">チラシを重ねて形を直す</button>
+          <input id="flyerOvFile" type="file" multiple accept=".pdf,application/pdf,image/png,image/jpeg" hidden>
           <button id="bldgDelete" type="button">この建物を除外</button>
           <button id="bldgReset" type="button">元のデータに戻す</button>
         </div>
@@ -706,6 +708,7 @@
   <main id="mapWrap">
     <div id="map" aria-label="地図"></div>
     <div id="north" class="north" aria-label="真北"><span>N</span><i></i></div>
+    <div id="flyerOvBox" class="draw-base fly-ov" hidden>チラシの濃さ <input id="flyerOvOp" type="range" min="0.1" max="1" step="0.05" value="0.6" aria-label="重ねたチラシの濃さ"> <button id="flyerOvOff" type="button" class="mini">チラシを消す</button></div>
     <label id="drawBaseBox" class="draw-base" hidden>背景 <select id="drawBase" aria-label="描いている間の背景"><option value="photo">航空写真</option><option value="pale">淡色地図</option><option value="std">標準地図</option></select></label>
     <div id="clock" class="clock" aria-live="off" hidden></div>
     <div id="lookBar" class="look-bar" hidden><span id="lookMsg"></span><button id="lookBack" type="button" class="primary">元の視点に戻る</button></div>
@@ -734,6 +737,6 @@
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=443"></script>
+<script type="module" src="app.js?v=444"></script>
 </body>
 </html>
