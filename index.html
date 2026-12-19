@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=437" rel="stylesheet">
+<link href="style.css?v=438" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -32,6 +32,7 @@
       <button type="button" data-go="attDetails" data-open="1">バルコニー・庇</button>
       <button type="button" data-go="nbrSection">周辺からの見え方</button>
       <button type="button" data-go="bldgSection" id="navBldg" hidden>選択した建物</button>
+      <button type="button" data-go="siteSection">敷地</button>
       <button type="button" data-go="addSection">建物の追加</button>
       <button type="button" data-go="chgSection" data-open-in="1">変更の一覧</button>
       <button type="button" data-go="dispSection">表示</button>
@@ -193,6 +194,7 @@
           <span><i class="lg-edit"></i>手動修正</span>
           <span><i class="lg-scen"></i>検討プランで変更</span>
           <span><i class="lg-plan"></i>計画建物</span>
+          <span><i class="lg-site"></i>敷地</span>
           <span><i class="lg-added"></i>地図にない建物（手動追加）</span>
           <span><i class="lg-sel"></i>選んだ建物の影</span>
           <span><i class="lg-est"></i>高さ未取得・推定</span>
@@ -222,6 +224,17 @@
         <p class="hint">天候や雲の影響を除いた、幾何学的な直射日光の照射可能時間です（5分刻みで判定）。地図上の点としての判定で、窓の向きや対象建物自身による遮蔽は含みません。</p>
       </section>
 
+      <section id="siteSection">
+        <h2>敷地（建物を入れる前に登録）</h2>
+        <div class="row wrap">
+          <button id="siteDraw" type="button" class="primary">敷地を囲む</button>
+          <button id="siteDel" type="button" class="mini" hidden>敷地を消す</button>
+        </div>
+        <p id="siteTo" class="hint"></p>
+        <div id="siteInfo"></div>
+        <p class="hint">地図（航空写真）で敷地の角を順にクリックして囲むと、敷地面積と各辺の長さが出ます。検討プランごとに登録し、すでにある検討プランにも登録できます。登録した敷地は緑の線で地図と3Dに出て、建物を描くときの長方形の向きがいちばん近い敷地の辺にそろいます（Ctrl＋クリックで敷地の角・線にぴったり合います）。チラシ・図面から建物を作るときは、地図で押す目印が敷地の角に合います。</p>
+      </section>
+
       <section id="addSection">
         <h2>建物の追加（新築計画・地図にない建物）</h2>
         <label class="inline">追加する建物
@@ -243,9 +256,9 @@
         <label id="demolishNewRow" class="check"><input id="demolishNew" type="checkbox" checked> 計画地の既存建物を取り壊す（計画建物と重なる建物）</label>
         <div class="row wrap">
           <button id="planDraw" type="button" class="primary">地図に外周を描く</button>
-          <button id="fprOpen" type="button">チラシの間取り図から作る</button>
+          <button id="fprOpen" type="button">チラシ・図面から作る</button>
           <button id="fpOpen" type="button">間取りデータを読み込む</button>
-          <input id="fprFile" type="file" accept=".pdf,application/pdf,image/png,image/jpeg" hidden>
+          <input id="fprFile" type="file" multiple accept=".pdf,application/pdf,image/png,image/jpeg" hidden>
           <input id="fpFile" type="file" accept=".json,application/json" hidden>
         </div>
         <div id="fpBox" class="fp-box" hidden></div>
@@ -717,6 +730,6 @@
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=437"></script>
+<script type="module" src="app.js?v=438"></script>
 </body>
 </html>
