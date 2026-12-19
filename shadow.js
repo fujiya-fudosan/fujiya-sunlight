@@ -1162,3 +1162,43 @@ export function fitScale(ring, area = null) {
   return best ? best.k : area ? Math.sqrt(masuArea(ring) / area) : 1;
 }
 export const masuArea = (r) => Math.abs(r.reduce((t, p, i) => { const q = r[(i + 1) % r.length]; return t + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2 * 0.8281;
+
+/**
+ * 敷地の形を、入力した辺の長さ・面積に合わせる。
+ * xy0：敷地の角（平面座標 m、ひと回りの順）。lens：各辺の長さ（i 番目は 角i→角i+1 の辺。合わせない辺は null）。area：面積（㎡。合わせないときは null）。
+ * 入力した数字を満たす形のうち、元の角の位置からの動きがいちばん小さい形を求める（位置・向きはなるべくそのまま）。
+ * 返り値：{ xy, lens（できた形の各辺の長さ）, area（できた形の面積） }。数字どうしが合わないときは、いちばん近い形になる
+ */
+export function fitSite(xy0, lens = [], area = null) {
+  const n = xy0.length, x0 = xy0.flat(), W = 300;
+  const sArea = (x) => { let a = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n; a += x[2 * i] * x[2 * j + 1] - x[2 * j] * x[2 * i + 1]; } return a / 2; };
+  const sg = sArea(x0) >= 0 ? 1 : -1, len = (x, i) => { const j = (i + 1) % n; return Math.hypot(x[2 * j] - x[2 * i], x[2 * j + 1] - x[2 * i + 1]); };
+  const res = (x) => { const r = []; for (let i = 0; i < n; i++) if (lens[i] > 0) r.push(W * (len(x, i) - lens[i])); if (area > 0) r.push((W * (sg * sArea(x) - area)) / Math.sqrt(area)); for (let j = 0; j < 2 * n; j++) r.push(x[j] - x0[j]); return r; };
+  const cost = (r) => r.reduce((t, v) => t + v * v, 0), N = 2 * n;
+  /** 連立一次方程式 A d = b（部分ピボット付きの掃き出し法） */
+  const solve = (A, b) => {
+    const M = A.map((row, i) => [...row, b[i]]);
+    for (let c = 0; c < N; c++) {
+      let p = c; for (let r = c + 1; r < N; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+      if (Math.abs(M[p][c]) < 1e-14) return null; [M[c], M[p]] = [M[p], M[c]];
+      for (let r = 0; r < N; r++) { if (r === c) continue; const f = M[r][c] / M[c][c]; if (f) for (let k = c; k <= N; k++) M[r][k] -= f * M[c][k]; }
+    }
+    return M.map((row, i) => row[N] / row[i]);
+  };
+  let x = x0.slice(), r = res(x), c = cost(r), lam = 1e-3;
+  for (let it = 0; it < 300; it++) {
+    const m = r.length, J = Array.from({ length: m }, () => new Array(N).fill(0)), h = 1e-6;
+    for (let j = 0; j < N; j++) { const xp = x.slice(); xp[j] += h; const rp = res(xp); for (let i = 0; i < m; i++) J[i][j] = (rp[i] - r[i]) / h; }
+    const A = Array.from({ length: N }, () => new Array(N).fill(0)), g = new Array(N).fill(0);
+    for (let i = 0; i < m; i++) for (let a = 0; a < N; a++) { const v = J[i][a]; if (!v) continue; g[a] -= v * r[i]; for (let b = a; b < N; b++) A[a][b] += v * J[i][b]; }
+    for (let a = 0; a < N; a++) for (let b = 0; b < a; b++) A[a][b] = A[b][a];
+    let step = 0, okStep = false;
+    for (let k = 0; k < 12 && !okStep; k++) {
+      const d = solve(A.map((row, a) => row.map((v, b) => (a === b ? v * (1 + lam) : v))), g); if (!d) { lam *= 10; continue; }
+      const xn = x.map((v, j) => v + d[j]), rn = res(xn), cn = cost(rn);
+      if (cn < c) { step = Math.hypot(...d); x = xn; r = rn; c = cn; lam = Math.max(1e-9, lam / 3); okStep = true; } else lam *= 4;
+    }
+    if (!okStep || step < 1e-10) break;
+  }
+  return { xy: Array.from({ length: n }, (_, i) => [x[2 * i], x[2 * i + 1]]), lens: Array.from({ length: n }, (_, i) => len(x, i)), area: Math.abs(sArea(x)) };
+}
