@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=448" rel="stylesheet">
+<link href="style.css?v=449" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -601,10 +601,12 @@
 
       <section id="nbrSection">
         <h2>周辺の建物からの見え方</h2>
-        <p class="hint">向かいの家やマンションの窓の位置から、建て替え後の建物がどう見えるかを確かめます。周辺の建物の窓の位置は建物データにないので、現地や写真で確かめた位置を置いてください。置いた位置は検討プランごとに保存され、お客様用の画面にも出ます。3D表示では、壁の橙色の印をダブルタップ（ダブルクリック）しても、そこから眺められます。眺めている間は、操作盤の「窓の位置を動かす」で階と左右を変えられます。</p>
+        <p class="hint">向かいの家やマンションの窓の位置から、建て替え後の建物がどう見えるかを確かめます。周辺の建物の窓の位置は建物データにないので、現地や写真で確かめた位置を置いてください。置いた位置は検討プランごとに保存され、お客様用の画面にも出ます。窓を置く壁は「壁」の欄で選べます（選んだ壁は地図と3Dで青く光ります。「自動」は見られる建物の方を向いた、いちばん近い壁）。3D表示では、壁の橙色の印をダブルタップ（ダブルクリック）しても、そこから眺められます。眺めている間は、操作盤の「窓の位置を動かす」で階と左右を変えられます。</p>
         <p class="kv1">選んでいる建物：<b id="nbrHost"></b></p>
         <div class="row wrap">
           <select id="nbrFloor" aria-label="窓の階">
+          </select>
+          <select id="nbrWall" aria-label="窓を置く壁">
           </select>
           <button id="nbrAdd" type="button" class="primary">この建物に窓の位置を置く</button>
         </div>
@@ -737,6 +739,6 @@
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=448"></script>
+<script type="module" src="app.js?v=449"></script>
 </body>
 </html>
