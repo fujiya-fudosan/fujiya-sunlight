@@ -1,7 +1,7 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=438';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=438';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=438';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=439';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=439';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=439';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -985,7 +985,8 @@ export function initFeatures(C) {
   }
   const areaTxt = (a) => `${a.toFixed(2)}㎡（${(a * TSUBO).toFixed(2)}坪）`;
   const siteMarks = [];
-  let siteTool = null, siteLenOn = load('fujiya-sunlight-sitelen', true) !== false;
+  let siteTool = null, siteDraft = null, siteLenOn = load('fujiya-sunlight-sitelen', true) !== false; // siteDraft：入力途中の辺の長さ・面積（欄を作り直しても消えないように）
+  const sideNo = (i) => (i < 20 ? String.fromCharCode(0x2460 + i) : `(${i + 1})`);
   /** 地図に敷地の線を出す層（2Dでは建物の上、3Dでは立体の下に置いて、建物に隠れるようにする） */
   function siteLayers() {
     try {
@@ -1013,14 +1014,46 @@ export function initFeatures(C) {
     if (!ring) return;
     const st = siteStats(ring);
     box.append(el('p', 'site-area', `敷地面積 ${areaTxt(st.area)}`));
-    const ul = el('ul', 'site-sides'); st.sides.forEach((sd) => ul.append(el('li', null, `${dirName(sd.az)}側 ${sd.len.toFixed(2)}m`))); box.append(ul);
+    // チラシ・測量図の数字に合わせる：分かっている辺の長さと土地面積を入れる（空欄の辺は成り行き）
+    const sc = S.scenario, n = ring.length;
+    if (!siteDraft || siteDraft.id !== sc.id || siteDraft.n !== n) { const f = sc.site.flyer; siteDraft = { id: sc.id, n, lens: Array.from({ length: n }, (_, i) => (Array.isArray(f?.lens) && f.lens.length === n ? String(f.lens[i] ?? '') : '')), area: f?.area ? String(f.area) : '' }; }
+    const hl = (i) => { if (S.drawMode || roadPick) return; fpDraft(i == null ? [] : [{ type: 'Feature', properties: { sel: 1 }, geometry: { type: 'LineString', coordinates: [st.sides[i].a, st.sides[i].b] } }]); };
+    const form = el('div', 'site-form'); form.append(el('b', null, 'チラシ・測量図の数字に合わせる'));
+    const grid = el('div', 'site-grid');
+    st.sides.forEach((sd, i) => {
+      const inp = el('input'); inp.type = 'number'; inp.step = '0.01'; inp.min = '0.3'; inp.max = '500'; inp.inputMode = 'decimal'; inp.placeholder = sd.len.toFixed(2); inp.value = siteDraft.lens[i]; inp.setAttribute('aria-label', `${sideNo(i)}${dirName(sd.az)}側の辺の長さ（m）`);
+      inp.addEventListener('input', () => { siteDraft.lens[i] = inp.value; }); inp.addEventListener('focus', () => hl(i)); inp.addEventListener('blur', () => hl(null));
+      const l = el('label', 'inline', `${sideNo(i)} ${dirName(sd.az)}側 `); l.append(inp, el('span', 'heat-unit', `m（いま ${sd.len.toFixed(2)}）`)); grid.append(l);
+    });
+    const ai = el('input'); ai.type = 'number'; ai.step = '0.01'; ai.min = '1'; ai.max = '100000'; ai.inputMode = 'decimal'; ai.placeholder = st.area.toFixed(2); ai.value = siteDraft.area; ai.addEventListener('input', () => { siteDraft.area = ai.value; });
+    const al = el('label', 'inline', '土地面積 '); al.append(ai, el('span', 'heat-unit', `㎡（いま ${st.area.toFixed(2)}）`)); grid.append(al);
+    const go = el('button', 'primary', 'この寸法・面積に合わせる'); go.type = 'button'; go.addEventListener('click', siteFit);
+    form.append(grid, go, el('p', 'hint', 'チラシや測量図に書いてある辺の長さ・土地面積を入れて押すと、囲んだ位置と向きはなるべくそのままに、敷地の形をその数字に直します。分かっている数字だけ入れてください（空欄の辺は成り行きです）。欄を選ぶと、その辺を地図に青く示します。'));
+    box.append(form);
     const cb = el('input'), lb = el('label', 'check'); cb.type = 'checkbox'; cb.checked = siteLenOn; lb.append(cb, ' 地図に辺の長さを出す（2D表示のとき）');
     cb.addEventListener('change', () => { siteLenOn = cb.checked; try { localStorage.setItem('fujiya-sunlight-sitelen', JSON.stringify(siteLenOn)); } catch { /* 保存できない環境 */ } renderSite(); });
-    box.append(lb, el('p', 'hint', '地図（航空写真）の上で囲んだ形から計算した、おおよその面積と辺の長さです。登記簿・測量図の面積と違うときは「敷地を直す」で角を動かして合わせてください。'));
+    box.append(lb, el('p', 'hint', '面積と辺の長さは、地図（航空写真）の上で囲んだ形から計算した数字です。チラシや測量図の数字と違うときは、上の欄に数字を入れて合わせるか、「敷地を直す」で角を動かしてください。'));
     if (siteLenOn && !siteTool && !S.looking && !S.view3d) for (const sd of st.sides) {
       if (sd.len < 0.3) continue;
-      siteMarks.push(new maplibregl.Marker({ element: el('div', 'len-label site', `${sd.len.toFixed(2)}m`) }).setLngLat([(sd.a[0] + sd.b[0]) / 2, (sd.a[1] + sd.b[1]) / 2]).addTo(map));
+      siteMarks.push(new maplibregl.Marker({ element: el('div', 'len-label site', `${sideNo(st.sides.indexOf(sd))} ${sd.len.toFixed(2)}m`) }).setLngLat([(sd.a[0] + sd.b[0]) / 2, (sd.a[1] + sd.b[1]) / 2]).addTo(map));
     }
+  }
+  /** 入力した辺の長さ・土地面積に、敷地の形を合わせる（位置と向きはなるべくそのまま） */
+  function siteFit() {
+    const sc = S.scenario, ring = siteOf(sc); if (!ring || !siteDraft || siteDraft.id !== sc.id || siteDraft.n !== ring.length) return;
+    const num = (v) => (String(v).trim() === '' ? null : Number(v)), lens = siteDraft.lens.map(num), area = num(siteDraft.area);
+    if (lens.every((v) => v == null) && area == null) { toast('辺の長さか土地面積を、1つ以上入れてください'); return; }
+    const badL = lens.findIndex((v) => v != null && !(v >= 0.3 && v <= 500));
+    if (badL >= 0) { toast(`${sideNo(badL)}の辺の長さは、0.3〜500mの数字で入れてください`); return; }
+    if (area != null && !(area >= 1 && area <= 100000)) { toast('土地面積は、1〜100,000㎡の数字で入れてください'); return; }
+    const xy0 = ring.map((q) => S.proj.toXY(...q)); let r;
+    try { r = fitSite(xy0, lens, area); } catch (e) { console.warn(e); r = null; }
+    if (!r || !r.xy.every((p) => p.every(Number.isFinite)) || selfCross(r.xy) || r.xy.some((p, i) => Math.hypot(p[0] - xy0[i][0], p[1] - xy0[i][1]) > 60)) { toast('この数字では敷地の形を作れませんでした。数字を確かめるか、「敷地を直す」で角の位置を近づけてから、もう一度押してください'); return; }
+    const off = [...lens.map((v, i) => (v != null && Math.abs(r.lens[i] - v) > 0.015 ? `${sideNo(i)} ${r.lens[i].toFixed(2)}m（入力 ${v.toFixed(2)}m）` : null)), area != null && Math.abs(r.area - area) > 0.05 ? `面積 ${r.area.toFixed(2)}㎡（入力 ${area.toFixed(2)}㎡）` : null].filter(Boolean);
+    const big = lens.some((v, i) => v != null && Math.abs(r.lens[i] - v) > Math.max(0.05, v * 0.02)) || (area != null && Math.abs(r.area - area) > area * 0.02);
+    if (big) { toast(`入れた数字どうしが合わないため、形を変えませんでした（いちばん近い形でも ${off.join('・')}）。辺の番号と数字を確かめてください。分からない辺は空欄にできます`); return; } // 差が大きい（2%超）ときは、どの数字にも合わない形になるので変えない
+    sc.site = { ring: r.xy.map((p) => S.proj.toLL(...p).map((v) => Math.round(v * 1e8) / 1e8)), flyer: { lens: lens.map((v) => v ?? ''), area: area ?? '' } }; saveScen(); fpDraft(); renderSite();
+    toast(off.length ? `入れた数字どうしが少し合わないため、いちばん近い形にしました：${off.join('・')}` : `敷地を入力した数字に合わせました（${areaTxt(r.area)}）`);
   }
   /** 地図で押した点（経度・緯度）が、登録した敷地の角に画面の上で px 以内なら、その角に合わせる（合わなければそのまま） */
   function siteSnap(ll, px = 16) {
@@ -3654,7 +3687,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=438`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=439`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -3667,7 +3700,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=438`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=439`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -4836,7 +4869,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=438`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=439`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;

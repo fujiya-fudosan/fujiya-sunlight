@@ -601,5 +601,28 @@ function convexHullRef(pts) {
   }
 }
 
+// 敷地の形を、入力した辺の長さ・面積に合わせる
+{
+  const { fitSite } = await import('./shadow.js');
+  // おおよそで囲んだ四角（約10.3×14.6m）を、間口10m・奥行15m・面積150㎡に合わせる → 長方形になる
+  const q0 = [[0.2, -0.1], [10.4, 0.3], [10.1, 14.8], [-0.3, 14.5]];
+  const a = fitSite(q0, [10, 15, 10, 15], 150);
+  check('敷地：4辺と面積に合わせる', a.lens.every((v, i) => near(v, [10, 15, 10, 15][i], 0.002)) && near(a.area, 150, 0.01), `${a.lens.map((v) => v.toFixed(3)).join('・')}m ${a.area.toFixed(3)}㎡`);
+  check('敷地：位置はほぼそのまま', a.xy.every((p, i) => Math.hypot(p[0] - q0[i][0], p[1] - q0[i][1]) < 0.8), a.xy.map((p) => p.map((v) => v.toFixed(2)).join(',')).join(' '));
+  // 面積だけ：辺は成り行きで、面積が合う
+  const b = fitSite(q0, [null, null, null, null], 160);
+  check('敷地：面積だけ合わせる', near(b.area, 160, 0.01), `${b.area.toFixed(3)}㎡`);
+  // 1辺だけ（間口）：その辺だけ合い、ほかの角はほとんど動かない
+  const c = fitSite(q0, [9.5, null, null, null], null);
+  check('敷地：1辺だけ合わせる', near(c.lens[0], 9.5, 0.002) && Math.hypot(c.xy[2][0] - q0[2][0], c.xy[2][1] - q0[2][1]) < 0.05, `${c.lens[0].toFixed(3)}m`);
+  // 時計回りに囲んだ敷地・5角形でも合う
+  const p0 = [[0, 0], [0, 12], [6, 15], [11, 12], [11, 0]];
+  const d = fitSite(p0, [12, null, null, 12, 11], 150);
+  check('敷地：5角形・時計回り', near(d.lens[0], 12, 0.002) && near(d.lens[4], 11, 0.002) && near(d.area, 150, 0.01), `${d.lens.map((v) => v.toFixed(2)).join('・')}m ${d.area.toFixed(2)}㎡`);
+  // 合わない数字（3辺が10mの三角形で面積60㎡）：いちばん近い形（どちらもぴったりにはならない）
+  const e = fitSite([[0, 0], [10, 0], [5, 8.7]], [10, 10, 10], 60);
+  check('敷地：合わない数字は近い形', Number.isFinite(e.area) && e.area > 43 && e.area < 60, `${e.lens.map((v) => v.toFixed(2)).join('・')}m ${e.area.toFixed(2)}㎡`);
+}
+
 console.log(`\n結果: OK ${ok} / NG ${ng}`);
 process.exit(ng ? 1 : 0);

@@ -683,3 +683,7 @@ body.look-docked .toast { bottom: 92px; } /* 眺めている間は、景色の�
 .len-label.site { color: #075c2c; border-color: #0a7d3c; }
 .site-area { margin: 6px 0 2px; font-size: 16px; font-weight: 700; color: #075c2c; }
 .site-sides { margin: 0 0 6px; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px 12px; font-variant-numeric: tabular-nums; }
+.site-form { margin: 8px 0; padding: 10px; background: #f1f7f3; border: 1px solid #cfe3d6; border-radius: 8px; display: flex; flex-direction: column; gap: 8px; }
+.site-grid { display: flex; flex-direction: column; gap: 6px; }
+.site-grid label { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.site-grid input { width: 6.5em; }
