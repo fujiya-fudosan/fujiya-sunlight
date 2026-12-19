@@ -624,5 +624,18 @@ function convexHullRef(pts) {
   check('敷地：合わない数字は近い形', Number.isFinite(e.area) && e.area > 43 && e.area < 60, `${e.lens.map((v) => v.toFixed(2)).join('・')}m ${e.area.toFixed(2)}㎡`);
 }
 
+// へこんだ所のバルコニー：壁のある横の面には手すりを付けない
+{
+  const { attachPieces } = await import('./shadow.js');
+  // 反時計回りの外周。右上（x 6〜10、y 4〜8）がへこんでいて、へこみの底の壁（y=4 の x 6〜10）にバルコニーを付ける
+  const L = [[0, 0], [10, 0], [10, 4], [6, 4], [6, 8], [0, 8]];
+  const e = L.findIndex((p, i) => { const q = L[(i + 1) % L.length]; return p[1] === 4 && q[1] === 4; });
+  const pcs = attachPieces(L, e, 0.5, 4, 1.5, 'balcony', 3, 1.1);
+  const rails = pcs.slice(1);
+  check('へこみのバルコニー：壁側の横の手すりなし', rails.length === 2, `手すり ${rails.length}枚（前と、壁のない横）`);
+  const flat = attachPieces([[0, 0], [10, 0], [10, 8], [0, 8]], 0, 0.5, 4, 1.5, 'balcony', 3, 1.1);
+  check('ふつうのバルコニー：手すり3面', flat.length === 4, `部品 ${flat.length}`);
+}
+
 console.log(`\n結果: OK ${ok} / NG ${ng}`);
 process.exit(ng ? 1 : 0);
