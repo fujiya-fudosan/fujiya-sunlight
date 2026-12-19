@@ -687,3 +687,7 @@ body.look-docked .toast { bottom: 92px; } /* 眺めている間は、景色の�
 .site-grid { display: flex; flex-direction: column; gap: 6px; }
 .site-grid label { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .site-grid input { width: 6.5em; }
+.site-mv-g { display: inline-flex; align-items: center; gap: 4px; }
+.site-mv-g select { width: auto; padding: 4px 6px; }
+.fp-bar.site-move { max-width: 680px; }
+.rect-handle.site-grab { width: 22px; height: 22px; border-radius: 50%; border-color: #0a7d3c; background: #eafff1; cursor: move; }
