@@ -649,6 +649,7 @@ function convexHullRef(pts) {
   const p2 = [[[4.55, 0], [4.55, 2.5]], [[4.55, 3.3], [4.55, 6.37]], [[4.55, 3.64], [5.5, 3.64]], [[6.3, 3.64], [9.1, 3.64]]];
   const R = RM.detectRooms([{ k: 0, xy: ring, parts: p1, h: 2.9 }, { k: 1, xy: ring, parts: p2, h: 2.9 }], { names: [{ k: 0, x: 2, y: 3, name: 'LDK' }, { k: 0, x: 7, y: 5, name: '階段' }, { k: 0, x: 7, y: 1, name: 'トイレ' }, { k: 1, x: 2, y: 3, name: '洋室' }, { k: 1, x: 7, y: 1, name: '洋室' }] });
   check('部屋の切り分け：1階3部屋・2階3部屋', R.rooms.filter((r) => r.k === 0).length === 3 && R.rooms.filter((r) => r.k === 1).length === 3, R.rooms.map((r) => `${r.k + 1}階${r.label}${r.area.toFixed(1)}㎡`).join('・'));
+  check('少し傾いた間仕切りの切れ目もドアとして読む', RM.findGaps(ring, [[[5.46, 0], [5.4601, 2.0]], [[5.4602, 2.8], [5.4605, 6.37]]]).some((g) => g.kind === 'door'));
   check('間仕切りの切れ目をドアとして読む（4か所）', R.doors.length === 4, R.doors.map((d) => d.w.toFixed(2)).join('・'));
   check('チラシの「洋室」は広い順に寝室1・寝室2', R.rooms.find((r) => r.name === '寝室1')?.area > R.rooms.find((r) => r.name === '寝室2')?.area);
   check('階段の上は上下の階が開いている', R.links.some((L) => L.vert && L.openA > 0 && R.rooms[L.lo].name === '階段'));
