@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=450';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=450';
-import { initFeatures, noteSaved } from './features.js?v=450';
-import { createView3D, RADIUS_3D } from './view3d.js?v=450';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=451';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=451';
+import { initFeatures, noteSaved } from './features.js?v=451';
+import { createView3D, RADIUS_3D } from './view3d.js?v=451';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -1191,6 +1191,14 @@ $('vPlay').addEventListener('click', () => { if (anim.on) pauseAnim(); else { pl
 $('vMorning').addEventListener('click', () => { if (anim.on) pauseAnim(); S.minutes = Math.ceil(S.times?.sunrise ?? 360); playAnim(); viewLogSend('再生', '朝から夕方まで再生'); });
 $('vBack').addEventListener('click', () => { if (anim.on) pauseAnim(); $('animBack').click(); });
 $('vFwd').addEventListener('click', () => { if (anim.on) pauseAnim(); $('animFwd').click(); });
+// お客様用の画面：見出しを押すと、窓の一覧・面ごと階ごと・周辺からの見え方をまとめて閉じる（窓の一覧の下の冷暖房・部屋ごとの室温の欄は閉じない）
+for (const id of ['vWin', 'vElev', 'vNbr']) {
+  const box = $(id), h = box?.querySelector('h2'); if (!h) continue;
+  h.classList.add('v-fold'); h.tabIndex = 0; h.setAttribute('role', 'button'); h.setAttribute('aria-expanded', 'true');
+  const tog = () => { const closed = box.classList.toggle('v-closed'); h.setAttribute('aria-expanded', String(!closed)); };
+  h.addEventListener('click', tog);
+  h.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tog(); } });
+}
 // お客様用の画面：日付を選ぶ
 $('vDateInput').addEventListener('change', (e) => {
   const v = e.target.value; if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
