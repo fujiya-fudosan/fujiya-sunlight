@@ -724,7 +724,7 @@ body.viewer .rm-box .mini { display: inline-block !important; }
 .rm-full .mini { display: inline-block !important; }
 .rm-fullbtn { margin: 4px 0; }
 /* お客様用：見出しで開け閉め */
-.v-fold { cursor: pointer; user-select: none; }
-.v-fold::before { content: '▼ '; font-size: 0.75em; color: #999; }
-.v-closed > .v-fold::before { content: '▶ '; }
+.v-fold { cursor: pointer; user-select: none; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.v-fold::after { content: '▲ 閉じる'; flex: none; font-size: 14px; font-weight: 700; color: #1e7bd6; background: #fff; border: 2px solid #1e7bd6; border-radius: 999px; padding: 6px 14px; line-height: 1.2; }
+.v-closed > .v-fold::after { content: '▼ 開く'; color: #fff; background: #1e7bd6; }
 #vWin.v-closed #winList, #vElev.v-closed > :not(h2), #vNbr.v-closed > :not(h2) { display: none !important; }
