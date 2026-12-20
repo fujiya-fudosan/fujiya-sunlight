@@ -7417,8 +7417,8 @@ export function initFeatures(C) {
   function planSvg(R, k, opt = {}) {
     const F = R.floors.find((f) => f.k === k); if (!F) return el('div');
     let xa = Infinity, ya = Infinity, xb = -Infinity, yb = -Infinity; for (const fl of R.floors) for (const [x, y] of fl.xy) { xa = Math.min(xa, x); ya = Math.min(ya, y); xb = Math.max(xb, x); yb = Math.max(yb, y); }
-    const pad = 0.4, Wm = xb - xa + 2 * pad, Hm = yb - ya + 2 * pad, Wpx = opt.w || 300, s = Wpx / Wm, Hpx = Hm * s;
-    const P = (x, y) => `${((x - xa + pad) * s).toFixed(1)},${((yb - y + pad) * s).toFixed(1)}`;
+    const pad = 0.4, Wm = xb - xa + 2 * pad, Hm = yb - ya + 2 * pad, Wpx = opt.w || 300, s = Wpx / Wm, top = R.toR ? 30 : 0, Hpx = Hm * s + top; // top：北の矢印の余白
+    const P = (x, y) => `${((x - xa + pad) * s).toFixed(1)},${((yb - y + pad) * s + top).toFixed(1)}`;
     let h = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${Wpx.toFixed(0)} ${Hpx.toFixed(0)}" width="100%" style="max-width:${Wpx}px;display:block" role="img" aria-label="${k + 1}階の間取り">`;
     for (const r of R.rooms.filter((q) => q.k === k)) {
       const t = opt.temps?.get(r.id), fill = opt.temps ? tColor(t) : roomKind(r.name) ? '#f3f1ea' : '#fff7e0';
@@ -7436,7 +7436,7 @@ export function initFeatures(C) {
       if (opt.temps) h += `<text data-r="${r.id}" x="${cx}" y="${cy + (small ? 9 : 12)}" font-size="${small ? 10 : 13}" font-weight="700" text-anchor="middle" fill="${ink}" style="cursor:pointer">${Number.isFinite(t) ? t.toFixed(1) : '−'}</text>`;
       if (opt.acs?.includes(r.id)) h += `<text x="${cx}" y="${cy + (opt.temps ? (small ? 19 : 24) : 12)}" font-size="9" text-anchor="middle" fill="${ink}">エアコン</text>`;
     }
-    if (R.toR) { const [nx, ny] = R.toR(0, 1), ax = Wpx - 16, ay = 18; h += `<g aria-label="北"><line x1="${(ax - nx * 10).toFixed(1)}" y1="${(ay + ny * 10).toFixed(1)}" x2="${(ax + nx * 10).toFixed(1)}" y2="${(ay - ny * 10).toFixed(1)}" stroke="#c0392b" stroke-width="2"/><circle cx="${(ax + nx * 10).toFixed(1)}" cy="${(ay - ny * 10).toFixed(1)}" r="2.5" fill="#c0392b"/><text x="${(ax - 12).toFixed(1)}" y="${(ay + 4).toFixed(1)}" font-size="10" text-anchor="end" fill="#c0392b">北</text></g>`; } // 北の向き（間取り図は建物の向きに合わせて回してある）
+    if (R.toR) { const [nx, ny] = R.toR(0, 1), ax = Wpx - 16, ay = 15; h += `<g aria-label="北"><line x1="${(ax - nx * 10).toFixed(1)}" y1="${(ay + ny * 10).toFixed(1)}" x2="${(ax + nx * 10).toFixed(1)}" y2="${(ay - ny * 10).toFixed(1)}" stroke="#c0392b" stroke-width="2"/><circle cx="${(ax + nx * 10).toFixed(1)}" cy="${(ay - ny * 10).toFixed(1)}" r="2.5" fill="#c0392b"/><text x="${(ax - 12).toFixed(1)}" y="${(ay + 4).toFixed(1)}" font-size="10" text-anchor="end" fill="#c0392b">北</text></g>`; } // 北の向き（間取り図は建物の向きに合わせて回してある）
     h += '</svg>';
     const wrap = el('div', 'rm-plan'); wrap.innerHTML = h;
     if (opt.onPick) wrap.addEventListener('click', (e) => { const id = e.target?.getAttribute?.('data-r'); if (id != null) opt.onPick(Number(id)); });
@@ -7611,11 +7611,25 @@ export function initFeatures(C) {
     tIn.addEventListener('input', () => { V.hour = Number(tIn.value); draw(); });
     const play = el('button', 'mini', '▶ 再生'); play.type = 'button';
     const stop = () => { if (rmPlay) { clearInterval(rmPlay); rmPlay = null; } play.textContent = '▶ 再生'; };
-    play.addEventListener('click', () => { if (rmPlay) { stop(); return; } play.textContent = '❚❚ 一時停止'; rmPlay = setInterval(() => { if (!box.isConnected) { stop(); return; } V.hour = (V.hour + 0.5) % 24; draw(); }, 400); });
+    play.addEventListener('click', () => { if (rmPlay) { stop(); return; } play.textContent = '❚❚ 一時停止'; rmPlay = setInterval(() => { if (!box.isConnected && !full) { stop(); return; } V.hour = (V.hour + 0.5) % 24; draw(); }, 400); });
     const step = (d) => { const x = el('button', 'mini', d > 0 ? '+30分' : '−30分'); x.type = 'button'; x.addEventListener('click', () => { V.hour = (V.hour + d + 24) % 24; draw(); }); return x; };
     ctl2.append(tLab, step(-0.5), step(0.5), play, tIn);
     const plans = el('div', 'rm-plans'), info = el('div', 'heat-sub rm-info'), graph = el('div', 'rm-graph'), legend = el('div', 'rm-legend');
-    body.append(ctl, ctl2, plans, info, graph, legend);
+    // 「大きく見る」：マップの上も使って、画面全体に間取り図を出す（閉じると欄の中へ戻す）
+    document.querySelectorAll('.rm-full').forEach((x) => x.remove());
+    const view = el('div', 'rm-view'), fullB = el('button', 'mini rm-fullbtn', '⛶ 大きく見る'); fullB.type = 'button';
+    let full = null;
+    const closeFull = () => { if (!full) return; body.insertBefore(view, body.firstChild); full.remove(); full = null; fullB.hidden = false; document.removeEventListener('keydown', escFull); window.removeEventListener('resize', onRs); draw(); };
+    const escFull = (e) => { if (e.key === 'Escape') closeFull(); };
+    const onRs = () => { if (full) draw(); else window.removeEventListener('resize', onRs); };
+    fullB.addEventListener('click', () => {
+      full = el('div', 'rm-full'); full.setAttribute('role', 'dialog'); full.setAttribute('aria-label', '部屋ごとの室温（目安）');
+      const head = el('div', 'rm-fullhead'), x = el('button', 'mini', '× 閉じる'); x.type = 'button'; x.addEventListener('click', closeFull);
+      head.append(el('b', null, '部屋ごとの室温（目安）'), x);
+      full.append(head, view); document.body.append(full); fullB.hidden = true; document.addEventListener('keydown', escFull); window.addEventListener('resize', onRs); draw();
+    });
+    view.append(ctl, ctl2, plans, info, graph, legend);
+    body.append(fullB, view);
     function draw() {
       bOp.classList.toggle('on', V.mode === 'op'); bFree.classList.toggle('on', V.mode === 'free');
       dIn.value = doyYmd(V.doy); tIn.value = String(V.hour);
@@ -7625,7 +7639,8 @@ export function initFeatures(C) {
       const i = V.doy * 24 + hh, ss = seasonOf(i), acOn = new Uint8Array(n);
       if (V.mode === 'op' && (ss.heat || ss.cool)) for (const u of M.ac) if (u.slots(hh, ss.cool)) acOn[u.r] = 1;
       const closed = new Map(R.allDoors.map((d) => [d.id, d.t !== 'none' && d.id != null && doorClosed(d, rooms, acOn, M.whole)]));
-      plans.replaceChildren(...R.floors.map((F) => { const w = el('div', 'rm-floor'); w.append(el('div', 'heat-sub', `${F.k + 1}階`), planSvg(R, F.k, { temps, closed, sel: selR().id, acs: V.mode === 'op' ? units.map((u) => u.r.id) : [], w: 260, onPick: (id) => { V.sel = rooms[id].key; draw(); } })); return w; }));
+      const pw = full ? Math.max(260, Math.min(720, (window.innerWidth > window.innerHeight && R.floors.length > 1 ? window.innerWidth / R.floors.length : window.innerWidth) - 32)) : 260;
+      plans.replaceChildren(...R.floors.map((F) => { const w = el('div', 'rm-floor'); w.append(el('div', 'heat-sub', `${F.k + 1}階`), planSvg(R, F.k, { temps, closed, sel: selR().id, acs: V.mode === 'op' ? units.map((u) => u.r.id) : [], w: pw, onPick: (id) => { V.sel = rooms[id].key; draw(); } })); return w; }));
       const r = selR(), to = at(data.temp, V.doy, V.hour), on = V.mode === 'op' && units.some((u) => u.r === r) && acOn[r.id];
       info.textContent = `${r.label}：${temps.get(r.id).toFixed(1)}℃（外気温 ${to.toFixed(1)}℃）${V.mode === 'op' ? (units.some((u) => u.r === r) ? (on ? '・エアコン運転中' : '・エアコン停止中') : '・エアコンなし') : ''}　閉めているドアは太い線、開いているドアは点線です。部屋を押すと、下のグラフがその部屋になります。`;
       graph.replaceChildren(dayChart(r, V.doy, V.hour));
