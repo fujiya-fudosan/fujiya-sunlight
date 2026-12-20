@@ -715,3 +715,11 @@ body.look-docked .toast { bottom: 92px; } /* 眺めている間は、景色の�
 .rm-set { border-top: 1px solid #ddd; margin-top: 8px; padding-top: 6px; }
 .rm-roombox { margin-top: 8px; }
 body.viewer .rm-box .mini { display: inline-block !important; }
+/* 部屋ごとの室温：大きく見る（画面全体） */
+.rm-full { position: fixed; inset: 0; z-index: 5000; background: #fbf8f1; overflow: auto; -webkit-overflow-scrolling: touch; padding: calc(8px + env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom)); box-sizing: border-box; }
+.rm-fullhead { position: sticky; top: calc(-8px - env(safe-area-inset-top)); z-index: 1; display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #fbf8f1; padding: 6px 0; border-bottom: 1px solid #e3d9c6; margin-bottom: 6px; }
+.rm-full .rm-plans { justify-content: center; }
+.rm-full .rm-floor { flex: 1 1 300px; max-width: 760px; }
+.rm-full .rm-plan svg { margin: 0 auto; }
+.rm-full .mini { display: inline-block !important; }
+.rm-fullbtn { margin: 4px 0; }
