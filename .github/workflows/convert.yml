@@ -36,6 +36,7 @@ jobs:
         run: |
           cp app/index.html app/style.css app/app.js app/sun.js app/shadow.js app/features.js app/view3d.js app/a3report.js out/
           mkdir -p out/metpv && cp app/metpv/*.b64 out/metpv/
+          mkdir -p out/media && cp app/media/* out/media/
           cd out
           touch .nojekyll
           git init -q -b data

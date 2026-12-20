@@ -34,6 +34,7 @@ jobs:
           git worktree add site origin/data
           cp app/index.html app/style.css app/app.js app/sun.js app/shadow.js app/features.js app/view3d.js app/a3report.js site/
           mkdir -p site/metpv && cp app/metpv/*.b64 site/metpv/
+          mkdir -p site/media && cp app/media/* site/media/
           cd site
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
