@@ -714,3 +714,4 @@ body.look-docked .toast { bottom: 92px; } /* 眺めている間は、景色の�
 .rm-set .check { display: inline-flex; align-items: center; gap: 4px; width: auto; }
 .rm-set { border-top: 1px solid #ddd; margin-top: 8px; padding-top: 6px; }
 .rm-roombox { margin-top: 8px; }
+body.viewer .rm-box .mini { display: inline-block !important; }

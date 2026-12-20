@@ -7365,16 +7365,20 @@ export function initFeatures(C) {
     const a = b?.userItem; if (!a || b.kind !== 'plan' || !S.proj) return null;
     const RL = roomLevels(b); if (!RL.floors.length) return null;
     const g0 = S.groundZ ?? 0, gars = garagesOf(b).map((G) => G.xy);
-    const floors = RL.floors.map((f) => ({ k: f.k, xy: f.xy, parts: f.parts.map((s) => [s[0], s[1]]), h: Math.max(2, flAt(b, f.k + 1) - flAt(b, f.k)), holes: f.fh || [], gars: f.k === 0 ? gars : [], z0: f.z0, z1: f.z1 }));
-    const toXY = (ll) => S.proj.toXY(ll[0], ll[1]);
+    // 建物の向き（いちばん長い辺）に合わせて回した座標で切り分ける（斜めの建物でも、部屋の形がぎざぎざにならないように）
+    const th = longestAngle(b.xy || RL.floors[0].xy), c = Math.cos(th), sn = Math.sin(th);
+    const toR = (x, y) => [x * c + y * sn, -x * sn + y * c], fromR = (x, y) => [x * c - y * sn, x * sn + y * c], RR = (pts) => pts.map((p) => toR(p[0], p[1]));
+    const floors = RL.floors.map((f) => ({ k: f.k, xy: RR(f.xy), parts: f.parts.map((q) => RR([q[0], q[1]])), h: Math.max(2, flAt(b, f.k + 1) - flAt(b, f.k)), holes: (f.fh || []).map(RR), gars: f.k === 0 ? gars.map(RR) : [], z0: f.z0, z1: f.z1 }));
+    const toXY = (ll) => { const v = S.proj.toXY(ll[0], ll[1]); return toR(v[0], v[1]); };
     const names = (a.rooms || []).filter(okRoomRec).map((r) => { const [x, y] = toXY(r.at); return { k: r.fl, x, y, name: r.name, label: !!r.label }; });
     const doors = (a.doors || []).filter(okDoorRec).map((d) => { const [x, y] = toXY(d.at); return { k: d.fl, x, y, t: d.t, st: d.st }; });
     const wins = [];
-    for (const w of S.windows[b.id] || []) { const g = windowGeom(b, w); if (!g || g.gar || inGarage(b, g)) continue; const az = (g.normalAz * Math.PI) / 180; wins.push({ id: w.id, k: flIdxOf(b, w.h), x: g.x, y: g.y, ax: -Math.sin(az), ay: -Math.cos(az), door: isDoor(w) }); }
+    for (const w of S.windows[b.id] || []) { const g = windowGeom(b, w); if (!g || g.gar || inGarage(b, g)) continue; const az = (g.normalAz * Math.PI) / 180, [x, y] = toR(g.x, g.y), [ax, ay] = toR(-Math.sin(az), -Math.cos(az)); wins.push({ id: w.id, k: flIdxOf(b, w.h), x, y, ax, ay, door: isDoor(w) }); }
     const r2 = (v) => Math.round(v * 100) / 100;
-    const sig = JSON.stringify([g0, floors.map((f) => [f.k, f.xy.map((p) => p.map(r2)), f.parts.map((s) => s.map((p) => p.map(r2))), r2(f.h), f.holes.length, f.gars.length, r2(f.z0)]), names.map((n) => [n.k, r2(n.x), r2(n.y), n.name]), doors.map((d) => [d.k, r2(d.x), r2(d.y), d.t, d.st]), wins.map((w) => [w.id, w.k, r2(w.x), r2(w.y)])]);
+    const sig = JSON.stringify([g0, Math.round(th * 1e4), floors.map((f) => [f.k, f.xy.map((p) => p.map(r2)), f.parts.map((s) => s.map((p) => p.map(r2))), r2(f.h), f.holes.length, f.gars.length, r2(f.z0)]), names.map((n) => [n.k, r2(n.x), r2(n.y), n.name]), doors.map((d) => [d.k, r2(d.x), r2(d.y), d.t, d.st]), wins.map((w) => [w.id, w.k, r2(w.x), r2(w.y)])]);
     if (roomCache.has(sig)) return roomCache.get(sig);
     const R = detectRooms(floors, { names, doors, wins });
+    R.toR = toR; R.fromR = fromR; R.toRLL = toXY; // R の座標は建物の向きに回したもの（地図の座標へは fromR）
     if (roomCache.size > 20) roomCache.clear();
     roomCache.set(sig, R); return R;
   }
@@ -7382,15 +7386,15 @@ export function initFeatures(C) {
   /** 部屋の名前を変える（その部屋に入っている名前の記録を1つにまとめる）。推定の名前は、直した時点でそのまま記録する */
   function setRoomName(b, R, r, name) {
     const a = b.userItem; let list = (a.rooms || []).filter(okRoomRec);
-    if (!list.length) for (const q of R.rooms) if (q !== r && q.name && q.guessed) list.push({ fl: q.k, at: llOf(q.lx, q.ly), name: q.name });
-    list = list.filter((rec) => { const [x, y] = S.proj.toXY(rec.at[0], rec.at[1]); return roomAtPoint(R, rec.fl, x, y) !== r.id; });
-    list.push({ fl: r.k, at: llOf(r.lx, r.ly), name: name || '' });
+    if (!list.length) for (const q of R.rooms) if (q !== r && q.name && q.guessed) list.push({ fl: q.k, at: llOf(...R.fromR(q.lx, q.ly)), name: q.name });
+    list = list.filter((rec) => { const [x, y] = R.toRLL(rec.at); return roomAtPoint(R, rec.fl, x, y) !== r.id; });
+    list.push({ fl: r.k, at: llOf(...R.fromR(r.lx, r.ly)), name: name || '' });
     a.rooms = list; persist(b); roomsChanged(b);
   }
   /** ドアの種類・開け閉めを変える */
-  function setDoor(b, d, patch) {
-    const a = b.userItem, list = (a.doors || []).filter(okDoorRec).filter((q) => { if (q.fl !== d.k) return true; const [x, y] = S.proj.toXY(q.at[0], q.at[1]); return Math.hypot(x - d.m[0], y - d.m[1]) >= 0.4; });
-    const v = { fl: d.k, at: llOf(d.m[0], d.m[1]), t: d.t, st: d.st, ...patch };
+  function setDoor(b, R, d, patch) {
+    const a = b.userItem, list = (a.doors || []).filter(okDoorRec).filter((q) => { if (q.fl !== d.k) return true; const [x, y] = R.toRLL(q.at); return Math.hypot(x - d.m[0], y - d.m[1]) >= 0.4; });
+    const v = { fl: d.k, at: llOf(...R.fromR(d.m[0], d.m[1])), t: d.t, st: d.st, ...patch };
     if (v.t !== 'swing' || v.st !== 'auto') list.push(v);
     if (list.length) a.doors = list; else delete a.doors;
     persist(b); roomsChanged(b);
@@ -7428,10 +7432,11 @@ export function initFeatures(C) {
     }
     for (const r of R.rooms.filter((q) => q.k === k)) {
       const [cx, cy] = P(r.lx, r.ly).split(',').map(Number), t = opt.temps?.get(r.id), ink = opt.temps ? tInk(t) : '#191919', small = r.area < 3;
-      h += `<text data-r="${r.id}" x="${cx}" y="${cy - (opt.temps ? 2 : 0)}" font-size="${small ? 9 : 11}" text-anchor="middle" fill="${ink}" style="cursor:pointer">${xmlEsc(r.name ? r.label : '？')}${r.guessed ? '*' : ''}</text>`;
+      h += `<text data-r="${r.id}" x="${cx}" y="${cy - (opt.temps ? 2 : 0)}" font-size="${small ? 9 : 11}" text-anchor="middle" fill="${ink}" style="cursor:pointer">${xmlEsc(r.name ? r.label : S.viewOnly ? '' : '？')}${r.guessed && !S.viewOnly ? '*' : ''}</text>`;
       if (opt.temps) h += `<text data-r="${r.id}" x="${cx}" y="${cy + (small ? 9 : 12)}" font-size="${small ? 10 : 13}" font-weight="700" text-anchor="middle" fill="${ink}" style="cursor:pointer">${Number.isFinite(t) ? t.toFixed(1) : '−'}</text>`;
       if (opt.acs?.includes(r.id)) h += `<text x="${cx}" y="${cy + (opt.temps ? (small ? 19 : 24) : 12)}" font-size="9" text-anchor="middle" fill="${ink}">エアコン</text>`;
     }
+    if (R.toR) { const [nx, ny] = R.toR(0, 1), ax = Wpx - 16, ay = 18; h += `<g aria-label="北"><line x1="${(ax - nx * 10).toFixed(1)}" y1="${(ay + ny * 10).toFixed(1)}" x2="${(ax + nx * 10).toFixed(1)}" y2="${(ay - ny * 10).toFixed(1)}" stroke="#c0392b" stroke-width="2"/><circle cx="${(ax + nx * 10).toFixed(1)}" cy="${(ay - ny * 10).toFixed(1)}" r="2.5" fill="#c0392b"/><text x="${(ax - 12).toFixed(1)}" y="${(ay + 4).toFixed(1)}" font-size="10" text-anchor="end" fill="#c0392b">北</text></g>`; } // 北の向き（間取り図は建物の向きに合わせて回してある）
     h += '</svg>';
     const wrap = el('div', 'rm-plan'); wrap.innerHTML = h;
     if (opt.onPick) wrap.addEventListener('click', (e) => { const id = e.target?.getAttribute?.('data-r'); if (id != null) opt.onPick(Number(id)); });
@@ -7463,9 +7468,9 @@ export function initFeatures(C) {
       for (const d of ds) {
         const li = el('li'), A = R.rooms[d.r1], B = R.rooms[d.r2];
         const ts = el('select'); ts.setAttribute('aria-label', 'ドアの種類'); for (const [v, n] of Object.entries(DOOR_T)) { const o = el('option', null, n); o.value = v; ts.append(o); } ts.value = d.t;
-        ts.addEventListener('change', () => setDoor(b, d, { t: ts.value }));
+        ts.addEventListener('change', () => setDoor(b, R, d, { t: ts.value }));
         const ss = el('select'); ss.setAttribute('aria-label', 'ドアの開け閉め'); for (const [v, n] of Object.entries(DOOR_ST)) { const o = el('option', null, v === 'auto' && d.t !== 'none' && A && B && A !== B ? `自動（${doorAutoText(d, R.rooms, whole)}）` : n); o.value = v; ss.append(o); } ss.value = d.st;
-        ss.addEventListener('change', () => setDoor(b, d, { st: ss.value })); ss.hidden = d.t === 'open' || d.t === 'none';
+        ss.addEventListener('change', () => setDoor(b, R, d, { st: ss.value })); ss.hidden = d.t === 'open' || d.t === 'none';
         li.append(el('span', null, `${d.n}．${A && B && A !== B ? `${A.label}⇔${B.label}` : d.t === 'none' ? '（同じ部屋）' : '（外とのすき間）'}・幅${d.w.toFixed(2)}m `), ts, ss);
         ul2.append(li);
       }
@@ -7512,7 +7517,8 @@ export function initFeatures(C) {
     if (!wall) { const w = r.wins.find((q) => !q.door); wall = !w ? 'n' : Math.abs(w.ax) > Math.abs(w.ay) ? (w.ax > 0 ? 'e' : 'w') : (w.ay > 0 ? 'n' : 's'); }
     const t = Math.max(0.1, Math.min(0.9, (Number.isFinite(o.pos) ? o.pos : 50) / 100)), ins = 0.25;
     const M = { n: [x0 + (x1 - x0) * t, y1 - ins, 0, -1], s: [x0 + (x1 - x0) * t, y0 + ins, 0, 1], e: [x1 - ins, y0 + (y1 - y0) * t, -1, 0], w: [x0 + ins, y0 + (y1 - y0) * t, 1, 0] }[wall];
-    return { x: M[0], y: M[1], nx: M[2], ny: M[3], z: (F.z1 ?? (F.z0 + 2.4)) - 0.4, wall };
+    const [x, y] = R.fromR(M[0], M[1]), [nx, ny] = R.fromR(M[2], M[3]);
+    return { x, y, nx, ny, z: (F.z1 ?? (F.z0 + 2.4)) - 0.4, wall };
   }
   function showACs(b, R) {
     try { if (!C.V?.setACs) return; const rc = rmCfg(loadCfg(b)); C.V.setACs(acUnits(R, rc).map((u) => acPlace(R, u, rc.mode === 'whole' ? rc.wpos?.[u.r.key] : rc.ac[u.r.key])).filter(Boolean)); } catch (e) { console.warn(e); }
@@ -7653,7 +7659,7 @@ export function initFeatures(C) {
       msel.addEventListener('change', () => { rc.mode = msel.value; save2(); if (S.selected?.id === b.id) renderRoomBox(b); });
       r1.append(el('b', null, 'エアコン '), msel); set.append(r1);
       const szSel = (cur, on) => { const s = el('select'); s.setAttribute('aria-label', 'エアコンの能力'); for (const z of AC_SIZES) { const o = el('option', null, `${z[0]}畳用（冷房${z[1]}・暖房${z[2]}kW）`); o.value = String(z[1]); s.append(o); } s.value = String(cur[1]); s.addEventListener('change', () => on(Number(s.value))); return s; };
-      const wallSel = (o, on) => { const s = el('select'); s.setAttribute('aria-label', '3Dで付ける壁'); for (const [v, t] of [['auto', '窓の向かい（自動）'], ['n', '北の壁'], ['e', '東の壁'], ['s', '南の壁'], ['w', '西の壁']]) { const op2 = el('option', null, t); op2.value = v; s.append(op2); } s.value = o?.wall || 'auto'; s.addEventListener('change', () => on({ wall: s.value })); return s; };
+      const wallSel = (o, on) => { const s = el('select'); s.setAttribute('aria-label', '3Dで付ける壁'); for (const [v, t] of [['auto', '窓の向かい（自動）'], ...[['n', 0, 1], ['e', 1, 0], ['s', 0, -1], ['w', -1, 0]].map(([k, x, y]) => { const [ox, oy] = R.fromR(x, y); return [k, `${dirName(((Math.atan2(ox, oy) * 180) / Math.PI + 360) % 360)}側の壁`]; })]) { const op2 = el('option', null, t); op2.value = v; s.append(op2); } s.value = o?.wall || 'auto'; s.addEventListener('change', () => on({ wall: s.value })); return s; };
       const posIn = (o, on) => { const s = el('input'); s.type = 'range'; s.min = '10'; s.max = '90'; s.step = '5'; s.value = String(o?.pos ?? 50); s.title = '壁の上の位置（3Dの表示だけ）'; s.setAttribute('aria-label', '壁の上の位置'); s.addEventListener('change', () => on({ pos: Number(s.value) })); return s; };
       const ul = el('ul', 'att-list level-list rm-list');
       if (rc.mode === 'room') {

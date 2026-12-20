@@ -45,7 +45,7 @@ const segDist = (x, y, p, q) => { const ex = q[0] - p[0], ey = q[1] - p[1], L2 =
 /** 点 o から向き d（単位）へ進んで、線分 p-q に当たるまでの距離（当たらなければ Infinity） */
 function rayHit(o, d, p, q) {
   const ex = q[0] - p[0], ey = q[1] - p[1], den = d[0] * ey - d[1] * ex;
-  if (Math.abs(den) < 1e-9) { // 平行：同じ線の上なら、近い方の端まで
+  if (Math.abs(den) < 0.01 * Math.hypot(ex, ey)) { // ほぼ平行（0.6°未満）：同じ線の上なら、近い方の端まで
     const off = Math.abs((p[0] - o[0]) * d[1] - (p[1] - o[1]) * d[0]); if (off > 0.03) return Infinity;
     const tp = (p[0] - o[0]) * d[0] + (p[1] - o[1]) * d[1], tq = (q[0] - o[0]) * d[0] + (q[1] - o[1]) * d[1];
     const ts = [tp, tq].filter((t) => t > 1e-6); if (!ts.length || (tp > 1e-6) !== (tq > 1e-6)) return tp > 1e-6 !== tq > 1e-6 ? 0 : Infinity;
