@@ -696,3 +696,21 @@ body.look-docked .toast { bottom: 92px; } /* 眺めている間は、景色の�
 .draw-base select { width: auto; padding: 4px 6px; font-size: 13px; }
 .draw-base.fly-ov { bottom: 96px; }
 .draw-base.fly-ov input[type=range] { width: 110px; }
+
+/* 部屋ごとの室温（目安） */
+.rm-plans { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
+.rm-floor { flex: 1 1 240px; min-width: 200px; }
+.rm-plan svg { background: #fff; border-radius: 4px; }
+.rm-ctl { gap: 4px; margin: 4px 0; align-items: center; }
+.rm-ctl .mini.on { background: #1e7bd6; color: #fff; border-color: #1e7bd6; }
+.rm-time { min-width: 6.5em; font-variant-numeric: tabular-nums; }
+.rm-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; font-size: 12px; color: #444; }
+.rm-lg { display: inline-flex; align-items: center; gap: 4px; }
+.rm-lg b { display: inline-block; width: 18px; height: 0; }
+.rm-graph { margin-top: 4px; }
+.rm-list li { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.rm-list select, .rm-set select { width: auto; max-width: 100%; }
+.rm-ctl input[type=range] { flex: 1 1 100%; }
+.rm-set .check { display: inline-flex; align-items: center; gap: 4px; width: auto; }
+.rm-set { border-top: 1px solid #ddd; margin-top: 8px; padding-top: 6px; }
+.rm-roombox { margin-top: 8px; }

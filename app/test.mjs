@@ -641,5 +641,30 @@ function convexHullRef(pts) {
   check('ふつうのパラペット：立ち上がり3面', pf.length === 3, `立ち上がり ${pf.length}面`);
 }
 
+// 部屋ごとの室温：部屋の切り分け・ドアの読み取り・室温の計算
+{
+  const RM = await import('./rooms.js');
+  const ring = [[0, 0], [9.1, 0], [9.1, 6.37], [0, 6.37]];
+  const p1 = [[[5.46, 0], [5.46, 2.0]], [[5.46, 2.8], [5.46, 6.37]], [[5.46, 3.64], [7.28, 3.64]], [[8.1, 3.64], [9.1, 3.64]]];
+  const p2 = [[[4.55, 0], [4.55, 2.5]], [[4.55, 3.3], [4.55, 6.37]], [[4.55, 3.64], [5.5, 3.64]], [[6.3, 3.64], [9.1, 3.64]]];
+  const R = RM.detectRooms([{ k: 0, xy: ring, parts: p1, h: 2.9 }, { k: 1, xy: ring, parts: p2, h: 2.9 }], { names: [{ k: 0, x: 2, y: 3, name: 'LDK' }, { k: 0, x: 7, y: 5, name: '階段' }, { k: 0, x: 7, y: 1, name: 'トイレ' }, { k: 1, x: 2, y: 3, name: '洋室' }, { k: 1, x: 7, y: 1, name: '洋室' }] });
+  check('部屋の切り分け：1階3部屋・2階3部屋', R.rooms.filter((r) => r.k === 0).length === 3 && R.rooms.filter((r) => r.k === 1).length === 3, R.rooms.map((r) => `${r.k + 1}階${r.label}${r.area.toFixed(1)}㎡`).join('・'));
+  check('間仕切りの切れ目をドアとして読む（4か所）', R.doors.length === 4, R.doors.map((d) => d.w.toFixed(2)).join('・'));
+  check('チラシの「洋室」は広い順に寝室1・寝室2', R.rooms.find((r) => r.name === '寝室1')?.area > R.rooms.find((r) => r.name === '寝室2')?.area);
+  check('階段の上は上下の階が開いている', R.links.some((L) => L.vert && L.openA > 0 && R.rooms[L.lo].name === '階段'));
+  check('部屋名の読み取り', RM.nameFromLabel('LDK16.5帖') === 'LDK' && RM.nameFromLabel('WIC') === 'WIC' && RM.nameFromLabel('WC') === 'トイレ' && RM.nameFromLabel('洋室') === '洋室');
+  check('エアコンの能力の目安：12㎡（約7.4畳）→8畳用2.5kW', RM.acFor(12)[1] === 2.5);
+  // 2部屋（閉めたドアでつながる）。外気温0℃、Aだけエアコン（暖房20℃、0〜24時）
+  const temp = new Float32Array(8760).fill(0);
+  const M = { n: 2, rooms: [{ id: 0, name: 'LDK' }, { id: 1, name: '寝室1' }], doors: [{ id: 0, r1: 0, r2: 1, t: 'swing', st: 'closed' }], UA: [30, 30], C: [2e6, 2e6], vf: [0.5, 0.5], ventH: () => 10, gain: () => 0, links: [{ a: 0, b: 1, G: 20, door: { id: 0, w: 0.8 } }], temp, season: () => ({ heat: true, cool: false }), tH: 20, tC: 27, tUp: 25, ac: [{ r: 0, capH: 5000, capC: 4000, slots: () => true }] };
+  const op = RM.simulateRooms({ ...M, mode: 'op' }), fr = RM.simulateRooms({ ...M, mode: 'free' });
+  const tA = op.T[0][5000], tB = op.T[1][5000];
+  check('エアコンのある部屋は設定温度', Math.abs(tA - 20) < 0.05, `${tA.toFixed(2)}℃`);
+  check('エアコンのない部屋は、外気と暖かい部屋の間', tB > 0 && tB < 20 && Math.abs(tB - (20 * 30.4) / (30 + 5 + 30.4)) < 1.5, `${tB.toFixed(2)}℃`);
+  check('エアコンなしは外気温に近づく', Math.abs(fr.T[0][5000]) < 0.05 && Math.abs(fr.T[1][5000]) < 0.05, `${fr.T[0][5000].toFixed(2)}℃`);
+  const small = RM.simulateRooms({ ...M, mode: 'op', ac: [{ r: 0, capH: 300, capC: 300, slots: () => true }] });
+  check('能力が足りないと設定温度まで上がらない', small.T[0][5000] < 19, `${small.T[0][5000].toFixed(2)}℃`);
+}
+
 console.log(`\n結果: OK ${ok} / NG ${ng}`);
 process.exit(ng ? 1 : 0);

@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ, roofZ, seenFromInside, ringDistance } from './shadow.js?v=449';
-import { sunLight } from './sun.js?v=449';
+import { roofFacets, planeZ, roofZ, seenFromInside, ringDistance } from './shadow.js?v=450';
+import { sunLight } from './sun.js?v=450';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -68,6 +68,9 @@ export function createView3D(C) {
       patchGroup = new THREE.Group();
       scene.add(patchGroup);
       setSunPatches(lastPatches);
+      acGroup = new THREE.Group();
+      scene.add(acGroup);
+      setACs(lastACs);
       garGroup = new THREE.Group();
       scene.add(garGroup);
       inGroup = new THREE.Group();
@@ -732,6 +735,23 @@ export function createView3D(C) {
     if (enabled) map.triggerRepaint();
   }
 
+  // ---------- エアコン（部屋ごとの室温の設定で置いた部屋の内壁に、白い箱で表示する） ----------
+  let acGroup = null, lastACs = null;
+  const acMat = new THREE.MeshLambertMaterial({ color: 0xf4f4f2 }), acEdge = new THREE.LineBasicMaterial({ color: 0x9a9a9a });
+  /** list：[{ x, y（平面座標）, z（箱の中心の高さ。対象地点の地面から）, nx, ny（室内へ向く向き） }]。null・空で消す */
+  function setACs(list) {
+    lastACs = list || null;
+    if (!acGroup) return;
+    for (const o of acGroup.children) o.geometry?.dispose();
+    acGroup.clear();
+    for (const a of list || []) {
+      const g = new THREE.BoxGeometry(0.8, 0.25, 0.3), m = new THREE.Mesh(g, acMat), e = new THREE.LineSegments(new THREE.EdgesGeometry(g), acEdge);
+      for (const o of [m, e]) { o.position.set(a.x - a.nx * 0.12, a.y - a.ny * 0.12, a.z); o.rotation.z = Math.atan2(a.ny, a.nx) - Math.PI / 2; o.renderOrder = 22.4; }
+      acGroup.add(m, e);
+    }
+    if (enabled) map.triggerRepaint();
+  }
+
   /** 画面の点にある建物のIDを返す（いちばん手前の建物。なければ null） */
   // 3Dでダブルクリックして選んだもの（S.sel3d）を青く重ねて表示する：{ host, aid }＝バルコニー・庇など、{ host, rail }＝ルーフバルコニーの手すり壁、{ host, roof }＝屋根の面
   let selGroup = null;
@@ -780,7 +800,7 @@ export function createView3D(C) {
   }
 
   return {
-    setWindows, setWallHighlight, pickWindow, pickPart, setPartSel, pickBuilding, pickFace, setSel3d, setGarages, setInside, setMarks, pickMark, setSky, setEye, setPeek, setSunPatches, setLookShadow, setLookLite,
+    setWindows, setWallHighlight, pickWindow, pickPart, setPartSel, pickBuilding, pickFace, setSel3d, setGarages, setInside, setMarks, pickMark, setSky, setEye, setPeek, setSunPatches, setACs, setLookShadow, setLookLite,
     debugWin() { if (!lastMat || !lastWins.length) return null; const w = lastWins[0], cv = map.getCanvas(), v = new THREE.Vector3(w.x, w.y, w.z - (S.groundZ ?? 0)).applyMatrix4(lastMat); return [(v.x + 1) / 2 * cv.clientWidth, (1 - v.y) / 2 * cv.clientHeight, v.z]; },
     setEnabled(on) { enabled = on; if (on) update(); map.triggerRepaint(); },
     get enabled() { return enabled; },
