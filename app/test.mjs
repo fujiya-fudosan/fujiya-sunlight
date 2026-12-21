@@ -702,6 +702,11 @@ function convexHullRef(pts) {
     check('区切られていない広い所は階段の範囲にしない', RM.stairRings({ ...f, parts: [], mdoors: [] }, [{ k: 0, x: 4, y: 1, name: '階段' }]).length === 0);
   }
   check('エアコンの能力の目安：12㎡（約7.4畳）→8畳用2.5kW', RM.acFor(12)[1] === 2.5);
+  { // パイプファン
+    const f = RM.okFan({ q: 100 }), f2 = RM.okFan({ q: 9999, tm: 'x', op: [22, 6] });
+    check('パイプファン100㎥/hは約33W/K', Math.abs(RM.fanG(f) - 33.3) < 0.1 && f2.q === 100 && f2.tm === 'ac');
+    check('ファンの時間：エアコンと同じ・24時間・夜をまたぐ時間帯・止める', RM.fanRuns(f, 3, 1) && !RM.fanRuns(f, 3, 0) && RM.fanRuns({ ...f, tm: 'all' }, 3, 0) && RM.fanRuns({ ...f2, tm: 'hm' }, 3, 0) && !RM.fanRuns({ ...f2, tm: 'hm' }, 12, 1) && !RM.fanRuns({ ...f, tm: 'all', off: true }, 3, 1));
+  }
   // 2部屋（閉めたドアでつながる）。外気温0℃、Aだけエアコン（暖房20℃、0〜24時）
   const temp = new Float32Array(8760).fill(0);
   const M = { n: 2, rooms: [{ id: 0, name: 'LDK' }, { id: 1, name: '寝室1' }], doors: [{ id: 0, r1: 0, r2: 1, t: 'swing', st: 'closed' }], UA: [30, 30], C: [2e6, 2e6], vf: [0.5, 0.5], ventH: () => 10, gain: () => 0, links: [{ a: 0, b: 1, G: 20, door: { id: 0, w: 0.8 } }], temp, season: () => ({ heat: true, cool: false }), tH: 20, tC: 27, tUp: 25, ac: [{ r: 0, capH: 5000, capC: 4000, slots: () => true }] };
