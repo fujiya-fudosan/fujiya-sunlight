@@ -56,6 +56,7 @@ function rayHit(o, d, p, q) {
 }
 
 export const DOOR_MIN = 0.5, DOOR_MAX = 1.3; // 間仕切りの切れ目のうち、ドアの候補にする幅（m）。これより狭い切れ目は壁でふさぐ
+export const MDOOR_MIN = 0.3, MDOOR_MAX = 3.0; // 手で描くドアの幅（m）
 /**
  * 間仕切りの端から、線の向きに延ばして次の壁（外周・ほかの間仕切り）まで：切れ目の線を返す
  * 返り値：[{ a, b, w, kind: 'door'|'close' }]（door：ドアの候補、close：狭いのでふさぐ）
@@ -104,6 +105,14 @@ export function detectRooms(floors, opt = {}) {
       if (g.kind !== 'door') continue;
       const ov = (opt.doors || []).find((d) => d.k === f.k && Math.hypot(d.x - g.m[0], d.y - g.m[1]) < 0.4);
       fdoors.push({ k: f.k, a: g.a, b: g.b, m: g.m, w: g.w, t: ov?.t || 'swing', st: ov?.st || 'auto' });
+    }
+    // 手で描いたドア（切れ目のない壁の途中や、1.3mより広い切れ目）。同じ所に自動で読んだ切れ目があれば、描いたほうを使う
+    for (const [a, b] of f.mdoors || []) {
+      const w = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!(w >= MDOOR_MIN && w <= MDOOR_MAX)) continue;
+      const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      for (let i = fdoors.length - 1; i >= 0; i--) if (!fdoors[i].man && Math.hypot(fdoors[i].m[0] - m[0], fdoors[i].m[1] - m[1]) < 0.4) fdoors.splice(i, 1);
+      const ov = (opt.doors || []).find((d) => d.k === f.k && Math.hypot(d.x - m[0], d.y - m[1]) < 0.4);
+      fdoors.push({ k: f.k, a, b, m, w, t: ov?.t || 'swing', st: ov?.st || 'auto', man: true });
     }
     const walls = (f.parts || []).concat(gaps.filter((g) => g.kind === 'close').map((g) => [g.a, g.b]), fdoors.filter((d) => d.t !== 'none').map((d) => [d.a, d.b]));
     const r0 = c * 0.75;

@@ -653,6 +653,16 @@ function convexHullRef(pts) {
   check('間仕切りの切れ目をドアとして読む（4か所）', R.doors.length === 4, R.doors.map((d) => d.w.toFixed(2)).join('・'));
   check('チラシの「洋室」は広い順に寝室1・寝室2', R.rooms.find((r) => r.name === '寝室1')?.area > R.rooms.find((r) => r.name === '寝室2')?.area);
   check('階段の上は上下の階が開いている', R.links.some((L) => L.vert && L.openA > 0 && R.rooms[L.lo].name === '階段'));
+  { // 手で描いたドア：切れ目のない壁の途中・広い切れ目
+    const rg = [[0, 0], [8, 0], [8, 5], [0, 5]];
+    const A = RM.detectRooms([{ k: 0, xy: rg, parts: [[[4, 0], [4, 5]]], mdoors: [[[4, 2], [4, 2.8]]], h: 2.9 }]);
+    check('手で描いたドア：続いた壁の途中でも2部屋をつなぐ', A.rooms.length === 2 && A.doors.length === 1 && A.doors[0].man && Math.abs(A.doors[0].w - 0.8) < 0.01, `部屋${A.rooms.length}・ドア${A.doors.length}`);
+    const B0 = RM.detectRooms([{ k: 0, xy: rg, parts: [[[4, 0], [4, 2]]], h: 2.9 }]);
+    const B = RM.detectRooms([{ k: 0, xy: rg, parts: [[[4, 0], [4, 2]]], mdoors: [[[4, 2], [4, 5]]], h: 2.9 }]);
+    check('手で描いたドア：3mの切れ目（自動では読まない）で部屋を分ける', B0.rooms.length === 1 && B.rooms.length === 2 && B.doors.length === 1, `描く前${B0.rooms.length}部屋→${B.rooms.length}部屋`);
+    const C2 = RM.detectRooms([{ k: 0, xy: rg, parts: [[[4, 0], [4, 2]], [[4, 2.8], [4, 5]]], mdoors: [[[4, 2], [4, 2.8]]], h: 2.9 }]);
+    check('手で描いたドア：自動で読んだ切れ目と重なれば1つにまとめる', C2.allDoors.length === 1 && C2.allDoors[0].man, `ドア${C2.allDoors.length}`);
+  }
   check('部屋名の読み取り', RM.nameFromLabel('LDK16.5帖') === 'LDK' && RM.nameFromLabel('WIC') === 'WIC' && RM.nameFromLabel('WC') === 'トイレ' && RM.nameFromLabel('洋室') === '洋室');
   check('エアコンの能力の目安：12㎡（約7.4畳）→8畳用2.5kW', RM.acFor(12)[1] === 2.5);
   // 2部屋（閉めたドアでつながる）。外気温0℃、Aだけエアコン（暖房20℃、0〜24時）
