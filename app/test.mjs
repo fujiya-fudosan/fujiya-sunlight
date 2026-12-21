@@ -652,6 +652,10 @@ function convexHullRef(pts) {
   check('少し傾いた間仕切りの切れ目もドアとして読む', RM.findGaps(ring, [[[5.46, 0], [5.4601, 2.0]], [[5.4602, 2.8], [5.4605, 6.37]]]).some((g) => g.kind === 'door'));
   check('間仕切りの切れ目をドアとして読む（4か所）', R.doors.length === 4, R.doors.map((d) => d.w.toFixed(2)).join('・'));
   check('チラシの「洋室」は広い順に寝室1・寝室2', R.rooms.find((r) => r.name === '寝室1')?.area > R.rooms.find((r) => r.name === '寝室2')?.area);
+  { const rg = [[0, 0], [6, 0], [6, 4], [0, 4]];
+    const T3 = RM.detectRooms([{ k: 0, xy: rg, parts: [], h: 2.9 }, { k: 1, xy: rg, parts: [[[2, 0], [2, 4]]], h: 2.9 }], { names: [{ k: 0, x: 3, y: 2, name: 'LDK' }, { k: 1, x: 1, y: 2, name: '階段' }, { k: 1, x: 4, y: 2, name: 'ホール' }] });
+    check('上の階の階段の下（LDKの中の階段）も上下が開いている', T3.links.some((L) => L.vert && L.openA > 0 && T3.rooms[L.hi].name === '階段'), T3.links.filter((L) => L.vert).map((L) => `${T3.rooms[L.lo].name}→${T3.rooms[L.hi].name} ${L.openA.toFixed(1)}㎡`).join('・'));
+  }
   check('階段の上は上下の階が開いている', R.links.some((L) => L.vert && L.openA > 0 && R.rooms[L.lo].name === '階段'));
   { // 手で描いたドア：切れ目のない壁の途中・広い切れ目
     const rg = [[0, 0], [8, 0], [8, 5], [0, 5]];
