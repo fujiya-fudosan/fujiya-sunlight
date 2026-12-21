@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=490" rel="stylesheet">
+<link href="style.css?v=491" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -106,6 +106,7 @@
           <input id="scenName" type="text" maxlength="40" placeholder="検討プラン名（例：南側が3階建てに建て替え）" aria-label="検討プラン名">
           <button id="scenNew" type="button" class="primary">新規作成</button>
         </div>
+        <div hidden><!-- 新規作成するプランの断熱の初期値（等級5・窓 2.33・ドア 2.04）。画面には出さない。作ったあと「6 断熱性能」で変える -->
         <div class="row wrap scen-perf">
           <label class="inline">断熱等級<select id="scenGrade"></select></label>
           <label class="inline">窓<select id="scenWin"></select></label>
@@ -114,6 +115,7 @@
           <label class="inline" id="scenDoorURow" hidden>U値<input id="scenDoorU" type="number" min="0.3" max="7" step="0.01" class="heat-eta" value="2.04">W/㎡K</label>
         </div>
         <p class="hint">新規作成するプランの断熱性能です。そのプランで付けた窓・玄関ドアのU値と、冷暖房負荷のUA値の初期値になります（あとから窓ごと・建物ごとに変えられます）。</p>
+        </div>
         <div id="scenPerfEdit" class="row wrap scen-perf cur" hidden>
           <span class="scen-perf-h">このプランの断熱</span>
           <label class="inline">断熱等級<select id="curGrade"></select></label>
@@ -122,9 +124,11 @@
           <label class="inline">玄関ドア<select id="curDoor"></select></label>
           <label class="inline" id="curDoorURow" hidden>U値<input id="curDoorU" type="number" min="0.3" max="7" step="0.01" class="heat-eta" value="2.04">W/㎡K</label>
         </div>
+        <div hidden>
         <div id="scenPerfInfo" class="scen-perf cur" hidden>
           <span class="scen-perf-h">このプランの断熱</span> <span id="scenPerfNow"></span>
-          <button id="scenPerfGo" type="button" class="mini">変更する（6 電気代・修繕）</button>
+          <button id="scenPerfGo" type="button" class="mini">変更する（6 断熱性能）</button>
+        </div>
         </div>
         <div id="scenTools" class="row wrap" hidden>
           <button id="scenCopy" type="button">複製</button>
@@ -735,6 +739,6 @@
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=490"></script>
+<script type="module" src="app.js?v=491"></script>
 </body>
 </html>
