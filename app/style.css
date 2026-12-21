@@ -831,3 +831,6 @@ body.viewer .ins-box { display: none !important; }
 .rm-vac-row label.inline { margin: 0; }
 .rm-vac-row + .rm-vac-row { border-top: 1px solid #f0e2cf; padding-top: 6px; }
 .rm-ctl input[type=date] { min-width: 150px; }
+.door-shift { border-color: #c8102e; background: #fff4f4; }
+.door-shift b { color: #a80d26; }
+#viewFresh { flex: none; width: 18px; height: 18px; }

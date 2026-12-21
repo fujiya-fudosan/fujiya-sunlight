@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=501" rel="stylesheet">
+<link href="style.css?v=502" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -143,6 +143,11 @@
         <div class="share-box">
           <label class="inline">お客様No<input id="viewCustNo" type="text" maxlength="6" placeholder="例：C002" autocomplete="off" aria-label="お客様No（閲覧記録を取る場合）"></label>
           <p class="hint">Noを入れて作ったURLは、お客様が開いた日時などが物件紹介マップの「閲覧ログ」に記録されます。空欄なら記録しません。</p>
+          <div id="shareKeyBox" hidden>
+            <div class="row"><input id="shareKey" type="password" maxlength="40" placeholder="保存用の合言葉" autocomplete="off" aria-label="保存用の合言葉"><button id="shareKeySave" type="button">保存</button></div>
+            <p class="hint">合言葉を入れると、お客様用のURLが短くなります（このパソコンで最初の1回だけ）。合言葉は、Googleドライブの「日当たりシミュレーター お客様用URL（保存）」の「設定」シートにあります。</p>
+          </div>
+          <label id="viewFreshRow" class="check" hidden><input id="viewFresh" type="checkbox"> 新しいURLにする（ふだんは、同じプランなら前と同じURLのまま中身だけ新しくなります）</label>
           <button id="makeViewUrl" type="button" class="primary full">お客様用のURLを作る（見るだけの画面）</button>
           <div id="viewUrlBox" class="row wrap" hidden>
             <input id="viewUrlOut" type="text" readonly aria-label="お客様用のURL">
@@ -739,6 +744,6 @@
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=501"></script>
+<script type="module" src="app.js?v=502"></script>
 </body>
 </html>

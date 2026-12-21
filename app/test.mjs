@@ -688,6 +688,13 @@ function convexHullRef(pts) {
     check('凹凸のある部屋のエアコンは実際の壁に付く', p.c === 1 && p.v === 2 && q.c === 0 && q.v === 4.5 && s.c === 1 && s.v === 3.55 && n.c === 5 && n.v === 0.45, JSON.stringify([p, q, s, n]));
     check('部屋の壁の向き', RM.roomEdges(L).map((e) => e.w + e.c).sort().join() === 'e8,n5,s0,s4,w0,w1');
   }
+  { // 建物だけが動いてドアが取り残されたとき：ドアを壁の位置へ合わせ直す
+    const W = { 0: [[[0, 0], [8, 0]], [[8, 0], [8, 6]], [[8, 6], [0, 6]], [[0, 6], [0, 0]], [[3, 0], [3, 2]], [[3, 2.8], [3, 6]], [[3, 4], [5, 4]], [[5.9, 4], [8, 4]]] }, D0 = [{ k: 0, a: [3, 2], b: [3, 2.8] }, { k: 0, a: [5, 4], b: [5.9, 4] }];
+    const t = 0.11, sh = ([x, y]) => [x * Math.cos(t) - y * Math.sin(t) + 0.4, x * Math.sin(t) + y * Math.cos(t) - 0.3], r = RM.fitDoors(W, D0.map((d) => ({ k: 0, a: sh(d.a), b: sh(d.b) })));
+    const e = Math.max(...D0.flatMap((d) => [d.a, d.b]).map((p) => { const q = r.fn(sh(p)); return Math.hypot(q[0] - p[0], q[1] - p[1]); }));
+    check('ずれたドアを壁に合わせ直す', r.off.length === 2 && e < 0.02, `${e.toFixed(4)}m`);
+    check('壁の上のドアはずれと見なさない', RM.fitDoors(W, D0) === null);
+  }
   check('エアコンの能力の目安：12㎡（約7.4畳）→8畳用2.5kW', RM.acFor(12)[1] === 2.5);
   // 2部屋（閉めたドアでつながる）。外気温0℃、Aだけエアコン（暖房20℃、0〜24時）
   const temp = new Float32Array(8760).fill(0);

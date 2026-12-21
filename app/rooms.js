@@ -254,6 +254,28 @@ export function acSpot(r, wall, v, c) {
   es = es.sort((p, q) => (c != null ? Math.abs(p.c - c) + off(p) - Math.abs(q.c - c) - off(q) : off(p) - off(q) || sg * (p.c - q.c)));
   const q = es[0], h = 0.45; return { c: q.c, v: q.b - q.a <= 2 * h ? (q.a + q.b) / 2 : Math.max(q.a + h, Math.min(q.b - h, v)) };
 }
+/**
+ * 壁からずれたドアを元の位置へ合わせ直す移動（建物だけを動かし、ドアが取り残されたとき用）。
+ * walls：{ 階: [[p,q]…] }（外周も含む）、doors：[{ k, a, b }]。座標は建物の向きに回したもの（壁は縦か横）。
+ * 傾きをそろえてから、ドアの端が壁の端に合う移動をすべて試し、全部のドアの端が壁に乗るものを選ぶ。
+ * 戻り値：{ off: [ずれているドアの番号], fn: 点を移す関数 }（ずれていなければ null、合う位置がなければ fn は null）
+ */
+export function fitDoors(walls, doors) {
+  const dw = (k, p) => { let d = 9; for (const [a, b] of walls[k] || []) d = Math.min(d, segDist(p[0], p[1], a, b)); return d; };
+  const off = doors.map((d, i) => (dw(d.k, d.a) > 0.1 || dw(d.k, d.b) > 0.1 ? i : -1)).filter((i) => i >= 0);
+  if (!off.length) return null;
+  const T = off.map((i) => doors[i]), ang = T.map((d) => { const t = Math.atan2(d.b[1] - d.a[1], d.b[0] - d.a[0]), q = Math.PI / 2; return t - Math.round(t / q) * q; }).sort((x, y) => x - y), th = -ang[ang.length >> 1];
+  const c = Math.cos(th), s = Math.sin(th), rot = ([x, y]) => [x * c - y * s, x * s + y * c], E = T.flatMap((d) => [{ k: d.k, p: rot(d.a) }, { k: d.k, p: rot(d.b) }]);
+  let best = null;
+  for (const e of E) for (const w of walls[e.k] || []) for (const z of w) {
+    const tx = z[0] - e.p[0], ty = z[1] - e.p[1]; let sum = 0; for (const q of E) { sum += Math.min(0.5, dw(q.k, [q.p[0] + tx, q.p[1] + ty])); if (best && sum > best.v + 0.02) break; }
+    // 同じくらい合うときは、動く距離の短いほう
+    const mv = Math.hypot(rot(T[0].a)[0] + tx - T[0].a[0], rot(T[0].a)[1] + ty - T[0].a[1]), v = sum + mv * 0.002;
+    if (!best || v < best.v) best = { v, sum, tx, ty };
+  }
+  const ok = best && T.length >= 2 && best.sum / E.length < 0.05;
+  return { off, th, fn: ok ? (p) => { const q = rot(p); return [q[0] + best.tx, q[1] + best.ty]; } : null };
+}
 export function roomAtPoint(R, k, x, y) {
   const F = R?.floors?.find((f) => f.k === k); if (!F) return -1;
   const { W, H, xa, ya, c } = R.grid;

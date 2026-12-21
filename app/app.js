@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=501';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=501';
-import { initFeatures, noteSaved } from './features.js?v=501';
-import { createView3D, RADIUS_3D } from './view3d.js?v=501';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=502';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=502';
+import { initFeatures, noteSaved } from './features.js?v=502';
+import { createView3D, RADIUS_3D } from './view3d.js?v=502';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -1182,8 +1182,30 @@ async function packView(obj) {
 async function unpackView(t) {
   return JSON.parse(new TextDecoder().decode(inflateSync(b64u.dec(t))));
 }
-function viewerError() {
+// 短いURL（#s=番号）：画面の内容は当社のスプレッドシート（gas/share.gs）に保存し、URLには番号だけを入れる。保存できるのは合言葉を入れた当社の端末だけ。
+// この機能をやめるときは、SHARE_URL を空にする（長いURLに戻る）
+const SHARE_URL = '';
+const SHARE_KEY = 'fujiya-sunlight-sharekey';
+const shareKey = () => { try { return localStorage.getItem(SHARE_KEY) || ''; } catch { return ''; } };
+async function shareCall(url, opt) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 40000);
+  try { return await (await fetch(url, { ...opt, signal: c.signal, cache: 'no-store' })).json(); } finally { clearTimeout(t); }
+}
+/** 番号から画面の内容を読む（つながらないときは1回だけやり直す） */
+async function shareLoad(id) {
+  for (let i = 0; ; i++) { try { return await shareCall(`${SHARE_URL}?s=${id}`); } catch (e) { if (i) return { ok: false, why: 'net' }; await new Promise((r) => setTimeout(r, 1200)); } }
+}
+const shareSave = (o) => shareCall(SHARE_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ k: shareKey(), ...o }) });
+function drawShareKey() { $('shareKeyBox').hidden = !SHARE_URL || !!shareKey(); $('viewFreshRow').hidden = !SHARE_URL || !shareKey(); }
+$('shareKeySave').addEventListener('click', () => {
+  const v = $('shareKey').value.trim(); if (!/^[0-9a-f]{32}$/.test(v)) { toast('合言葉は、保存用シートの「設定」にある32文字です'); return; }
+  try { localStorage.setItem(SHARE_KEY, v); } catch { /* 保存できない環境 */ } $('shareKey').value = ''; drawShareKey(); toast('合言葉を保存しました。次から短いURLになります');
+});
+drawShareKey();
+function viewerError(why) {
   const d = el('div', 'viewer-error');
+  if (why === 'net') { const b = el('button', 'primary', 'もう一度読み込む'); b.type = 'button'; b.addEventListener('click', () => location.reload()); d.append(el('p', 'v-err-t', '読み込めませんでした'), el('p', null, '電波の状態をご確認のうえ、もう一度お試しください。'), b); document.body.append(d); return; }
+  if (why === 'stop') { d.append(el('p', 'v-err-t', 'このページの公開は終了しました'), el('p', null, '詳しくは、株式会社富士屋不動産の担当者にお問い合わせください。'), el('p', null, 'TEL 03-5248-6228')); document.body.append(d); return; }
   d.append(el('p', 'v-err-t', 'このURLは読み取れませんでした'), el('p', null, 'お手数ですが、株式会社富士屋不動産の担当者にお問い合わせください。'), el('p', null, 'TEL 03-5248-6228'));
   document.body.append(d);
 }
@@ -1203,10 +1225,18 @@ $('makeViewUrl').addEventListener('click', async () => {
     ...(cu ? { cu } : {}),
   };
   try {
-    const url = `${location.origin}${location.pathname}#view=${await packView(payload)}`;
+    const tok = await packView(payload), base = `${location.origin}${location.pathname}`;
+    let url = `${base}#view=${tok}`, note = '';
+    if (SHARE_URL && shareKey()) { // 短いURL：同じプラン・同じお客様Noなら、同じURLのまま中身を入れ替える
+      const bt = $('makeViewUrl'); bt.disabled = true; $('viewUrlBox').hidden = true; $('viewUrlMsg').textContent = '保存しています…（数秒かかります）';
+      let r; try { r = await shareSave({ v: tok, pid: sc ? S.scenario.id : `now:${payload.t.la},${payload.t.ln}`, n: `${payload.t.n || payload.t.a || '物件'}｜${sc ? sc.n : '現況'}`, cu, fresh: $('viewFresh').checked }); } catch { r = { ok: false, why: 'net' }; } finally { bt.disabled = false; }
+      if (r?.ok) { url = `${base}#s=${r.id}`; note = r.upd ? '前と同じURLのまま、中身を新しくしました（送り直しは不要です）。' : '短いURLを作りました。'; $('viewFresh').checked = false; }
+      else if (r?.why === 'key') { try { localStorage.removeItem(SHARE_KEY); } catch { /* */ } drawShareKey(); note = '合言葉が違うため、長いURLで作りました。合言葉を入れ直してください。'; }
+      else note = '保存できなかったため、長いURLで作りました。時間をおいて、もう一度お試しください。';
+    }
     $('viewUrlOut').value = url; $('viewUrlOpen').href = url; $('viewUrlBox').hidden = false;
     const big = url.length > 49000; // スプレッドシートの1つのセルには50,000文字まで
-    $('viewUrlMsg').textContent = `${sc ? `検討プラン「${sc.n}」` : '現況'}・${S.ymd.slice(5).replace('-', '月')}日 ${fmtTime(S.minutes)}・高さ${S.hm}mで作成しました（${url.length.toLocaleString()}文字）。${cu ? `お客様No「${cu}」の閲覧記録を取るURLです（お名前は入っていません）。` : 'お客様の名前などは入っていません（閲覧記録なし）。'}`;
+    $('viewUrlMsg').textContent = `${note}${sc ? `検討プラン「${sc.n}」` : '現況'}・${S.ymd.slice(5).replace('-', '月')}日 ${fmtTime(S.minutes)}・高さ${S.hm}mで作成しました（${url.length.toLocaleString()}文字）。${cu ? `お客様No「${cu}」の閲覧記録を取るURLです（お名前は入っていません）。` : 'お客様の名前などは入っていません（閲覧記録なし）。'}`;
     if (!cu) $('viewUrlMsg').textContent += big ? ' このURLは長すぎて、物件チェック表のセル（50,000文字まで）には入りません。' : ' お客様用マップの物件チェック表の「日当たりシミュレーション」の列に貼ると、マップの物件詳細にボタンが出ます。';
     try { await navigator.clipboard.writeText(url); $('viewUrlMsg').textContent += ' URLをコピーしました。'; } catch { /* コピーできない環境では欄から選んでコピー */ }
   } catch { $('viewUrlMsg').textContent = 'URLを作成できませんでした（このブラウザでは圧縮機能が使えません）'; }
@@ -1341,10 +1371,16 @@ let toastTimer = 0;
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 2600); }
 
 // ---------- URLパラメータ（既存の顧客専用マップからの起動用） ----------
-// 同じタブでお客様用URL（#view=…）を開いたり、別のお客様用URLに貼り替えたりしたときは、読み込み直して必ずURLの内容で表示する
+// 同じタブでお客様用URL（#view=…・#s=…）を開いたり、別のお客様用URLに貼り替えたりしたときは、読み込み直して必ずURLの内容で表示する
 window.addEventListener('hashchange', () => location.reload());
 
 async function applyUrlParams() {
+  const sm = location.hash.match(/^#s=([A-Za-z0-9]{8})$/);
+  if (/^#s=/.test(location.hash)) { // 短いURL
+    const w = el('div', 'viewer-error viewer-wait'); w.append(el('p', 'v-err-t', '読み込んでいます…'), el('p', null, '数秒お待ちください')); document.body.append(w);
+    const r = sm && SHARE_URL ? await shareLoad(sm[1]) : { ok: false };
+    const ok = r?.ok && (await openViewer(r.v)); w.remove(); if (!ok) viewerError(r?.why); return;
+  }
   const vm = location.hash.match(/^#view=([A-Za-z0-9_-]+)$/);
   if (vm) { if (!(await openViewer(vm[1]))) viewerError(); return; }
   const q = new URLSearchParams(location.search);
@@ -1370,7 +1406,7 @@ async function applyUrlParams() {
 // 初期表示（パラメータなし）：冬至・12時・1階窓
 (() => {
   const sp = seasonalPoints(Number(S.ymd.slice(0, 4)));
-  if (!/^#view=/.test(location.hash)) initTabs(); // お客様用の画面（#view=…）では、タブに分けない
+  if (!/^#(view|s)=/.test(location.hash)) initTabs(); // お客様用の画面（#view=…・#s=…）では、タブに分けない
   if (!location.search && !location.hash) { S.ymd = sp.winter.ymd; S.minutes = 720; }
   refreshAll();
 })();
