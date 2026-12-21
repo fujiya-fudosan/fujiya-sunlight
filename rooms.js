@@ -255,6 +255,16 @@ export function acSpot(r, wall, v, c) {
   const q = es[0], h = 0.45; return { c: q.c, v: q.b - q.a <= 2 * h ? (q.a + q.b) / 2 : Math.max(q.a + h, Math.min(q.b - h, v)) };
 }
 /**
+ * 階段の範囲（室内を眺めるとき、天井と上の階の床をあける所）：壁と、すべてのドアの線（「仕切らない」も閉じたものとして）で囲まれた所の外周。
+ * f：その階（detectRooms に渡すものと同じ）、names：その階の名前。壁などで区切られていない広い所（10㎡超）は、範囲が分からないので返さない
+ */
+export function stairRings(f, names) {
+  const st = names.filter((n) => n.k === f.k && n.name === '階段'); if (!st.length) return [];
+  const R = detectRooms([{ ...f, holes: [] }], { names: [], doors: [], wins: [] }), out = new Map();
+  for (const n of st) { const id = roomAtPoint(R, f.k, n.x, n.y), r = R.rooms[id]; if (r && r.area <= 10) out.set(id, r.outline); }
+  return [...out.values()];
+}
+/**
  * 壁からずれたドアを元の位置へ合わせ直す移動（建物だけを動かし、ドアが取り残されたとき用）。
  * walls：{ 階: [[p,q]…] }（外周も含む）、doors：[{ k, a, b }]。座標は建物の向きに回したもの（壁は縦か横）。
  * 傾きをそろえてから、ドアの端が壁の端に合う移動をすべて試し、全部のドアの端が壁に乗るものを選ぶ。
