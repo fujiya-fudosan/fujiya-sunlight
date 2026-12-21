@@ -265,7 +265,8 @@ export function doorClosed(d, rooms, acOn, whole = false) {
   if (d.st === 'open') return false;
   if (d.st === 'closed') return true;
   const A = rooms[d.r1], B = rooms[d.r2], ka = roomKind(A?.name), kb = roomKind(B?.name);
-  if (['wet', 'store'].includes(ka) || ['wet', 'store'].includes(kb)) return true; // 浴室・洗面室・トイレ・収納：いつも閉める
+  if (A?.name === 'トイレ' || B?.name === 'トイレ' || ka === 'store' || kb === 'store') return true; // トイレ・収納：いつも閉める（浴室・洗面室は開けておく：カビにくく、暖かい空気も回る）
+  if (ka === 'wet' || kb === 'wet') return false; // 浴室・洗面室のドアは、LDK・寝室でエアコンを使っていても開けておく（暖かい空気が回るように）
   if (whole) return false; // 1〜2台で家全体：ほかの部屋へ流れるように開けておく
   for (const [r, k] of [[A, ka], [B, kb]]) if ((k === 'bed' || k === 'main') && acOn[r.id]) return true; // 寝室・子供部屋・LDK：エアコンを使っている時間は閉める
   return false;
@@ -274,7 +275,8 @@ export function doorClosed(d, rooms, acOn, whole = false) {
 export function doorAutoText(d, rooms, whole = false) {
   const ka = roomKind(rooms[d.r1]?.name), kb = roomKind(rooms[d.r2]?.name);
   if (d.t === 'open') return '開口（いつも開いている）';
-  if (['wet', 'store'].includes(ka) || ['wet', 'store'].includes(kb)) return 'いつも閉める';
+  if (rooms[d.r1]?.name === 'トイレ' || rooms[d.r2]?.name === 'トイレ' || ka === 'store' || kb === 'store') return 'いつも閉める';
+  if (ka === 'wet' || kb === 'wet') return '開ける';
   if (!whole && ([ka, kb].includes('bed') || [ka, kb].includes('main'))) return 'エアコンを使う時間は閉める';
   return '開ける';
 }
