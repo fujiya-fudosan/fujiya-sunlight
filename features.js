@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=475';
-import { MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=475';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=475';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=475';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=476';
+import { MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=476';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=476';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=476';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -536,6 +536,7 @@ export function initFeatures(C) {
       const cx = xy.reduce((t, p) => t + p[0], 0) / xy.length, cy = xy.reduce((t, p) => t + p[1], 0) / xy.length;
       const under = (host.levelParts || host.parts || [host]).filter((p) => pointInRing(cx, cy, p.xy || host.xy));
       b0 = under.length ? Math.max(...under.map((p) => p.top)) : host.top; // 載せる高さ（標高）
+      if (a.open) for (const p of (host.levelParts || []).filter((q) => q.top > b0 + 0.3 && q.base <= b0 + 0.3)) xy = balSnapWalls(xy, p.xy); // 屋根だけ・母屋の屋根を延ばす：上の階の壁から30cm以内の角は壁の線に合わせる（今の屋根とすき間ができないように）
     }
     const bbox = (r) => { let p = Infinity, q = Infinity, u = -Infinity, t = -Infinity; for (const [x, y] of r) { p = Math.min(p, x); q = Math.min(q, y); u = Math.max(u, x); t = Math.max(t, y); } return [p, q, u, t]; };
     const mk = (k, ring, H) => {
@@ -3097,7 +3098,7 @@ export function initFeatures(C) {
     const oe = e.originalEvent;
     if (!rings.length || !(oe?.ctrlKey || oe?.metaKey)) return p;
     const [x, y] = S.proj.toXY(...p);
-    const q = map.unproject([e.point.x + 12, e.point.y]), [qx, qy] = S.proj.toXY(q.lng, q.lat);
+    const q = map.unproject([e.point.x + (dm.kind === 'lroof' ? 30 : 12), e.point.y]), [qx, qy] = S.proj.toXY(q.lng, q.lat); // 範囲を描く下屋は、今の屋根に合わせやすいように広め
     const tol = Math.hypot(qx - x, qy - y);
     let best = null, bd = tol;
     for (const r of rings) for (const ll of r) { const [vx, vy] = S.proj.toXY(...ll); const d = Math.hypot(vx - x, vy - y); if (d <= bd) { bd = d; best = ll.slice(); } }
@@ -3437,6 +3438,7 @@ export function initFeatures(C) {
   function lrDraw(b, a = null) {
     const rings = (b.levelParts || [{ xy: b.xy }]).map((p) => p.xy.map(([x, y]) => S.proj.toLL(x, y)));
     for (const c of (b.userItem ? b.userItem.cuts : b.cuts) || []) rings.push(c.ring);
+    for (const rp of b.roofPieces || []) if (rp.xy?.length >= 3) rings.push(rp.xy.map(([x, y]) => S.proj.toLL(x, y))); // 今の屋根の外周（Ctrl＋クリックで合わせる）
     startDraw('lroof', b.id, null, { ref: rings, aid: a?.id || null });
   }
   $('lrDraw').addEventListener('click', () => {
@@ -4118,7 +4120,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=475`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=476`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4131,7 +4133,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=475`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=476`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -5300,7 +5302,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=475`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=476`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
