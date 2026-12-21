@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=487" rel="stylesheet">
+<link href="style.css?v=488" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -121,6 +121,10 @@
           <label class="inline" id="curWinURow" hidden>U値<input id="curWinU" type="number" min="0.3" max="7" step="0.01" class="heat-eta" value="2.33">W/㎡K</label>
           <label class="inline">玄関ドア<select id="curDoor"></select></label>
           <label class="inline" id="curDoorURow" hidden>U値<input id="curDoorU" type="number" min="0.3" max="7" step="0.01" class="heat-eta" value="2.04">W/㎡K</label>
+        </div>
+        <div id="scenPerfInfo" class="scen-perf cur" hidden>
+          <span class="scen-perf-h">このプランの断熱</span> <span id="scenPerfNow"></span>
+          <button id="scenPerfGo" type="button" class="mini">変更する（6 電気代・修繕）</button>
         </div>
         <div id="scenTools" class="row wrap" hidden>
           <button id="scenCopy" type="button">複製</button>
@@ -731,6 +735,6 @@
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=487"></script>
+<script type="module" src="app.js?v=488"></script>
 </body>
 </html>
