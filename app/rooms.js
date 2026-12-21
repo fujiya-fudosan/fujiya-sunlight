@@ -206,11 +206,13 @@ export function detectRooms(floors, opt = {}) {
     if (r >= 0) rooms[r].wins.push(w);
   }
   // 名前：保存した名前（部屋の中の点）→ チラシの「洋室」は広い順に寝室1・寝室2・子供部屋 → 名前がなければ推定
+  const isMerged = (r) => allDoors.some((d) => d.t === 'none' && d.k === r.k && (d.r1 === r.id || d.r2 === r.id)); // 「仕切らない」で1つになった部屋か
+  for (const r of rooms) r.merged = isMerged(r);
   for (const nm of opt.names || []) {
     const F = byK.get(nm.k); if (!F) continue;
     let r = -1; for (const d of [0, 0.2, 0.4]) { for (const [dx, dy] of [[0, 0], [d, 0], [-d, 0], [0, d], [0, -d]]) { const v = cellOf(nm.x + dx, nm.y + dy); if (v >= 0 && F.lab[v] >= 0) { r = F.lab[v]; break; } } if (r >= 0) break; }
     if (r >= 0 && nm.name === '階段') { rooms[r].stair = true; (rooms[r].stairAt ||= []).push([nm.x, nm.y]); } // ホールなどと1つの部屋になっても、階段のある所を覚えておく
-    if (r >= 0 && (nm.name === '階段' || nm.name === 'ホール')) (rooms[r].marks ||= []).push({ name: nm.name, x: nm.x, y: nm.y }); // 「仕切らない」で1つになった部屋にも、間取り図に両方の名前を出すため
+    if (r >= 0 && nm.name && nm.name !== '洋室' && ROOM_NAMES.includes(nm.name) && (nm.name === '階段' || nm.name === 'ホール' || isMerged(rooms[r]))) (rooms[r].marks ||= []).push({ name: nm.name, x: nm.x, y: nm.y }); // 「仕切らない」で1つになった部屋にも、間取り図に両方の名前を出すため
     if (r >= 0 && !rooms[r].named) { rooms[r].name = nm.name || null; rooms[r].named = true; rooms[r].fromLabel = !!nm.label; }
   }
   const usedN = new Set(rooms.map((r) => r.name).filter(Boolean));

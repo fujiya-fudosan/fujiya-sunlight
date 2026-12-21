@@ -812,3 +812,5 @@ body.viewer .ins-box { display: none !important; }
 #panel .heat-season select { width: 66px; min-width: 66px; padding: 6px 2px 6px 6px; font-size: 14px; }
 .season-t { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 #panel .season-t input { flex: none; width: 58px; min-width: 58px; padding: 6px 4px 6px 8px; font-size: 15px; }
+
+.pe-spot-h { display: block; margin-top: 8px; padding-top: 8px; border-top: 1px dashed #b9cfe6; }
