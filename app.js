@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=490';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=490';
-import { initFeatures, noteSaved } from './features.js?v=490';
-import { createView3D, RADIUS_3D } from './view3d.js?v=490';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=491';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=491';
+import { initFeatures, noteSaved } from './features.js?v=491';
+import { createView3D, RADIUS_3D } from './view3d.js?v=491';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -1053,8 +1053,9 @@ const TABS = [
   { id: 'room', name: '3 間取り', secs: ['roomSection'], subs: [['間仕切り・ドア', 'wallBox'], ['部屋の名前', 'roomBox'], ['吹き抜け', 'voidBox']] },
   { id: 'win', name: '4 窓', secs: ['winSection'], subs: [['窓', 'winDetails', 1], ['バルコニー・庇・下屋', 'attDetails', 1]] },
   { id: 'sun', name: '5 日当たり', secs: ['timeSection', 'elevSection', 'nbrSection', 'heightSection', 'dispSection', 'timelineSection'], subs: [['日付・時刻・再生', 'timeSection'], ['面ごとの日照', 'elevSection'], ['周辺からの見え方', 'nbrSection'], ['測定する高さ', 'heightSection'], ['表示', 'dispSection']] },
-  { id: 'cost', name: '6 電気代・修繕', secs: ['loadSection'], subs: [['冷暖房負荷・室温', '#navLoad'], ['修繕・A3資料', '#navRepair']] },
-  { id: 'out', name: '7 お客様用・保存', secs: ['shareSection', 'imgSection', 'dataSection'], subs: [['お客様用のURL', 'shareSection'], ['画像の保存', 'imgSection'], ['データ', 'dataSection']] },
+  { id: 'ins', name: '6 断熱性能', secs: ['insSection'], subs: [['仕様・断熱等級', 'insPre'], ['窓・玄関ドア', 'insWin'], ['気密（C値）', 'insAir']] },
+  { id: 'cost', name: '7 電気代・修繕', secs: ['loadSection'], subs: [['冷暖房負荷・室温', '#navLoad'], ['修繕・A3資料', '#navRepair']] },
+  { id: 'out', name: '8 お客様用・保存', secs: ['shareSection', 'imgSection', 'dataSection'], subs: [['お客様用のURL', 'shareSection'], ['画像の保存', 'imgSection'], ['データ', 'dataSection']] },
 ];
 let tabNow = 'plan', tabAll = false, tabsOn = false;
 const tabOfEl = (n) => { if (n?.closest?.('#bldgSection')) return 'bldg'; return TABS.find((t) => t.secs.some((id) => $(id)?.contains(n)))?.id; };
@@ -1063,7 +1064,7 @@ function drawTabs() {
   for (const t of TABS) for (const id of t.secs) $(id)?.classList.toggle('tab-off', !tabAll && t.id !== tabNow);
   $('bldgSection').classList.toggle('tab-off', !tabAll && tabNow !== 'bldg');
   const plan = S.selected?.kind === 'plan'; $('roomNone').hidden = plan; $('roomBody').hidden = !plan;
-  $('loadNone').hidden = $('perfHome').hidden = !!$('loadWrap').children.length; // 冷暖房負荷の欄がないとき（窓がまだないとき）だけ、断熱の欄をここに出す
+  $('loadNone').hidden = $('insNone').hidden = $('perfHome').hidden = !!$('loadWrap').children.length; // 冷暖房負荷の欄がないとき（窓がまだないとき）だけ、断熱の欄をここに出す
   for (const b of $('navTabs').children) { const on = b.dataset.tab === tabNow && !tabAll; b.setAttribute('aria-selected', String(on)); }
   $('navAll').setAttribute('aria-pressed', String(tabAll));
   $('navSubs').replaceChildren(...TABS.filter((t) => tabAll || t.id === tabNow).flatMap((t) => t.subs).filter(([, id]) => id[0] === '#' || $(id)?.offsetParent).map(([n, id, open]) => {
@@ -1078,6 +1079,7 @@ function setTab(id, keep) {
   if (!tabsOn || (id === tabNow && !tabAll && keep)) return;
   tabNow = id; if (id !== 'room') F.closePlanEd?.();
   if (id === 'win' && !tabAll) $('winDetails').open = true;
+  if (id === 'ins') { F.ensureLoadHost(); if (!$('insWrap').children.length) F.onRefresh(); document.querySelector('#loadWrap .load-box')?._start?.(); } // 窓を付けた建物を選び、外皮面積・UA値を計算して出す
   drawTabs();
   if (!keep) { openSheet(true); const f = TABS.find((t) => t.id === id).secs.map((x) => $(x)).concat(id === 'bldg' ? [$('bldgSection')] : []).filter((x) => x?.offsetParent).sort((a, b) => a.offsetTop - b.offsetTop)[0]; f?.scrollIntoView({ block: 'start' }); }
 }
@@ -1091,10 +1093,11 @@ function initTabs() {
   const lnone = el('p', 'hint', '窓を付けた建物を選ぶと、ここに冷暖房負荷・室温・電気代と、修繕・A3資料の欄が出ます。上の「冷暖房負荷・室温」を押すと、窓を付けた建物を選び直します。'); lnone.id = 'loadNone';
   const ph = el('div'); ph.id = 'perfHome'; ph.append($('scenPerfEdit'));
   $('scenPerfGo').addEventListener('click', () => $('navLoad').click());
-  const host = el('p', 'kv1', '対象：'), hb = el('b'); host.append(hb); const wh = $('winHost'), copy = () => { hb.textContent = wh.textContent; }; copy(); new MutationObserver(copy).observe(wh, { childList: true, characterData: true, subtree: true });
+  const host = el('p', 'kv1', '対象：'), hb = el('b'), host2 = el('p', 'kv1', '対象：'), hb2 = el('b'); host.append(hb); host2.append(hb2); const wh = $('winHost'), copy = () => { hb.textContent = hb2.textContent = wh.textContent; };
+  const insNone = el('p', 'hint', '窓を付けた建物を選ぶと、仕様・熱抵抗・気密（C値）まで設定できます。窓がまだないときは、検討プランの断熱等級・窓・玄関ドアを選べます。'); insNone.id = 'insNone'; const insWrap = el('div'); insWrap.id = 'insWrap'; copy(); new MutationObserver(copy).observe(wh, { childList: true, characterData: true, subtree: true });
   const share = document.querySelector('#scenSection .share-box');
   const D = $('details'), notes = D.querySelector('.notes').closest('section');
-  for (const s of [sec('roomSection', '間取り（間仕切り・ドア・部屋の名前・吹き抜け）', none, body), sec('winSection', '窓・バルコニー・庇', host, $('winDetails'), $('attDetails')), sec('loadSection', '冷暖房負荷・室温・電気代／修繕', lnone, ph, $('loadWrap'), $('repairWrap')), sec('shareSection', 'お客様用のURL', share)]) D.insertBefore(s, notes);
+  for (const s of [sec('roomSection', '間取り（間仕切り・ドア・部屋の名前・吹き抜け）', none, body), sec('winSection', '窓・バルコニー・庇', host, $('winDetails'), $('attDetails')), sec('insSection', '断熱性能（仕様・断熱等級・窓・玄関ドア・気密）', host2, insNone, ph, insWrap), sec('loadSection', '冷暖房負荷・室温・電気代／修繕', lnone, $('loadWrap'), $('repairWrap')), sec('shareSection', 'お客様用のURL', share)]) D.insertBefore(s, notes);
   for (const t of TABS) for (const id of t.secs) if ($(id)) D.insertBefore($(id), notes); // 欄を作業の順番に並べ替える
   $('navTabs').replaceChildren(...TABS.map((t) => { const b = el('button', null, t.name); b.type = 'button'; b.dataset.tab = t.id; b.setAttribute('role', 'tab'); b.addEventListener('click', () => { tabAll = false; setTab(t.id); }); return b; }));
   $('navAll').addEventListener('click', () => { tabAll = !tabAll; drawTabs(); });

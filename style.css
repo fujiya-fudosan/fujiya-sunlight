@@ -310,7 +310,7 @@ body.viewer .win-others { display: none !important; }
 .panel-nav { position: sticky; top: 0; z-index: 5; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; background: #fff; border-bottom: 1px solid var(--line); box-shadow: 0 2px 4px rgba(0,0,0,.05); }
 .panel-nav button { min-height: 30px; padding: 3px 9px; font-size: 12.5px; border-radius: 15px; background: #f4f7f5; border-color: #cfdcd5; color: var(--green-dark); white-space: nowrap; }
 .panel-nav button:hover { background: #e3eee8; border-color: var(--green); }
-#panel section, #panel details { scroll-margin-top: calc(var(--nav-h, 90px) + 8px); }
+#panel section, #panel details, #panel [id] { scroll-margin-top: calc(var(--nav-h, 90px) + 8px); }
 body.viewer .panel-nav { display: none !important; }
 @media (max-width: 899px) {
   .nav-row { flex-wrap: nowrap !important; overflow-x: auto; -webkit-overflow-scrolling: touch; }
@@ -794,3 +794,7 @@ body:not(.viewer) .tab-off { display: none !important; }
 .panel-nav .nav-tabs button[aria-selected=true] { color: #fff; background: var(--green); border-color: var(--green); }
 .nav-subs { padding-top: 6px; border-top: 1px dashed #cfdcd5; }
 .nav-subs:empty { display: none; }
+
+/* 断熱性能のタブ */
+.ins-box { border: 2px solid var(--green); background: #f3f7f5; padding: 10px 12px; margin: 8px 0 12px; border-radius: 8px; }
+body.viewer .ins-box { display: none !important; }
