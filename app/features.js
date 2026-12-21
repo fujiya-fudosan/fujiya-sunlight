@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=476';
-import { MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=476';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=476';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=476';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=477';
+import { MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=477';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=477';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=477';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -4120,7 +4120,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=476`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=477`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4133,7 +4133,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=476`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=477`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -5302,7 +5302,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=476`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=477`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -7014,13 +7014,13 @@ export function initFeatures(C) {
     C.V.setPeek(nbrGoals().map((b) => ({ id: b.id, ...roomLevels(b) })));
   }
   /** 建物の各階の室内の形：floors [{ z0（床）, z1（天井）。対象地点の地面から, xy（その階の外周）, fh（床にあいた吹き抜けの外周）, ch（天井にあいた吹き抜けの外周） }]、rims [{ xy, z0, z1 }]（吹き抜けのふちの立ち上がり） */
-  function roomLevels(b) {
+  function roomLevels(b, raw = false) { // raw：部屋の切り分け用（「仕切らない」のドアの壁も残す）。ふだんは室内の表示用に、その壁を抜く
     const g0 = S.groundZ ?? 0, H = b.top - b.base, floors = [], rims = [], vr = new Map(), V = (k) => { if (!vr.has(k)) vr.set(k, voidRings(b, k)); return vr.get(k); };
     for (let k = 0; k < 12; k++) { // 床：階の高さ。天井：次の階の床−天井のふところ0.4m（屋根より上にはしない）
       const f = flAt(b, k); if (!(f + 1.8 <= H)) break;
       const c = Math.min(flAt(b, k + 1) - 0.4, H - 0.15), ring = ringAt(b, f + 1.0);
       if (!(ring?.length >= 3) || !(c - f > 1.5)) continue;
-      floors.push({ k, z0: b.base - g0 + f, z1: b.base - g0 + c, xy: ring, fh: k > 0 ? V(k) : [], ch: V(k + 1), parts: partsXY(b, k) });
+      floors.push({ k, z0: b.base - g0 + f, z1: b.base - g0 + c, xy: ring, fh: k > 0 ? V(k) : [], ch: V(k + 1), parts: raw ? partsXY(b, k) : openParts(b, k, partsXY(b, k)) });
       for (const xy of V(k + 1)) rims.push({ xy, z0: b.base - g0 + c, z1: b.base - g0 + flAt(b, k + 1) + 0.02 }); // 天井から上の階の床まで
     }
     return { floors, rims };
@@ -7297,6 +7297,39 @@ export function initFeatures(C) {
   const okPart = (v) => v && typeof v === 'object' && Number.isInteger(v.fl) && v.fl >= 0 && v.fl <= 11 && okLL(v.a) && okLL(v.b);
   const partsOf = (b) => (Array.isArray(b?.userItem?.parts) ? b.userItem.parts.filter(okPart) : []);
   /** 階 k（0始まり）の間仕切り（平面座標の線 [[x,y],[x,y]]） */
+  /**
+   * 室内の表示用の間仕切り：「仕切らない」にしたドアと同じ線の上の間仕切りから、1つの部屋になった範囲の中の部分を抜く
+   * （両側が同じ部屋の部分。ホールと階段の間など、壁がなく奥まで見通せるように）
+   */
+  function openParts(b, k, parts) {
+    let R = null; try { R = b?.kind === 'plan' && parts.length ? roomsOf(b) : null; } catch (e) { R = null; }
+    const ds = (R?.allDoors || []).filter((d) => d.k === k && d.t === 'none');
+    if (!ds.length) return parts;
+    const toRxy = (x, y) => R.toR(x, y);
+    const lines = ds.map((d) => { const L = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]) || 1; return { a: d.a, b: d.b, ux: (d.b[0] - d.a[0]) / L, uy: (d.b[1] - d.a[1]) / L }; });
+    const out = [];
+    for (const seg of parts) {
+      const [p, q] = seg, P = toRxy(p[0], p[1]), Q = toRxy(q[0], q[1]), L = Math.hypot(Q[0] - P[0], Q[1] - P[1]);
+      if (L < 0.05) { out.push(seg); continue; }
+      const ux = (Q[0] - P[0]) / L, uy = (Q[1] - P[1]) / L;
+      // 「仕切らない」のドアと同じ線の上（平行で、線どうしの距離が10cm以内）にある間仕切りだけを見る
+      const hit = lines.some((l) => Math.abs(ux * l.uy - uy * l.ux) < 0.05 && Math.abs((P[0] - l.a[0]) * l.uy - (P[1] - l.a[1]) * l.ux) < 0.1);
+      if (!hit) { out.push(seg); continue; }
+      const n = Math.max(2, Math.ceil(L / 0.05)), keep = [];
+      for (let i = 0; i <= n; i++) {
+        const t = i / n, x = P[0] + (Q[0] - P[0]) * t, y = P[1] + (Q[1] - P[1]) * t;
+        const r1 = roomAtPoint(R, k, x - uy * 0.3, y + ux * 0.3), r2 = roomAtPoint(R, k, x + uy * 0.3, y - ux * 0.3);
+        keep.push(!(r1 != null && r1 >= 0 && r1 === r2)); // 両側が同じ部屋なら、その部分の壁は描かない
+      }
+      let i0 = -1;
+      for (let i = 0; i <= n + 1; i++) {
+        const on = i <= n && keep[i];
+        if (on && i0 < 0) i0 = i;
+        if (!on && i0 >= 0) { const t0 = i0 / n, t1 = (i - 1) / n; if ((t1 - t0) * L > 0.05) { const pc = [[p[0] + (q[0] - p[0]) * t0, p[1] + (q[1] - p[1]) * t0], [p[0] + (q[0] - p[0]) * t1, p[1] + (q[1] - p[1]) * t1]]; pc.i = seg.i; out.push(pc); } i0 = -1; }
+      }
+    }
+    return out;
+  }
   function partsXY(b, k) {
     const all = b?.userItem?.parts; if (!S.proj || !Array.isArray(all)) return [];
     const out = [], ring = ringAt(b, flAt(b, k) + 1.0) || [];
@@ -7442,7 +7475,7 @@ export function initFeatures(C) {
   /** 計画建物の部屋（外周と間仕切りから切り分ける）。部屋名・ドアの設定・窓の位置も入れる */
   function roomsOf(b) {
     const a = b?.userItem; if (!a || b.kind !== 'plan' || !S.proj) return null;
-    const RL = roomLevels(b); if (!RL.floors.length) return null;
+    const RL = roomLevels(b, true); if (!RL.floors.length) return null;
     const g0 = S.groundZ ?? 0, gars = garagesOf(b).map((G) => G.xy);
     // 建物の向き（いちばん長い辺）に合わせて回した座標で切り分ける（斜めの建物でも、部屋の形がぎざぎざにならないように）
     const th = longestAngle(b.xy || RL.floors[0].xy), c = Math.cos(th), sn = Math.sin(th);
