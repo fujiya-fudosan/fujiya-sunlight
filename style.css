@@ -845,3 +845,10 @@ body.viewer .ins-box { display: none !important; }
   .rm-full .rm-md { display: none; } /* 日付は、となりの日付の欄に出ている */
   .rm-full .rm-time { min-width: 3em; font-size: 17px; text-align: center; }
 }
+/* お客様用のスマホ版：「大きく見る」を目立たせる */
+.rm-fb-sp { display: none; }
+@media (max-width: 899px) {
+  body.viewer .rm-box .rm-fullbtn:not([hidden]) { display: block !important; width: 100%; min-height: 56px; margin: 8px 0 12px; padding: 10px 14px; font-size: 18px; font-weight: 700; color: #fff; background: #1e7bd6; border: 0; border-radius: 12px; box-shadow: 0 3px 8px rgba(30, 123, 214, .35); }
+  body.viewer .rm-box .rm-fb-sp { display: inline; }
+  body.viewer .rm-box .rm-fullbtn:active { background: #1763b0; }
+}
