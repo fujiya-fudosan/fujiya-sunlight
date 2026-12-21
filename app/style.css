@@ -855,3 +855,8 @@ body.viewer .ins-box { display: none !important; }
 .pe-fan { font-size: 10px; font-weight: 700; fill: #0b6b8a; text-anchor: middle; stroke: #fff; stroke-width: 3; paint-order: stroke; }
 .fan-card { margin-top: 6px; padding-top: 6px; border-top: 1px dashed #b9cfe6; }
 .fan-card input[type=number] { width: 5em; }
+.ac-reset { margin: 8px 0; padding: 8px 10px; border: 1px solid #e3c9a8; border-radius: 8px; background: #fffaf2; }
+.ac-reset .row { align-items: center; gap: 6px 8px; margin: 0 0 4px; }
+.ac-state { font-size: 13px; font-weight: 700; color: #b4550a; }
+.ac-state.def { color: #2f5d50; }
+.ac-reset .mini:disabled { opacity: .45; cursor: default; }
