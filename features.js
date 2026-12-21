@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=480';
-import { MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=480';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=480';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=480';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=481';
+import { MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=481';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=481';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=481';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2238,7 +2238,7 @@ export function initFeatures(C) {
       : dm.kind === 'roofline' ? (dm.h === 'shed' ? '片流れの高い側の辺' : '切妻の棟の線')
       : addKind() === 'extra' ? '地図にない建物' : '計画建物';
     if (dm.kind === 'roofline') return `${what}の両端を、地図で2回タップして「完了」を押してください（2点目は軒の辺と平行にそろいます。Shift＋クリックで自由な向き）`;
-    if (dm.kind === 'pline' && dm.door) return `${(dm.li ?? 0) + 1}階のドアの両端（ドアの幅）を、地図で2回タップしてください。壁の切れ目なら端から端まで、続いている壁の途中なら壁の上に描きます（縦・横にそろい、外壁・間仕切りに合います。Shift＋クリックで自由な向き）`;
+    if (dm.kind === 'pline' && dm.door) return `${(dm.li ?? 0) + 1}階のドアの両端（ドアの幅）を、地図で2回タップしてください。壁の切れ目なら端から端まで、続いている壁の途中なら壁の上に描きます（縦・横にそろい、外壁・間仕切りに合います。Shift＋クリックで自由な向き）。続けて次のドアを描けます。終わったら「完了」`;
     if (dm.kind === 'pline' && dm.selMode) return `${(dm.li ?? 0) + 1}階の間仕切りを選んでいます。消したい赤い線を押して「選んだ線を削除」。描くのに戻るときは「線を描くに戻す」`;
     if (dm.kind === 'pline') return `${(dm.li ?? 0) + 1}階の間仕切りの両端を、地図で2回タップしてください（縦・横にそろい、外壁・方眼・ほかの間仕切りに合います。Shift＋クリックで自由な向き）。続けて次の間仕切りを描けます。終わったら「完了」`;
     if (dm.editShape && dm.pts.length === 0) return (dm.kind === 'relevel' ? `${(dm.li ?? 0) + 1}階だけ` : '') + '形を直す：緑の外周の辺（丸）や角（四角）を引っぱるか、長方形を描いて「＋この形を足す」「－この形を引く」。' + (canDimEdit(dm) ? '4つ角の形は「寸法で直す（R）」で横・縦を数字で入れて長方形にそろえられます（角の□を押すとその角が基準）。' : '') + '終わったら「完了」';
@@ -2655,6 +2655,7 @@ export function initFeatures(C) {
     // 階ごとに描くときは、ほかの階（下の階）の外周も表示する
     for (const r of S.drawMode?.levels?.length ? S.drawMode.levels : S.drawMode?.ref || []) feats.push({ type: 'Feature', properties: { ref: 1 }, geometry: { type: 'LineString', coordinates: [...r, r[0]] } });
     if (pts.length >= 2) feats.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: pts.length >= 3 ? [...pts, pts[0]] : pts } });
+    if (S.drawMode?.kind === 'pline' && S.drawMode.door) for (const v of S.byId.get(S.drawMode.bid)?.userItem?.mdoors || []) if (okPart(v) && v.fl === S.drawMode.li) feats.push({ type: 'Feature', properties: { sel: 1 }, geometry: { type: 'LineString', coordinates: [v.a, v.b] } }); // この階の描いたドア（青い太線）
     if (S.drawMode?.kind === 'pline' && partSel?.bid === S.drawMode.bid) { const v = S.byId.get(partSel.bid)?.userItem?.parts?.[partSel.i]; if (v && okPart(v)) feats.push({ type: 'Feature', properties: { sel: 1 }, geometry: { type: 'LineString', coordinates: [v.a, v.b] } }); } // 選んだ間仕切り（青い太線）
     // 辺の長さ：描いた辺（3点以上なら閉じる辺も）と、1点ずつ描くときは最後の点からマウスの位置まで
     const segs = [];
@@ -2795,7 +2796,11 @@ export function initFeatures(C) {
   });
   $('drawUndo').addEventListener('click', () => {
     const dm = S.drawMode; if (!dm) return;
-    if (dm.kind === 'pline' && dm.door && !dm.pts.length) { toast('描いたドアは「部屋とドア」の一覧の「削除」で消せます'); return; }
+    if (dm.kind === 'pline' && dm.door && !dm.pts.length) { // ドア：描きかけの点がなければ、いま続けて描いた中の最後のドアを消す
+      const b = S.byId.get(dm.bid), a = b?.userItem, i = (a?.mdoors || []).map((v) => v.fl).lastIndexOf(dm.li);
+      if (!(dm.added > 0) || i < 0) { toast('前に描いたドアは「部屋とドア」の一覧の「削除」で消せます'); return; }
+      dm.added--; a.mdoors.splice(i, 1); if (!a.mdoors.length) delete a.mdoors; persist(b); partsRecalc(); renderParts(b); toast('最後に描いたドアを消しました'); updateDraft(); return;
+    }
     if (dm.kind === 'pline' && !dm.pts.length) { // 間仕切り：描きかけの点がなければ、この階で最後に足した線を消す
       const b = S.byId.get(dm.bid), a = b?.userItem, i = (a?.parts || []).map((v) => v.fl).lastIndexOf(dm.li);
       if (i < 0) { toast('この階の間仕切りはありません'); return; }
@@ -2965,7 +2970,7 @@ export function initFeatures(C) {
   $('drawDone').addEventListener('click', async () => {
     const dm = S.drawMode; if (!dm) return;
     if (dm.kind === 'roofline') { if (dm.pts.length === 2) finishRing(dm.pts.map((x) => x.slice())); else toast('線の両端を2点置いてください'); return; }
-    if (dm.kind === 'pline' && dm.door) { endDraw(); return; }
+    if (dm.kind === 'pline' && dm.door) { const b = S.byId.get(dm.bid), n = dm.added || 0; endDraw(); if (b) renderParts(b); if (n) toast(`${(dm.li ?? 0) + 1}階にドアを${n}か所足しました。種類と開け閉めは「部屋とドア」の一覧で選べます`); return; }
     if (dm.kind === 'pline') { const b = S.byId.get(dm.bid); endDraw(); if (b) { renderParts(b); toast(`${(dm.li ?? 0) + 1}階の間仕切りは${partsOf(b).filter((q) => q.fl === dm.li).length}本です（窓から眺めると確かめられます）`); } return; }
     if (dm.preview) { finishRing(dm.preview.map((p) => p.slice())); return; }
     const r = await finalRing(dm);
@@ -3213,9 +3218,9 @@ export function initFeatures(C) {
       selectPart(b, best); if (best == null) toast('近くに間仕切りがありません。赤い線の上を押してください');
       return true;
     }
-    if (dm.kind === 'pline' && dm.door) { // 室内ドア：2点（ドアの幅）で1つ足して、描き終える
+    if (dm.kind === 'pline' && dm.door) { // 室内ドア：2点（ドアの幅）置くたびに1つ足して、続けて次のドアを描く（終わるのは「完了」「取消」だけ）
       dm.pts.push(p);
-      if (dm.pts.length === 2) { const L = segLen(dm.pts[0], dm.pts[1]); if (!(L >= MDOOR_MIN && L <= MDOOR_MAX)) { dm.pts.pop(); toast(`ドアの幅は${MDOOR_MIN}〜${MDOOR_MAX}mで描いてください（いま${L.toFixed(2)}m）`); } else { addDoorLine(dm); return true; } }
+      if (dm.pts.length === 2) { const L = segLen(dm.pts[0], dm.pts[1]); if (!(L >= MDOOR_MIN && L <= MDOOR_MAX)) { dm.pts.pop(); toast(`ドアの幅は${MDOOR_MIN}〜${MDOOR_MAX}mで描いてください（いま${L.toFixed(2)}m）`); } else addDoorLine(dm); }
       updateDraft(); return true;
     }
     if (dm.kind === 'pline') { // 間仕切り：2点置くたびに1本足して、続けて次の線を描く
@@ -4120,7 +4125,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=480`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=481`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4133,7 +4138,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=480`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=481`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -5302,7 +5307,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=480`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=481`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -7378,10 +7383,11 @@ export function initFeatures(C) {
   }
   /** 描いた2点を室内ドアとして足す（a.mdoors。部屋の切り分けで、自動で読んだ切れ目と同じように扱う） */
   function addDoorLine(dm) {
-    const b = S.byId.get(dm.bid), a = b?.userItem; endDraw(); if (!a) return;
-    if ((a.mdoors || []).length >= MDOOR_CAP) { toast(`手で描くドアは1つの建物に${MDOOR_CAP}か所までです`); return; }
+    const b = S.byId.get(dm.bid), a = b?.userItem; if (!a) { dm.pts = []; return; }
+    if ((a.mdoors || []).length >= MDOOR_CAP) { toast(`手で描くドアは1つの建物に${MDOOR_CAP}か所までです`); dm.pts = []; return; }
+    const w = segLen(dm.pts[0], dm.pts[1]);
     (a.mdoors ||= []).push({ fl: dm.li, a: dm.pts[0].slice(), b: dm.pts[1].slice() });
-    persist(b); renderParts(b); partsRecalc(); toast(`${dm.li + 1}階にドアを足しました（幅${segLen(dm.pts[0], dm.pts[1]).toFixed(2)}m）。種類と開け閉めは「部屋とドア」の一覧で選べます`);
+    dm.pts = []; dm.added = (dm.added || 0) + 1; persist(b); renderParts(b); partsRecalc(); toast(`${dm.li + 1}階にドアを足しました（幅${w.toFixed(2)}m）。続けて描けます。終わったら「完了」`);
   }
   /** 手で描いたドアを消す（その場所のドアの設定も消す） */
   function deleteDoorLine(b, R, d) {
