@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=502';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=502';
-import { initFeatures, noteSaved } from './features.js?v=502';
-import { createView3D, RADIUS_3D } from './view3d.js?v=502';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=503';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=503';
+import { initFeatures, noteSaved } from './features.js?v=503';
+import { createView3D, RADIUS_3D } from './view3d.js?v=503';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -1184,7 +1184,7 @@ async function unpackView(t) {
 }
 // 短いURL（#s=番号）：画面の内容は当社のスプレッドシート（gas/share.gs）に保存し、URLには番号だけを入れる。保存できるのは合言葉を入れた当社の端末だけ。
 // この機能をやめるときは、SHARE_URL を空にする（長いURLに戻る）
-const SHARE_URL = '';
+const SHARE_URL = 'https://script.google.com/macros/s/AKfycbwWEQzLga32LiUZybU2amfO5v7N-v034FK0q6wVheks8wqK94eQ_D77laqW2N2rnN3H/exec';
 const SHARE_KEY = 'fujiya-sunlight-sharekey';
 const shareKey = () => { try { return localStorage.getItem(SHARE_KEY) || ''; } catch { return ''; } };
 async function shareCall(url, opt) {
