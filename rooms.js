@@ -236,6 +236,24 @@ export function detectRooms(floors, opt = {}) {
 }
 
 /** 点（平面座標）がどの部屋か（部屋の番号。なければ -1）。少しずれていても近くの部屋を探す */
+/** 部屋の壁ぎわの線：[{ w: 'n'|'s'|'e'|'w'（部屋から見てどちら側の壁か）, c: 壁の位置, a, b: 壁に沿った範囲 }]。凹凸のある部屋でも実際の壁ごとに返す */
+export function roomEdges(r) {
+  const o = r.outline || [], out = [];
+  const inside = (x, y) => { let c = false; for (let i = 0, j = o.length - 1; i < o.length; j = i++) { const [a, b] = o[i], [d, e] = o[j]; if ((b > y) !== (e > y) && x < ((d - a) * (y - b)) / (e - b) + a) c = !c; } return c; };
+  for (let i = 0; i < o.length; i++) {
+    const [x1, y1] = o[i], [x2, y2] = o[(i + 1) % o.length], mx = (x1 + x2) / 2, my = (y1 + y2) / 2, e = 0.03;
+    if (Math.abs(x1 - x2) < 1e-6 && Math.abs(y1 - y2) > 1e-6) out.push({ w: inside(mx - e, my) ? 'e' : 'w', c: x1, a: Math.min(y1, y2), b: Math.max(y1, y2) });
+    else if (Math.abs(y1 - y2) < 1e-6 && Math.abs(x1 - x2) > 1e-6) out.push({ w: inside(mx, my - e) ? 'n' : 's', c: y1, a: Math.min(x1, x2), b: Math.max(x1, x2) });
+  }
+  const long = out.filter((q) => q.b - q.a >= 0.8); return long.length ? long : out; // エアコン（幅0.8m）が付く長さの壁
+}
+/** エアコンを付ける壁の線と、壁に沿った位置。wall：壁の側、v：壁に沿った位置、c：選んだ壁の位置（なければ、その位置でいちばん外側の壁） */
+export function acSpot(r, wall, v, c) {
+  let es = roomEdges(r).filter((q) => q.w === wall); if (!es.length) return null;
+  const off = (q) => Math.max(0, q.a - v, v - q.b), sg = wall === 'n' || wall === 'e' ? -1 : 1;
+  es = es.sort((p, q) => (c != null ? Math.abs(p.c - c) + off(p) - Math.abs(q.c - c) - off(q) : off(p) - off(q) || sg * (p.c - q.c)));
+  const q = es[0], h = 0.45; return { c: q.c, v: q.b - q.a <= 2 * h ? (q.a + q.b) / 2 : Math.max(q.a + h, Math.min(q.b - h, v)) };
+}
 export function roomAtPoint(R, k, x, y) {
   const F = R?.floors?.find((f) => f.k === k); if (!F) return -1;
   const { W, H, xa, ya, c } = R.grid;
