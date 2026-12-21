@@ -665,6 +665,11 @@ function convexHullRef(pts) {
     check('手で描いたドアを「仕切らない」：続いた壁でも1つの部屋になる', N.rooms.filter((r) => r.k === 0).length === 1 && N.doors.length === 0, `1階${N.rooms.filter((r) => r.k === 0).length}部屋`);
     check('1つになった部屋に、ホールと階段の両方の名前が残る', N.rooms[0].name === 'ホール' && N.rooms[0].marks.map((m) => m.name).join() === '階段' && N.rooms.filter((r) => r.k === 1).every((r) => !r.marks.length));
     check('ホールと1つになった階段も、真上の部屋とだけ上下が開いている', N.links.filter((L) => L.vert && L.openA > 0).map((L) => N.rooms[L.hi].name).join() === 'LDK');
+    { // 部屋の外周：点で接する所があっても、外周の線が斜めに欠けない（囲む面積が部屋の広さと合い、辺はすべて縦か横）
+      const F1 = RM.detectRooms([{ k: 0, xy: rg, parts: [[[4, 0], [4, 5]], [[0, 2.5], [8, 2.5]], [[4, 2.5], [5.5, 2.5]]], mdoors: [[[4, 0.8], [4, 1.25]], [[5.2, 2.5], [5.65, 2.5]], [[4, 3.4], [4, 3.85]]], h: 2.9 }], { doors: [[4, 1.03], [5.43, 2.5], [4, 3.63]].map(([x, y]) => ({ k: 0, x, y, t: 'none', st: 'auto' })) });
+      const ar = (q) => Math.abs(q.reduce((s2, p, i2) => { const n2 = q[(i2 + 1) % q.length]; return s2 + p[0] * n2[1] - n2[0] * p[1]; }, 0)) / 2;
+      check('部屋の外周の線が斜めに欠けない', F1.rooms.every((r) => ar(r.outline) > r.area - 0.05 && r.outline.every((p, i2) => { const n2 = r.outline[(i2 + 1) % r.outline.length]; return Math.abs(p[0] - n2[0]) < 1e-6 || Math.abs(p[1] - n2[1]) < 1e-6; })), F1.rooms.map((r) => `${r.area.toFixed(1)}/${ar(r.outline).toFixed(1)}㎡`).join('・'));
+    }
     const E2 = RM.detectRooms([{ k: 0, xy: rg, parts: [[[4, 2.5], [4, 5]]], mdoors: [[[2, 2.5], [4, 2.5]], [[4, 2.5], [6, 2.5]], [[6, 2.5], [8, 2.5]], [[0, 2.5], [2, 2.5]]], h: 2.9 }], { doors: [{ k: 0, x: 5, y: 2.5, t: 'none', st: 'auto' }] });
     check('「仕切らない」のドアは、となりのドアの端をあけない', E2.rooms.length === 2, `部屋${E2.rooms.length}`);
     const D2 = RM.detectRooms([{ k: 0, xy: rg, parts: [[[4, 0], [4, 5]]], mdoors: [[[4, 1], [4, 1.9]], [[4, 1.9], [4, 1]], [[4, 1], [4, 1.9]], [[4, 1.5], [4, 2.8]], [[4, 3.5], [4, 4.3]]], h: 2.9 }]);

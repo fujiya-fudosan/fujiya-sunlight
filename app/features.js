@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=493';
-import { sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=493';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=493';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=493';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=494';
+import { sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=494';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=494';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=494';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -4167,7 +4167,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=493`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=494`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4180,7 +4180,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=493`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=494`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -4752,12 +4752,13 @@ export function initFeatures(C) {
     return box;
   }
   function seasonRow() {
+    const tg = (i) => { const g = el('span', 'season-t'); g.append(el('span', null, '室温'), i, el('span', null, '℃')); return g; }; // 狭いときは「室温 22℃」をまとめて次の行へ
     const row = el('div', 'row wrap heat-season');
     const mk = (k) => { const s = el('select'); for (let m = 1; m <= 12; m++) { const o = el('option', null, `${m}月`); o.value = String(m); s.append(o); } s.value = String(season[k]); s.addEventListener('change', () => { season[k] = Number(s.value); save(SEASON_KEY, season); renderWindows(); }); return s; };
     const tk = (k) => { const i = el('input'); i.type = 'number'; i.min = '5'; i.max = '35'; i.step = '0.5'; i.value = String(season[k]); i.className = 'heat-eta'; i.addEventListener('change', () => { const v = Number(i.value); if (v >= 5 && v <= 35) { season[k] = v; save(SEASON_KEY, season); renderWindows(); } else toast('室温は5〜35℃で入力してください'); }); return i; };
-    row.append(el('span', null, '暖房期'), mk('h1'), el('span', null, '〜'), mk('h2'), el('span', null, '室温'), tk('tH'), el('span', null, '℃'));
+    row.append(el('span', null, '暖房期'), mk('h1'), el('span', null, '〜'), mk('h2'), tg(tk('tH')));
     const row2 = el('div', 'row wrap heat-season');
-    row2.append(el('span', null, '冷房期'), mk('c1'), el('span', null, '〜'), mk('c2'), el('span', null, '室温'), tk('tC'), el('span', null, '℃'));
+    row2.append(el('span', null, '冷房期'), mk('c1'), el('span', null, '〜'), mk('c2'), tg(tk('tC')));
     const wrap = el('div', 'heat-season-box'); wrap.append(row, row2);
     return wrap;
   }
@@ -5364,7 +5365,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=493`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=494`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;

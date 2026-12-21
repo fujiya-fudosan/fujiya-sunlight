@@ -258,22 +258,27 @@ function guessNames(rooms) {
 
 /** 部屋のますの外形を、ますの辺をつないだ多角形にする（いちばん長いひと回り） */
 function outlineOf(cells, W, xa, ya, c) {
-  const set = new Set(cells), next = new Map();
-  const P = (i, j) => `${i},${j}`;
+  const set = new Set(cells), out = new Map(); // out：点 → そこから出る辺の行き先（角どうしが点で接する所では2本ある）
+  const P = (i, j) => `${i},${j}`, add = (i, j, i2, j2) => { const k = P(i, j); if (!out.has(k)) out.set(k, []); out.get(k).push([i2, j2]); };
   for (const v of cells) {
     const i = v % W, j = (v - i) / W;
-    if (!set.has(v - W)) next.set(P(i, j), P(i + 1, j)); // 上の辺（左→右）
-    if (!set.has(v + 1)) next.set(P(i + 1, j), P(i + 1, j + 1));
-    if (!set.has(v + W)) next.set(P(i + 1, j + 1), P(i, j + 1));
-    if (!set.has(v - 1)) next.set(P(i, j + 1), P(i, j));
+    if (!set.has(v - W)) add(i, j, i + 1, j); // 上の辺（左→右）
+    if (!set.has(v + 1)) add(i + 1, j, i + 1, j + 1);
+    if (!set.has(v + W)) add(i + 1, j + 1, i, j + 1);
+    if (!set.has(v - 1)) add(i, j + 1, i, j);
   }
   let best = [];
-  const seen = new Set();
-  for (const s of next.keys()) {
-    if (seen.has(s)) continue;
-    const loop = []; let k = s, n = 0;
-    while (k && !seen.has(k) && n++ < 100000) { seen.add(k); loop.push(k); k = next.get(k); }
-    if (loop.length > best.length) best = loop;
+  for (const [s, list] of out) {
+    while (list.length) { // まだ通っていない辺から、もとの点に戻るまでひと回り
+      let [i, j] = s.split(',').map(Number), d = null; const loop = [];
+      for (let n = 0; n < 200000; n++) {
+        const o = out.get(P(i, j)); if (!o?.length) break;
+        // 2本あるときは、部屋の内側（進む向きの右）へ曲がるほうを選ぶ
+        let q = 0; if (o.length > 1 && d) { const r = o.findIndex(([a, b]) => a - i === -d[1] && b - j === d[0]); if (r >= 0) q = r; }
+        const [a, b] = o.splice(q, 1)[0]; loop.push(P(i, j)); d = [a - i, b - j]; i = a; j = b;
+      }
+      if (loop.length > best.length) best = loop;
+    }
   }
   const pts = best.map((k) => { const [i, j] = k.split(',').map(Number); return [xa + i * c, ya + j * c]; });
   return pts.filter((p, i) => { const a = pts[(i - 1 + pts.length) % pts.length], b = pts[(i + 1) % pts.length]; return Math.abs((p[0] - a[0]) * (b[1] - p[1]) - (p[1] - a[1]) * (b[0] - p[0])) > 1e-9; });
