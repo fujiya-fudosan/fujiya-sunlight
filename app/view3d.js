@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ, roofZ, seenFromInside, ringDistance } from './shadow.js?v=489';
-import { sunLight } from './sun.js?v=489';
+import { roofFacets, planeZ, roofZ, seenFromInside, ringDistance } from './shadow.js?v=490';
+import { sunLight } from './sun.js?v=490';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -764,7 +764,7 @@ export function createView3D(C) {
     acGroup.clear();
     for (const a of list || []) {
       const g = new THREE.BoxGeometry(0.8, 0.25, 0.3), m = new THREE.Mesh(g, acMat), e = new THREE.LineSegments(new THREE.EdgesGeometry(g), acEdge);
-      for (const o of [m, e]) { o.position.set(a.x - a.nx * 0.12, a.y - a.ny * 0.12, a.z); o.rotation.z = Math.atan2(a.ny, a.nx) - Math.PI / 2; o.renderOrder = 22.4; }
+      for (const o of [m, e]) { o.position.set(a.x + a.nx * 0.05, a.y + a.ny * 0.05, a.z); /* 壁の内側に収める（奥行0.3mの箱の背が壁から約0.15m内側。外壁からはみ出して外から見えないように） */ o.rotation.z = Math.atan2(a.ny, a.nx) - Math.PI / 2; o.renderOrder = 22.4; }
       acGroup.add(m, e);
     }
     if (enabled) map.triggerRepaint();
