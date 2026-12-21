@@ -663,6 +663,7 @@ function convexHullRef(pts) {
     check('手で描いたドア：続いた壁の途中でも2部屋をつなぐ', A.rooms.length === 2 && A.doors.length === 1 && A.doors[0].man && Math.abs(A.doors[0].w - 0.8) < 0.01, `部屋${A.rooms.length}・ドア${A.doors.length}`);
     const N = RM.detectRooms([{ k: 0, xy: rg, parts: [[[4, 0], [4, 5]]], mdoors: [[[4, 2], [4, 2.45]]], h: 2.9 }, { k: 1, xy: rg, parts: [[[4, 0], [4, 5]]], h: 2.9 }], { names: [{ k: 0, x: 2, y: 2, name: 'ホール' }, { k: 0, x: 6, y: 2, name: '階段' }, { k: 1, x: 2, y: 2, name: '寝室1' }, { k: 1, x: 6, y: 2, name: 'LDK' }], doors: [{ k: 0, x: 4, y: 2.2, t: 'none', st: 'auto' }] });
     check('手で描いたドアを「仕切らない」：続いた壁でも1つの部屋になる', N.rooms.filter((r) => r.k === 0).length === 1 && N.doors.length === 0, `1階${N.rooms.filter((r) => r.k === 0).length}部屋`);
+    check('1つになった部屋に、ホールと階段の両方の名前が残る', N.rooms[0].name === 'ホール' && N.rooms[0].marks.map((m) => m.name).join() === '階段' && N.rooms.filter((r) => r.k === 1).every((r) => !r.marks.length));
     check('ホールと1つになった階段も、真上の部屋とだけ上下が開いている', N.links.filter((L) => L.vert && L.openA > 0).map((L) => N.rooms[L.hi].name).join() === 'LDK');
     const B0 = RM.detectRooms([{ k: 0, xy: rg, parts: [[[4, 0], [4, 2]]], h: 2.9 }]);
     const B = RM.detectRooms([{ k: 0, xy: rg, parts: [[[4, 0], [4, 2]]], mdoors: [[[4, 2], [4, 5]]], h: 2.9 }]);
