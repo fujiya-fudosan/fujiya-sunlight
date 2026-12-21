@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=477';
-import { MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=477';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=477';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=477';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=478';
+import { MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=478';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=478';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=478';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -4120,7 +4120,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=477`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=478`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4133,7 +4133,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=477`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=478`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -5302,7 +5302,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=477`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=478`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -7020,7 +7020,7 @@ export function initFeatures(C) {
       const f = flAt(b, k); if (!(f + 1.8 <= H)) break;
       const c = Math.min(flAt(b, k + 1) - 0.4, H - 0.15), ring = ringAt(b, f + 1.0);
       if (!(ring?.length >= 3) || !(c - f > 1.5)) continue;
-      floors.push({ k, z0: b.base - g0 + f, z1: b.base - g0 + c, xy: ring, fh: k > 0 ? V(k) : [], ch: V(k + 1), parts: raw ? partsXY(b, k) : openParts(b, k, partsXY(b, k)) });
+      floors.push({ k, z0: b.base - g0 + f, z1: b.base - g0 + c, xy: ring, fh: k > 0 ? V(k) : [], ch: V(k + 1), parts: raw ? partsXY(b, k) : openParts(b, k, partsXY(b, k)), doors: raw ? [] : doorsXY(b, k) });
       for (const xy of V(k + 1)) rims.push({ xy, z0: b.base - g0 + c, z1: b.base - g0 + flAt(b, k + 1) + 0.02 }); // 天井から上の階の床まで
     }
     return { floors, rims };
@@ -7330,6 +7330,26 @@ export function initFeatures(C) {
     }
     return out;
   }
+  /**
+   * 室内ドア（開き戸・引き戸）の板：その階のドアの切れ目（地図の座標）と、いま（画面の日付・時刻）閉めているか。
+   * 開け閉めは「部屋とドア」の設定（自動は部屋ごとの室温と同じ決まり：その時間にエアコンを使っているか）
+   */
+  function doorsXY(b, k) {
+    let R = null; try { R = b?.kind === 'plan' && partsOf(b).length ? roomsOf(b) : null; } catch (e) { R = null; }
+    const ds = (R?.allDoors || []).filter((d) => d.k === k && (d.t === 'swing' || d.t === 'slide'));
+    if (!ds.length) return [];
+    let acOn = new Uint8Array(R.rooms.length), whole = false;
+    try {
+      const cfg = loadCfg(b), rc = rmCfg(cfg); whole = rc.mode === 'whole';
+      const mo = Number(String(S.ymd || '').slice(5, 7)) || 1, h = Math.floor((S.minutes || 0) / 60) % 24, tr = roomTemp(mo), cool = isCoolM(mo);
+      if (tr != null) for (const u of acUnits(R, rc)) {
+        const on = u.hm ? u.hm[h] === '1' : u.kind === 'whole' && !u.op ? opOn(cool ? cfg.opC : cfg.opH, h) : opOn(u.op, h);
+        if (on) acOn[u.r.id] = 1;
+      }
+    } catch (e) { console.warn(e); }
+    return ds.map((d) => ({ p: R.fromR(d.a[0], d.a[1]), q: R.fromR(d.b[0], d.b[1]), t: d.t, closed: d.st === 'closed' || (d.st !== 'open' && d.r1 >= 0 && d.r2 >= 0 && d.r1 !== d.r2 && doorClosed(d, R.rooms, acOn, whole)) }));
+  }
+  let doorSigLast = '';
   function partsXY(b, k) {
     const all = b?.userItem?.parts; if (!S.proj || !Array.isArray(all)) return [];
     const out = [], ring = ringAt(b, flAt(b, k) + 1.0) || [];
@@ -7965,7 +7985,11 @@ export function initFeatures(C) {
     const ids = !LK ? [] : LK.nbr ? nbrGoals().map((b) => b.id) : LK.in ? [LK.in] : [];
     if (!ids.length || !sun || !(sun.altitude > 0.5)) { C.V.setSunPatches(null); return; }
     const g0 = S.groundZ ?? 0, out = [], vrc = new Map(), VR = (b, k) => { const key = `${b.id}|${k}`; if (!vrc.has(key)) vrc.set(key, voidRings(b, k)); return vrc.get(key); }
-    const pxc = new Map(), PX = (b, k) => { const key = `${b.id}|${k}`; if (!pxc.has(key)) pxc.set(key, partsXY(b, k)); return pxc.get(key); }; // 間仕切り（日差しが当たって止まる）
+    const pxc = new Map(), PX = (b, k) => { const key = `${b.id}|${k}`; if (!pxc.has(key)) pxc.set(key, openParts(b, k, partsXY(b, k)).concat(doorsXY(b, k).filter((d) => d.closed).map((d) => [d.p, d.q]))); return pxc.get(key); }; // 間仕切りと閉めたドア（日差しが当たって止まる。「仕切らない」の壁は抜く）
+    if (LK?.in) { // 時刻が変わってドアの開け閉めが変わったら、室内を描き直す
+      const hb = S.byId.get(LK.in), sig = hb ? JSON.stringify(roomLevels(hb).floors.map((f) => (f.doors || []).map((d) => d.closed ? 1 : 0))) : '';
+      if (hb && sig !== doorSigLast) { doorSigLast = sig; C.V?.setInside?.(hb.id, { z: LK.floor, zc: LK.floor + LK.ceil, xy: LK.inXY, room: roomLevels(hb) }); }
+    }
 
     for (const bid of ids) {
       const b = S.byId.get(bid); if (!b || b.deleted) continue;
