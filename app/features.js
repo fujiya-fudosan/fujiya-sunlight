@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=478';
-import { MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=478';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=478';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=478';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=479';
+import { MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=479';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=479';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=479';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -4120,7 +4120,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=478`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=479`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4133,7 +4133,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=478`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=479`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -5302,7 +5302,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=478`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=479`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -7520,8 +7520,8 @@ export function initFeatures(C) {
   function setRoomName(b, R, r, name) {
     const a = b.userItem; let list = (a.rooms || []).filter(okRoomRec);
     if (!list.length) for (const q of R.rooms) if (q !== r && q.name && q.guessed) list.push({ fl: q.k, at: llOf(...R.fromR(q.lx, q.ly)), name: q.name });
-    list = list.filter((rec) => { const [x, y] = R.toRLL(rec.at); return roomAtPoint(R, rec.fl, x, y) !== r.id; });
-    list.push({ fl: r.k, at: llOf(...R.fromR(r.lx, r.ly)), name: name || '' });
+    list = list.filter((rec) => { const [x, y] = R.toRLL(rec.at); return roomAtPoint(R, rec.fl, x, y) !== r.id || (rec.name === '階段' && r.name !== '階段' && name !== '階段'); }); // ホールなどと1つになった階段の記録は残す
+    list.unshift({ fl: r.k, at: llOf(...R.fromR(r.lx, r.ly)), name: name || '' });
     a.rooms = list; persist(b); roomsChanged(b);
   }
   /** ドアの種類・開け閉めを変える */
@@ -7631,7 +7631,7 @@ export function initFeatures(C) {
       }
       box.append(ul2);
     }
-    if (!R.rooms.some((r) => r.name === '階段') && R.floors.length > 1) box.append(el('p', 'hint', '「階段」の部屋がないため、上下の階は床・天井を伝わる熱だけでつながっています。階段の部屋に「階段」を選ぶと、階段を通る空気の行き来も計算します。'));
+    if (!R.rooms.some((r) => r.name === '階段' || r.stair) && R.floors.length > 1) box.append(el('p', 'hint', '「階段」の部屋がないため、上下の階は床・天井を伝わる熱だけでつながっています。階段の部屋に「階段」を選ぶと、階段を通る空気の行き来も計算します。'));
     showACs(b, R);
   }
 
