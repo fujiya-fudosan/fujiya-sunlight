@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=465';
-import { MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=465';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=465';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=465';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=466';
+import { MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=466';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=466';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=466';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -4094,7 +4094,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=465`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=466`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4107,7 +4107,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=465`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=466`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -5276,7 +5276,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=465`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=466`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -7480,6 +7480,11 @@ export function initFeatures(C) {
       h += `<line x1="${P(...d.a).split(',')[0]}" y1="${P(...d.a).split(',')[1]}" x2="${P(...d.b).split(',')[0]}" y2="${P(...d.b).split(',')[1]}" stroke="${col}" stroke-width="${cl ? 4 : 2}"${cl ? '' : ' stroke-dasharray="3 3"'}/>`;
       if (opt.nums) { const [cx, cy] = P(...d.m).split(',').map(Number); h += `<circle cx="${cx}" cy="${cy}" r="8" fill="#fff" stroke="#1e7bd6"/><text x="${cx}" y="${cy + 3.5}" font-size="10" text-anchor="middle" fill="#1e7bd6">${d.n}</text>`; }
     }
+    for (const m of (opt.acMarks || []).filter((q) => q.k === k)) { // エアコン（壁ぎわの横長の四角。ONは暖房オレンジ・冷房青で塗る）
+      const [cx, cy] = P(m.rx, m.ry).split(',').map(Number), L = 0.8 * s, T2 = Math.max(4, 0.24 * s), horiz = Math.abs(m.rny) > Math.abs(m.rnx);
+      const w2 = horiz ? L : T2, h2 = horiz ? T2 : L, col = m.season === 'heat' ? '#e8661c' : m.season === 'cool' ? '#1e6fd0' : '#555';
+      h += `<rect x="${(cx - w2 / 2).toFixed(1)}" y="${(cy - h2 / 2).toFixed(1)}" width="${w2.toFixed(1)}" height="${h2.toFixed(1)}" rx="2" fill="${m.on ? col : '#fff'}" stroke="${col}" stroke-width="1.5" pointer-events="none"><title>エアコン</title></rect>`;
+    }
     for (const r of R.rooms.filter((q) => q.k === k)) {
       const [cx, cy] = P(r.lx, r.ly).split(',').map(Number), t = opt.temps?.get(r.id), ink = opt.temps ? tInk(t) : '#191919', small = r.area < 3;
       h += `<text data-r="${r.id}" x="${cx}" y="${cy - (opt.temps ? 2 : 0)}" font-size="${small ? 9 : 11}" text-anchor="middle" fill="${ink}" style="cursor:pointer">${xmlEsc(r.name ? r.label : S.viewOnly ? '' : '？')}${r.guessed && !S.viewOnly ? '*' : ''}</text>`;
@@ -7497,7 +7502,12 @@ export function initFeatures(C) {
     if (R.toR) { const [nx, ny] = R.toR(0, 1), ax = Wpx - 16, ay = 15; h += `<g aria-label="北"><line x1="${(ax - nx * 10).toFixed(1)}" y1="${(ay + ny * 10).toFixed(1)}" x2="${(ax + nx * 10).toFixed(1)}" y2="${(ay - ny * 10).toFixed(1)}" stroke="#c0392b" stroke-width="2"/><circle cx="${(ax + nx * 10).toFixed(1)}" cy="${(ay - ny * 10).toFixed(1)}" r="2.5" fill="#c0392b"/><text x="${(ax - 12).toFixed(1)}" y="${(ay + 4).toFixed(1)}" font-size="10" text-anchor="end" fill="#c0392b">北</text></g>`; } // 北の向き（間取り図は建物の向きに合わせて回してある）
     h += '</svg>';
     const wrap = el('div', 'rm-plan'); wrap.innerHTML = h;
-    if (opt.onPick) wrap.addEventListener('click', (e) => { const id = e.target?.getAttribute?.('data-r'); if (id != null) opt.onPick(Number(id)); });
+    if (opt.onPoint) wrap.addEventListener('click', (e) => { // 押した所（部屋の切り分けの座標）と部屋
+      const svg = wrap.querySelector('svg'), rc0 = svg?.getBoundingClientRect(); if (!rc0?.width) return;
+      const px = ((e.clientX - rc0.left) * Wpx) / rc0.width, py = ((e.clientY - rc0.top) * Hpx) / rc0.height, id = e.target?.getAttribute?.('data-r');
+      opt.onPoint(px / s + xa - pad, yb + pad - (py - top) / s, id != null ? Number(id) : null);
+    });
+    else if (opt.onPick) wrap.addEventListener('click', (e) => { const id = e.target?.getAttribute?.('data-r'); if (id != null) opt.onPick(Number(id)); });
     return wrap;
   }
   /** 「選択した建物」の欄：部屋とドア（間仕切りのある計画建物、当社用） */
@@ -7580,7 +7590,7 @@ export function initFeatures(C) {
     const t = Math.max(0.1, Math.min(0.9, (Number.isFinite(o.pos) ? o.pos : 50) / 100)), ins = 0.25;
     const M = { n: [x0 + (x1 - x0) * t, y1 - ins, 0, -1], s: [x0 + (x1 - x0) * t, y0 + ins, 0, 1], e: [x1 - ins, y0 + (y1 - y0) * t, -1, 0], w: [x0 + ins, y0 + (y1 - y0) * t, 1, 0] }[wall];
     const [x, y] = R.fromR(M[0], M[1]), [nx, ny] = R.fromR(M[2], M[3]);
-    return { x, y, nx, ny, z: (F.z1 ?? (F.z0 + 2.4)) - 0.4, wall };
+    return { x, y, nx, ny, z: (F.z1 ?? (F.z0 + 2.4)) - 0.4, wall, k: r.k, rid: r.id, rx: M[0], ry: M[1], rnx: M[2], rny: M[3] }; // rx・ry：部屋の切り分けの座標（間取り図用）
   }
   function showACs(b, R) {
     try { if (!C.V?.setACs) return; const rc = rmCfg(loadCfg(b)); C.V.setACs(acUnits(R, rc).map((u) => acPlace(R, u, rc.mode === 'whole' ? rc.wpos?.[u.r.key] : rc.ac[u.r.key])).filter(Boolean)); } catch (e) { console.warn(e); }
@@ -7677,6 +7687,19 @@ export function initFeatures(C) {
     play.addEventListener('click', () => { if (rmPlay) { stop(); return; } play.textContent = '❚❚ 一時停止'; rmPlay = setInterval(() => { if (!box.isConnected && !full) { stop(); return; } V.hour = (V.hour + 0.5) % 24; draw(); }, 400); });
     const step = (d) => { const x = el('button', 'mini', d > 0 ? '+30分' : '−30分'); x.type = 'button'; x.addEventListener('click', () => { V.hour = (V.hour + d + 24) % 24; draw(); }); return x; };
     ctl2.append(tLab, step(-0.5), step(0.5), play, tIn);
+    // エアコンの位置を間取り図の上で直す（当社用）
+    let acEdit = false;
+    const acPosOf = (u) => (rc.mode === 'whole' ? rc.wpos?.[u.r.key] : rc.ac[u.r.key]) || {};
+    const acEditB = el('button', 'mini', 'エアコンの位置を直す'); acEditB.type = 'button';
+    acEditB.addEventListener('click', () => { acEdit = !acEdit; acEditB.classList.toggle('on', acEdit); acEditB.textContent = acEdit ? '位置を直すのを終える' : 'エアコンの位置を直す'; draw(); });
+    if (!ro && units.length) ctl2.append(acEditB);
+    const moveAC = (x, y, id) => {
+      const u = units.find((q) => q.r.id === id); if (!u) { toast('エアコンのある部屋の壁の近くを押してください'); return; }
+      const [x0, y0, x1, y1] = u.r.bbox, d = { n: y1 - y, s: y - y0, e: x1 - x, w: x - x0 }, wall = Object.keys(d).reduce((a, c) => (d[c] < d[a] ? c : a));
+      const t = wall === 'n' || wall === 's' ? (x - x0) / (x1 - x0 || 1) : (y - y0) / (y1 - y0 || 1), pos = Math.round(Math.max(0.1, Math.min(0.9, t)) * 20) * 5;
+      if (rc.mode === 'whole') { rc.wpos ||= {}; rc.wpos[u.r.key] = { ...(rc.wpos[u.r.key] || {}), wall, pos }; } else rc.ac[u.r.key] = { ...(rc.ac[u.r.key] || {}), on: true, wall, pos };
+      saveLoadCfg(b, cfg); showACs(b, R); draw(); toast(`${u.r.label}のエアコンを動かしました`);
+    };
     const plans = el('div', 'rm-plans'), info = el('div', 'heat-sub rm-info'), graph = el('div', 'rm-graph'), legend = el('div', 'rm-legend');
     // 「大きく見る」：マップの上も使って、画面全体に間取り図を出す（閉じると欄の中へ戻す）
     document.querySelectorAll('.rm-full').forEach((x) => x.remove());
@@ -7703,10 +7726,12 @@ export function initFeatures(C) {
       if (V.mode === 'op' && (ss.heat || ss.cool)) for (const u of M.ac) if (u.slots(hh, ss.cool)) acOn[u.r] = 1;
       const closed = new Map(R.allDoors.map((d) => [d.id, d.t !== 'none' && d.id != null && doorClosed(d, rooms, acOn, M.whole)]));
       const pw = full ? Math.max(260, Math.min(720, (window.innerWidth > window.innerHeight && R.floors.length > 1 ? window.innerWidth / R.floors.length : window.innerWidth) - 32)) : 260;
+      const acMarks = units.map((u) => { const p2 = acPlace(R, u, acPosOf(u)); return p2 && { ...p2, on: V.mode === 'op' && !!acOn[u.r.id], season: V.mode === 'op' ? (ss.heat ? 'heat' : ss.cool ? 'cool' : null) : null }; }).filter(Boolean);
       const acInfo = V.mode === 'op' ? new Map(units.map((u) => [u.r.id, { on: !!acOn[u.r.id], season: ss.heat ? 'heat' : ss.cool ? 'cool' : null, hours: ss.heat || ss.cool ? acHours(u, ss.cool) : '冷暖房しない月' }])) : null;
-      plans.replaceChildren(...R.floors.map((F) => { const w = el('div', 'rm-floor'); w.append(el('div', 'heat-sub', `${F.k + 1}階`), planSvg(R, F.k, { temps, closed, sel: selR().id, acs: V.mode === 'op' ? units.map((u) => u.r.id) : [], acInfo, w: pw, onPick: (id) => { V.sel = rooms[id].key; draw(); } })); return w; }));
+      plans.replaceChildren(...R.floors.map((F) => { const w = el('div', 'rm-floor'); w.append(el('div', 'heat-sub', `${F.k + 1}階`), planSvg(R, F.k, { temps, closed, sel: selR().id, acs: V.mode === 'op' ? units.map((u) => u.r.id) : [], acInfo, acMarks, onPoint: acEdit ? moveAC : null, w: pw, onPick: (id) => { V.sel = rooms[id].key; draw(); } })); return w; }));
       const r = selR(), to = at(data.temp, V.doy, V.hour), on = V.mode === 'op' && units.some((u) => u.r === r) && acOn[r.id];
       info.textContent = `${r.label}：${temps.get(r.id).toFixed(1)}℃（外気温 ${to.toFixed(1)}℃）${V.mode === 'op' ? (units.some((u) => u.r === r) ? (on ? '・エアコン運転中' : '・エアコン停止中') : '・エアコンなし') : ''}　閉めているドアは太い線、開いているドアは点線です。部屋を押すと、下のグラフがその部屋になります。`;
+      if (acEdit) info.textContent = 'エアコンの位置を直しています：エアコンのある部屋で、付けたい壁の近くを押してください（いちばん近い壁のその位置へ動きます）。終わったら「位置を直すのを終える」を押します。';
       graph.replaceChildren(dayChart(r, V.doy, V.hour));
     }
     function dayChart(r, doy, hour) {
