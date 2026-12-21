@@ -852,3 +852,6 @@ body.viewer .ins-box { display: none !important; }
   body.viewer .rm-box .rm-fb-sp { display: inline; }
   body.viewer .rm-box .rm-fullbtn:active { background: #1763b0; }
 }
+.pe-fan { font-size: 10px; font-weight: 700; fill: #0b6b8a; text-anchor: middle; stroke: #fff; stroke-width: 3; paint-order: stroke; }
+.fan-card { margin-top: 6px; padding-top: 6px; border-top: 1px dashed #b9cfe6; }
+.fan-card input[type=number] { width: 5em; }

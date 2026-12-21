@@ -106,7 +106,7 @@ export function detectRooms(floors, opt = {}) {
     for (const g of gaps) {
       if (g.kind !== 'door') continue;
       const ov = (opt.doors || []).find((d) => d.k === f.k && Math.hypot(d.x - g.m[0], d.y - g.m[1]) < 0.4);
-      fdoors.push({ k: f.k, a: g.a, b: g.b, m: g.m, w: g.w, t: ov?.t || 'swing', st: ov?.st || 'auto' });
+      fdoors.push({ k: f.k, a: g.a, b: g.b, m: g.m, w: g.w, t: ov?.t || 'swing', st: ov?.st || 'auto', fan: okFan(ov?.fan) });
     }
     // 手で描いたドア（切れ目のない壁の途中や、1.3mより広い切れ目）。同じ所に自動で読んだ切れ目があれば、描いたほうを使う
     for (const [a, b] of f.mdoors || []) {
@@ -115,7 +115,7 @@ export function detectRooms(floors, opt = {}) {
       if (fdoors.some((q) => q.man && sameDoor(q.m, q.w, m, w))) continue; // 同じ場所に二重に描いたドアは1つにまとめる
       for (let i = fdoors.length - 1; i >= 0; i--) if (!fdoors[i].man && Math.hypot(fdoors[i].m[0] - m[0], fdoors[i].m[1] - m[1]) < 0.4) fdoors.splice(i, 1);
       const ov = (opt.doors || []).find((d) => d.k === f.k && Math.hypot(d.x - m[0], d.y - m[1]) < 0.4);
-      fdoors.push({ k: f.k, a, b, m, w, t: ov?.t || 'swing', st: ov?.st || 'auto', man: true });
+      fdoors.push({ k: f.k, a, b, m, w, t: ov?.t || 'swing', st: ov?.st || 'auto', fan: okFan(ov?.fan), man: true });
     }
     const walls = (f.parts || []).concat(gaps.filter((g) => g.kind === 'close').map((g) => [g.a, g.b]), fdoors.filter((d) => d.t !== 'none').map((d) => [d.a, d.b]));
     const r0 = c * 0.75;
@@ -236,6 +236,17 @@ export function detectRooms(floors, opt = {}) {
 }
 
 /** 点（平面座標）がどの部屋か（部屋の番号。なければ -1）。少しずれていても近くの部屋を探す */
+/** ドアの上のパイプファン（ホールなどの空気を部屋へ送る）：q 風量 ㎥/h、w 消費電力 W、tm 動かす時間（ac：エアコンと同じ／all：24時間／hm：op の時間帯）、off：止めている（お客様用の画面の比較用） */
+export const FAN_DEF = { q: 100, w: 5, tm: 'ac', op: [17, 23] };
+export function okFan(f) {
+  if (!f || typeof f !== 'object') return null;
+  const num = (v, lo, hi, d) => (Number.isFinite(v) && v >= lo && v <= hi ? v : d), hr = (h) => Number.isInteger(h) && h >= 0 && h <= 24;
+  return { q: num(f.q, 10, 500, FAN_DEF.q), w: num(f.w, 0, 100, FAN_DEF.w), tm: ['ac', 'all', 'hm'].includes(f.tm) ? f.tm : 'ac', op: Array.isArray(f.op) && f.op.length === 2 && f.op.every(hr) ? f.op.slice() : FAN_DEF.op.slice(), ...(f.off ? { off: true } : {}) };
+}
+/** ファンが h 時に動いているか。acOn：「エアコンと同じ」のときに見るエアコンが動いているか */
+export const fanRuns = (f, h, acOn) => !!f && !f.off && (f.tm === 'all' ? true : f.tm === 'hm' ? (f.op[0] < f.op[1] ? h >= f.op[0] && h < f.op[1] : f.op[0] > f.op[1] ? h >= f.op[0] || h < f.op[1] : false) : !!acOn);
+/** ファンが運ぶ熱（W/K）：風量 × 空気の容積比熱。同じ量の空気がドア下のすき間などから戻るものとして、両側を同じだけ入れ替える */
+export const fanG = (f) => (RHO_CP * f.q) / 3600;
 /** 部屋の壁ぎわの線：[{ w: 'n'|'s'|'e'|'w'（部屋から見てどちら側の壁か）, c: 壁の位置, a, b: 壁に沿った範囲 }]。凹凸のある部屋でも実際の壁ごとに返す */
 export function roomEdges(r) {
   const o = r.outline || [], out = [];
@@ -384,7 +395,7 @@ export const U_PART = 2.2, U_DOOR = 2.5, U_FLOOR = 1.4, DOOR_H = 2.0; // 間仕�
  *   または分けるとき：ventM（機械換気の外気 W/K）・vfM[]（給気の部屋の割合）, ventT（排気の部屋へ流れる空気 W/K）・vfX[]（排気の部屋の割合）, leakH(i, Tmean)（すき間風 W/K）・vfL[]（すき間風の割合）,
  *   gain(i, r)（日射・人・家電など W）, links: [{ a, b, G（壁・床を伝わる W/K）, door?, hole? }],
  *   temp（外気温 8760）, ac: [{ r, capH, capC（W）, slots(i)→運転中か }], mode: 'op'（間歇）| 'free'（エアコンなし）,
- *   season(i)→{ heat: bool, cool: bool }, tH, tC, tUp
+ *   season(i)→{ heat: bool, cool: bool }, tH, tC, tUp, fan?(ドアの番号, h, acOn)→ パイプファンが運ぶ熱 W/K（冷暖房の季節だけ）
  * }
  * 返り値：{ T: [Float32Array(8760)]（各時刻〈i時ちょうど〉の室温）, Q: [Float32Array(8760)]（エアコンの熱 W、＋暖房・−冷房） }
  */
@@ -402,6 +413,7 @@ export function simulateRooms(M) {
       for (let r = 0; r < n; r++) { gains[r] = M.gain(i, r); acOn[r] = 0; }
       if (M.mode === 'op' && (ss.heat || ss.cool)) for (const a of M.ac || []) if (a.slots(h, ss.cool)) acOn[a.r] = 1;
       qSum.fill(0);
+      const fg = M.fan && M.mode === 'op' && (ss.heat || ss.cool) ? M.links.map((L) => (L.door ? M.fan(L.door.id, h, acOn) : 0)) : null; // パイプファン
       for (let s = 0; s < steps; s++) {
         let Tm = 0, aw = 0; for (let r = 0; r < n; r++) { Tm += T[r] * M.vf[r]; aw += M.vf[r]; } Tm /= aw || 1;
         const split = !!M.leakH; // 換気を「居室への給気」「排気の部屋へ流れる空気」「すき間風」に分けるか
@@ -411,6 +423,7 @@ export function simulateRooms(M) {
           let g = L.G;
           if (L.door) { const d = doors[L.door.id], dT = T[L.a] - T[L.b], tm = (T[L.a] + T[L.b]) / 2; g += doorClosed(d, M.rooms, acOn, M.whole) ? U_DOOR * L.door.w * DOOR_H + RHO_CP * 0.01 * L.door.w * 0.2 : doorAir(L.door.w, DOOR_H, dT, tm) * (d.t === 'open' ? 1 : DOOR_OPEN_K); }
           if (L.hole) { const dT = T[L.lo] - T[L.hi], tm = (T[L.lo] + T[L.hi]) / 2; g += holeAir(L.hole, dT, tm); }
+          if (fg) g += fg[k];
           Gs[k] = g;
         });
         for (let r = 0; r < n; r++) {
