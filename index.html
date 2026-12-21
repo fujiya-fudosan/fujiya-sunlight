@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=474" rel="stylesheet">
+<link href="style.css?v=475" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -344,7 +344,7 @@
           <button id="lrPick" type="button" hidden>地図で屋上を選ぶ</button>
           <p class="hint">ふつうは「窓・バルコニー」の欄の「バルコニー・庇・袖壁・下屋・パラペットを付ける」で、壁を選んで付けてください。ここは、階ごとに描いていない建物（PLATEAUの既存建物など）で、低い部分の上に範囲を描いて付けるときに使います。</p>
           <div class="grid2">
-            <label>種類<select id="lrType"><option value="shed">下屋（片流れの屋根）</option><option value="parapet">パラペット（立ち上がりの壁）</option><option value="canopy">屋根だけ（ルーフバルコニーの屋根など・下は開いたまま）</option></select></label>
+            <label>種類<select id="lrType"><option value="shed">下屋（片流れの屋根）</option><option value="parapet">パラペット（立ち上がりの壁）</option><option value="canopy">屋根だけ（ルーフバルコニーの屋根など・下は開いたまま）</option><option value="follow">母屋の屋根を延ばす（下は開いたまま）</option></select></label>
             <label>水上（高い側）<select id="lrDir"><option value="0">北</option><option value="45">北東</option><option value="90">東</option><option value="135">南東</option><option value="180">南</option><option value="225">南西</option><option value="270">西</option><option value="315">北西</option></select></label>
             <label>勾配（寸）<input id="lrPitch" type="number" min="0.5" max="20" step="0.1" value="3"></label>
             <label>軒の高さ（屋上から・m）<input id="lrOfs" type="number" min="0" max="3" step="0.01" value="0"></label>
@@ -740,6 +740,6 @@
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=474"></script>
+<script type="module" src="app.js?v=475"></script>
 </body>
 </html>
