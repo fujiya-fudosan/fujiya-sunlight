@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=481';
-import { MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=481';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=481';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=481';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=482';
+import { MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=482';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=482';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=482';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -172,7 +172,9 @@ export function initFeatures(C) {
     map.addLayer({ id: 'draft-fill', type: 'fill', source: 'draft', filter: ['==', ['get', 'prev'], 1], paint: { 'fill-color': '#2f5d50', 'fill-opacity': 0.25 } });
     map.addLayer({ id: 'draft-acc', type: 'line', source: 'draft', filter: ['==', ['get', 'acc'], 1], paint: { 'line-color': '#2f5d50', 'line-width': 3.5, 'line-opacity': 0.85 } });
     map.addLayer({ id: 'draft-sel', type: 'line', source: 'draft', filter: ['==', ['get', 'sel'], 1], layout: { 'line-cap': 'round' }, paint: { 'line-color': '#1e7bd6', 'line-width': 7, 'line-opacity': 0.9 } });
-    map.addLayer({ id: 'draft-line', type: 'line', source: 'draft', filter: ['all', ['!=', ['get', 'acc'], 1], ['!=', ['get', 'grid'], 1], ['!=', ['get', 'sel'], 1]], paint: { 'line-color': '#c8102e', 'line-width': 2.5, 'line-dasharray': [2, 1] } });
+    map.addLayer({ id: 'draft-line', type: 'line', source: 'draft', filter: ['all', ['!=', ['get', 'acc'], 1], ['!=', ['get', 'grid'], 1], ['!=', ['get', 'sel'], 1], ['!=', ['get', 'door'], 1]], paint: { 'line-color': '#c8102e', 'line-width': 2.5, 'line-dasharray': [2, 1] } });
+    map.addLayer({ id: 'draft-door0', type: 'line', source: 'draft', filter: ['==', ['get', 'door'], 1], paint: { 'line-color': '#fff', 'line-width': 13 } }); // 描いたドア（白いふち＋緑の太線）
+    map.addLayer({ id: 'draft-door', type: 'line', source: 'draft', filter: ['==', ['get', 'door'], 1], paint: { 'line-color': '#0a8f4a', 'line-width': 9 } });
     map.addSource('wall-hl', { type: 'geojson', data: empty });
     map.addLayer({ id: 'wall-hl-line', type: 'line', source: 'wall-hl', layout: { 'line-cap': 'round' }, paint: { 'line-color': '#1e7bd6', 'line-width': 7, 'line-opacity': 0.9 } });
     map.addLayer({ id: 'draft-pt', type: 'circle', source: 'draft', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 5, 'circle-color': '#fff', 'circle-stroke-color': '#c8102e', 'circle-stroke-width': 2 } });
@@ -2580,12 +2582,26 @@ export function initFeatures(C) {
     updateDraft(); C.openSheet(false);
     if (extra.editShape && extra.acc) setTimeout(() => { if (S.drawMode?.editShape) fitDrawRing(S.drawMode.acc); }, 650); // 2Dに戻す動きが終わってから
   }
-  function endDraw() { if (S.drawMode?.kind === 'pline') { $('drawPartSel').hidden = true; $('drawPartDel').hidden = true; } if (S.drawMode?.rectWas != null) S.drawRect = S.drawMode.rectWas; S.drawMode = null; document.body.classList.remove('drawing'); rectDrag = null; $('drawBar').hidden = true; C.setDrawView(false); map.setMaxZoom(S.view3d ? 22 : 20); map.boxZoom.enable(); updateDraft(); }
+  function endDraw() { if (S.drawMode?.kind === 'pline') { $('drawPartSel').hidden = true; $('drawPartDel').hidden = true; } if (S.drawMode?.rectWas != null) S.drawRect = S.drawMode.rectWas; S.drawMode = null; for (const m of doorTags.splice(0)) m.remove(); document.body.classList.remove('drawing'); rectDrag = null; $('drawBar').hidden = true; C.setDrawView(false); map.setMaxZoom(S.view3d ? 22 : 20); map.boxZoom.enable(); updateDraft(); }
   // MacのCtrl＋クリックは右クリック扱いになるため、描いている間は（線・角に合わせる）点として受け付ける
   map.on('contextmenu', (e) => { if (S.drawMode && e.originalEvent?.ctrlKey) { e.preventDefault(); onMapClick(e); } });
   // 描いている辺の長さのラベル（地図上、各辺の真ん中）
   const lenMarkers = [];
   const segLen = (a, b) => { const [ax, ay] = S.proj.toXY(...a), [bx, by] = S.proj.toXY(...b); return Math.hypot(bx - ax, by - ay); };
+  // ドアを描いている間：この階のドアの番号の札（地図の上）。いま描いたドアは緑で塗り、幅も出す。番号は「部屋とドア」の一覧と同じ
+  const doorTags = [];
+  function showDoorTags() {
+    for (const m of doorTags.splice(0)) m.remove();
+    const dm = S.drawMode; if (!(dm?.kind === 'pline' && dm.door)) return;
+    const b = S.byId.get(dm.bid); let R = null; try { R = roomsOf(b); } catch (e) { console.warn(e); } if (!R) return;
+    for (const d of R.allDoors.filter((q) => q.k === dm.li)) {
+      const nw = isNewDoor(b, R, d), A = S.proj.toLL(...R.fromR(...d.a)), B = S.proj.toLL(...R.fromR(...d.b)), pa = map.project(A), pb = map.project(B), L = Math.hypot(pb.x - pa.x, pb.y - pa.y) || 1;
+      const t = el('div', `door-tag${nw ? ' new' : d.man ? ' man' : ''}`, nw ? `ドア${d.n}　${d.w.toFixed(2)}m` : String(d.n));
+      let nx = -(pb.y - pa.y) / L, ny = (pb.x - pa.x) / L; if (nx < -0.01 || (Math.abs(nx) <= 0.01 && ny > 0)) { nx = -nx; ny = -ny; } // 右か上に出す
+      const off = nw ? 14 + Math.abs(nx) * 46 : 16;
+      doorTags.push(new maplibregl.Marker({ element: t, offset: [nx * off, ny * off] }).setLngLat([(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]).addTo(map));
+    }
+  }
   function showLenLabels(segs, center, ring) {
     for (const m of lenMarkers.splice(0)) m.remove();
     const c = center ? map.project(center) : null;
@@ -2655,7 +2671,8 @@ export function initFeatures(C) {
     // 階ごとに描くときは、ほかの階（下の階）の外周も表示する
     for (const r of S.drawMode?.levels?.length ? S.drawMode.levels : S.drawMode?.ref || []) feats.push({ type: 'Feature', properties: { ref: 1 }, geometry: { type: 'LineString', coordinates: [...r, r[0]] } });
     if (pts.length >= 2) feats.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: pts.length >= 3 ? [...pts, pts[0]] : pts } });
-    if (S.drawMode?.kind === 'pline' && S.drawMode.door) for (const v of S.byId.get(S.drawMode.bid)?.userItem?.mdoors || []) if (okPart(v) && v.fl === S.drawMode.li) feats.push({ type: 'Feature', properties: { sel: 1 }, geometry: { type: 'LineString', coordinates: [v.a, v.b] } }); // この階の描いたドア（青い太線）
+    if (S.drawMode?.kind === 'pline' && S.drawMode.door) for (const v of S.byId.get(S.drawMode.bid)?.userItem?.mdoors || []) if (okPart(v) && v.fl === S.drawMode.li) feats.push({ type: 'Feature', properties: { door: 1 }, geometry: { type: 'LineString', coordinates: [v.a, v.b] } }); // この階の描いたドア（緑の太線）
+    if (!hover) showDoorTags();
     if (S.drawMode?.kind === 'pline' && partSel?.bid === S.drawMode.bid) { const v = S.byId.get(partSel.bid)?.userItem?.parts?.[partSel.i]; if (v && okPart(v)) feats.push({ type: 'Feature', properties: { sel: 1 }, geometry: { type: 'LineString', coordinates: [v.a, v.b] } }); } // 選んだ間仕切り（青い太線）
     // 辺の長さ：描いた辺（3点以上なら閉じる辺も）と、1点ずつ描くときは最後の点からマウスの位置まで
     const segs = [];
@@ -2694,6 +2711,10 @@ export function initFeatures(C) {
     }
     const dp = S.drawMode?.pts || [];
     $('drawCount').textContent = (S.drawMode?.pieces?.length ? `合体${S.drawMode.pieces.length}個・` : '') + (size || (dp.length >= 2 ? `直前の辺 ${segLen(dp[dp.length - 2], dp[dp.length - 1]).toFixed(2)}m・${dp.length}点` : `${dp.length}点`));
+    if (S.drawMode?.kind === 'pline' && S.drawMode.door && !hover) { // ドア：点の数でなく、入ったドアの数
+      let n = 0; try { const b = S.byId.get(S.drawMode.bid); n = (roomsOf(b)?.allDoors || []).filter((d) => d.k === S.drawMode.li).length; } catch (e) { console.warn(e); }
+      $('drawCount').textContent = `この階のドア ${n}か所${S.drawMode.added ? `（今回＋${S.drawMode.added}）` : ''}${pts.length === 1 ? '・あと1点' : ''}`;
+    }
     if (S.drawMode) $('drawMsg').textContent = drawGuide();
   }
   // ---------- 寸法で直す：形を直している4つ角の形を、横・縦の長さのゆがみのない長方形にする ----------
@@ -2799,7 +2820,7 @@ export function initFeatures(C) {
     if (dm.kind === 'pline' && dm.door && !dm.pts.length) { // ドア：描きかけの点がなければ、いま続けて描いた中の最後のドアを消す
       const b = S.byId.get(dm.bid), a = b?.userItem, i = (a?.mdoors || []).map((v) => v.fl).lastIndexOf(dm.li);
       if (!(dm.added > 0) || i < 0) { toast('前に描いたドアは「部屋とドア」の一覧の「削除」で消せます'); return; }
-      dm.added--; a.mdoors.splice(i, 1); if (!a.mdoors.length) delete a.mdoors; persist(b); partsRecalc(); renderParts(b); toast('最後に描いたドアを消しました'); updateDraft(); return;
+      dm.added--; newDoors?.list.pop(); a.mdoors.splice(i, 1); if (!a.mdoors.length) delete a.mdoors; persist(b); partsRecalc(); renderParts(b); toast('最後に描いたドアを消しました'); updateDraft(); return;
     }
     if (dm.kind === 'pline' && !dm.pts.length) { // 間仕切り：描きかけの点がなければ、この階で最後に足した線を消す
       const b = S.byId.get(dm.bid), a = b?.userItem, i = (a?.parts || []).map((v) => v.fl).lastIndexOf(dm.li);
@@ -2970,7 +2991,7 @@ export function initFeatures(C) {
   $('drawDone').addEventListener('click', async () => {
     const dm = S.drawMode; if (!dm) return;
     if (dm.kind === 'roofline') { if (dm.pts.length === 2) finishRing(dm.pts.map((x) => x.slice())); else toast('線の両端を2点置いてください'); return; }
-    if (dm.kind === 'pline' && dm.door) { const b = S.byId.get(dm.bid), n = dm.added || 0; endDraw(); if (b) renderParts(b); if (n) toast(`${(dm.li ?? 0) + 1}階にドアを${n}か所足しました。種類と開け閉めは「部屋とドア」の一覧で選べます`); return; }
+    if (dm.kind === 'pline' && dm.door) { const b = S.byId.get(dm.bid), n = dm.added || 0; endDraw(); if (b) renderParts(b); if (n) setTimeout(() => document.querySelector('#roomBox li.door-new')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 100); if (n) toast(`${(dm.li ?? 0) + 1}階にドアを${n}か所足しました。種類と開け閉めは「部屋とドア」の一覧で選べます`); return; }
     if (dm.kind === 'pline') { const b = S.byId.get(dm.bid); endDraw(); if (b) { renderParts(b); toast(`${(dm.li ?? 0) + 1}階の間仕切りは${partsOf(b).filter((q) => q.fl === dm.li).length}本です（窓から眺めると確かめられます）`); } return; }
     if (dm.preview) { finishRing(dm.preview.map((p) => p.slice())); return; }
     const r = await finalRing(dm);
@@ -4125,7 +4146,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=481`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=482`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4138,7 +4159,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=481`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=482`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -5307,7 +5328,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=481`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=482`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -7381,12 +7402,17 @@ export function initFeatures(C) {
     persist(b); dm.pts = []; dm.ref = partRefs(b, dm.li); renderParts(b); partsRecalc();
     toast(`間仕切りを足しました（${dm.li + 1}階 ${partsOf(b).filter((q) => q.fl === dm.li).length}本）。続けて描けます`);
   }
+  // 今回「ドアを描く」で足したドア { bid, list: [{ fl, m（緯度経度の真ん中） }] }（一覧と地図で目立たせる。次に「ドアを描く」を始めるまで）
+  let newDoors = null;
+  const isNewDoor = (b, R, d) => !!(d.man && b && newDoors?.bid === b.id && newDoors.list.some((q) => { if (q.fl !== d.k) return false; const [x, y] = R.toRLL(q.m); return Math.hypot(x - d.m[0], y - d.m[1]) < 0.1; }));
   /** 描いた2点を室内ドアとして足す（a.mdoors。部屋の切り分けで、自動で読んだ切れ目と同じように扱う） */
   function addDoorLine(dm) {
     const b = S.byId.get(dm.bid), a = b?.userItem; if (!a) { dm.pts = []; return; }
     if ((a.mdoors || []).length >= MDOOR_CAP) { toast(`手で描くドアは1つの建物に${MDOOR_CAP}か所までです`); dm.pts = []; return; }
     const w = segLen(dm.pts[0], dm.pts[1]);
     (a.mdoors ||= []).push({ fl: dm.li, a: dm.pts[0].slice(), b: dm.pts[1].slice() });
+    if (newDoors?.bid !== b.id) newDoors = { bid: b.id, list: [] };
+    newDoors.list.push({ fl: dm.li, m: [(dm.pts[0][0] + dm.pts[1][0]) / 2, (dm.pts[0][1] + dm.pts[1][1]) / 2] });
     dm.pts = []; dm.added = (dm.added || 0) + 1; persist(b); renderParts(b); partsRecalc(); toast(`${dm.li + 1}階にドアを足しました（幅${w.toFixed(2)}m）。続けて描けます。終わったら「完了」`);
   }
   /** 手で描いたドアを消す（その場所のドアの設定も消す） */
@@ -7567,7 +7593,7 @@ export function initFeatures(C) {
     for (const d of R.allDoors.filter((q) => q.k === k)) {
       const cl = opt.closed?.get(d.id), col = d.t === 'none' ? '#bbb' : cl ? '#333' : '#1e7bd6';
       h += `<line x1="${P(...d.a).split(',')[0]}" y1="${P(...d.a).split(',')[1]}" x2="${P(...d.b).split(',')[0]}" y2="${P(...d.b).split(',')[1]}" stroke="${col}" stroke-width="${cl ? 4 : 2}"${cl ? '' : ' stroke-dasharray="3 3"'}/>`;
-      if (opt.nums) { const [cx, cy] = P(...d.m).split(',').map(Number); h += `<circle cx="${cx}" cy="${cy}" r="8" fill="#fff" stroke="#1e7bd6"/><text x="${cx}" y="${cy + 3.5}" font-size="10" text-anchor="middle" fill="#1e7bd6">${d.n}</text>`; }
+      if (opt.nums) { const [cx, cy] = P(...d.m).split(',').map(Number); h += `<circle cx="${cx}" cy="${cy}" r="8" fill="${d.man ? '#0a8f4a' : '#fff'}" stroke="${d.man ? '#0a8f4a' : '#1e7bd6'}"/><text x="${cx}" y="${cy + 3.5}" font-size="10" text-anchor="middle" fill="${d.man ? '#fff' : '#1e7bd6'}">${d.n}</text>`; }
     }
     for (const m of (opt.acMarks || []).filter((q) => q.k === k)) { // エアコン（壁ぎわの横長の四角。ONは暖房オレンジ・冷房青で塗る）
       const [cx, cy] = P(m.rx, m.ry).split(',').map(Number), L = 0.8 * s, T2 = Math.max(4, 0.24 * s), horiz = Math.abs(m.rny) > Math.abs(m.rnx);
@@ -7611,7 +7637,7 @@ export function initFeatures(C) {
     const k = Number($('partFloor')?.value) || 0, whole = rmCfg(loadCfg(b)).mode === 'whole';
     box.append(el('h3', 'sub-h', `部屋とドア（${k + 1}階）`), el('p', 'hint', '外周と間仕切りで囲まれた範囲を部屋にしています（部屋ごとの室温に使います）。間仕切りの切れ目（幅0.5〜1.3m）を室内ドアとして読み取り（切れ目のない所は「ドアを描く」で足せます）、図の番号で種類と開け閉めを選べます。部屋の名前はチラシの文字から入れ、違っていたら直してください（＊は広さと窓からの推定）。階は上の「間仕切り」の階の選択で切り替わります。'));
     box.append(planSvg(R, k, { nums: true, w: 300 }));
-    { const bt = el('button', 'mini', 'ドアを描く'); bt.type = 'button'; bt.addEventListener('click', () => startDraw('pline', b.id, null, { li: k, ref: partRefs(b, k), door: true })); const row0 = el('div', 'row wrap'); row0.append(bt, el('span', 'heat-sub', ' 切れ目のない壁や、1.3mより広い切れ目にドアを付けるとき')); box.append(row0); }
+    { const bt = el('button', 'mini', 'ドアを描く'); bt.type = 'button'; bt.addEventListener('click', () => { newDoors = null; startDraw('pline', b.id, null, { li: k, ref: partRefs(b, k), door: true }); }); const row0 = el('div', 'row wrap'); row0.append(bt, el('span', 'heat-sub', ' 切れ目のない壁や、1.3mより広い切れ目にドアを付けるとき')); box.append(row0); }
     const ul = el('ul', 'att-list level-list rm-list');
     for (const r of R.rooms.filter((q) => q.k === k)) {
       const li = el('li'), sel = el('select'); sel.setAttribute('aria-label', '部屋の名前');
@@ -7632,6 +7658,7 @@ export function initFeatures(C) {
         ts.addEventListener('change', () => setDoor(b, R, d, { t: ts.value }));
         const ss = el('select'); ss.setAttribute('aria-label', 'ドアの開け閉め'); for (const [v, n] of Object.entries(DOOR_ST)) { const o = el('option', null, v === 'auto' && d.t !== 'none' && A && B && A !== B ? `自動（${doorAutoText(d, R.rooms, whole)}）` : n); o.value = v; ss.append(o); } ss.value = d.st;
         ss.addEventListener('change', () => setDoor(b, R, d, { st: ss.value })); ss.hidden = d.t === 'open' || d.t === 'none';
+        if (isNewDoor(b, R, d)) { li.classList.add('door-new'); li.append(el('b', 'door-badge', '追加')); }
         li.append(el('span', null, `${d.n}．${A && B && A !== B ? `${A.label}⇔${B.label}` : d.t === 'none' ? '（同じ部屋）' : '（外とのすき間）'}・幅${d.w.toFixed(2)}m${d.man ? '（手で描いたドア）' : ''} `), ts, ss);
         if (d.man) { const del = el('button', 'mini', '削除'); del.type = 'button'; del.addEventListener('click', () => deleteDoorLine(b, R, d)); li.append(del); }
         ul2.append(li);

@@ -742,3 +742,10 @@ body.viewer .rm-box .mini { display: inline-block !important; }
 .rm-sched-t th.now { color: #191919; font-weight: 700; }
 .rm-sched-t td.act { border: 0; text-align: left; padding-left: 4px; white-space: nowrap; }
 .rm-sched-t td.act button { white-space: nowrap; writing-mode: horizontal-tb; padding: 1px 6px; font-size: 11px; line-height: 1.4; min-height: 0; height: 20px; width: auto; }
+
+/* ドアを描く：地図の番号の札と、一覧の「追加」 */
+.door-tag { padding: 1px 6px; font-size: 11.5px; font-weight: 700; line-height: 1.5; color: #1e7bd6; background: #fff; border: 1.5px solid #1e7bd6; border-radius: 10px; white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; }
+.door-tag.man { color: #0a7d3c; border-color: #0a8f4a; }
+.door-tag.new { padding: 2px 9px; font-size: 13px; color: #fff; background: #0a7d3c; border-color: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+.rm-list li.door-new { padding: 6px; background: #e6f5ec; border: 2px solid #0a8f4a; border-radius: 8px; }
+.door-badge { padding: 1px 7px; font-size: 11.5px; color: #fff; background: #0a7d3c; border-radius: 9px; }
