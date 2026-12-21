@@ -130,7 +130,7 @@ export function detectRooms(floors, opt = {}) {
       const [p, q] = [d.a, d.b], L = Math.hypot(q[0] - p[0], q[1] - p[1]), ux = (q[0] - p[0]) / L, uy = (q[1] - p[1]) / L;
       const along = (w) => { const l = Math.hypot(w[1][0] - w[0][0], w[1][1] - w[0][1]); return l > 0 && Math.abs(((w[1][0] - w[0][0]) * uy - (w[1][1] - w[0][1]) * ux) / l) < 0.05 && Math.abs((w[0][0] - p[0]) * uy - (w[0][1] - p[1]) * ux) < 0.1; };
       const cross = walls.filter((w) => !along(w));
-      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const v = j * W + i; if (lab[v] !== -2) continue; const x = X(i), y = Y(j); if (segDist(x, y, p, q) <= r0 + 0.1 && !cross.some((w) => segDist(x, y, w[0], w[1]) <= r0)) lab[v] = -1; }
+      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const v = j * W + i; if (lab[v] !== -2) continue; const x = X(i), y = Y(j), t = (x - p[0]) * ux + (y - p[1]) * uy; if (t < r0 || t > L - r0) continue; /* ドアの幅の内側だけ（となりのドア・壁の端はあけない） */ if (segDist(x, y, p, q) <= r0 + 0.1 && !cross.some((w) => segDist(x, y, w[0], w[1]) <= r0)) lab[v] = -1; }
     }
     // 4方向につながる範囲を1つの部屋にする
     const st = new Int32Array(N); const ids = [];

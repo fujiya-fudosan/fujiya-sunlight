@@ -307,13 +307,14 @@ body.viewer .undo-btn { display: none !important; }
 body.viewer .win-others { display: none !important; }
 
 /* 操作パネルの見出し（押すとその欄へ移動） */
-.panel-nav { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 10px; background: #fff; border-bottom: 1px solid var(--line); box-shadow: 0 2px 4px rgba(0,0,0,.05); }
+.panel-nav { position: sticky; top: 0; z-index: 5; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; background: #fff; border-bottom: 1px solid var(--line); box-shadow: 0 2px 4px rgba(0,0,0,.05); }
 .panel-nav button { min-height: 30px; padding: 3px 9px; font-size: 12.5px; border-radius: 15px; background: #f4f7f5; border-color: #cfdcd5; color: var(--green-dark); white-space: nowrap; }
 .panel-nav button:hover { background: #e3eee8; border-color: var(--green); }
 #panel section, #panel details { scroll-margin-top: calc(var(--nav-h, 90px) + 8px); }
 body.viewer .panel-nav { display: none !important; }
 @media (max-width: 899px) {
-  .panel-nav { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .nav-row { flex-wrap: nowrap !important; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .nav-tabs { display: flex !important; }
   #panel:not(.open) .panel-nav { display: none; }
 }
 .panel-nav button[aria-pressed=true] { background: var(--green); color: #fff; border-color: var(--green); }
@@ -779,3 +780,17 @@ body.viewer .rm-box .mini { display: inline-block !important; }
 .pe-del { color: #b3261e; border-color: #b3261e; }
 .pe-open { display: block; width: 100%; margin: 6px 0; padding: 9px 12px; font-size: 14px; font-weight: 700; color: #fff; background: #1e7bd6; border: 0; border-radius: 8px; cursor: pointer; }
 .door-over { display: inline-block; margin: 2px 4px; padding: 1px 8px; font-size: 12px; font-weight: 700; color: #9c2b1f; background: #fdeeea; border-radius: 9px; }
+
+/* 操作パネルのタブ */
+body:not(.viewer) .tab-off { display: none !important; }
+.nav-row { display: flex; flex-wrap: wrap; gap: 4px; }
+.nav-top #navAll { margin-left: auto; }
+.nav-tabs button { flex: 1 0 auto; }
+.nav-subs button { flex: none; }
+.nav-top { flex-wrap: nowrap; }
+.nav-top button { flex: none; }
+.panel-nav .nav-top .undo-btn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.panel-nav .nav-tabs button { min-height: 36px; padding: 4px 6px; font-size: 13px; font-weight: 700; border-radius: 8px; background: #fff; border: 1.5px solid #9dbdb0; }
+.panel-nav .nav-tabs button[aria-selected=true] { color: #fff; background: var(--green); border-color: var(--green); }
+.nav-subs { padding-top: 6px; border-top: 1px dashed #cfdcd5; }
+.nav-subs:empty { display: none; }
