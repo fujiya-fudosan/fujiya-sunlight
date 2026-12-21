@@ -728,3 +728,14 @@ body.viewer .rm-box .mini { display: inline-block !important; }
 .v-fold::after { content: '▲ 閉じる'; flex: none; font-size: 14px; font-weight: 700; color: #1e7bd6; background: #fff; border: 2px solid #1e7bd6; border-radius: 999px; padding: 6px 14px; line-height: 1.2; }
 .v-closed > .v-fold::after { content: '▼ 開く'; color: #fff; background: #1e7bd6; }
 #vWin.v-closed #winList, #vElev.v-closed > :not(h2), #vNbr.v-closed > :not(h2) { display: none !important; }
+/* 部屋ごとの室温：エアコンの稼働時間の表（1台1行・24マス） */
+.rm-sched { margin: 8px 0 4px; }
+.rm-sched-t { border-collapse: collapse; width: 100%; max-width: 720px; table-layout: fixed; font-size: 11px; }
+.rm-sched-t th, .rm-sched-t td { padding: 0; height: 22px; text-align: center; }
+.rm-sched-t th { font-weight: 400; color: #666; }
+.rm-sched-t th.nm { text-align: left; width: 7.5em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #191919; padding-right: 4px; }
+.rm-sched-t td { border: 1px solid #c9c9c9; }
+.rm-sched-t td.now { outline: 2px solid #191919; outline-offset: -2px; }
+.rm-sched-t th.now { color: #191919; font-weight: 700; }
+.rm-sched-t td.act { border: 0; width: 5.5em; text-align: left; padding-left: 4px; }
+@media (max-width: 520px) { .rm-sched-t th.nm { width: 5.5em; } .rm-sched-t td.act { width: 4.8em; } }
