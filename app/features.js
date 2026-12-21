@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=474';
-import { MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=474';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=474';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=474';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=475';
+import { MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=475';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=475';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=475';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -521,6 +521,12 @@ export function initFeatures(C) {
     const [x, y] = S.proj.toXY(a.auto.c[0], a.auto.c[1]);
     return exposedPieces(host).find((pc) => pc.lv === a.auto.lv && pointInRing(x, y, pc.xy)) || null;
   }
+  /** 建物のいちばん上の勾配屋根（面は建物の下端からの高さ） */
+  function topRoof(host) {
+    const rps = (host?.roofPieces || []).filter((r) => r.planes?.length);
+    if (!rps.length) return null;
+    return rps.slice().sort((p, q) => ((q.base ?? host.base) + q.h) - ((p.base ?? host.base) + p.h))[0];
+  }
   function lroofBuildings(host, a) {
     let xy, b0;
     if (a.auto) { const pc = pieceOf(host, a); if (!pc) return []; xy = pc.xy; b0 = pc.top; }
@@ -553,6 +559,17 @@ export function initFeatures(C) {
         out.push(mk(i, [p, q, [q[0] - nx * T, q[1] - ny * T], [p[0] - nx * T, p[1] - ny * T]], h));
       });
       return out;
+    }
+    if (a.follow) { // 母屋の屋根を延ばす：建物のいちばん上の屋根の面を、描いた範囲の上に続ける（下は軒の高さまで開けておく）
+      const tp = topRoof(host); if (!tp) return [];
+      const dz = host.base - b0, planes = tp.planes.map((pl) => ({ ...pl, a: pl.a + dz })), cap = tp.h + dz;
+      const zs = xy.map(([x, y]) => roofZ(planes, x, y, cap)), zLo = Math.min(...zs);
+      if (!(cap > 0.3) || !(zLo > 0.3)) return [];
+      const nb = mk(0, xy, cap), bU = b0 + Math.max(0, zLo - 0.2);
+      nb.parts = slopeLayers(xy, cap, planes, 0.15).map((l) => ({ xy: l.xy, base: bU, top: b0 + l.h, bbox: bbox(l.xy) }));
+      nb.roofPieces = [{ xy, h: cap, planes, base: bU }];
+      nb.openUnder = true; nb.lroof = { b0, eave: b0 + zLo, hi: b0 + Math.max(...zs), D: 0, follow: true };
+      return [nb];
     }
     // 下屋：水下の向き d へ下がる。いちばん奥（向きの反対側）が水上
     const k = (a.sun > 0 ? a.sun : 3) / 10, ofs = Number.isFinite(a.ofs) ? Math.max(0, a.ofs) : 0;
@@ -3315,7 +3332,7 @@ export function initFeatures(C) {
   // ---------- 下屋・パラペット（建物の低い部分の上に、範囲を描いて載せる） ----------
   const lrList = (b) => (S.attach?.[b.id] || []).filter((x) => x.kind === 'lroof');
   const DIR_OPTS = () => DIRS.map(([n, az]) => [String(az), n]);
-  function lrSync() { const sh = $('lrType').value === 'shed' || $('lrType').value === 'canopy'; for (const id of ['lrDir', 'lrPitch', 'lrOfs']) $(id).closest('label').hidden = !sh; $('lrH').closest('label').hidden = sh; }
+  function lrSync() { const sh = $('lrType').value === 'shed' || $('lrType').value === 'canopy'; if ($('lrType').value === 'follow') { for (const id of ['lrDir', 'lrPitch', 'lrOfs', 'lrH']) $(id).closest('label').hidden = true; return; } for (const id of ['lrDir', 'lrPitch', 'lrOfs']) $(id).closest('label').hidden = !sh; $('lrH').closest('label').hidden = sh; }
   $('lrType').addEventListener('change', lrSync);
   let lrPick = false, lrSel = null; // 地図で部分を選ぶ待ち・選んだ部分（"階:中心"）
   const pieceKey = (pc) => `${pc.lv}:${pc.c[0].toFixed(2)},${pc.c[1].toFixed(2)}`;
@@ -3349,6 +3366,7 @@ export function initFeatures(C) {
     };
     const info = (a) => {
       const nb = S.byId.get(`${b.id}#${a.id}#0`);
+      if (a.follow && nb?.lroof) { const L = nb.lroof; return `母屋の屋根を延ばす（下は開いたまま）・軒 ${(L.eave - g0).toFixed(2)}m・いちばん高い所 ${(L.hi - g0).toFixed(2)}m（地面から）`; }
       if (a.type !== 'parapet' && nb?.lroof) { const L = nb.lroof; return `${a.open ? '屋根だけ（下は開いたまま）・' : ''}軒 ${(L.eave - g0).toFixed(2)}m・水上 ${(L.hi - g0).toFixed(2)}m（地面から）・水上から軒まで ${L.D.toFixed(2)}m・勾配 ${sunTxt((a.sun || 3) / 10)}`; }
       return nb ? `屋上の高さ（地面から）${(nb.base - g0).toFixed(2)}m` : '';
     };
@@ -3425,6 +3443,7 @@ export function initFeatures(C) {
     const b = S.selected; if (!b || b.kind === 'attach') return;
     const sun = Number($('lrPitch').value), ofs = Number($('lrOfs').value), h = Number($('lrH').value);
     const ty = $('lrType').value;
+    if (ty === 'follow' && !topRoof(b)) { toast('この建物には、延ばせる勾配屋根がありません（屋根の形を先に設定してください）'); return; }
     if ((ty === 'shed' || ty === 'canopy') && !(sun >= 0.5 && sun <= 20)) { toast('勾配は0.5〜20寸で入力してください'); return; }
     if (ty === 'shed' && !(ofs >= 0 && ofs <= 3)) { toast('軒の高さは屋上から0〜3mで入力してください'); return; }
     if (ty === 'canopy' && !(ofs >= 1.8 && ofs <= 3)) { toast('屋根だけのときは、軒の高さを屋上（バルコニーの床）から1.8〜3mで入力してください（例：2.2）'); return; }
@@ -3438,13 +3457,14 @@ export function initFeatures(C) {
     const old = dm.aid ? list.find((x) => x.id === dm.aid) : null;
     if (old) old.ring = ring;
     else {
-      const ty = $('lrType').value, shed = ty === 'shed' || ty === 'canopy';
-      list.push(shed ? { id: uid('lr'), kind: 'lroof', type: 'shed', ring, dir: (Number($('lrDir').value) + 180) % 360, // 入力は水上の向き、保存は水下の向き
+      const ty = $('lrType').value, shed = ty === 'shed' || ty === 'canopy' || ty === 'follow';
+      if (ty === 'follow') list.push({ id: uid('lr'), kind: 'lroof', type: 'shed', ring, follow: 1, open: 1, sun: 3, ofs: 0, dir: 180, w: 0, d: 0, z: 0, zfix: 1 }); // follow：母屋の屋根の面を延ばす
+      else list.push(shed ? { id: uid('lr'), kind: 'lroof', type: 'shed', ring, dir: (Number($('lrDir').value) + 180) % 360, // 入力は水上の向き、保存は水下の向き
         sun: Number($('lrPitch').value), ofs: Number($('lrOfs').value), w: 0, d: 0, z: 0, zfix: 1, ...(ty === 'canopy' ? { open: 1 } : {}) } // open：屋根だけ（下は開いたまま）
         : { id: uid('lr'), kind: 'lroof', type: 'parapet', ring, h: Number($('lrH').value), w: 0, d: 0, z: 0, zfix: 1 });
     }
     saveAtt(); C.applyHeights(); C.refreshAll(); C.selectBuilding(b.id);
-    toast(old ? '範囲を描き直しました' : $('lrType').value === 'shed' ? '下屋を載せました' : $('lrType').value === 'canopy' ? '屋根を掛けました（下は開いたまま）' : 'パラペットを付けました');
+    toast(old ? '範囲を描き直しました' : $('lrType').value === 'shed' ? '下屋を載せました' : $('lrType').value === 'canopy' ? '屋根を掛けました（下は開いたまま）' : $('lrType').value === 'follow' ? '母屋の屋根を延ばしました（下は開いたまま）' : 'パラペットを付けました');
   }
   // ---------- 一部の高さを変える（ポーチ・下屋など） ----------
   /** 既存建物の今の「一部の高さ」（検討プラン中はそのプランの値） */
@@ -4098,7 +4118,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=474`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=475`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4111,7 +4131,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=474`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=475`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -5280,7 +5300,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=474`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=475`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
