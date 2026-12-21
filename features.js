@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=464';
-import { MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=464';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=464';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=464';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=465';
+import { MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=465';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=465';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=465';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -4094,7 +4094,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=464`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=465`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4107,7 +4107,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=464`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=465`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -5276,7 +5276,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=464`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=465`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -7551,7 +7551,9 @@ export function initFeatures(C) {
     for (const k of ['main', 'bed', 'kid']) if (!okOp(r.op[k])) r.op[k] = SCHED_DEF[k].map((x) => x.slice());
     return r;
   };
-  /** エアコンを置く部屋と能力。部屋ごと：居室（LDK・寝室・子供部屋）に1台ずつ（外せる）。家全体：LDKと、ほかの階の廊下・ホールなどに1台ずつ（2台まで） */
+  /** エアコンを置く部屋と能力。部屋ごと：居室（LDK・寝室・子供部屋）に1台ずつ（外せる）。家全体：LDKと、ほかの階の廊下・ホールなどに1台ずつ（階の数まで。2階建ては2台、3階建ては3台） */
+  /** 家全体のときに置けるエアコンの台数：階の数（2〜3台） */
+  const wholeMax = (R) => Math.max(2, Math.min(3, new Set(R.rooms.map((r) => r.k)).size));
   function acUnits(R, rc) {
     const sizeOf = (v, area) => AC_SIZES.find((s) => s[1] === v) || acFor(area);
     if (rc.mode === 'whole') {
@@ -7560,13 +7562,13 @@ export function initFeatures(C) {
         const byA = R.rooms.slice().sort((p, q) => q.area - p.area), main = R.rooms.find((r) => roomKind(r.name) === 'main') || byA[0];
         keys = main ? [main.key] : [];
         const ks = [...new Set(R.rooms.map((r) => r.k))].filter((k) => k !== main?.k);
-        if (ks.length) {
-          const kk = ks.sort((p, q) => R.rooms.filter((r) => r.k === q && roomKind(r.name) === 'bed').length - R.rooms.filter((r) => r.k === p && roomKind(r.name) === 'bed').length)[0];
+        // ほかの階に1台ずつ（寝室の多い階から。3階建てなら合わせて3台）：廊下・ホール・階段のいちばん広い部屋、なければいちばん広い部屋
+        for (const kk of ks.sort((p, q) => R.rooms.filter((r) => r.k === q && roomKind(r.name) === 'bed').length - R.rooms.filter((r) => r.k === p && roomKind(r.name) === 'bed').length)) {
           const on = R.rooms.filter((r) => r.k === kk), pick = on.filter((r) => ['hall', 'stair'].includes(roomKind(r.name))).sort((p, q) => q.area - p.area)[0] || on.sort((p, q) => q.area - p.area)[0];
           if (pick) keys.push(pick.key);
         }
       }
-      return keys.slice(0, 2).map((key) => { const r = R.rooms.find((q) => q.key === key), served = R.rooms.filter((q) => q.k === r.k).reduce((t, q) => t + q.area, 0); return { r, s: sizeOf(rc.wkw[key], served), kind: 'whole', served }; });
+      return keys.slice(0, wholeMax(R)).map((key) => { const r = R.rooms.find((q) => q.key === key), served = R.rooms.filter((q) => q.k === r.k).reduce((t, q) => t + q.area, 0); return { r, s: sizeOf(rc.wkw[key], served), kind: 'whole', served }; });
     }
     return R.rooms.filter((r) => rc.ac[r.key]?.on ?? isLiving(r.name)).map((r) => ({ r, s: sizeOf(rc.ac[r.key]?.kw, r.area), kind: r.name === '子供部屋' ? 'kid' : roomKind(r.name) === 'bed' ? 'bed' : 'main', served: r.area })).map((u) => ({ ...u, op: okOp(rc.ac[u.r.key]?.op) ? rc.ac[u.r.key].op : SCHED_DEF[u.kind].map((x) => x.slice()) })); // 運転する時間帯：部屋ごと（変えていなければ部屋の種類の初期値）
   }
@@ -7732,7 +7734,7 @@ export function initFeatures(C) {
       const set = el('div', 'rm-set'); body.append(set);
       const save2 = () => { saveLoadCfg(b, cfg); X.recalc(); showACs(b, R); };
       const r1 = el('div', 'row wrap'), msel = el('select'); msel.setAttribute('aria-label', 'エアコンの置き方');
-      for (const [v, t] of [['room', '部屋ごとに1台ずつ'], ['whole', '1〜2台で家全体']]) { const o = el('option', null, t); o.value = v; msel.append(o); } msel.value = rc.mode;
+      for (const [v, t] of [['room', '部屋ごとに1台ずつ'], ['whole', `1〜${wholeMax(R)}台で家全体`]]) { const o = el('option', null, t); o.value = v; msel.append(o); } msel.value = rc.mode;
       msel.addEventListener('change', () => { rc.mode = msel.value; save2(); if (S.selected?.id === b.id) renderRoomBox(b); });
       r1.append(el('b', null, 'エアコン '), msel); set.append(r1);
       const szSel = (cur, on) => { const s = el('select'); s.setAttribute('aria-label', 'エアコンの能力'); for (const z of AC_SIZES) { const o = el('option', null, `${z[0]}畳用（冷房${z[1]}・暖房${z[2]}kW）`); o.value = String(z[1]); s.append(o); } s.value = String(cur[1]); s.addEventListener('change', () => on(Number(s.value))); return s; };
@@ -7763,9 +7765,9 @@ export function initFeatures(C) {
         set.append(el('p', 'hint', '運転する時間帯は部屋ごとに変えられます（部屋ごとの室温の計算だけに使います。暖房・冷房とも。開始と終了が同じ枠は使いません）。初期値は、LDK 6〜9時・17〜23時、寝室 21〜24時、子供部屋 20〜24時です（寝室・子供部屋は朝はつけません）。'));
       } else {
         const keys = units.map((u) => u.r.key);
-        for (let j = 0; j < 2; j++) {
+        for (let j = 0; j < wholeMax(R); j++) {
           const li = el('li'), s = el('select'); s.setAttribute('aria-label', `${j + 1}台目を置く部屋`);
-          if (j === 1) { const o = el('option', null, '（置かない）'); o.value = ''; s.append(o); }
+          if (j >= 1) { const o = el('option', null, '（置かない）'); o.value = ''; s.append(o); }
           for (const r of rooms.filter((q) => !['store', 'wet'].includes(roomKind(q.name)))) { const o = el('option', null, `${R.floors.length > 1 ? `${r.k + 1}階 ` : ''}${r.label}`); o.value = r.key; s.append(o); }
           s.value = keys[j] || '';
           s.addEventListener('change', () => { const nk = keys.slice(); if (s.value) nk[j] = s.value; else nk.splice(j, 1); rc.whole = [...new Set(nk.filter(Boolean))]; save2(); });
@@ -7779,7 +7781,7 @@ export function initFeatures(C) {
     }
     box.append(el('p', 'hint', `${rc.mode === 'whole' ? `エアコンは${units.map((u) => u.r.label).join('・')}に置き、建物全体の間歇運転の時間帯（${opLabel(cfg)}）だけ運転します。` : `エアコンは${units.length ? units.map((u) => u.r.label).join('・') : '（なし）'}に置き、${units.map((u) => `${u.r.label}は${opTxt(u.op)}`).join('、')}だけ運転します。上の冷暖房負荷の「間歇運転」と電気代も、この部屋ごとの運転で計算しています（24時間運転は家全体を冷暖房した場合の計算です）。`}「エアコンなし」は、1年中エアコンを使わず窓も閉めたままの室温（自然室温）です。部屋ごとの室温は目安なので、部屋どうしの比べやすさとして見てください。`));
     const det = el('details', 'heat-note'); det.append(el('summary', null, '計算のしかた'));
-    det.append(el('p', 'hint', `外周と間仕切りで囲まれた範囲を部屋にし、建物全体の冷暖房負荷と同じ考え方（熱容量で室温を持ち越す）で、部屋ごとに10分きざみで計算しています。外壁・天井（屋根）・床・熱橋の熱損失は、建物全体の値を各部屋の外壁の長さ×階の高さ・上に階がない面積・1階の床面積の割合で分け、窓・玄関ドアは付いている部屋に入れます。窓の日射は付いている部屋に、外壁・屋根の日射は分けた熱損失の割合で入れます。熱容量・換気・すき間風は床面積（気積）の割合で分けます。人は朝（6〜9時）と夕方〜夜（17〜23時）はLDK、昼（9〜17時）は半分の人がLDK、夜（23〜6時）は寝室にいるものとし、家電の熱は6割をLDK、4割を床面積の割合で分けます。部屋どうしは、間仕切り壁（U値${U_PART}）・閉めたドア（U値${U_DOOR}）・上下の階の間の床（U値${U_FLOOR}）を伝わる熱と、開いたドア（温度差で空気が上下に入れ替わる流れ。開けている開き戸・引き戸は、半開きや家具などでさえぎられる分を見込んで全開の出入口の半分、開口〈建具なし〉は全開の値）・階段・吹き抜けを通る空気の行き来でつながっています。ドアは、トイレ・収納はいつも閉め、浴室・洗面室はいつも開け（LDK・寝室でエアコンを使っていても開けたまま）、寝室・子供部屋・LDKのほかのドアはエアコンを使う時間は閉め、それ以外の時間とホール・廊下は開けるのが初期値です（1〜2台で家全体のときは、トイレ・収納以外は開けたまま）。エアコンは国の省エネ基準のルームエアコン（居室間歇運転）の考え方に合わせ、主たる居室（LDK）・その他の居室（寝室・子供部屋）に置き、浴室・トイレ・廊下などの非居室は冷暖房しません。暖房は${season.tH}℃、冷房は${season.tC}℃に保ち、能力（暖房能力、冷房は能力の8割を顕熱の分とする）を上限にします。冬の朝6時は、エアコンをつける前の室温です。代表日は、1月・8月のうち1日の平均気温がその月の平均にいちばん近い日（${doyYmd(dW).slice(5).replace('-', '/')}・${doyYmd(dS).slice(5).replace('-', '/')}）です。家具・家電の置き場所、部屋の上下の温度差、窓を開けての換気（冷暖房しない月を除く）は入れていません。`));
+    det.append(el('p', 'hint', `外周と間仕切りで囲まれた範囲を部屋にし、建物全体の冷暖房負荷と同じ考え方（熱容量で室温を持ち越す）で、部屋ごとに10分きざみで計算しています。外壁・天井（屋根）・床・熱橋の熱損失は、建物全体の値を各部屋の外壁の長さ×階の高さ・上に階がない面積・1階の床面積の割合で分け、窓・玄関ドアは付いている部屋に入れます。窓の日射は付いている部屋に、外壁・屋根の日射は分けた熱損失の割合で入れます。熱容量・換気・すき間風は床面積（気積）の割合で分けます。人は朝（6〜9時）と夕方〜夜（17〜23時）はLDK、昼（9〜17時）は半分の人がLDK、夜（23〜6時）は寝室にいるものとし、家電の熱は6割をLDK、4割を床面積の割合で分けます。部屋どうしは、間仕切り壁（U値${U_PART}）・閉めたドア（U値${U_DOOR}）・上下の階の間の床（U値${U_FLOOR}）を伝わる熱と、開いたドア（温度差で空気が上下に入れ替わる流れ。開けている開き戸・引き戸は、半開きや家具などでさえぎられる分を見込んで全開の出入口の半分、開口〈建具なし〉は全開の値）・階段・吹き抜けを通る空気の行き来でつながっています。ドアは、トイレ・収納はいつも閉め、浴室・洗面室はいつも開け（LDK・寝室でエアコンを使っていても開けたまま）、寝室・子供部屋・LDKのほかのドアはエアコンを使う時間は閉め、それ以外の時間とホール・廊下は開けるのが初期値です（家全体（1〜${wholeMax(R)}台）のときは、トイレ・収納以外は開けたまま）。エアコンは国の省エネ基準のルームエアコン（居室間歇運転）の考え方に合わせ、主たる居室（LDK）・その他の居室（寝室・子供部屋）に置き、浴室・トイレ・廊下などの非居室は冷暖房しません。暖房は${season.tH}℃、冷房は${season.tC}℃に保ち、能力（暖房能力、冷房は能力の8割を顕熱の分とする）を上限にします。冬の朝6時は、エアコンをつける前の室温です。代表日は、1月・8月のうち1日の平均気温がその月の平均にいちばん近い日（${doyYmd(dW).slice(5).replace('-', '/')}・${doyYmd(dS).slice(5).replace('-', '/')}）です。家具・家電の置き場所、部屋の上下の温度差、窓を開けての換気（冷暖房しない月を除く）は入れていません。`));
     box.append(det);
     showACs(b, R);
     // 冷暖房の量：部屋ごとのエアコンの熱（間歇運転）を月ごと・1時間ごとに集計（電気代もこの運転で出す）
