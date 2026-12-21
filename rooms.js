@@ -203,10 +203,10 @@ export function detectRooms(floors, opt = {}) {
   // 同じ名前（子供部屋が2つなど）は区別できるように番号を付けたキーにする
   const cnt = {};
   for (const r of rooms) { const n = r.name || '未設定'; cnt[n] = (cnt[n] || 0) + 1; r.key = `${r.k}:${n}:${cnt[n]}`; r.label = r.name ? (rooms.filter((q) => q.name === r.name && q.k === r.k).length > 1 ? `${r.name}（${rooms.filter((q) => q.name === r.name && q.k === r.k && q.id <= r.id).length}）` : r.name) : `部屋${r.id + 1}`; }
-  // 階段：下の階の階段と上の階の部屋の重なりを開いている面積にする（上限3.3㎡）
+  // 階段：下の階か上の階の階段と、その上・下の部屋の重なりを開いている面積にする（上限3.3㎡）
   for (const L of links.values()) if (L.vert) {
     const lo = rooms[L.lo], hi = rooms[L.hi];
-    if (lo.name === '階段') L.openA = Math.max(L.openA, Math.min(3.3, L.vA));
+    if (lo.name === '階段' || hi.name === '階段') L.openA = Math.max(L.openA, Math.min(3.3, L.vA)); // 下の階・上の階のどちらかが階段（2階のLDKの中の階段から3階の階段へ上がる場合も）
   }
   for (const r of rooms) delete r.cells;
   return { rooms, doors, allDoors, links: [...links.values()], floors: FL.map((F) => ({ k: F.k, xy: F.xy, h: F.h, z0: F.z0, z1: F.z1, lab: F.lab })), grid: { W, H, xa, ya, c } };
