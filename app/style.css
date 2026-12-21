@@ -813,3 +813,21 @@ body.viewer .ins-box { display: none !important; }
 #panel .season-t input { flex: none; width: 58px; min-width: 58px; padding: 6px 4px 6px 8px; font-size: 15px; }
 
 .pe-spot-h { display: block; margin-top: 8px; padding-top: 8px; border-top: 1px dashed #b9cfe6; }
+
+.ac-msg { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0; padding: 7px 10px; border: 1px solid #b9cfe6; border-radius: 8px; background: #f3f8fd; font-size: 13px; line-height: 1.6; }
+.ac-msg[hidden] { display: none; }
+.ac-msg.on { border-color: #8e24aa; background: #faf1fc; }
+.ac-msg.on b { color: #6a1b80; }
+#vWin > #loadWrap { margin-bottom: 14px; }
+.rm-vac { margin-top: 8px; }
+.rm-vac-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 6px 0; font-size: 13px; }
+.rm-vac-row b { min-width: 7.5em; }
+.rm-vac-row .mini { min-height: 40px; }
+.rm-vac { border-top: 1px dashed #e3c9a8; padding-top: 8px; }
+.rm-vac-h { display: block; font-size: 14px; }
+.rm-vac-t { display: inline-flex; align-items: center; gap: 3px; }
+.rm-vac-row select { width: auto; min-height: 40px; padding: 4px 6px; font-size: 16px; }
+.rm-vac-row > b { flex: 1 0 100%; }
+.rm-vac-row label.inline { margin: 0; }
+.rm-vac-row + .rm-vac-row { border-top: 1px solid #f0e2cf; padding-top: 6px; }
+.rm-ctl input[type=date] { min-width: 150px; }

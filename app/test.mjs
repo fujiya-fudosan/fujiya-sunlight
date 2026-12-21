@@ -683,6 +683,11 @@ function convexHullRef(pts) {
     check('手で描いたドア：自動で読んだ切れ目と重なれば1つにまとめる', C2.allDoors.length === 1 && C2.allDoors[0].man, `ドア${C2.allDoors.length}`);
   }
   check('部屋名の読み取り', RM.nameFromLabel('LDK16.5帖') === 'LDK' && RM.nameFromLabel('WIC') === 'WIC' && RM.nameFromLabel('WC') === 'トイレ' && RM.nameFromLabel('洋室') === '洋室');
+  { // 左上だけ出っ張ったLDK：西の壁のエアコンは、その高さの実際の壁に付く（囲む長方形の端＝建物の外に置かない）
+    const L = { outline: [[1, 0], [8, 0], [8, 5], [0, 5], [0, 4], [1, 4]] }, p = RM.acSpot(L, 'w', 2), q = RM.acSpot(L, 'w', 4.5), s = RM.acSpot(L, 'w', 4.5, 1), n = RM.acSpot(L, 'n', 0.1);
+    check('凹凸のある部屋のエアコンは実際の壁に付く', p.c === 1 && p.v === 2 && q.c === 0 && q.v === 4.5 && s.c === 1 && s.v === 3.55 && n.c === 5 && n.v === 0.45, JSON.stringify([p, q, s, n]));
+    check('部屋の壁の向き', RM.roomEdges(L).map((e) => e.w + e.c).sort().join() === 'e8,n5,s0,s4,w0,w1');
+  }
   check('エアコンの能力の目安：12㎡（約7.4畳）→8畳用2.5kW', RM.acFor(12)[1] === 2.5);
   // 2部屋（閉めたドアでつながる）。外気温0℃、Aだけエアコン（暖房20℃、0〜24時）
   const temp = new Float32Array(8760).fill(0);

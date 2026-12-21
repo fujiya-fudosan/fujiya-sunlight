@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=497';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=497';
-import { initFeatures, noteSaved } from './features.js?v=497';
-import { createView3D, RADIUS_3D } from './view3d.js?v=497';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=501';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=501';
+import { initFeatures, noteSaved } from './features.js?v=501';
+import { createView3D, RADIUS_3D } from './view3d.js?v=501';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -1229,7 +1229,7 @@ function renderViewer() {
   const vw = $('vWin');
   vw.hidden = !list?.length;
   if (list?.length && $('winList').parentElement !== vw) vw.append($('winList'));
-  if (list?.length && $('loadWrap').parentElement !== vw) vw.append($('loadWrap')); // 冷暖房負荷の欄も、お客様用の画面では窓の一覧の下に
+  if (list?.length && $('loadWrap').parentElement !== vw) vw.prepend($('loadWrap')); // 冷暖房の電気代の目安は、お客様用の画面では「窓ごとの日当たり」の上に
   const ve = $('vElev');
   ve.hidden = !host;
   if (host && $('elevBox').parentElement !== ve) ve.append($('elevBox'));
@@ -1246,10 +1246,11 @@ $('vPlay').addEventListener('click', () => { if (anim.on) pauseAnim(); else { pl
 $('vMorning').addEventListener('click', () => { if (anim.on) pauseAnim(); S.minutes = Math.ceil(S.times?.sunrise ?? 360); playAnim(); viewLogSend('再生', '朝から夕方まで再生'); });
 $('vBack').addEventListener('click', () => { if (anim.on) pauseAnim(); $('animBack').click(); });
 $('vFwd').addEventListener('click', () => { if (anim.on) pauseAnim(); $('animFwd').click(); });
-// お客様用の画面：見出しを押すと、窓の一覧・面ごと階ごと・周辺からの見え方をまとめて閉じる（窓の一覧の下の冷暖房・部屋ごとの室温の欄は閉じない）
+// お客様用の画面：見出しを押すと、窓の一覧・面ごと階ごと・周辺からの見え方をまとめて閉じる（窓の一覧の上の冷暖房の電気代・部屋ごとの室温の欄は閉じない）。窓の一覧は、はじめは閉じておく
 for (const id of ['vWin', 'vElev', 'vNbr']) {
   const box = $(id), h = box?.querySelector('h2'); if (!h) continue;
-  h.classList.add('v-fold'); h.tabIndex = 0; h.setAttribute('role', 'button'); h.setAttribute('aria-expanded', 'true');
+  h.classList.add('v-fold'); h.tabIndex = 0; h.setAttribute('role', 'button'); if (id === 'vWin') box.classList.add('v-closed');
+  h.setAttribute('aria-expanded', String(id !== 'vWin'));
   const tog = () => { const closed = box.classList.toggle('v-closed'); h.setAttribute('aria-expanded', String(!closed)); };
   h.addEventListener('click', tog);
   h.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tog(); } });
