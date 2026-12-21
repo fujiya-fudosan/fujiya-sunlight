@@ -121,6 +121,14 @@ export function detectRooms(floors, opt = {}) {
       const j0 = Math.max(0, Math.floor((Math.min(p[1], q[1]) - r0 - ya) / c)), j1 = Math.min(H - 1, Math.ceil((Math.max(p[1], q[1]) + r0 - ya) / c));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (inside[j * W + i] && segDist(X(i), Y(j), p, q) <= r0) lab[j * W + i] = -2;
     }
+    // 手で描いた「仕切らない」のドア：切れ目のない壁の途中に描いた所も壁をあけて、両側を1つの部屋にする（交わるほかの壁はあけない）
+    for (const d of fdoors) {
+      if (!d.man || d.t !== 'none') continue;
+      const [p, q] = [d.a, d.b], L = Math.hypot(q[0] - p[0], q[1] - p[1]), ux = (q[0] - p[0]) / L, uy = (q[1] - p[1]) / L;
+      const along = (w) => { const l = Math.hypot(w[1][0] - w[0][0], w[1][1] - w[0][1]); return l > 0 && Math.abs(((w[1][0] - w[0][0]) * uy - (w[1][1] - w[0][1]) * ux) / l) < 0.05 && Math.abs((w[0][0] - p[0]) * uy - (w[0][1] - p[1]) * ux) < 0.1; };
+      const cross = walls.filter((w) => !along(w));
+      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const v = j * W + i; if (lab[v] !== -2) continue; const x = X(i), y = Y(j); if (segDist(x, y, p, q) <= r0 + 0.1 && !cross.some((w) => segDist(x, y, w[0], w[1]) <= r0)) lab[v] = -1; }
+    }
     // 4方向につながる範囲を1つの部屋にする
     const st = new Int32Array(N); const ids = [];
     for (let s = 0; s < N; s++) {
@@ -193,6 +201,7 @@ export function detectRooms(floors, opt = {}) {
   for (const nm of opt.names || []) {
     const F = byK.get(nm.k); if (!F) continue;
     let r = -1; for (const d of [0, 0.2, 0.4]) { for (const [dx, dy] of [[0, 0], [d, 0], [-d, 0], [0, d], [0, -d]]) { const v = cellOf(nm.x + dx, nm.y + dy); if (v >= 0 && F.lab[v] >= 0) { r = F.lab[v]; break; } } if (r >= 0) break; }
+    if (r >= 0 && nm.name === '階段') { rooms[r].stair = true; (rooms[r].stairAt ||= []).push([nm.x, nm.y]); } // ホールなどと1つの部屋になっても、階段のある所を覚えておく
     if (r >= 0 && !rooms[r].named) { rooms[r].name = nm.name || null; rooms[r].named = true; rooms[r].fromLabel = !!nm.label; }
   }
   const usedN = new Set(rooms.map((r) => r.name).filter(Boolean));
@@ -206,7 +215,9 @@ export function detectRooms(floors, opt = {}) {
   // 階段：下の階か上の階の階段と、その上・下の部屋の重なりを開いている面積にする（上限3.3㎡）
   for (const L of links.values()) if (L.vert) {
     const lo = rooms[L.lo], hi = rooms[L.hi];
-    if (lo.name === '階段' || hi.name === '階段') L.openA = Math.max(L.openA, Math.min(3.3, L.vA)); // 下の階・上の階のどちらかが階段（2階のLDKの中の階段から3階の階段へ上がる場合も）
+    // 階段がホールやLDKと1つの部屋になっているとき：階段のある所の真上・真下の部屋とだけつながる
+    const at = (r, o) => r.name !== '階段' && (r.stairAt || []).some(([x, y]) => { const v = cellOf(x, y); return v >= 0 && byK.get(o.k)?.lab[v] === o.id; });
+    if (lo.name === '階段' || hi.name === '階段' || at(lo, hi) || at(hi, lo)) L.openA = Math.max(L.openA, Math.min(3.3, L.vA)); // 下の階・上の階のどちらかが階段（2階のLDKの中の階段から3階の階段へ上がる場合も）
   }
   for (const r of rooms) delete r.cells;
   return { rooms, doors, allDoors, links: [...links.values()], floors: FL.map((F) => ({ k: F.k, xy: F.xy, h: F.h, z0: F.z0, z1: F.z1, lab: F.lab })), grid: { W, H, xa, ya, c } };
