@@ -353,8 +353,8 @@ export const AC_SIZES = [[6, 2.2, 2.5], [8, 2.5, 2.8], [10, 2.8, 3.6], [12, 3.6,
 export const TATAMI = 1.62; // 1畳の面積（㎡）
 export const acFor = (area) => AC_SIZES.find((s) => s[0] * TATAMI >= area - 1e-9) || AC_SIZES[AC_SIZES.length - 1];
 
-// 運転する時間帯の初期値：LDK 6〜9時・17〜23時、寝室・子供部屋 6〜9時・17〜24時
-export const SCHED_DEF = { main: [[6, 9], [17, 23]], bed: [[6, 9], [17, 24]], kid: [[6, 9], [17, 24]] };
+// 運転する時間帯の初期値：どの部屋も同じ 6〜8時・17〜24時（プランどうしを同じ条件で比べるため）
+export const SCHED_DEF = { main: [[6, 8], [17, 24]], bed: [[6, 8], [17, 24]], kid: [[6, 8], [17, 24]] };
 export const opOn = (slots, j) => (slots || []).some(([a, z]) => (a < z ? j >= a && j < z : a > z ? j >= a || j < z : false));
 
 /** ドアをその時間に閉めているか。st：'open'・'closed'・'auto'（部屋の種類で決める） */
