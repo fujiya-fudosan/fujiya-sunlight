@@ -56,6 +56,8 @@ function rayHit(o, d, p, q) {
 }
 
 export const DOOR_MIN = 0.5, DOOR_MAX = 1.3; // 間仕切りの切れ目のうち、ドアの候補にする幅（m）。これより狭い切れ目は壁でふさぐ
+/** 手で描いたドアが同じもの（真ん中が15cm以内・幅の差が30cm以内）か */
+export const sameDoor = (m1, w1, m2, w2) => Math.hypot(m1[0] - m2[0], m1[1] - m2[1]) < 0.15 && Math.abs(w1 - w2) < 0.3;
 export const MDOOR_MIN = 0.3, MDOOR_MAX = 3.0; // 手で描くドアの幅（m）
 /**
  * 間仕切りの端から、線の向きに延ばして次の壁（外周・ほかの間仕切り）まで：切れ目の線を返す
@@ -110,6 +112,7 @@ export function detectRooms(floors, opt = {}) {
     for (const [a, b] of f.mdoors || []) {
       const w = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!(w >= MDOOR_MIN && w <= MDOOR_MAX)) continue;
       const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      if (fdoors.some((q) => q.man && sameDoor(q.m, q.w, m, w))) continue; // 同じ場所に二重に描いたドアは1つにまとめる
       for (let i = fdoors.length - 1; i >= 0; i--) if (!fdoors[i].man && Math.hypot(fdoors[i].m[0] - m[0], fdoors[i].m[1] - m[1]) < 0.4) fdoors.splice(i, 1);
       const ov = (opt.doors || []).find((d) => d.k === f.k && Math.hypot(d.x - m[0], d.y - m[1]) < 0.4);
       fdoors.push({ k: f.k, a, b, m, w, t: ov?.t || 'swing', st: ov?.st || 'auto', man: true });
@@ -163,6 +166,11 @@ export function detectRooms(floors, opt = {}) {
       d.n = (allDoors.filter((q) => q.k === f.k).length) + 1; allDoors.push(d);
       if (d.t === 'none' || d.r1 < 0 || d.r2 < 0 || d.r1 === d.r2) continue;
       d.id = doors.length; doors.push(d);
+    }
+    // 同じ壁の上で一部だけ重なっているドア（一覧で知らせる）
+    for (const d of fdoors) {
+      const ux = (d.b[0] - d.a[0]) / d.w, uy = (d.b[1] - d.a[1]) / d.w;
+      d.over = fdoors.filter((q) => { if (q === d) return false; const off = (p) => Math.abs((p[0] - d.a[0]) * uy - (p[1] - d.a[1]) * ux), t = (p) => (p[0] - d.a[0]) * ux + (p[1] - d.a[1]) * uy; return off(q.a) < 0.1 && off(q.b) < 0.1 && Math.min(d.w, Math.max(t(q.a), t(q.b))) - Math.max(0, Math.min(t(q.a), t(q.b))) > 0.1; }).map((q) => q.n);
     }
     FL.push({ k: f.k, lab, inside, holes: f.holes || [], h: f.h, xy: f.xy, z0: f.z0, z1: f.z1 });
   }
