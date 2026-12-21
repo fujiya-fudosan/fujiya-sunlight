@@ -303,6 +303,7 @@ export const U_PART = 2.2, U_DOOR = 2.5, U_FLOOR = 1.4, DOOR_H = 2.0; // 間仕�
  * 部屋ごとの室温を1年分（1時間ごと）計算する。
  * M：{
  *   n（部屋の数）, UA[]（外気への熱の逃げ W/K）, C[]（熱容量 J/K）, vf[]（換気を分ける割合）, ventH(i, Tmean)（家全体の換気・すき間風 W/K）,
+ *   または分けるとき：ventM（機械換気の外気 W/K）・vfM[]（給気の部屋の割合）, ventT（排気の部屋へ流れる空気 W/K）・vfX[]（排気の部屋の割合）, leakH(i, Tmean)（すき間風 W/K）・vfL[]（すき間風の割合）,
  *   gain(i, r)（日射・人・家電など W）, links: [{ a, b, G（壁・床を伝わる W/K）, door?, hole? }],
  *   temp（外気温 8760）, ac: [{ r, capH, capC（W）, slots(i)→運転中か }], mode: 'op'（間歇）| 'free'（エアコンなし）,
  *   season(i)→{ heat: bool, cool: bool }, tH, tC, tUp
@@ -325,14 +326,21 @@ export function simulateRooms(M) {
       qSum.fill(0);
       for (let s = 0; s < steps; s++) {
         let Tm = 0, aw = 0; for (let r = 0; r < n; r++) { Tm += T[r] * M.vf[r]; aw += M.vf[r]; } Tm /= aw || 1;
-        const Hv = M.ventH(i, Tm);
+        const split = !!M.leakH; // 換気を「居室への給気」「排気の部屋へ流れる空気」「すき間風」に分けるか
+        const Hv = split ? 0 : M.ventH(i, Tm), HL = split ? M.leakH(i, Tm) : 0;
+        let Tsup = Tm; if (split) { let ts = 0, ws = 0; for (let r = 0; r < n; r++) if (M.vfM[r] > 0) { ts += T[r] * M.vfM[r]; ws += M.vfM[r]; } if (ws > 0) Tsup = ts / ws; }
         M.links.forEach((L, k) => {
           let g = L.G;
           if (L.door) { const d = doors[L.door.id], dT = T[L.a] - T[L.b], tm = (T[L.a] + T[L.b]) / 2; g += doorClosed(d, M.rooms, acOn, M.whole) ? U_DOOR * L.door.w * DOOR_H + RHO_CP * 0.01 * L.door.w * 0.2 : doorAir(L.door.w, DOOR_H, dT, tm) * (d.t === 'open' ? 1 : DOOR_OPEN_K); }
           if (L.hole) { const dT = T[L.lo] - T[L.hi], tm = (T[L.lo] + T[L.hi]) / 2; g += holeAir(L.hole, dT, tm); }
           Gs[k] = g;
         });
-        for (let r = 0; r < n; r++) { const hv = Hv * M.vf[r]; A[r] = M.C[r] / dt + M.UA[r] + hv; B[r] = (M.C[r] / dt) * T[r] + (M.UA[r] + hv) * to + gains[r]; }
+        for (let r = 0; r < n; r++) {
+          if (split) { // 外気：給気（居室）とすき間風。排気の部屋には居室を通った空気（居室の平均温度）が入る
+            const ho = M.ventM * M.vfM[r] + HL * M.vfL[r], hx = M.ventT * M.vfX[r];
+            A[r] = M.C[r] / dt + M.UA[r] + ho + hx; B[r] = (M.C[r] / dt) * T[r] + (M.UA[r] + ho) * to + hx * Tsup + gains[r];
+          } else { const hv = Hv * M.vf[r]; A[r] = M.C[r] / dt + M.UA[r] + hv; B[r] = (M.C[r] / dt) * T[r] + (M.UA[r] + hv) * to + gains[r]; }
+        }
         M.links.forEach((L, k) => { const g = Gs[k]; A[L.a] += g; A[L.b] += g; B[L.a] += g * T[L.b]; B[L.b] += g * T[L.a]; });
         for (let r = 0; r < n; r++) {
           let t = B[r] / A[r], q = 0;
