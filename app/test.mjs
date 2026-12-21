@@ -695,6 +695,12 @@ function convexHullRef(pts) {
     check('ずれたドアを壁に合わせ直す', r.off.length === 2 && e < 0.02, `${e.toFixed(4)}m`);
     check('壁の上のドアはずれと見なさない', RM.fitDoors(W, D0) === null);
   }
+  { // 階段の範囲：ホールと「仕切らない」でつながっていても、階段の所だけ
+    const f = { k: 0, xy: [[0, 0], [6, 0], [6, 5], [0, 5]], parts: [[[2, 0], [2, 5]]], mdoors: [[[2, 2], [6, 2]]], h: 2.7 }, a = (r) => Math.abs(r.reduce((t, p, i) => { const q = r[(i + 1) % r.length]; return t + p[0] * q[1] - q[0] * p[1]; }, 0) / 2);
+    const s = RM.stairRings({ ...f, mdoors: [[[2, 2], [4, 2]], [[4, 2], [6, 2]]] }, [{ k: 0, x: 4, y: 1, name: '階段' }, { k: 0, x: 4, y: 4, name: 'ホール' }]);
+    check('階段の範囲は階段の所だけ（ホールは入らない）', s.length === 1 && Math.abs(a(s[0]) - 8) < 0.9 && s[0].every(([x, y]) => x > 1.9 && y < 2.1), s.map((r) => a(r).toFixed(1)).join());
+    check('区切られていない広い所は階段の範囲にしない', RM.stairRings({ ...f, parts: [], mdoors: [] }, [{ k: 0, x: 4, y: 1, name: '階段' }]).length === 0);
+  }
   check('エアコンの能力の目安：12㎡（約7.4畳）→8畳用2.5kW', RM.acFor(12)[1] === 2.5);
   // 2部屋（閉めたドアでつながる）。外気温0℃、Aだけエアコン（暖房20℃、0〜24時）
   const temp = new Float32Array(8760).fill(0);
