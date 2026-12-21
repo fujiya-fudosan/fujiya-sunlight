@@ -290,6 +290,7 @@ export function doorAutoText(d, rooms, whole = false) {
   return '開ける';
 }
 
+export const DOOR_OPEN_K = 0.5; // 開けている開き戸・引き戸：半開きや家具・洗面台などで流れがさえぎられる分を見込んで、全開の出入口の式の半分にする（開口〈建具なし〉は全開の式のまま）
 const G = 9.8, RHO_CP = 1200; // 重力加速度、空気の容積比熱 J/(㎥K)
 /** 開いた出入口を通る空気の入れ替わり（温度差による両方向の流れ）W/K。w：幅 m、h：高さ m */
 const doorAir = (w, h, dT, Tm) => RHO_CP * ((0.6 / 3) * w * Math.sqrt((G * h ** 3 * Math.abs(dT)) / (Tm + 273.15)) + 0.01 * w);
@@ -327,7 +328,7 @@ export function simulateRooms(M) {
         const Hv = M.ventH(i, Tm);
         M.links.forEach((L, k) => {
           let g = L.G;
-          if (L.door) { const d = doors[L.door.id], dT = T[L.a] - T[L.b], tm = (T[L.a] + T[L.b]) / 2; g += doorClosed(d, M.rooms, acOn, M.whole) ? U_DOOR * L.door.w * DOOR_H + RHO_CP * 0.01 * L.door.w * 0.2 : doorAir(L.door.w, DOOR_H, dT, tm); }
+          if (L.door) { const d = doors[L.door.id], dT = T[L.a] - T[L.b], tm = (T[L.a] + T[L.b]) / 2; g += doorClosed(d, M.rooms, acOn, M.whole) ? U_DOOR * L.door.w * DOOR_H + RHO_CP * 0.01 * L.door.w * 0.2 : doorAir(L.door.w, DOOR_H, dT, tm) * (d.t === 'open' ? 1 : DOOR_OPEN_K); }
           if (L.hole) { const dT = T[L.lo] - T[L.hi], tm = (T[L.lo] + T[L.hi]) / 2; g += holeAir(L.hole, dT, tm); }
           Gs[k] = g;
         });
