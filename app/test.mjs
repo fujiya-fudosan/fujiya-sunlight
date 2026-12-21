@@ -669,6 +669,12 @@ function convexHullRef(pts) {
   const temp = new Float32Array(8760).fill(0);
   const M = { n: 2, rooms: [{ id: 0, name: 'LDK' }, { id: 1, name: '寝室1' }], doors: [{ id: 0, r1: 0, r2: 1, t: 'swing', st: 'closed' }], UA: [30, 30], C: [2e6, 2e6], vf: [0.5, 0.5], ventH: () => 10, gain: () => 0, links: [{ a: 0, b: 1, G: 20, door: { id: 0, w: 0.8 } }], temp, season: () => ({ heat: true, cool: false }), tH: 20, tC: 27, tUp: 25, ac: [{ r: 0, capH: 5000, capC: 4000, slots: () => true }] };
   const op = RM.simulateRooms({ ...M, mode: 'op' }), fr = RM.simulateRooms({ ...M, mode: 'free' });
+  { // 換気の分け方：給気は居室、居室を通った空気は排気の部屋へ。排気の部屋（B）は外気でなく居室の空気が入るので、容積で分けたときより暖かい
+    const base = { ...M, links: [], gain: (i, r) => (r === 0 ? 1500 : 0), mode: 'free', season: () => ({ heat: false, cool: false }) };
+    const old = RM.simulateRooms({ ...base, ventH: () => 40 });
+    const sp = RM.simulateRooms({ ...base, ventH: () => 40, ventM: 40, ventT: 40, vfM: [1, 0], vfX: [0, 1], vfL: [0.5, 0.5], leakH: () => 0 });
+    check('換気の分け方：排気の部屋は居室を通った空気が入る', sp.T[1][5000] > old.T[1][5000] + 1 && sp.T[0][5000] < old.T[0][5000], `排気の部屋 ${old.T[1][5000].toFixed(1)}→${sp.T[1][5000].toFixed(1)}℃・居室 ${old.T[0][5000].toFixed(1)}→${sp.T[0][5000].toFixed(1)}℃`);
+  }
   const tA = op.T[0][5000], tB = op.T[1][5000];
   check('エアコンのある部屋は設定温度', Math.abs(tA - 20) < 0.05, `${tA.toFixed(2)}℃`);
   check('エアコンのない部屋は、外気と暖かい部屋の間', tB > 0 && tB < 20 && Math.abs(tB - (20 * 30.4) / (30 + 5 + 30.4)) < 1.5, `${tB.toFixed(2)}℃`);
