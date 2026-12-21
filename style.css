@@ -775,7 +775,6 @@ body.viewer .rm-box .mini { display: inline-block !important; }
 .pe-ra { font-size: 12px; fill: #555; }
 .pe-cv text.pe-dn { font-size: 13px; font-weight: 700; pointer-events: auto; }
 .pe-len { font-size: 14px; font-weight: 700; fill: #c8102e; stroke: #fff; stroke-width: 3; paint-order: stroke; }
-.pe-n { font-size: 11px; fill: #c0392b; }
 .pe-card { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); width: max-content; max-width: min(720px, calc(100% - 24px)); box-sizing: border-box; padding: 10px 12px; font-size: 13.5px; background: #fff; border: 2px solid #1e7bd6; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,.2); }
 .pe-del { color: #b3261e; border-color: #b3261e; }
 .pe-open { display: block; width: 100%; margin: 6px 0; padding: 9px 12px; font-size: 14px; font-weight: 700; color: #fff; background: #1e7bd6; border: 0; border-radius: 8px; cursor: pointer; }

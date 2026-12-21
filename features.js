@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=495';
-import { sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=495';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=495';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=495';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=496';
+import { sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=496';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=496';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=496';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -4167,7 +4167,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=495`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=496`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4180,7 +4180,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=495`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=496`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -5365,7 +5365,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=495`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=496`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -7644,6 +7644,12 @@ export function initFeatures(C) {
     roomCache.set(sig, R); return R;
   }
   const llOf = (x, y) => { const v = S.proj.toLL(x, y); return [Math.round(v[0] * 1e8) / 1e8, Math.round(v[1] * 1e8) / 1e8]; };
+  /** 北の矢印（矢印の先に「北」の字）。cx・cy：矢印と字を合わせた真ん中、z：大きさの倍率 */
+  function northMark(R, cx, cy, z) {
+    const [nx, ny] = R.toR(0, 1), L = Math.hypot(nx, ny) || 1, ux = nx / L, uy = -ny / L, p = (t, w = 0) => `${(cx + (ux * t - uy * w) * z).toFixed(1)},${(cy + (uy * t + ux * w) * z).toFixed(1)}`; // t：北へ、w：横へ
+    const [x1, y1] = p(-14).split(','), [x2, y2] = p(-1).split(','), [tx, ty] = p(11).split(',');
+    return `<g aria-label="北" pointer-events="none"><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#c0392b" stroke-width="${2 * z}"/><polygon points="${p(4)} ${p(-4, 4)} ${p(-4, -4)}" fill="#c0392b"/><text x="${tx}" y="${(Number(ty) + 3.6 * z).toFixed(1)}" font-size="${10 * z}" font-weight="700" text-anchor="middle" fill="#c0392b">北</text></g>`;
+  }
   /** 部屋の名前を変える（その部屋に入っている名前の記録を1つにまとめる）。推定の名前は、直した時点でそのまま記録する */
   function setRoomName(b, R, r, name) {
     const a = b.userItem; let list = (a.rooms || []).filter(okRoomRec);
@@ -7688,7 +7694,7 @@ export function initFeatures(C) {
   function planSvg(R, k, opt = {}) {
     const F = R.floors.find((f) => f.k === k); if (!F) return el('div');
     let xa = Infinity, ya = Infinity, xb = -Infinity, yb = -Infinity; for (const fl of R.floors) for (const [x, y] of fl.xy) { xa = Math.min(xa, x); ya = Math.min(ya, y); xb = Math.max(xb, x); yb = Math.max(yb, y); }
-    const pad = 0.4, Wm = xb - xa + 2 * pad, Hm = yb - ya + 2 * pad, Wpx = opt.w || 300, s = Wpx / Wm, top = R.toR ? 30 : 0, Hpx = Hm * s + top; // top：北の矢印の余白
+    const pad = 0.4, Wm = xb - xa + 2 * pad, Hm = yb - ya + 2 * pad, Wpx = opt.w || 300, s = Wpx / Wm, top = R.toR ? 36 : 0, Hpx = Hm * s + top; // top：北の矢印の余白
     const P = (x, y) => `${((x - xa + pad) * s).toFixed(1)},${((yb - y + pad) * s + top).toFixed(1)}`;
     let h = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${Wpx.toFixed(0)} ${Hpx.toFixed(0)}" width="100%" style="max-width:${Wpx}px;display:block" role="img" aria-label="${k + 1}階の間取り">`;
     for (const r of R.rooms.filter((q) => q.k === k)) {
@@ -7725,7 +7731,7 @@ export function initFeatures(C) {
         h += `<text x="${cx}" y="${(y0 + bh + (small ? 5 : 7)).toFixed(1)}" font-size="${small ? 8 : 9}" text-anchor="middle" fill="#191919" stroke="#fff" stroke-width="2.5" paint-order="stroke">${xmlEsc(ai.hours)}</text>`;
       } else if (opt.acs?.includes(r.id)) h += `<text x="${cx}" y="${cy + (opt.temps ? (small ? 19 : 24) : 12)}" font-size="9" text-anchor="middle" fill="${ink}">エアコン</text>`;
     }
-    if (R.toR) { const [nx, ny] = R.toR(0, 1), ax = Wpx - 16, ay = 15; h += `<g aria-label="北"><line x1="${(ax - nx * 10).toFixed(1)}" y1="${(ay + ny * 10).toFixed(1)}" x2="${(ax + nx * 10).toFixed(1)}" y2="${(ay - ny * 10).toFixed(1)}" stroke="#c0392b" stroke-width="2"/><circle cx="${(ax + nx * 10).toFixed(1)}" cy="${(ay - ny * 10).toFixed(1)}" r="2.5" fill="#c0392b"/><text x="${(ax - 12).toFixed(1)}" y="${(ay + 4).toFixed(1)}" font-size="10" text-anchor="end" fill="#c0392b">北</text></g>`; } // 北の向き（間取り図は建物の向きに合わせて回してある）
+    if (R.toR) h += northMark(R, Wpx - 19, 18, 1); // 北の向き（間取り図は建物の向きに合わせて回してある）
     h += '</svg>';
     const wrap = el('div', 'rm-plan'); wrap.innerHTML = h;
     if (opt.onAc) wrap.addEventListener('click', (e) => { const a = e.target?.getAttribute?.('data-ac'); if (a != null) { e.stopImmediatePropagation(); opt.onAc(Number(a)); } }, true); // エアコンON／OFFの札
@@ -7861,7 +7867,7 @@ export function initFeatures(C) {
     h += nums; // 番号は線より上に
     if ((selD?.man || selW) && !PE.mv && !PE.p1 && PE.tool !== 'wall') (PE.prev || (selW ? [selW[0], selW[1]] : [selD.a, selD.b])).forEach((p, i) => { h += `<circle data-h="${i}" cx="${X(p[0])}" cy="${Y(p[1])}" r="9" fill="#fff" stroke="#1e7bd6" stroke-width="3" style="cursor:grab"/>`; }); // 両端のつまみ
     if (PE.p1) { h += `<circle cx="${X(PE.p1.p[0])}" cy="${Y(PE.p1.p[1])}" r="7" fill="#c8102e" stroke="#fff" stroke-width="2" pointer-events="none"/>`; if (PE.hov) h += line(PE.p1.p, PE.hov, 'stroke="#c8102e" stroke-width="6" pointer-events="none"') + `<text x="${X(PE.hov[0])}" y="${(PE.oy - PE.hov[1] * PE.s - 14).toFixed(1)}" class="pe-len">${Math.hypot(PE.hov[0] - PE.p1.p[0], PE.hov[1] - PE.p1.p[1]).toFixed(2)}m</text>`; }
-    { const [nx, ny] = R.toR(0, 1), ax = 36, ay = H - 62; h += `<g pointer-events="none"><circle cx="${ax}" cy="${ay}" r="22" fill="#fff" opacity=".9"/><line x1="${ax - nx * 13}" y1="${ay + ny * 13}" x2="${ax + nx * 13}" y2="${ay - ny * 13}" stroke="#c0392b" stroke-width="3"/><circle cx="${ax + nx * 13}" cy="${ay - ny * 13}" r="4" fill="#c0392b"/><text x="${ax}" y="${ay + 36}" class="pe-n">赤丸が北</text></g>`; }
+    { const ax = 40, ay = H - 52; h += `<g pointer-events="none"><circle cx="${ax}" cy="${ay}" r="29" fill="#fff" opacity=".92"/>${northMark(R, ax, ay, 1.5)}</g>`; }
     PE.cv.innerHTML = h + '</svg>';
     if (svgOnly) return;
     // 上の帯：階・道具・拡大
