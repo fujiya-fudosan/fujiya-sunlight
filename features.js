@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=491';
-import { sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=491';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=491';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=491';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=492';
+import { sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=492';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=492';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=492';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2563,7 +2563,7 @@ export function initFeatures(C) {
     });
   }
   function startDraw(kind, bid, h, extra = {}) {
-    closePlanEd();
+    closePlanEd(); $('roofBar')?.remove();
     S.drawMode = { kind, bid, pts: [], h, ...extra }; // extra：階ごとに描くときの情報（描いた階・階数など）
     if (kind === 'pline') { if (S.drawMode.rectWas == null) S.drawMode.rectWas = S.drawRect; S.drawRect = false; } // 間仕切りは2点の線（長方形にしない）
     document.body.classList.add('drawing'); // 描いている間は、地図上の窓の▲を押せないようにする（点を打てるように）
@@ -3363,6 +3363,8 @@ export function initFeatures(C) {
   const DIR_OPTS = () => DIRS.map(([n, az]) => [String(az), n]);
   function lrSync() { const sh = $('lrType').value === 'shed' || $('lrType').value === 'canopy'; if ($('lrType').value === 'follow') { for (const id of ['lrDir', 'lrPitch', 'lrOfs', 'lrH']) $(id).closest('label').hidden = true; return; } for (const id of ['lrDir', 'lrPitch', 'lrOfs']) $(id).closest('label').hidden = !sh; $('lrH').closest('label').hidden = sh; }
   $('lrType').addEventListener('change', lrSync);
+  const LR_NAME = { shed: '下屋', parapet: 'パラペット', canopy: '屋根だけ', follow: '母屋の屋根を延ばした部分' };
+  let lrHit = null; // 3Dでダブルクリックした下屋・屋根のid（一覧の行を青く囲む）
   let lrPick = false, lrSel = null; // 地図で部分を選ぶ待ち・選んだ部分（"階:中心"）
   const pieceKey = (pc) => `${pc.lv}:${pc.c[0].toFixed(2)},${pc.c[1].toFixed(2)}`;
   function renderAnnex(b) {
@@ -3432,14 +3434,14 @@ export function initFeatures(C) {
     let n = 0;
     for (const a of list.filter((x) => !x.auto || !used.has(x))) {
       if (a.auto) continue; // 部分がなくなった自動の分は出さない（階の形を直すと戻ることがある）
-      const li = el('li');
-      li.append(el('b', null, `${a.type === 'parapet' ? 'パラペット' : '下屋'}（範囲を描いたもの${++n}）`));
+      const li = el('li', S.sel3d?.aid === a.id || lrHit === a.id ? 'sel' : null); li.dataset.aid = a.id;
+      li.append(el('b', null, `${LR_NAME[a.type] || '下屋'}（範囲を描いたもの${++n}）`));
       const row = el('div', 'row wrap heat-row');
       controls(a, row);
       const redraw = el('button', 'mini', '範囲を描き直す'); redraw.type = 'button';
       redraw.addEventListener('click', () => lrDraw(b, a));
       const del = el('button', 'mini', '削除'); del.type = 'button';
-      del.addEventListener('click', () => { S.attach[b.id] = (S.attach[b.id] || []).filter((x) => x !== a); if (!S.attach[b.id].length) delete S.attach[b.id]; save(); });
+      del.addEventListener('click', () => lrDelete(b, a));
       row.append(' ', redraw, ' ', del);
       li.append(row);
       const t = info(a); if (t) li.append(el('div', 'heat-sub', t));
@@ -3463,6 +3465,21 @@ export function initFeatures(C) {
     toast(`${pc.lv + 1}階の屋上・${dirName(pc.pos)}側を選びました。下屋かパラペットを選んでください`);
   }
   /** 範囲を描く（a があればその範囲を描き直す）。建物の各階・部分の角に合わせられるように、その外周を参考にする */
+  /** 範囲を描いて付けた屋根・パラペットを消す */
+  function lrDelete(b, a) {
+    S.attach[b.id] = (S.attach[b.id] || []).filter((x) => x.id !== a.id); if (!S.attach[b.id].length) delete S.attach[b.id];
+    lrHit = null; C.setSel3d?.(null); saveAtt(); C.applyHeights(); C.refreshAll(); C.selectBuilding(b.id); toast(`${LR_NAME[a.type] || '下屋'}を削除しました（「1つ戻す」で戻せます）`);
+  }
+  /** 3Dでダブルクリックした下屋・延ばした屋根・パラペット：画面の下に「範囲を描き直す」「削除」を出す。ほかを選んだら消す */
+  function roofBar(o) {
+    $('roofBar')?.remove(); if (!o) { lrHit = null; return; }
+    const find = () => { const b = S.byId.get(o.host), a = S.attach?.[o.host]?.find((x) => x.id === o.aid); return b && a?.kind === 'lroof' ? { b, a } : null; }, h = find();
+    if (S.viewOnly || !h) return;
+    const bar = el('div', 'look-chip roof-bar'); bar.id = 'roofBar';
+    const bt = (t, f, cls) => { const x = el('button', cls || null, t); x.type = 'button'; x.addEventListener('click', () => { const c = find(); C.setSel3d?.(null); if (c) f(c); }); return x; };
+    bar.append(el('span', null, `選んだ屋根：${LR_NAME[h.a.type] || '下屋'}`)); if (!h.a.auto) bar.append(bt('範囲を描き直す', ({ b, a }) => lrDraw(b, a))); bar.append(bt('削除', ({ b, a }) => lrDelete(b, a), 'danger'), bt('閉じる', () => {}));
+    document.getElementById('mapWrap').append(bar);
+  }
   function lrDraw(b, a = null) {
     const rings = (b.levelParts || [{ xy: b.xy }]).map((p) => p.xy.map(([x, y]) => S.proj.toLL(x, y)));
     for (const c of (b.userItem ? b.userItem.cuts : b.cuts) || []) rings.push(c.ring);
@@ -4148,7 +4165,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=491`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=492`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4161,7 +4178,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=491`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=492`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -5332,7 +5349,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=491`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=492`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -6488,8 +6505,8 @@ export function initFeatures(C) {
   function openAttach(hostId, aid) {
     const list = S.attach?.[hostId]; if (!list?.some((x) => x.id === aid)) return false;
     if (list.find((x) => x.id === aid).kind === 'lroof') { // 下屋・パラペット：付いている建物を選んで、その欄を開く
-      C.selectBuilding(hostId); C.openSheet?.(true);
-      C.reveal($('annexBox')); requestAnimationFrame(() => $('annexBox')?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+      lrHit = aid; C.selectBuilding(hostId); C.openSheet?.(true); lrHit = aid;
+      C.reveal($('annexBox')); setTimeout(() => ($('annexList').querySelector(`li[data-aid="${aid}"]`) || $('annexBox')).scrollIntoView({ block: 'center', behavior: 'smooth' }), 350); // 建物の欄へ送る動きが終わってから
       return true;
     }
     selAtt = aid;
@@ -8560,7 +8577,7 @@ export function initFeatures(C) {
 
   return {
     saveScenarios: () => saveScen(),
-    compose, closePlanEd, onMapClick, renderBuildingExtra, winHost, openWindow, openAttach, pickWin, lookWindow, lookEnd, pickPart, isLooking: () => !!LK, ensureLoadHost, envInfo, garagesOf, viewWindows, viewLoad, setViewLoad, viewTypes: () => { const used = new Set(Object.values(viewWindows()).flat().map((w) => w.t)); return customTypes.filter((t) => used.has(t.id)); }, setViewTypes: (a) => { for (const t of Array.isArray(a) ? a : []) if (okWT(t)) addTypeDef(t); }, floorSet: (ids) => { const b = {}; for (const id of ids || []) if (FLS.b[id]) b[id] = FLS.b[id]; return { g: FLS.g, b }; }, setViewFloors: (v) => { const g = okFlv(v?.g) ? v.g : okFlv(v) ? v : FLV_DEF.slice(), b = {}; for (const [k, a] of Object.entries(v?.b || {})) if (okFlv(a)) b[k] = a; FLS = { g, b }; }, editBuilding, resetBuilding, paintExtra,
+    compose, closePlanEd, roofBar, onMapClick, renderBuildingExtra, winHost, openWindow, openAttach, pickWin, lookWindow, lookEnd, pickPart, isLooking: () => !!LK, ensureLoadHost, envInfo, garagesOf, viewWindows, viewLoad, setViewLoad, viewTypes: () => { const used = new Set(Object.values(viewWindows()).flat().map((w) => w.t)); return customTypes.filter((t) => used.has(t.id)); }, setViewTypes: (a) => { for (const t of Array.isArray(a) ? a : []) if (okWT(t)) addTypeDef(t); }, floorSet: (ids) => { const b = {}; for (const id of ids || []) if (FLS.b[id]) b[id] = FLS.b[id]; return { g: FLS.g, b }; }, setViewFloors: (v) => { const g = okFlv(v?.g) ? v.g : okFlv(v) ? v : FLV_DEF.slice(), b = {}; for (const [k, a] of Object.entries(v?.b || {})) if (okFlv(a)) b[k] = a; FLS = { g, b }; }, editBuilding, resetBuilding, paintExtra,
     lookNbr: (id) => { const v = nbrList().find((x) => x.id === id); if (v) nbrLook(v); return !!v; }, // 3Dで印を2回続けて押したとき
     viewNbr: () => nbrList().map(cleanNbr).filter(Boolean), setViewNbr: (a) => { nbrViewList = (Array.isArray(a) ? a : []).slice(0, 30).map(cleanNbr).filter(Boolean); },
     onRefresh() { renderSite(); renderWindows(); renderAttach(); renderCompare(); renderScenList(); renderCauses(); renderElevation(); renderChanges(); renderNbr(); },

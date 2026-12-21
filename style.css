@@ -798,3 +798,8 @@ body:not(.viewer) .tab-off { display: none !important; }
 /* 断熱性能のタブ */
 .ins-box { border: 2px solid var(--green); background: #f3f7f5; padding: 10px 12px; margin: 8px 0 12px; border-radius: 8px; }
 body.viewer .ins-box { display: none !important; }
+
+/* 3Dで選んだ屋根の操作 */
+.roof-bar { flex-wrap: wrap; justify-content: center; padding: 8px 12px; max-width: calc(100% - 24px); z-index: 6; }
+.roof-bar .danger { color: #b3261e; border-color: #b3261e; }
+#annexList li.sel { padding: 8px; border: 2px solid #1e7bd6; border-radius: 8px; background: #eef5fd; }

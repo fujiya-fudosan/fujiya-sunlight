@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=491';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=491';
-import { initFeatures, noteSaved } from './features.js?v=491';
-import { createView3D, RADIUS_3D } from './view3d.js?v=491';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=492';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=492';
+import { initFeatures, noteSaved } from './features.js?v=492';
+import { createView3D, RADIUS_3D } from './view3d.js?v=492';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -208,7 +208,7 @@ function pickNbrMark(e) {
   return !!F.lookNbr?.(mk.id);
 }
 /** 3Dで選んだバルコニー・庇・屋根などを青く表示する（null で消す） */
-function setSel3d(o) { S.sel3d = o || null; V.setSel3d?.(); }
+function setSel3d(o) { S.sel3d = o || null; V.setSel3d?.(); F.roofBar?.(S.sel3d); }
 /** 3D表示で、押した窓（その窓を直す）・建物の箱を選ぶ */
 function pick3d(e) {
   if (F.isLooking?.()) return; // 眺めている間は、選び直さない
