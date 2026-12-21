@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=482';
-import { MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=482';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=482';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=482';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=483';
+import { MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=483';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=483';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=483';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -4146,7 +4146,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=482`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=483`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4159,7 +4159,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=482`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=483`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -5328,7 +5328,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=482`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=483`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -7602,6 +7602,9 @@ export function initFeatures(C) {
     }
     for (const r of R.rooms.filter((q) => q.k === k)) {
       const [cx, cy] = P(r.lx, r.ly).split(',').map(Number), t = opt.temps?.get(r.id), ink = opt.temps ? tInk(t) : '#191919', small = r.area < 3;
+      if (opt.marks && !r.name) { // 名前のない部屋：記号（一覧の行と同じ）
+        h += `<text data-r="${r.id}" x="${cx}" y="${cy + 5}" font-size="16" font-weight="700" text-anchor="middle" fill="#c0392b" stroke="#fff" stroke-width="3" paint-order="stroke" style="cursor:pointer">${opt.marks.get(r.id) || '？'}</text>`; continue;
+      }
       h += `<text data-r="${r.id}" x="${cx}" y="${cy - (opt.temps ? 2 : 0)}" font-size="${small ? 9 : 11}" text-anchor="middle" fill="${ink}" style="cursor:pointer">${xmlEsc(r.name ? r.label : S.viewOnly ? '' : '？')}${r.guessed && !S.viewOnly ? '*' : ''}</text>`;
       if (opt.temps) h += `<text data-r="${r.id}" x="${cx}" y="${cy + (small ? 9 : 12)}" font-size="${small ? 10 : 13}" font-weight="700" text-anchor="middle" fill="${ink}" style="cursor:pointer">${Number.isFinite(t) ? t.toFixed(1) : '−'}</text>`;
       for (const m of r.marks || []) { const [mx, my] = P(m.x, m.y).split(',').map(Number); h += `<text data-r="${r.id}" x="${mx}" y="${my + 4}" font-size="11" text-anchor="middle" fill="${ink}" style="cursor:pointer">${xmlEsc(m.name)}</text>`; } // 1つになった部屋の中の階段・ホール
@@ -7628,6 +7631,9 @@ export function initFeatures(C) {
     else if (opt.onPick) wrap.addEventListener('click', (e) => { const id = e.target?.getAttribute?.('data-r'); if (id != null) opt.onPick(Number(id)); });
     return wrap;
   }
+  // 図で選んでいる部屋 { bid, k, at }（at：部屋の切り分けの座標）。名前のボタンを図のすぐ下に出す
+  let roomSel = null;
+  const pickRoom = (b, r) => { roomSel = r ? { bid: b.id, k: r.k, at: [r.lx, r.ly] } : null; };
   /** 「選択した建物」の欄：部屋とドア（間仕切りのある計画建物、当社用） */
   function renderRoomBox(b) {
     const box = $('roomBox'); if (!box) return;
@@ -7635,8 +7641,22 @@ export function initFeatures(C) {
     box.replaceChildren(); box.hidden = !R || S.viewOnly;
     if (box.hidden) return;
     const k = Number($('partFloor')?.value) || 0, whole = rmCfg(loadCfg(b)).mode === 'whole';
-    box.append(el('h3', 'sub-h', `部屋とドア（${k + 1}階）`), el('p', 'hint', '外周と間仕切りで囲まれた範囲を部屋にしています（部屋ごとの室温に使います）。間仕切りの切れ目（幅0.5〜1.3m）を室内ドアとして読み取り（切れ目のない所は「ドアを描く」で足せます）、図の番号で種類と開け閉めを選べます。部屋の名前はチラシの文字から入れ、違っていたら直してください（＊は広さと窓からの推定）。階は上の「間仕切り」の階の選択で切り替わります。'));
-    box.append(planSvg(R, k, { nums: true, w: 300 }));
+    box.append(el('h3', 'sub-h', `部屋とドア（${k + 1}階）`), el('p', 'hint', '外周と間仕切りで囲まれた範囲を部屋にしています（部屋ごとの室温に使います）。間仕切りの切れ目（幅0.5〜1.3m）を室内ドアとして読み取り（切れ目のない所は「ドアを描く」で足せます）、図の番号で種類と開け閉めを選べます。部屋の名前はチラシの文字から入れます。名前がない・違っているときは、図の部屋を押して選んでください（＊は広さと窓からの推定）。階は上の「間仕切り」の階の選択で切り替わります。'));
+    const rs = R.rooms.filter((q) => q.k === k), marks = new Map(rs.map((q, i) => [q.id, i < 26 ? String.fromCharCode(65 + i) : String(i + 1)])), left = rs.filter((q) => !q.name);
+    const selId = roomSel?.bid === b.id && roomSel.k === k ? roomAtPoint(R, k, ...roomSel.at) : -1, cur = R.rooms[selId];
+    box.append(el('p', left.length ? 'rm-left' : 'hint', left.length ? `名前のない部屋：あと${left.length}か所（図の赤い記号）。図の部屋を押すと、名前を選べます` : '図の部屋を押すと、名前を変えられます'));
+    box.append(planSvg(R, k, { nums: true, w: 330, marks, sel: selId, onPick: (id) => { pickRoom(b, id === selId ? null : R.rooms[id]); renderRoomBox(b); } }));
+    if (cur) { // 選んだ部屋の名前のボタン。名前のない部屋に付けたら、次の名前のない部屋へ進む
+      const pk = el('div', 'rm-pick'), row1 = el('div', 'rm-pick-btns');
+      pk.append(el('b', null, `${cur.name ? cur.label : `${marks.get(cur.id)}の部屋`}（${cur.area.toFixed(1)}㎡・${(cur.area / TATAMI).toFixed(1)}畳）の名前`));
+      for (const n of [...ROOM_NAMES, ...(cur.name ? [''] : [])]) {
+        const bt = el('button', `mini${n && n === cur.name ? ' on' : ''}`, n || '名前を消す'); bt.type = 'button';
+        bt.addEventListener('click', () => { const i = left.indexOf(cur); pickRoom(b, i >= 0 && n ? left[i + 1] || left.find((q) => q !== cur) || null : cur); setRoomName(b, R, cur, n); });
+        row1.append(bt);
+      }
+      const cl = el('button', 'mini', '閉じる'); cl.type = 'button'; cl.addEventListener('click', () => { pickRoom(b, null); renderRoomBox(b); });
+      row1.append(cl); pk.append(row1); box.append(pk);
+    }
     { const bt = el('button', 'mini', 'ドアを描く'); bt.type = 'button'; bt.addEventListener('click', () => { newDoors = null; startDraw('pline', b.id, null, { li: k, ref: partRefs(b, k), door: true }); }); const row0 = el('div', 'row wrap'); row0.append(bt, el('span', 'heat-sub', ' 切れ目のない壁や、1.3mより広い切れ目にドアを付けるとき')); box.append(row0); }
     const ul = el('ul', 'att-list level-list rm-list');
     for (const r of R.rooms.filter((q) => q.k === k)) {
@@ -7644,10 +7664,13 @@ export function initFeatures(C) {
       for (const n of ['', ...ROOM_NAMES]) { const o = el('option', null, n || '（未設定）'); o.value = n; sel.append(o); }
       sel.value = r.name || '';
       sel.addEventListener('change', () => setRoomName(b, R, r, sel.value));
+      if (!r.name) { const mk = el('button', 'rm-mark', marks.get(r.id)); mk.type = 'button'; mk.title = '図でこの部屋を光らせる'; mk.addEventListener('click', () => { pickRoom(b, r); renderRoomBox(b); box.querySelector('.rm-plan')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }); li.append(mk); }
+      li.classList.toggle('rm-on', r.id === selId);
       li.append(sel, el('span', 'heat-sub', ` ${r.area.toFixed(1)}㎡（${(r.area / TATAMI).toFixed(1)}畳）${r.guessed ? '・推定' : ''}${r.marks?.length ? `・${r.marks.map((m) => m.name).join('・')}を含む` : ''}${r.wins.filter((w) => !w.door).length ? `・窓${r.wins.filter((w) => !w.door).length}` : ''}`));
       ul.append(li);
     }
     box.append(ul);
+    const rn = (q) => (q.name ? q.label : `${marks.get(q.id)}の部屋`); // 名前のない部屋は図と同じ記号
     const ds = R.allDoors.filter((q) => q.k === k);
     if (ds.length) {
       box.append(el('div', 'heat-sub', '室内ドア（図の番号）'));
@@ -7659,7 +7682,7 @@ export function initFeatures(C) {
         const ss = el('select'); ss.setAttribute('aria-label', 'ドアの開け閉め'); for (const [v, n] of Object.entries(DOOR_ST)) { const o = el('option', null, v === 'auto' && d.t !== 'none' && A && B && A !== B ? `自動（${doorAutoText(d, R.rooms, whole)}）` : n); o.value = v; ss.append(o); } ss.value = d.st;
         ss.addEventListener('change', () => setDoor(b, R, d, { st: ss.value })); ss.hidden = d.t === 'open' || d.t === 'none';
         if (isNewDoor(b, R, d)) { li.classList.add('door-new'); li.append(el('b', 'door-badge', '追加')); }
-        li.append(el('span', null, `${d.n}．${A && B && A !== B ? `${A.label}⇔${B.label}` : d.t === 'none' ? '（同じ部屋）' : '（外とのすき間）'}・幅${d.w.toFixed(2)}m${d.man ? '（手で描いたドア）' : ''} `), ts, ss);
+        li.append(el('span', null, `${d.n}．${A && B && A !== B ? `${rn(A)}⇔${rn(B)}` : d.t === 'none' ? '（同じ部屋）' : '（外とのすき間）'}・幅${d.w.toFixed(2)}m${d.man ? '（手で描いたドア）' : ''} `), ts, ss);
         if (d.man) { const del = el('button', 'mini', '削除'); del.type = 'button'; del.addEventListener('click', () => deleteDoorLine(b, R, d)); li.append(del); }
         ul2.append(li);
       }
