@@ -8447,6 +8447,21 @@ export function initFeatures(C) {
         if (!off) row.append(sel('ファンを動かす時間', [['ac', FAN_TM.ac], ['all', FAN_TM.all], ...(F0.tm === 'hm' ? [['hm', fanTxt(F0)]] : [])], F0.tm, (v) => all({ tm: v })));
         w.append(row);
       }
+      if (!ro) { // エアコンのない居室：ボタン1つで、ホール・階段かエアコンのある部屋とのドアにパイプファンを付ける・外す
+        const acIds = new Set(units.map((u) => u.r.id)), other = (d, r) => (d.r1 === r.id ? d.r2 : d.r1);
+        const noAc = rooms.filter((r) => isLiving(r.name) && !acIds.has(r.id)).sort((p, q) => p.k - q.k || ROOM_NAMES.indexOf(p.name) - ROOM_NAMES.indexOf(q.name));
+        if (noAc.length) w.append(el('div', 'heat-sub', 'エアコンのない部屋：パイプファンで、エアコンのある側の空気を送れます（100㎥/h・エアコンと同じ時間。風量などは「3 間取り」の平面図でドアを押すと変えられます）'));
+        for (const r of noAc) {
+          const ds = R.doors.filter((d) => d.t !== 'none' && (d.r1 === r.id || d.r2 === r.id) && d.r1 >= 0 && d.r2 >= 0 && d.r1 !== d.r2 && rooms[other(d, r)]);
+          const rank = (d) => { const o = rooms[other(d, r)]; return acIds.has(o.id) ? 0 : ['hall', 'stair'].includes(roomKind(o.name)) ? 1 : 2; };
+          const has = ds.filter((d) => d.fan), cand = ds.slice().sort((p, q) => rank(p) - rank(q))[0];
+          const row = el('div', 'rm-vac-row'); row.append(el('b', null, `${R.floors.length > 1 ? `${r.k + 1}階 ` : ''}${r.label}`));
+          if (has.length) row.append(el('span', 'heat-sub', `パイプファンあり（${has.map((d) => `${rooms[other(d, r)].label}から${d.fan.q}㎥/h`).join('・')}）`), bt('外す', false, () => { for (const d of has) setDoor(b, R, d, { fan: null }); toast(`${r.label}のパイプファンを外しました`); }));
+          else if (cand) row.append(bt(`＋パイプファン（${rooms[other(cand, r)].label}とのドア）`, false, () => { setDoor(b, R, cand, { fan: { ...FAN_DEF } }); toast(`${r.label}のドアの上にパイプファンを付けました`); }));
+          else row.append(el('span', 'heat-sub', 'ほかの部屋とつながるドアがありません（「3 間取り」でドアを足すと付けられます）'));
+          w.append(row);
+        }
+      }
       const last = el('div', 'rm-vac-row');
       if (ro && vNow() !== rmFirst.v) last.append(bt('↺ 最初の設定に戻す', false, () => { const [o, h, c, ds] = JSON.parse(rmFirst.v); if (ds) b.userItem.doors = ds; for (const k of Object.keys(cfg.rm)) delete cfg.rm[k]; Object.assign(cfg.rm, o); season.tH = h; season.tC = c; X.recalc(); }));
       if (!ro) w.append(acResetRow(b, cfg));
