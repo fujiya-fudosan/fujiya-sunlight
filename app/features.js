@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=492';
-import { sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=492';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=492';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=492';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=493';
+import { sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=493';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=493';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=493';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -4069,7 +4069,9 @@ export function initFeatures(C) {
   const winLabel = (w) => { const b = hostOfWin(w); return `${w.name}（${b ? floorIdxOf(b, w.h) + 1 : floorNoOf(w)}階）`; };
   /** 窓の寸法（幅・高さ m）。入力がなければ窓の種類の規格寸法 */
   const okDim = (v) => Number.isFinite(v) && v >= 0.2 && v <= 10;
-  const winDims = (w) => { const t = WIN_TYPES[winType(w)]; return { w: okDim(w.ww) ? w.ww : t.w, h: okDim(w.wh) ? w.wh : t.h }; };
+  const winRaw = (w) => { const t = WIN_TYPES[winType(w)]; return { w: okDim(w.ww) ? w.ww : t.w, h: okDim(w.wh) ? w.wh : t.h }; }; // 入力した寸法
+  const winNarrow = new WeakMap(); // 壁より幅の広い窓：壁に収まる幅（windowGeom で決める）
+  const winDims = (w) => { const d = winRaw(w), m = winNarrow.get(w); return m && m < d.w ? { w: m, h: d.h } : d; };
   const winDesc = (w) => { const d = winDims(w); return `${WIN_TYPES[winType(w)].name}・幅${d.w}m×高さ${d.h}m`; };
   /** 窓の面の判定点（横3×縦3、壁から0.3m外側） */
   function winSamples(g, d) {
@@ -4165,7 +4167,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=492`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=493`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4178,7 +4180,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=492`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=493`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -4552,6 +4554,9 @@ export function initFeatures(C) {
   const winOpen = new Set(); // 開いている窓のカード（窓のID）
   let selWin = null, lastWinSun = null; // 選んでいる窓（3D表示で青く囲む）・最後に描いたときの太陽
   /** 窓を選ぶ（null で外す）。3D表示と地図の印に反映する */
+  /** 窓の青い選択を外す（3Dの窓でない所・Escキー・ほかのタブ） */
+  const clearWin = () => { if (selWin) setSelWin(null); };
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && selWin && !LK && !e.target.closest?.('input, select, textarea')) clearWin(); });
   function setSelWin(id) {
     if (selWin === id) return;
     selWin = id;
@@ -5035,11 +5040,11 @@ export function initFeatures(C) {
       w.h = nh;
     }
     if (ds) {
-      const ring = ringAt(b, w.h), pw = placeWindow(ring, w.az, (w.pos ?? 50) / 100, Number.isInteger(w.edge) && w.edge < ring.length ? w.edge : null);
+      const ring = ringAt(b, w.h), pw0 = windowGeom(b, w), pos0 = (pw0?.pos ?? w.pos ?? 50) / 100, pw = placeWindow(ring, w.az, pos0, pw0?.edge ?? (Number.isInteger(w.edge) && w.edge < ring.length ? w.edge : null));
       if (!pw) { toast('この窓の壁が見つからないため、動かせません'); return; }
       const step = -Math.sign(ds) * 0.1, n = Math.round(Math.abs(ds) / 0.1), mg = d.w / 2 + 0.05; // 外から見て右へが＋なので、室内から見て右へは逆向き。窓が壁の端からはみ出さない所まで
       let cur = null;
-      for (let i = 0; i < n; i++) { const wk = walkWall(ring, cur ? cur.edge : pw.edge, cur ? cur.pos : (w.pos ?? 50) / 100, step, mg, true); if (!wk || wk.end) break; cur = wk; }
+      for (let i = 0; i < n; i++) { const wk = walkWall(ring, cur ? cur.edge : pw.edge, cur ? cur.pos : pos0, step, mg, true); if (!wk || wk.end) break; cur = wk; }
       if (!cur) { toast(`この壁の${ds < 0 ? '左' : '右'}端です（ほかの壁へ移すときは、窓の「変更」で壁を選び直してください）`); return; }
       w.edge = cur.edge; w.pos = Math.round(cur.pos * 10000) / 100; w.az = Math.round(cur.normalAz * 10) / 10;
     }
@@ -5110,9 +5115,18 @@ export function initFeatures(C) {
   function windowGeom(b, w) {
     if (w.gar) { const g = porchGeom(b, w); if (g) return { ...g, z: b.base + w.h }; } // ポーチの奥・横の壁（ポーチがなくなったら、向きで外周の壁に付ける）
     const ring = ringAt(b, w.h);
-    const pw = placeWindow(ring, w.az, (w.pos ?? 50) / 100, Number.isInteger(w.edge) && w.edge < ring.length ? w.edge : null);
-    if (!pw) return null;
-    return { ...pw, z: b.base + w.h };
+    let e = Number.isInteger(w.edge) && w.edge < ring.length ? w.edge : null, pos = (w.pos ?? 50) / 100;
+    let pw = placeWindow(ring, w.az, pos, e); if (!pw) return null;
+    if (e != null && Number.isFinite(w.az) && azDiff(pw.normalAz, w.az) > 60) { const p2 = placeWindow(ring, w.az, pos, null); if (p2 && azDiff(p2.normalAz, w.az) <= 60) { pw = p2; e = p2.edge; } } // 形を直して、覚えていた番号の壁の向きが変わった：向きの合う壁へ
+    // 窓が壁の端からはみ出さないように寄せる（入力した位置・寸法は変えない。形を戻せば元の位置に戻る）
+    const d = winRaw(w), mg = 0.03, half = (d.w / 2 + mg) / pw.length;
+    if (half > 0.5) { winNarrow.set(w, Math.max(0.1, Math.round((pw.length - 2 * mg) * 100) / 100)); pos = 0.5; } else { winNarrow.delete(w); pos = Math.max(half, Math.min(1 - half, pos)); }
+    if (Math.abs(pos - (w.pos ?? 50) / 100) > 1e-9) pw = placeWindow(ring, w.az, pos, pw.edge) || pw;
+    // 上端が壁の高さを超えるときは下げる（窓の左右の端で低いほうの高さ）
+    const a = (pw.normalAz * Math.PI) / 180, nx = Math.sin(a), ny = Math.cos(a), hw = Math.max(0, winDims(w).w / 2 - 0.05), tp = Math.min(...[-hw, hw].map((t) => nbrTopAt(b, pw.x - nx * 0.3 + ny * t, pw.y - ny * 0.3 - nx * t, pw.normalAz)));
+    let h = Math.min(w.h, Math.max(d.h / 2, tp - 0.03 - d.h / 2)); if (!(w.h - h <= 1)) h = w.h; // 1mを超えて下がるのは、低い部分の高さを拾ったとき（別の階へ動いてしまう）なので動かさない
+    const fit = [winNarrow.has(w) ? `壁の幅が足りないため、幅${winDims(w).w.toFixed(2)}mに縮めて表示・計算しています` : '', !winNarrow.has(w) && Math.abs(pos * 100 - (w.pos ?? 50)) * pw.length > 1 ? '壁の端からはみ出さないように、内側へ寄せています' : '', w.h - h > 0.01 ? `壁の高さに収まるように、${(w.h - h).toFixed(2)}m下げています` : ''].filter(Boolean).join('。');
+    return { ...pw, pos: pos * 100, z: b.base + h, fit };
   }
   function fillWallSelect() {
     const b = winHost(); const sel = $('winWall'); const prev = sel.value; sel.replaceChildren();
@@ -5321,6 +5335,7 @@ export function initFeatures(C) {
         for (const seg of tl) { const s = el('span', seg.st === 2 ? 'sun' : seg.st === 1 ? 'part' : 'shade'); s.style.width = `${((seg.to - seg.from) / span) * 100}%`; bar.append(s); }
         const segs = tl.filter((x) => x.st).map((x) => `${fmtTime(x.from)}〜${fmtTime(x.to)}（${x.st === 2 ? '全体' : '一部'}）`).join('、');
         card.append(head, bar, el('div', 'win-sum', sunMin ? `窓に日が当たる時間 ${hm(sunMin)}（窓全体 ${hm(fullMin)}・一部 ${hm(partMin)}）` : '終日、窓に直射日光は当たりません'));
+        if (g.fit && !S.viewOnly) card.append(el('div', 'win-sum win-fit', g.fit));
         card.dataset.wid = w.id; card.dataset.az = String(g.normalAz); accTags(w, card); // 名前の下に今の付属部材
         if (sunMin) card.append(el('div', 'win-sum', segs));
         { const r = el('div', 'row look-row'); r.append(look); card.append(r); } // この窓からの眺め（3D）
@@ -5349,7 +5364,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=492`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=493`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -6310,7 +6325,7 @@ export function initFeatures(C) {
     const h = el('input'); h.type = 'number'; h.min = '0.3'; h.max = '6'; h.step = '0.01'; h.value = (host ? winTopOf(host, w) : 2).toFixed(2);
     const setCenter = () => { const t = Number(h.value), d = winDims(w); if (!(t >= 0.3 && t <= 6) || !host) return false; w.h = Math.round((flAt(host, fk) + t - d.h / 2) * 1000) / 1000; return true; };
     const dimIn = (v) => { const i = el('input'); i.type = 'number'; i.min = '0.2'; i.max = '10'; i.step = '0.01'; i.value = String(v); return i; };
-    const d0 = winDims(w), ww = dimIn(d0.w), wh = dimIn(d0.h);
+    const d0 = winRaw(w), ww = dimIn(d0.w), wh = dimIn(d0.h);
     ww.addEventListener('input', () => { const v = Number(ww.value); if (okDim(v)) { w.ww = v; live(); } });
     wh.addEventListener('input', () => { const v = Number(wh.value); if (okDim(v)) { w.wh = v; setCenter(); live(); } }); // 窓上は動かさず、下側が伸び縮みする
     const floors = el('div', 'chips');
@@ -8577,7 +8592,7 @@ export function initFeatures(C) {
 
   return {
     saveScenarios: () => saveScen(),
-    compose, closePlanEd, roofBar, onMapClick, renderBuildingExtra, winHost, openWindow, openAttach, pickWin, lookWindow, lookEnd, pickPart, isLooking: () => !!LK, ensureLoadHost, envInfo, garagesOf, viewWindows, viewLoad, setViewLoad, viewTypes: () => { const used = new Set(Object.values(viewWindows()).flat().map((w) => w.t)); return customTypes.filter((t) => used.has(t.id)); }, setViewTypes: (a) => { for (const t of Array.isArray(a) ? a : []) if (okWT(t)) addTypeDef(t); }, floorSet: (ids) => { const b = {}; for (const id of ids || []) if (FLS.b[id]) b[id] = FLS.b[id]; return { g: FLS.g, b }; }, setViewFloors: (v) => { const g = okFlv(v?.g) ? v.g : okFlv(v) ? v : FLV_DEF.slice(), b = {}; for (const [k, a] of Object.entries(v?.b || {})) if (okFlv(a)) b[k] = a; FLS = { g, b }; }, editBuilding, resetBuilding, paintExtra,
+    compose, closePlanEd, roofBar, clearWin, onMapClick, renderBuildingExtra, winHost, openWindow, openAttach, pickWin, lookWindow, lookEnd, pickPart, isLooking: () => !!LK, ensureLoadHost, envInfo, garagesOf, viewWindows, viewLoad, setViewLoad, viewTypes: () => { const used = new Set(Object.values(viewWindows()).flat().map((w) => w.t)); return customTypes.filter((t) => used.has(t.id)); }, setViewTypes: (a) => { for (const t of Array.isArray(a) ? a : []) if (okWT(t)) addTypeDef(t); }, floorSet: (ids) => { const b = {}; for (const id of ids || []) if (FLS.b[id]) b[id] = FLS.b[id]; return { g: FLS.g, b }; }, setViewFloors: (v) => { const g = okFlv(v?.g) ? v.g : okFlv(v) ? v : FLV_DEF.slice(), b = {}; for (const [k, a] of Object.entries(v?.b || {})) if (okFlv(a)) b[k] = a; FLS = { g, b }; }, editBuilding, resetBuilding, paintExtra,
     lookNbr: (id) => { const v = nbrList().find((x) => x.id === id); if (v) nbrLook(v); return !!v; }, // 3Dで印を2回続けて押したとき
     viewNbr: () => nbrList().map(cleanNbr).filter(Boolean), setViewNbr: (a) => { nbrViewList = (Array.isArray(a) ? a : []).slice(0, 30).map(cleanNbr).filter(Boolean); },
     onRefresh() { renderSite(); renderWindows(); renderAttach(); renderCompare(); renderScenList(); renderCauses(); renderElevation(); renderChanges(); renderNbr(); },

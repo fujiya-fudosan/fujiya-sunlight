@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=492';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=492';
-import { initFeatures, noteSaved } from './features.js?v=492';
-import { createView3D, RADIUS_3D } from './view3d.js?v=492';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=493';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=493';
+import { initFeatures, noteSaved } from './features.js?v=493';
+import { createView3D, RADIUS_3D } from './view3d.js?v=493';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -216,6 +216,7 @@ function pick3d(e) {
   if (pickNbrMark(e)) return; // 周辺の家に置いた窓の位置（橙色の印）：そこから眺める
   setSel3d(null); // 前に選んだバルコニー・庇・屋根の青い表示は消す
   const wid = V.pickWindow(e.point); if (wid && F.openWindow(wid)) return; // 窓をダブルクリック：その窓の変更欄を開く（眺めるのは窓の欄の「この窓から眺める」）
+  F.clearWin?.(); // 窓でない所を押したら、窓の青い選択を外す
   const face = V.pickFace(e.point), bid = face?.id;
   const ab = bid && S.byId.get(bid);
   const toRoof = () => { const box = $('roofBox'); if (box && !box.hidden) reveal(box); if (!box || box.hidden || !box.offsetParent) return false; requestAnimationFrame(() => box.scrollIntoView({ block: 'start', behavior: 'smooth' })); return true; }; // 「屋根」の欄が出ていれば、そこまで送る
@@ -1077,7 +1078,7 @@ function drawTabs() {
 /** タブを切り替える。keep：いまのスクロール位置のまま（移動先へは呼び出し側で送る） */
 function setTab(id, keep) {
   if (!tabsOn || (id === tabNow && !tabAll && keep)) return;
-  tabNow = id; if (id !== 'room') F.closePlanEd?.();
+  tabNow = id; if (id !== 'room') F.closePlanEd?.(); if (id !== 'win') F.clearWin?.();
   if (id === 'win' && !tabAll) $('winDetails').open = true;
   if (id === 'ins') { F.ensureLoadHost(); if (!$('insWrap').children.length) F.onRefresh(); document.querySelector('#loadWrap .load-box')?._start?.(); } // 窓を付けた建物を選び、外皮面積・UA値を計算して出す
   drawTabs();

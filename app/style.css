@@ -803,3 +803,5 @@ body.viewer .ins-box { display: none !important; }
 .roof-bar { flex-wrap: wrap; justify-content: center; padding: 8px 12px; max-width: calc(100% - 24px); z-index: 6; }
 .roof-bar .danger { color: #b3261e; border-color: #b3261e; }
 #annexList li.sel { padding: 8px; border: 2px solid #1e7bd6; border-radius: 8px; background: #eef5fd; }
+
+.win-fit { color: #9c2b1f; }
