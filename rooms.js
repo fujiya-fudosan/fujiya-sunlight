@@ -202,6 +202,7 @@ export function detectRooms(floors, opt = {}) {
     const F = byK.get(nm.k); if (!F) continue;
     let r = -1; for (const d of [0, 0.2, 0.4]) { for (const [dx, dy] of [[0, 0], [d, 0], [-d, 0], [0, d], [0, -d]]) { const v = cellOf(nm.x + dx, nm.y + dy); if (v >= 0 && F.lab[v] >= 0) { r = F.lab[v]; break; } } if (r >= 0) break; }
     if (r >= 0 && nm.name === '階段') { rooms[r].stair = true; (rooms[r].stairAt ||= []).push([nm.x, nm.y]); } // ホールなどと1つの部屋になっても、階段のある所を覚えておく
+    if (r >= 0 && (nm.name === '階段' || nm.name === 'ホール')) (rooms[r].marks ||= []).push({ name: nm.name, x: nm.x, y: nm.y }); // 「仕切らない」で1つになった部屋にも、間取り図に両方の名前を出すため
     if (r >= 0 && !rooms[r].named) { rooms[r].name = nm.name || null; rooms[r].named = true; rooms[r].fromLabel = !!nm.label; }
   }
   const usedN = new Set(rooms.map((r) => r.name).filter(Boolean));
@@ -212,6 +213,7 @@ export function detectRooms(floors, opt = {}) {
   // 同じ名前（子供部屋が2つなど）は区別できるように番号を付けたキーにする
   const cnt = {};
   for (const r of rooms) { const n = r.name || '未設定'; cnt[n] = (cnt[n] || 0) + 1; r.key = `${r.k}:${n}:${cnt[n]}`; r.label = r.name ? (rooms.filter((q) => q.name === r.name && q.k === r.k).length > 1 ? `${r.name}（${rooms.filter((q) => q.name === r.name && q.k === r.k && q.id <= r.id).length}）` : r.name) : `部屋${r.id + 1}`; }
+  for (const r of rooms) { const seen = new Set([r.name]); r.marks = (r.marks || []).filter((m) => !seen.has(m.name) && seen.add(m.name)); } // 部屋の名前と違うものだけ（1つずつ）
   // 階段：下の階か上の階の階段と、その上・下の部屋の重なりを開いている面積にする（上限3.3㎡）
   for (const L of links.values()) if (L.vert) {
     const lo = rooms[L.lo], hi = rooms[L.hi];
