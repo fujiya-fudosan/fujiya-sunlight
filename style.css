@@ -834,3 +834,14 @@ body.viewer .ins-box { display: none !important; }
 .door-shift { border-color: #c8102e; background: #fff4f4; }
 .door-shift b { color: #a80d26; }
 #viewFresh { flex: none; width: 18px; height: 18px; }
+/* スマホの「大きく見る」：見出しと操作盤を上に残し、間取り図・表・グラフだけを動かす */
+@media (max-width: 899px) {
+  .rm-full .rm-fullhead { height: 44px; box-sizing: border-box; padding: 4px 0; margin-bottom: 0; z-index: 3; }
+  .rm-full .rm-ctls { position: sticky; top: calc(36px - env(safe-area-inset-top)); z-index: 2; background: #fbf8f1; margin: 0 -12px; padding: 4px 12px 2px; border-bottom: 1px solid #e3d9c6; box-shadow: 0 3px 6px rgba(0, 0, 0, .08); }
+  .rm-full .rm-ctl { margin: 2px 0; gap: 5px; }
+  .rm-full .rm-ctl .mini { min-height: 36px; padding: 4px 8px; font-size: 13px; white-space: nowrap; }
+  .rm-full .rm-ctl input[type=date] { flex: 1 1 120px; min-width: 118px; width: auto; height: 36px; min-height: 36px; padding: 2px 6px; font-size: 16px; }
+  .rm-full .rm-ctl input[type=range] { height: 28px; min-height: 0; margin: 0; }
+  .rm-full .rm-md { display: none; } /* 日付は、となりの日付の欄に出ている */
+  .rm-full .rm-time { min-width: 3em; font-size: 17px; text-align: center; }
+}

@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=503';
-import { sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=503';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=503';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=503';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=504';
+import { sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=504';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=504';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=504';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -4169,7 +4169,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=503`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=504`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4182,7 +4182,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=503`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=504`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -5367,7 +5367,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=503`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=504`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -8317,7 +8317,7 @@ export function initFeatures(C) {
     document.querySelectorAll('.rm-full').forEach((x) => x.remove());
     const view = el('div', 'rm-view'), fullB = el('button', 'mini rm-fullbtn', '⛶ 大きく見る'); fullB.type = 'button';
     let full = null;
-    const closeFull = () => { V.full = false; if (!full) return; body.insertBefore(view, body.firstChild); full.remove(); full = null; fullB.hidden = false; document.removeEventListener('keydown', escFull); window.removeEventListener('resize', onRs); draw(); };
+    const closeFull = () => { V.full = false; V.fullTop = 0; if (!full) return; body.insertBefore(view, body.firstChild); full.remove(); full = null; fullB.hidden = false; document.removeEventListener('keydown', escFull); window.removeEventListener('resize', onRs); draw(); };
     const escFull = (e) => { if (e.key === 'Escape') closeFull(); };
     const onRs = () => { if (full) draw(); else window.removeEventListener('resize', onRs); };
     fullB.addEventListener('click', () => {
@@ -8326,6 +8326,7 @@ export function initFeatures(C) {
       const head = el('div', 'rm-fullhead'), x = el('button', 'mini', '× 閉じる'); x.type = 'button'; x.addEventListener('click', closeFull);
       head.append(el('b', null, '部屋ごとの室温（目安）'), x);
       full.append(head, view); document.body.append(full); fullB.hidden = true; document.addEventListener('keydown', escFull); window.addEventListener('resize', onRs); draw();
+      full.scrollTop = V.fullTop || 0; full.addEventListener('scroll', () => { if (full?.isConnected) V.fullTop = full.scrollTop; }, { passive: true }); // 設定を変えて計算し直しても、見ていた位置のまま
     });
     const sched = el('div', 'rm-sched');
     const resetHm = (u) => { if (u.kind === 'whole') { if (rc.whm) delete rc.whm[u.r.key]; } else { const o2 = { ...(rc.ac[u.r.key] || {}) }; delete o2.hm; rc.ac[u.r.key] = o2; } saveLoadCfg(b, cfg); X.recalc(); showACs(b, R); };
@@ -8392,13 +8393,14 @@ export function initFeatures(C) {
       sched.append(tb);
       if (ro) sched.append(viewSched());
     };
-    view.append(ctl, ctl2, acMsg, plans, sched, info, graph, legend);
+    const ctls = el('div', 'rm-ctls'); ctls.append(ctl, ctl2); // スマホの「大きく見る」では、この操作盤を上に残す
+    view.append(ctls, acMsg, plans, sched, info, graph, legend);
     body.append(fullB, view);
     function draw() {
       bOp.classList.toggle('on', V.mode === 'op'); bFree.classList.toggle('on', V.mode === 'free');
       dIn.value = doyYmd(V.doy); tIn.value = String(V.hour);
       const hh = Math.floor(V.hour), mm = Math.round((V.hour - hh) * 60);
-      tLab.textContent = `${doyYmd(V.doy).slice(5).replace('-', '月').replace(/^0/, '')}日 ${hh}:${String(mm).padStart(2, '0')}`;
+      tLab.replaceChildren(el('span', 'rm-md', `${doyYmd(V.doy).slice(5).replace('-', '月').replace(/^0/, '')}日 `), `${hh}:${String(mm).padStart(2, '0')}`);
       const S2 = V.mode === 'op' ? op : free, temps = new Map(rooms.map((r) => [r.id, at(S2.T[r.id], V.doy, V.hour)]));
       const i = V.doy * 24 + hh, ss = seasonOf(i), acOn = new Uint8Array(n);
       if (V.mode === 'op' && (ss.heat || ss.cool)) for (const u of M.ac) if (u.slots(hh, ss.cool)) acOn[u.r] = 1;
