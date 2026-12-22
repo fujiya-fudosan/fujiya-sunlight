@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=521';
-import { sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=521';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=521';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=521';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=522';
+import { sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=522';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=522';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=522';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -4207,7 +4207,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=521`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=522`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4220,7 +4220,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=521`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=522`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760), clock = new Float32Array(8760), h24 = new Float32Array(8760); let v = 0;
@@ -5410,7 +5410,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=521`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=522`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -5644,18 +5644,18 @@ export function initFeatures(C) {
   const xSat = (T, rh) => { const es = 6.1078 * Math.pow(10, (7.5 * T) / (T + 237.3)); const e = (es * rh) / 100; return (622 * e) / (1013.25 - e); }; // g/kg
   function loadPanel(b, list) {
     const box = el('details', 'heat-box load-box');
-    const sumEl = el('summary', 'heat-title load-title'); const sumMain = el('span', null, '建物全体の冷暖房負荷と電気代（概算）'), sumVal = el('span', 'load-sumval', '開くと計算します'); sumEl.append(sumMain, sumVal);
+    const sumEl = el('summary', 'heat-title load-title'); const sumMain = el('span', null, '建物全体の冷暖房負荷と電気代（概算）'), sumVal = el('span', 'load-sumval', ''); sumEl.append(sumMain, sumVal);
     box.append(sumEl);
     const ro = !!S.viewOnly; // お客様用の画面：入力欄は出さず、結果だけ
     box.open = ro || heatOpen.has('load:' + b.id);
     const insBox = el('div', 'heat-box ins-box'); box._ins = insBox; // 断熱性能の入力欄（「6 断熱性能」のタブに出す）
     const cfg = loadCfg(b), st = nearestMetpv(S.target.lat, S.target.lng);
     const res = el('div', 'heat-res');
-    let started = false;
+    let started = false; const hid = () => !ro && !!C.loadHidden?.(); // ほかのタブで窓などを直している間は計算を待ち、「6 断熱性能」「7 電気代・修繕」に戻ったときに計算する（編集が重くならないように）
     const reopen = () => { saveLoadCfg(b, cfg); heatOpen.add('load:' + b.id); const nb = loadPanel(b, list); box.replaceWith(nb); $('insWrap')?.replaceChildren(nb._ins); };
-    box.addEventListener('toggle', () => { if (box.open) heatOpen.add('load:' + b.id); else heatOpen.delete('load:' + b.id); if (box.open && !started) { started = true; run(); } });
+    box.addEventListener('toggle', () => { if (box.open) heatOpen.add('load:' + b.id); else heatOpen.delete('load:' + b.id); if (box.open && !started && !hid()) { started = true; run(); } });
     box._start = () => { if (!started) { started = true; run(); } };
-    if (repairOpen && !S.viewOnly) setTimeout(() => box._start(), 0); // 修繕の欄を開いていたら、作り直したあとも計算して出す // 「修繕」の欄から、冷暖房負荷の欄を開かずに計算だけ始める
+    if (repairOpen && !S.viewOnly) setTimeout(() => { if (!hid()) box._start(); }, 0); // 修繕の欄を開いていたら、作り直したあとも計算して出す // 「修繕」の欄から、冷暖房負荷の欄を開かずに計算だけ始める
     box.addEventListener('click', (ev) => ev.stopPropagation());
     const num = (v, min, max, step, w2) => { const i = el('input'); i.type = 'number'; i.min = min; i.max = max; i.step = step; i.value = v; i.className = 'heat-eta'; if (w2) i.style.width = w2; return i; };
     const lab = (t, x, u) => { const l = el('label', 'inline', t); l.append(x); if (u) l.append(el('span', 'heat-unit', u)); return l; };
@@ -5764,7 +5764,7 @@ export function initFeatures(C) {
     if (ro) { box.classList.add('load-ro'); sumMain.textContent = '冷暖房の電気代の目安'; box.append(res); } else { rPre.id = 'insPre'; rWD.id = 'insWin'; rAir.id = 'insAir'; insBox.append(rPre, r1, rWD, rAir, r1b, r2, envLine); box.append(res, acResetRow(b, cfg), r6, capLine, r3, seasonRow(), r4, r5, r7, r7c, r7n); markDiff(); }
     let data = null, env = null;
     const run0 = async () => {
-      res.replaceChildren(el('div', 'heat-sub', '計算中…'));
+      res.replaceChildren(el('div', 'heat-sub', '計算中…')); if (!sumVal.textContent) sumVal.textContent = '計算中…';
       env = await envelopeOf(b, cfg.ins);
       const [temp, hum] = await Promise.all([loadTemp(st.code), loadHum(st.code)]);
       const wins = [], doors = [];
@@ -6084,14 +6084,23 @@ export function initFeatures(C) {
       if (roomSec) res.append(roomSec);
     };
     // 計算が途中で失敗したとき（気象データを読み込めなかったなど）：「計算中…」のまま止めず、やり直せるようにする
+    let tries = 0;
     const run = async () => {
-      try { await run0(); } catch (e) {
-        console.error(e); started = false;
+      try { await run0(); tries = 0; } catch (e) {
+        if (!box.isConnected) { started = false; return; } // 欄が作り直された：新しい欄のほうで計算する
+        const stale = e?.message === 'stale';
+        if (stale ? tries < 10 : tries < 2) { // 計算中に建物のデータが変わった・気象データを読めなかった：ボタンを押さなくても自動でやり直す
+          tries++; res.replaceChildren(el('div', 'heat-sub', '計算し直しています…')); await new Promise((q) => setTimeout(q, stale ? 200 : 1500)); if (!box.isConnected) { started = false; return; }
+          if (S.byId.get(b.id) !== b) { renderWindows(); return; } // 建物そのものが新しくなった：欄を作り直す
+          return run();
+        }
+        console.error(e); started = false; tries = 0; sumVal.textContent = '計算できませんでした';
         const again = el('button', 'mini', 'もう一度計算する'); again.type = 'button'; again.addEventListener('click', () => { started = true; run(); });
         res.replaceChildren(el('div', 'heat-sub', `計算できませんでした（${e?.message === 'stale' ? '建物のデータが変わりました' : '気象データなどを読み込めなかった可能性があります'}）。`), again);
       }
     };
-    if (box.open) { started = true; run(); }
+    if (box.open && !hid()) { started = true; run(); }
+    else setTimeout(() => { if (box.isConnected && C.loadShown?.()) box._start(); }, 0); // 「6 断熱性能」「7 電気代・修繕」を見ている間は、欄を作り直したらすぐ計算する
     return box;
   }
   // ---------- A3資料（日当たりと住まいにかかるお金） ----------
