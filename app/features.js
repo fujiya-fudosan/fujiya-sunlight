@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=520';
-import { sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=520';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=520';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=520';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=521';
+import { sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=521';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=521';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=521';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -4207,7 +4207,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=520`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=521`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4220,7 +4220,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=520`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=521`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760), clock = new Float32Array(8760), h24 = new Float32Array(8760); let v = 0;
@@ -5410,7 +5410,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=520`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=521`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -7703,6 +7703,10 @@ export function initFeatures(C) {
   const DOOR_T = { swing: '開き戸', slide: '引き戸', open: '開口（建具なし）', none: '仕切らない（同じ部屋にする）' };
   const DOOR_ST = { auto: '自動', open: 'いつも開ける', closed: 'いつも閉める' };
   const okRoomRec = (r) => r && Number.isInteger(r.fl) && Array.isArray(r.at) && r.at.length === 2 && r.at.every(Number.isFinite) && typeof r.name === 'string';
+  /** 図のドアの番号の横に出す字：いつも閉める＝閉、いつも開ける＝開（自動・建具のない開口は出さない） */
+  const doorMark = (d) => (d.t !== 'swing' && d.t !== 'slide' ? '' : d.st === 'closed' ? '閉' : d.st === 'open' ? '開' : '');
+  /** その字の札（左上 x, y・大きさ z）。閉：濃い灰色で塗る、開：白地に緑の枠 */
+  const doorMarkSvg = (t, x, y, z, at = '') => `<rect ${at} x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${z}" height="${z}" rx="3" fill="${t === '閉' ? '#444' : '#fff'}" stroke="${t === '閉' ? '#fff' : '#0a8f4a'}" stroke-width="1.5"/><text ${at} x="${(x + z / 2).toFixed(1)}" y="${(y + z * 0.79).toFixed(1)}" font-size="${(z * 0.76).toFixed(1)}" font-weight="700" text-anchor="middle" fill="${t === '閉' ? '#fff' : '#0a7d3c'}">${t}</text>`;
   const FAN_TM = { ac: 'エアコンと同じ', all: '24時間', hm: '時間を決める' };
   const fanTxt = (f) => (f.off ? '止めている' : f.tm === 'hm' ? `${f.op[0]}〜${f.op[1]}時` : f.tm === 'all' ? '24時間' : 'エアコンと同じ時間');
   const okDoorRec = (d) => d && Number.isInteger(d.fl) && Array.isArray(d.at) && d.at.length === 2 && d.at.every(Number.isFinite) && DOOR_T[d.t] && DOOR_ST[d.st];
@@ -7829,9 +7833,9 @@ export function initFeatures(C) {
     }
     h += `<polygon points="${F.xy.map(([x, y]) => P(x, y)).join(' ')}" fill="none" stroke="#333" stroke-width="3"/>`;
     for (const d of R.allDoors.filter((q) => q.k === k)) {
-      const cl = opt.closed?.get(d.id), col = d.t === 'none' ? '#bbb' : cl ? '#333' : '#1e7bd6';
-      h += `<line x1="${P(...d.a).split(',')[0]}" y1="${P(...d.a).split(',')[1]}" x2="${P(...d.b).split(',')[0]}" y2="${P(...d.b).split(',')[1]}" stroke="${col}" stroke-width="${cl ? 4 : 2}"${cl ? '' : ' stroke-dasharray="3 3"'}/>`;
-      if (opt.nums) { const [cx, cy] = P(...d.m).split(',').map(Number); h += `<circle cx="${cx}" cy="${cy}" r="8" fill="${d.man ? '#0a8f4a' : '#fff'}" stroke="${d.man ? '#0a8f4a' : '#1e7bd6'}"/><text x="${cx}" y="${cy + 3.5}" font-size="10" text-anchor="middle" fill="${d.man ? '#fff' : '#1e7bd6'}">${d.n}</text>`; }
+      const cl = opt.closed?.get(d.id), gone = d.t === 'none' || d.t === 'open', col = d.t === 'none' ? '#bbb' : opt.nums ? '#0a8f4a' : cl ? '#333' : '#1e7bd6';
+      h += `<line x1="${P(...d.a).split(',')[0]}" y1="${P(...d.a).split(',')[1]}" x2="${P(...d.b).split(',')[0]}" y2="${P(...d.b).split(',')[1]}" stroke="${col}" stroke-width="${cl ? 4 : opt.nums && !gone ? 3 : 2}"${cl || (opt.nums && !gone) ? '' : ' stroke-dasharray="3 3"'}/>`;
+      if (opt.nums) { const [cx, cy] = P(...d.m).split(',').map(Number); h += `<circle cx="${cx}" cy="${cy}" r="8" fill="#0a8f4a" stroke="#fff"/><text x="${cx}" y="${cy + 3.5}" font-size="10" text-anchor="middle" fill="#fff">${d.n}</text>${doorMark(d) ? doorMarkSvg(doorMark(d), cx + 8, cy - 8, 16) : ''}`; }
     }
     if (opt.wins) for (const r of R.rooms.filter((q) => q.k === k)) for (const w of r.wins) { // 窓（外壁の上の水色の線）・玄関ドア（茶色）。エアコンの印は、この上に重ねて描く
       let best = null; for (let i = 0; i < F.xy.length; i++) { // いちばん近い外壁の線の上に寄せる（窓の位置は外壁の外側の面にあるため）
@@ -8082,7 +8086,7 @@ export function initFeatures(C) {
     if (PE.sel?.at && R.rooms[selR]?.merged) h += `<circle cx="${X(PE.sel.at[0])}" cy="${Y(PE.sel.at[1])}" r="5" fill="#c8102e" stroke="#fff" stroke-width="2" pointer-events="none"/>`; // 押した所
     const ds = R.allDoors.filter((d) => d.k === PE.k), put = []; let nums = '';
     for (const d of ds) { // ドア：線（押しやすいように透明の太い線も）と番号。番号が重なるときは、壁の横へずらす
-      const on = d === selD, col = on ? '#1e7bd6' : d.man ? '#0a8f4a' : '#4a7fb5', a = on && PE.prev ? PE.prev[0] : d.a, e = on && PE.prev ? PE.prev[1] : d.b;
+      const on = d === selD, col = on ? '#1e7bd6' : '#0a8f4a', a = on && PE.prev ? PE.prev[0] : d.a, e = on && PE.prev ? PE.prev[1] : d.b;
       h += line(a, e, `stroke="#fff" stroke-width="11" pointer-events="none"`) + line(a, e, `stroke="${col}" stroke-width="${on ? 7 : d.t === 'swing' || d.t === 'slide' ? 3 : 5}"${d.t === 'none' || d.t === 'open' ? ' stroke-dasharray="5 4"' : ''} pointer-events="none"`) + line(a, e, `data-d="${d.n}" stroke="transparent" stroke-width="24" style="cursor:pointer"`);
       { // 図面の記号：開き戸は扉と円弧、引き戸はずらした2枚の線
         const w = Math.hypot(e[0] - a[0], e[1] - a[1]) || 1, vx = (e[0] - a[0]) / w, vy = (e[1] - a[1]) / w, mx = -vy, my = vx, st = `stroke="${col}" stroke-width="2" fill="none" pointer-events="none"`;
@@ -8092,7 +8096,7 @@ export function initFeatures(C) {
       const L = d.w || 1, nx = -(d.b[1] - d.a[1]) / L, ny = -(d.b[0] - d.a[0]) / L; let cx = PE.ox + ((a[0] + e[0]) / 2) * PE.s, cy = PE.oy - ((a[1] + e[1]) / 2) * PE.s;
       for (let i = 0; i < 8 && put.some((q) => Math.hypot(q[0] - cx, q[1] - cy) < 23); i++) { cx += nx * 24; cy += ny * 24; }
       put.push([cx, cy]);
-      nums += `<g data-d="${d.n}" data-n="1" style="cursor:pointer"><circle data-d="${d.n}" data-n="1" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="11" fill="${on ? '#1e7bd6' : d.man ? '#0a8f4a' : '#fff'}" stroke="${on ? '#fff' : col}" stroke-width="2"/><text data-d="${d.n}" data-n="1" x="${cx.toFixed(1)}" y="${(cy + 4.5).toFixed(1)}" class="pe-dn" fill="${on || d.man ? '#fff' : col}">${d.n}</text>${d.fan ? `<text data-d="${d.n}" data-n="1" x="${cx.toFixed(1)}" y="${(cy + 24).toFixed(1)}" class="pe-fan">ファン</text>` : ''}</g>`;
+      nums += `<g data-d="${d.n}" data-n="1" style="cursor:pointer"><circle data-d="${d.n}" data-n="1" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="11" fill="${col}" stroke="#fff" stroke-width="2"/><text data-d="${d.n}" data-n="1" x="${cx.toFixed(1)}" y="${(cy + 4.5).toFixed(1)}" class="pe-dn" fill="#fff">${d.n}</text>${doorMark(d) ? doorMarkSvg(doorMark(d), cx + 12, cy - 11, 22, `data-d="${d.n}" data-n="1"`) : ''}${d.fan ? `<text data-d="${d.n}" data-n="1" x="${cx.toFixed(1)}" y="${(cy + 24).toFixed(1)}" class="pe-fan">ファン</text>` : ''}</g>`;
     }
     h += nums; // 番号は線より上に
     if (selV && !selV.g.gar && !PE.p1) { // 窓の両端のつまみと幅
