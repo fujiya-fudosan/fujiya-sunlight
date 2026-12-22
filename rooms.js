@@ -7,7 +7,9 @@
 export const ROOM_NAMES = ['LDK', '寝室1', '寝室2', '子供部屋', '浴室', '洗面室', 'トイレ', '廊下', 'ホール', '階段', '収納', 'WIC'];
 
 /** 部屋の種類：main 主たる居室（LDK）・bed その他の居室（寝室・子供部屋）・wet 浴室・洗面室・トイレ・store 収納・stair 階段・hall 廊下・ホール・'' 未設定 */
-export function roomKind(name) {
+const kindMemo = new Map(); // 1年分の計算で何度も呼ぶので、名前ごとの答えを覚えておく
+export function roomKind(name) { let k = kindMemo.get(name); if (k === undefined) { k = kindOf(name); kindMemo.set(name, k); } return k; }
+function kindOf(name) {
   if (!name) return '';
   if (name === 'LDK') return 'main';
   if (/^寝室|^子供部屋/.test(name)) return 'bed';
