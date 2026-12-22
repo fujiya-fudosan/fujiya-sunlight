@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=518';
-import { sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=518';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=518';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=518';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=519';
+import { sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=519';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=519';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=519';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -4207,7 +4207,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=518`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=519`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4220,7 +4220,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=518`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=519`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760), clock = new Float32Array(8760), h24 = new Float32Array(8760); let v = 0;
@@ -5410,7 +5410,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=518`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=519`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -5906,7 +5906,7 @@ export function initFeatures(C) {
       let opL = opLabel(cfg), opH = opTxt(cfg.opH), opC = opTxt(cfg.opC), byRooms = false;
       let roomSec = null, roomA3 = null; // 部屋ごとの室温（間仕切りのある計画建物）
       try {
-        const rr = roomSection({ b, cfg, env, data, LS, capNow, mS, mV: m, leakM, kWin, OPQ, ro, recalc: () => calc() });
+        const rr = roomSection({ b, cfg, env, data, LS, capNow, mS, mV: m, leakM, kWin, OPQ, ro, recalc: () => calc(), gradeX: (k) => { const G = GRADE_SPEC[k]; return { LS: lossOf(G), capNow: capOf(G.cW), gl: G.gl }; } });
         if (rr) {
           roomSec = rr.el; roomA3 = rr.a3;
           // 間歇運転の冷暖房の量・電気代は、部屋ごとの室温と同じ計算（エアコンを置いた部屋・運転の時間帯・ドア）にそろえる。
@@ -8357,6 +8357,7 @@ export function initFeatures(C) {
       ...(fans.length ? { fan: (id, h, acOn) => { const x = fanOf.get(id); return x && fanOnAt(x, h, acOn) ? fanG(x.f) : 0; } } : {}),
       ac: units.map((u) => ({ r: u.r.id, capH: u.s[2] * 1000, capC: u.s[1] * 1000 * 0.8, slots: sch(u) })), // 冷房は顕熱の分（8割）だけ
     };
+    if (X.tMode) return simulateRooms({ ...M, mode: X.tMode }).T; // 断熱等級の見比べ用：室温だけ
     const op = simulateRooms({ ...M, mode: 'op' });
     const sumQ = () => {
       const q = { mon: Array.from({ length: 12 }, () => ({ heat: 0, coolS: 0 })), hA: new Float32Array(8760), cA: new Float32Array(8760), byRoom: rc.mode !== 'whole' };
@@ -8378,7 +8379,7 @@ export function initFeatures(C) {
     // ---- 表示 ----
     const box = el('details', 'heat-box load-box rm-box'); box.open = rmOpen || (ro && !rmSeen); // お客様用の画面では、はじめから開いておく（一度閉じたら閉じたまま）
     const sm = el('summary', 'heat-title load-title'); sm.append(el('span', null, '部屋ごとの室温（目安）'), el('span', 'load-sumval', `${rooms.length}部屋・エアコン${units.length}台`)); box.append(sm);
-    box.addEventListener('toggle', () => { rmOpen = box.open; rmSeen = true; if (!box.open && rmPlay) { clearInterval(rmPlay); rmPlay = null; } });
+    box.addEventListener('toggle', () => { rmOpen = box.open; rmSeen = true; if (box.open) grFill(); if (!box.open && rmPlay) { clearInterval(rmPlay); rmPlay = null; } });
     box.addEventListener('click', (ev) => ev.stopPropagation());
     const body = el('div'); box.append(body);
     const V = rmView, selR = () => rooms.find((r) => r.key === V.sel) || main || rooms[0];
@@ -8401,6 +8402,35 @@ export function initFeatures(C) {
     play.addEventListener('click', () => { if (rmPlay) { stop(); return; } play.textContent = '❚❚ 一時停止'; rmPlay = setInterval(() => { if (!box.isConnected && !full) { stop(); return; } shiftH(0.5); draw(); }, 400); });
     const step = (d) => { const x = el('button', 'mini', d > 0 ? '+30分' : '−30分'); x.type = 'button'; x.addEventListener('click', () => { shiftH(d); draw(); }); return x; };
     ctl2.append(tLab, step(-0.5), step(0.5), play, tIn);
+    // ---- 断熱等級4・5・6の見比べ：同じ間取り・窓・エアコンのまま、断熱と窓ガラスだけをその等級の値にした室温（電気代の比較表と同じ仕様） ----
+    // このプランの等級のボタンは、このプランの計算をそのまま出す。4・5・6のどれでもないプランは「このプラン」のボタンを足す
+    const GRS = ['g4', 'g5', 'g6'], own = GRS.includes(cfg.spec) ? cfg.spec : 'own', grKeys = own === 'own' ? ['own', ...GRS] : GRS, ownTxt = ro ? 'この家' : 'このプラン';
+    const grName = (k) => (k === 'own' ? ownTxt : GRADE_SPEC[k].name), grT = new Map(); let grBusy = false;
+    if (!grKeys.includes(V.grade) || V.gradeB !== b.id) V.grade = own; V.gradeB = b.id;
+    /** その等級の室温（まだ計算していなければ計算する） */
+    const grCalc = (k, mode) => { if (k === own) return mode === 'op' ? op.T : free.T; const key = `${k}|${mode}`; if (!grT.has(key)) grT.set(key, roomSection({ ...X, ...X.gradeX(k), tMode: mode })); return grT.get(key); };
+    const grHas = (k, mode) => k === own || grT.has(`${k}|${mode}`);
+    /** 表に出す残りの等級を、画面を止めないように1つずつ計算する */
+    const grFill = async () => {
+      if (grBusy) return; grBusy = true;
+      try { for (let k; (k = grKeys.find((q) => !grHas(q, V.mode)));) { await breathe(); if (!box.isConnected && !full) return; grCalc(k, V.mode); } drawGr(); } catch (e) { console.warn(e); } finally { grBusy = false; }
+    };
+    const ctl3 = el('div', 'row wrap rm-ctl rm-gr'), grBox = el('div', 'rm-grbox');
+    ctl3.append(el('b', 'rm-gr-l', '断熱等級'), ...grKeys.map((k) => { const x = el('button', 'mini', k === 'own' ? ownTxt : `${grName(k).replace('等級', '')}${k === own ? `（${ownTxt}）` : ''}`); x.type = 'button'; x._g = k; x.setAttribute('aria-label', k === 'own' ? ownTxt : `断熱${grName(k)}`); x.addEventListener('click', () => { V.grade = k; draw(); }); return x; }));
+    /** 選んでいる部屋の、等級ごとの室温（間取図の下の表） */
+    function drawGr() {
+      const r = selR(), tb = el('table', 'rm-grt'), h = el('tr'), d = el('tr');
+      h.append(el('th', null, '断熱等級')); d.append(el('th', null, `${R.floors.length > 1 ? `${r.k + 1}階 ` : ''}${r.label}`));
+      for (const k of grKeys) {
+        const t = grHas(k, V.mode) ? at(grCalc(k, V.mode)[r.id], V.doy, V.hour) : NaN, c = el('td', k === V.grade ? 'on' : null, Number.isFinite(t) ? `${t.toFixed(1)}℃` : '計算中');
+        if (Number.isFinite(t)) { c.style.background = tColor(t); c.style.color = tInk(t); }
+        const th = el('th', k === V.grade ? 'on' : null, k === 'own' ? ownTxt : grName(k).replace('等級', '')); if (k === own && k !== 'own') th.append(el('small', null, ownTxt));
+        for (const x of [th, c]) { x.style.cursor = 'pointer'; x.addEventListener('click', () => { V.grade = k; draw(); }); }
+        h.append(th); d.append(c);
+      }
+      tb.append(h, d);
+      grBox.replaceChildren(tb, el('div', 'heat-sub', `間取り・窓の大きさ・エアコンの使い方は同じまま、断熱と窓だけを各等級の想定に変えた目安です。等級4は一般複層ガラス、等級5・6は日差しの熱を遮るLow-E複層ガラスを想定しているため（${ownTxt}と、ガラスを指定した窓を除く）、冬の昼は等級4のほうが暖かくなる部屋があります。`));
+    }
     // エアコンの位置を間取り図の上で直す（当社用）
     // エアコンを間取り図の上で足す・動かす・外す（当社用）。V.acEdit：'move'（足す・動かす）| 'del'（外す）| null
     const acPosOf = (u) => (rc.mode === 'whole' ? rc.wpos?.[u.r.key] : rc.ac[u.r.key]) || {};
@@ -8557,15 +8587,16 @@ export function initFeatures(C) {
       if (fans.length && !ro) sched.append(el('div', 'heat-sub', `丸に矢印はパイプファン（${fans.length}か所）：${[...new Set(fans.map((x) => `${x.f.q}㎥/h・${fanTxt(x.f)}`))].join('／')}。設定は「3 間取り」の平面図でドアを押すと変えられます`));
       sched.append(viewSched());
     };
-    const ctls = el('div', 'rm-ctls'); ctls.append(ctl, ctl2); // スマホの「大きく見る」では、この操作盤を上に残す
-    view.append(ctls, acMsg, plans, sched, info, graph, legend);
+    const ctls = el('div', 'rm-ctls'); ctls.append(ctl, ctl2, ctl3); // スマホの「大きく見る」では、この操作盤を上に残す
+    view.append(ctls, acMsg, plans, grBox, sched, info, graph, legend);
     body.append(fullB, view);
     function draw() {
       bOp.classList.toggle('on', V.mode === 'op'); bFree.classList.toggle('on', V.mode === 'free');
       dIn.value = doyYmd(V.doy); tIn.value = String(V.hour);
       const hh = Math.floor(V.hour), mm = Math.round((V.hour - hh) * 60);
       tLab.replaceChildren(el('span', 'rm-md', `${doyYmd(V.doy).slice(5).replace('-', '月').replace(/^0/, '')}日 `), `${hh}:${String(mm).padStart(2, '0')}`);
-      const S2 = V.mode === 'op' ? op : free, temps = new Map(rooms.map((r) => [r.id, at(S2.T[r.id], V.doy, V.hour)]));
+      for (const x of ctl3.querySelectorAll('button')) x.classList.toggle('on', x._g === V.grade);
+      const T2 = grCalc(V.grade, V.mode), temps = new Map(rooms.map((r) => [r.id, at(T2[r.id], V.doy, V.hour)]));
       const i = V.doy * 24 + hh, ss = seasonOf(i), acOn = new Uint8Array(n);
       if (V.mode === 'op' && (ss.heat || ss.cool)) for (const u of M.ac) if (u.slots(hh, ss.cool)) acOn[u.r] = 1;
       const closed = new Map(R.allDoors.map((d) => [d.id, d.t !== 'none' && d.id != null && doorClosed(d, rooms, acOn, M.whole)]));
@@ -8577,7 +8608,7 @@ export function initFeatures(C) {
       outP.append(el('span', 'rm-out-l', '外気温'), el('b', null, `${toNow.toFixed(1)}℃`), el('span', 'rm-out-s', ss.heat ? '暖房の季節' : ss.cool ? '冷房の季節' : '冷暖房しない月'));
       plans.replaceChildren(outB, ...R.floors.map((F) => { const w = el('div', 'rm-floor'); w.append(el('div', 'heat-sub', `${F.k + 1}階`), planSvg(R, F.k, { temps, closed, wins: true, sel: selR().id, acs: V.mode === 'op' ? units.map((u) => u.r.id) : [], acInfo, acMarks, fans: fanMarks, onPoint: V.acEdit && !ro ? moveAC : null, onAc: V.acEdit && !ro ? selAC : V.mode === 'op' ? toggleAC : null, onAcMark: V.acEdit && !ro ? selAC : null, acSel: V.acEdit && !ro ? rooms.find((q) => q.key === V.acSel)?.id ?? null : null, w: pw, onPick: (id) => { V.sel = rooms[id].key; draw(); } })); return w; }));
       const r = selR(), to = at(data.temp.clock, V.doy, V.hour), on = V.mode === 'op' && units.some((u) => u.r === r) && acOn[r.id];
-      info.textContent = `${r.label}：${temps.get(r.id).toFixed(1)}℃（外気温 ${to.toFixed(1)}℃）${V.mode === 'op' ? (units.some((u) => u.r === r) ? (on ? '・エアコン運転中' : '・エアコン停止中') : '・エアコンなし') : ''}　閉めているドアは太い線、開いているドアは点線、外壁の水色の線は窓、茶色の線は玄関ドアです。部屋を押すと、下のグラフがその部屋になります。${V.mode === 'op' && units.length ? '「エアコンON／OFF」の札を押すと、その時刻の1時間だけ運転を切り替えられます（毎日同じ時間割）。' : ''}`;
+      info.textContent = `${V.grade === own ? '' : `【断熱${grName(V.grade)}の場合】`}${r.label}：${temps.get(r.id).toFixed(1)}℃（外気温 ${to.toFixed(1)}℃）${V.mode === 'op' ? (units.some((u) => u.r === r) ? (on ? '・エアコン運転中' : '・エアコン停止中') : '・エアコンなし') : ''}　閉めているドアは太い線、開いているドアは点線、外壁の水色の線は窓、茶色の線は玄関ドアです。部屋を押すと、下のグラフがその部屋になります。${V.mode === 'op' && units.length ? '「エアコンON／OFF」の札を押すと、その時刻の1時間だけ運転を切り替えられます（毎日同じ時間割）。' : ''}`;
       if (V.acEdit === 'move') info.textContent = '終わったら「足す・動かすのを終える」を押します。';
       if (V.acEdit === 'del') info.textContent = '終わったら「外すのを終える」を押します。';
       acMsg.replaceChildren(); acMsg.hidden = !V.acEdit;
@@ -8589,11 +8620,11 @@ export function initFeatures(C) {
         if (su && V.acEdit === 'del') { const x = el('button', 'mini pe-del', 'このエアコンを外す'); x.type = 'button'; x.addEventListener('click', () => delAC(su.r)); acMsg.append(x); }
         if (su) { const x = el('button', 'mini', '選ぶのをやめる'); x.type = 'button'; x.addEventListener('click', () => { V.acSel = null; draw(); }); acMsg.append(x); }
       }
-      graph.replaceChildren(dayChart(r, V.doy, V.hour));
+      graph.replaceChildren(dayChart(r, V.doy, V.hour)); drawGr(); if (box.open || full) grFill();
       drawSched();
     }
     function dayChart(r, doy, hour) {
-      const sA = Array.from({ length: 25 }, (_, h) => op.T[r.id][Math.min(8759, doy * 24 + h)]), sB = Array.from({ length: 25 }, (_, h) => free.T[r.id][Math.min(8759, doy * 24 + h)]), sO = Array.from({ length: 25 }, (_, h) => data.temp.clock[Math.min(8759, doy * 24 + h)]);
+      const oT = grCalc(V.grade, 'op'), fT = grCalc(V.grade, 'free'), sA = Array.from({ length: 25 }, (_, h) => oT[r.id][Math.min(8759, doy * 24 + h)]), sB = Array.from({ length: 25 }, (_, h) => fT[r.id][Math.min(8759, doy * 24 + h)]), sO = Array.from({ length: 25 }, (_, h) => data.temp.clock[Math.min(8759, doy * 24 + h)]);
       const all = [...sA, ...sB, ...sO], lo = Math.floor(Math.min(...all) / 5) * 5, hi = Math.ceil(Math.max(...all) / 5) * 5 || lo + 5;
       const W = 320, H = 170, l = 30, rr = 8, t = 10, bt = 22, X = (h) => l + ((W - l - rr) * h) / 24, Y = (v) => t + ((H - t - bt) * (hi - v)) / (hi - lo || 1);
       const line = (s, col, dash) => `<polyline points="${s.map((v, h) => `${X(h).toFixed(1)},${Y(v).toFixed(1)}`).join(' ')}" fill="none" stroke="${col}" stroke-width="2"${dash ? ' stroke-dasharray="4 3"' : ''} stroke-linejoin="round"/>`;
@@ -8605,7 +8636,7 @@ export function initFeatures(C) {
       g += `<line x1="${X(hour)}" x2="${X(hour)}" y1="${t}" y2="${H - bt}" stroke="#191919" stroke-width="1"/>`;
       g += '</svg>';
       const w = el('div'); w.innerHTML = g;
-      legend.replaceChildren(el('div', 'heat-sub', `${r.label}の1日（${doyYmd(doy).slice(5).replace('-', '/')}）　`));
+      legend.replaceChildren(el('div', 'heat-sub', `${r.label}の1日${V.grade === own ? '' : `・断熱${grName(V.grade)}の場合`}（${doyYmd(doy).slice(5).replace('-', '/')}）　`));
       const lg = (col, txt, dash) => { const s = el('span', 'rm-lg'); const sw = el('b'); sw.style.borderTop = `2px ${dash ? 'dashed' : 'solid'} ${col}`; s.append(sw, document.createTextNode(txt)); return s; };
       legend.append(lg('#257de0', `間歇運転 ${sA[Math.floor(hour)].toFixed(1)}℃`), lg('#f47230', `エアコンなし ${sB[Math.floor(hour)].toFixed(1)}℃`), lg('#666', `外気温 ${sO[Math.floor(hour)].toFixed(1)}℃`, true));
       { const u = units.find((q) => q.r === r), ss2 = seasonOf(doy * 24 + 12); if (u && (ss2.heat || ss2.cool)) legend.append(el('span', 'heat-sub', `　青い帯：エアコンON（${acHours(u, ss2.cool)}）`)); }
