@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=519';
-import { sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=519';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=519';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=519';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=520';
+import { sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=520';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=520';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=520';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -4207,7 +4207,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=519`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=520`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4220,7 +4220,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=519`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=520`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760), clock = new Float32Array(8760), h24 = new Float32Array(8760); let v = 0;
@@ -5333,7 +5333,7 @@ export function initFeatures(C) {
   function renderWindows() {
     migrateWinFloors(); // 床の高さを変える前の窓は、一覧を出す前に付け直す
     showFlv();
-    const b = winHost(); const box = $('winList'); box.replaceChildren(); $('loadWrap').replaceChildren(); $('insWrap')?.replaceChildren(); $('repairWrap')?.replaceChildren();
+    const b = winHost(); const box = $('winList'); if ($('winPlanBox')) $('winPlanBox').hidden = !(b?.kind === 'plan' && b.userItem && !S.viewOnly); box.replaceChildren(); $('loadWrap').replaceChildren(); $('insWrap')?.replaceChildren(); $('repairWrap')?.replaceChildren();
     if (selWin && !(b && (S.windows[b.id] || []).some((x) => x.id === selWin))) selWin = null; // ほかの建物を選んだら、窓の選択は外す
     $('winHost').textContent = b ? (b.userItem ? b.userItem.name : b === S.targetBldg ? '対象建物' : C.describe(b)) : '建物が選ばれていません（対象建物か計画建物をクリック）';
     if (WS.resolve()) { saveWin(); C.scheduleDraw(); } // 以前の形式の既存建物の窓を、この検討プランへ振り分け
@@ -5410,7 +5410,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=519`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=520`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -7681,6 +7681,11 @@ export function initFeatures(C) {
     const k = Number($('partFloor').value); if (!(k >= 0 && k < voidFloorsN(b))) { toast('間仕切りを描く階を選んでください'); return; }
     openPlanEd(b, k, partsOf(b).some((v) => v.fl === k) ? 'sel' : 'wall');
   });
+  $('winPlan')?.addEventListener('click', () => { // 「4 窓」から平面図の画面を開く
+    const b = winHost(); if (b?.kind !== 'plan' || !b.userItem) return; if (S.selected?.id !== b.id) C.selectBuilding(b.id);
+    const ps = $('partFloor'), k = ps && winFloor < ps.options.length ? winFloor : 0; if (ps) ps.value = String(k);
+    openPlanEd(b, k, 'sel');
+  });
   $('partDrawMap')?.addEventListener('click', () => { // 地図の上で描く（今までの方法。航空写真・重ねたチラシを見ながら描くとき）
     const b = S.selected; if (!b?.userItem || b.kind !== 'plan') return;
     const k = Number($('partFloor').value); if (!(k >= 0 && k < voidFloorsN(b))) { toast('間仕切りを描く階を選んでください'); return; }
@@ -7982,16 +7987,80 @@ export function initFeatures(C) {
     const W = PE.cv.clientWidth, H = PE.cv.clientHeight, xs = F.xy.map((p) => p[0]), ys = F.xy.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
     PE.s = Math.max(10, Math.min((W - 60) / (x1 - x0), (H - 245) / (y1 - y0))); PE.ox = W / 2 - ((x0 + x1) / 2) * PE.s; PE.oy = 40 + ((y1 - y0) * PE.s) / 2 + ((y0 + y1) / 2) * PE.s; // 下は、名前・種類を選ぶ枠のために空ける
   }
+  // ---- 平面図の画面：窓・玄関ドア（外壁の上）。保存の形は「4 窓」と同じ（壁の番号 edge・壁の上の位置 pos・向き az） ----
+  const isPeWin = (b, w) => flIdxOf(b, w.h) === PE.k;
+  /** その階の窓：{ w, g, c（中心）, a・e（両端）, L（幅）}。座標は部屋の切り分けのもの。動かしている途中の窓（PE.mw）は動かした位置で返す */
+  function peWins({ b, R }) {
+    const out = [];
+    for (const w0 of S.windows[b.id] || []) {
+      if (!isPeWin(b, w0)) continue; const w = PE.mw?.id === w0.id ? { ...w0, ...PE.mw.p } : w0, g = windowGeom(b, w); if (!g) continue;
+      const k = (g.normalAz * Math.PI) / 180, nx = Math.sin(k), ny = Math.cos(k), off = g.gar ? 0 : 0.3, x = g.x - nx * off, y = g.y - ny * off, L = winDims(w).w, f = (t) => R.toR(x + ny * t, y - nx * t);
+      out.push({ w: w0, now: w, g, c: f(0), a: f(-L / 2), e: f(L / 2), L });
+    }
+    return out;
+  }
+  const peWin = (c) => (PE.sel?.v ? peWins(c).find((q) => q.w.id === PE.sel.v) : null);
+  /** 点（部屋の切り分けの座標）にいちばん近い外壁：{ ring, i（辺の番号）, len, t（辺の始点からの距離 m）, d（離れ m）, sg } */
+  function peOuter({ b, R }, x, y, h) {
+    const ring = ringAt(b, h), [px, py] = R.fromR(x, y); let ar = 0, best = null;
+    ring.forEach((p, i) => { const q = ring[(i + 1) % ring.length]; ar += p[0] * q[1] - q[0] * p[1]; const ex = q[0] - p[0], ey = q[1] - p[1], len = Math.hypot(ex, ey); if (len < 0.5) return; const t = Math.max(0, Math.min(len, ((px - p[0]) * ex + (py - p[1]) * ey) / len)), d = Math.hypot(p[0] + (ex * t) / len - px, p[1] + (ey * t) / len - py); if (!best || d < best.d) best = { ring, i, len, t, d, p, ux: ex / len, uy: ey / len }; });
+    if (best) best.sg = ar > 0 ? 1 : -1; return best;
+  }
+  /** 窓の真ん中を方眼（45.5cmの半分）に合わせ、壁の端からはみ出さない所にする */
+  function peWinT({ R, F }, o, t, w) {
+    const p = R.toR(...o.p), u = R.toR(o.ux, o.uy), h = Math.abs(u[0]) >= Math.abs(u[1]) ? 0 : 1, v = p[h] + u[h] * t, st = PEG / 2, g = F.xy[0][h] + Math.round((v - F.xy[0][h]) / st) * st;
+    if (Math.abs(g - v) < Math.min(0.1, 9 / PE.s)) t = (g - p[h]) / u[h];
+    const lo = w / 2 + 0.03; return lo * 2 > o.len ? o.len / 2 : Math.max(lo, Math.min(o.len - lo, t));
+  }
+  const peWinPatch = (o, t) => { const pos = o.sg > 0 ? t / o.len : 1 - t / o.len, pw = placeWindow(o.ring, 0, pos, o.i); return { edge: o.i, pos: Math.round(pos * 10000) / 100, az: Math.round((pw?.normalAz ?? 0) * 10) / 10 }; };
+  /** 窓・エアコンを変えたあとの保存と描き直し */
+  function peWinSaved(b) { saveWin(); renderWindows(); C.scheduleDraw(); peRedraw(b); }
+  function peRedraw(b) { if (S.selected?.id === b.id && !$('roomBox').hidden) renderRoomBox(b); else drawPlanEd(); }
+  function peWinSet(b, w, p) {
+    if (Number.isFinite(p.az)) { const d0 = dirName(windowGeom(b, w)?.normalAz ?? w.az), d1 = dirName(p.az); if (d0 !== d1 && w.name?.startsWith(`${d0}の`)) p = { ...p, name: `${d1}${w.name.slice(d0.length)}`.slice(0, 20) }; } // 自動の名前（南の掃き出し窓1など）は、移した壁の向きに
+    Object.assign(w, p); if ('edge' in p) delete w.gar; peWinSaved(b); }
+  function peAddWin(c, x, y) {
+    const { b } = c, t = PE.wt in WIN_TYPES ? PE.wt : 'haki', T = WIN_TYPES[t], h = Math.round((flAt(b, PE.k) + topDefault(t) - T.h / 2) * 1000) / 1000, o = peOuter(c, x, y, h);
+    if (!o || o.d > Math.max(0.5, Math.min(1, 30 / PE.s))) { toast('外壁（黒い太線）の近くを押してください'); return; }
+    if (o.len < 0.4) { toast('この壁は短くて窓を付けられません'); return; }
+    const list = S.windows[b.id] || (S.windows[b.id] = []), p = peWinPatch(o, peWinT(c, o, o.t, T.w)), nw = { id: uid('w'), name: `${dirName(p.az)}の${T.name}${list.length + 1}`, t, h, ...p, ww: T.w, wh: T.h, flv: 2 };
+    // 階ごとの建物に最初の窓を付けるとき：今の床の高さを覚える（「4 窓」で追加するときと同じ）
+    if (b.levelParts?.length && !Object.values(WS.all().scopes || {}).some((sc) => sc?.[b.id]?.length)) { (FLS.last ||= {})[b.id] = lvOf(b).slice(); save(FLV_KEY, FLS); }
+    list.push(nw); PE.sel = { v: nw.id }; peWinSaved(b); toast(`${PE.k + 1}階に${T.name}を足しました（${dirName(p.az)}の壁）`);
+  }
+  /** 選んだ窓の欄 */
+  function peWinCard(c, q, kd, btn) {
+    const { b } = c, w = q.w, d = winRaw(w), top = Math.round(winTopOf(b, w) * 100) / 100, num = (v, lo, hi, f, tl) => { const i = el('input'); i.type = 'number'; i.min = String(lo); i.max = String(hi); i.step = '0.01'; i.value = String(v); i.addEventListener('change', () => { const n = Number(i.value); if (i.value === '' || !(n >= lo && n <= hi)) { i.value = String(v); toast(`${lo}〜${hi}mで入力してください`); return; } f(n); }); const l = el('label', 'inline'); l.append(el('span', null, tl), i, el('span', null, 'm')); return l; };
+    const hOf = (tp, wh) => Math.round((flAt(b, PE.k) + tp - wh / 2) * 1000) / 1000;
+    kd.append(el('b', null, `${w.name}（${dirName(q.g.normalAz)}の壁・幅${q.L.toFixed(2)}m）`));
+    const near = peWins(c).filter((z) => z.w.id !== w.id && z.g.edge === q.g.edge && !z.g.gar === !q.g.gar && Math.hypot(z.c[0] - q.c[0], z.c[1] - q.c[1]) < (z.L + q.L) / 2 - 0.02); if (near.length) kd.append(el('span', 'door-over', `${near.map((z) => z.w.name).join('・')}と重なっています`));
+    const r1 = el('div', 'rm-pick-btns'), ts = el('select'); ts.setAttribute('aria-label', '窓の種類'); for (const [k, v] of Object.entries(WIN_TYPES)) { const o = el('option', null, v.name); o.value = k; ts.append(o); } ts.value = winType(w);
+    ts.addEventListener('change', () => { const T = WIN_TYPES[ts.value]; peWinSet(b, w, { t: ts.value, ww: T.w, wh: T.h, h: hOf(topDefault(ts.value), T.h) }); });
+    r1.append(ts, num(d.w, 0.2, 10, (n) => peWinSet(b, w, { ww: n }), '幅'), num(d.h, 0.2, 10, (n) => peWinSet(b, w, { wh: n, h: hOf(top, n) }), '高さ'), num(top, 0.3, 6, (n) => peWinSet(b, w, { h: hOf(n, d.h) }), '窓上 床から'));
+    const r2 = el('div', 'rm-pick-btns'); r2.append(btn('この窓を削除', () => { S.windows[b.id] = (S.windows[b.id] || []).filter((z) => z.id !== w.id); PE.sel = null; peWinSaved(b); toast(`${w.name}を消しました（「1つ戻す」で戻せます）`); }, false, 'pe-del'), btn('ガラス・カーテンなど（4 窓）', () => { closePlanEd(); openWindow(w.id); }),
+      el('span', 'heat-sub', q.g.gar ? 'ポーチ・ガレージの壁の窓です。位置は「4 窓」で直します' : '窓を引っぱると壁に沿って動きます（ほかの外壁へも移せます）。白い丸は幅'));
+    kd.append(r1, r2); if (q.g.fit) kd.append(el('div', 'heat-sub', String(q.g.fit)));
+  }
+  // ---- 平面図の画面：エアコン（設定は「部屋ごとの室温」と同じもの） ----
+  function peAcs({ b, R }) { const cfg = loadCfg(b), rc = rmCfg(cfg); return { cfg, rc, us: acUnits(R, rc).map((u) => ({ u, p: acPlace(R, u, (rc.mode === 'whole' ? rc.wpos?.[u.r.key] : rc.ac[u.r.key]) || {}) })).filter((q) => q.p && q.p.k === PE.k) }; }
+  function peAcSaved(b, R) { renderWindows(); showACs(b, R); peRedraw(b); }
+  function peAcCard(c, q, A, kd, btn) {
+    const { b, R } = c, { u } = q, { cfg, rc } = A, r1 = el('div', 'rm-pick-btns'), sz = el('select'); sz.setAttribute('aria-label', 'エアコンの能力');
+    for (const z of AC_SIZES) { const o = el('option', null, `${z[0]}畳用（冷房${z[1]}・暖房${z[2]}kW）`); o.value = String(z[1]); sz.append(o); } sz.value = String(u.s[1]);
+    sz.addEventListener('change', () => { const v = Number(sz.value); if (rc.mode === 'whole') rc.wkw[u.r.key] = v; else rc.ac[u.r.key] = { ...(rc.ac[u.r.key] || {}), on: true, kw: v }; saveLoadCfg(b, cfg); peAcSaved(b, R); });
+    kd.append(el('b', null, `${u.r.label}のエアコン`)); r1.append(sz, btn('このエアコンを外す', () => { acOff(b, cfg, R, u.r); PE.sel = null; peAcSaved(b, R); }, false, 'pe-del'));
+    kd.append(r1, el('span', 'heat-sub', '引っぱると、近くの壁へ動きます（エアコンのない部屋へも移せます）。運転する時間は「7 電気代・修繕」の「部屋ごとの室温」で変えられます'));
+  }
   function peZoom(f, cx = PE.cv.clientWidth / 2, cy = PE.cv.clientHeight / 2) { const s = Math.max(10, Math.min(600, PE.s * f)), g = s / PE.s; PE.ox = cx - (cx - PE.ox) * g; PE.oy = cy - (cy - PE.oy) * g; PE.s = s; drawPlanEd(true); }
   function drawPlanEd(svgOnly) {
     if (!PE) return; const c = peCtx(); if (!c) { closePlanEd(); return; }
     const { b, R, F } = c; if (!PE.s) peFit(F);
     const W = PE.cv.clientWidth, H = PE.cv.clientHeight, X = (x) => (PE.ox + x * PE.s).toFixed(1), Y = (y) => (PE.oy - y * PE.s).toFixed(1), P = (p) => `${X(p[0])},${Y(p[1])}`;
     const rs = R.rooms.filter((q) => q.k === PE.k), mk = (r) => { const i = rs.indexOf(r); return i < 26 ? String.fromCharCode(65 + i) : String(i + 1); }, nm = (r) => (r.name ? r.label : `${mk(r)}の部屋`);
-    const selR = PE.sel?.r ? roomAtPoint(R, PE.k, ...PE.sel.r) : -1, selD = peDoor(c), selW = peWall(c), line = (p, q, a) => `<line x1="${X(p[0])}" y1="${Y(p[1])}" x2="${X(q[0])}" y2="${Y(q[1])}" ${a}/>`;
+    const selR = PE.sel?.r ? roomAtPoint(R, PE.k, ...PE.sel.r) : -1, selD = peDoor(c), selW = peWall(c), selV = peWin(c), AC = peAcs(c), selC = PE.sel?.c ? AC.us.find((q) => q.u.r.key === PE.sel.c) : null, line = (p, q, a) => `<line x1="${X(p[0])}" y1="${Y(p[1])}" x2="${X(q[0])}" y2="${Y(q[1])}" ${a}/>`;
     let h = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" role="img" aria-label="${PE.k + 1}階の平面図"><polygon points="${F.xy.map(P).join(' ')}" fill="#e4dfd3"/>`;
     for (const r of rs) h += `<polygon data-r="${r.id}" points="${r.outline.map(P).join(' ')}" fill="${r.id === selR ? '#d6e8fb' : r.name ? '#faf8f2' : '#fff0c9'}"/>`;
-    if ((PE.tool !== 'sel' || PE.sel?.d || PE.sel?.w != null) && PE.s > 18) { // 45.5cmの方眼（間仕切り・ドアを描くとき、選んで直すとき）
+    if ((PE.tool !== 'sel' || PE.sel?.d || PE.sel?.v || PE.sel?.w != null) && PE.s > 18) { // 45.5cmの方眼（間仕切り・ドアを描くとき、選んで直すとき）
       const [gx, gy] = F.xy[0], xs = F.xy.map((p) => p[0]), ys = F.xy.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
       for (let i = Math.ceil((x0 - gx) / PEG); gx + i * PEG <= x1; i++) h += line([gx + i * PEG, y0], [gx + i * PEG, y1], `stroke="#9db4c9" stroke-width="${i % 2 ? 0.5 : 1}" pointer-events="none"`);
       for (let i = Math.ceil((y0 - gy) / PEG); gy + i * PEG <= y1; i++) h += line([x0, gy + i * PEG], [x1, gy + i * PEG], `stroke="#9db4c9" stroke-width="${i % 2 ? 0.5 : 1}" pointer-events="none"`);
@@ -7999,7 +8068,14 @@ export function initFeatures(C) {
     for (const [p, q] of peWalls(c)) h += line(p, q, 'stroke="#c9c3b5" stroke-width="2" stroke-dasharray="4 4" pointer-events="none"'); // 「仕切らない」で消えた壁は点線だけ残る
     for (const [p, q] of openParts(b, PE.k, partsXY(b, PE.k))) h += line(R.toR(...p), R.toR(...q), 'stroke="#6b6558" stroke-width="7" stroke-linecap="square" pointer-events="none"');
     h += `<polygon points="${F.xy.map(P).join(' ')}" fill="none" stroke="#222" stroke-width="8" pointer-events="none"/>`;
+    for (const q of AC.us) { // エアコン（壁ぎわの四角）
+      const on = q === selC, mv = on && PE.mc, hz = Math.abs(q.p.rny) > Math.abs(q.p.rnx), w2 = (hz ? 0.8 : 0.26) * PE.s, h2 = (hz ? 0.26 : 0.8) * PE.s, cx = PE.ox + (mv ? mv[0] : q.p.rx) * PE.s, cy = PE.oy - (mv ? mv[1] : q.p.ry) * PE.s;
+      h += `<g data-c="${q.u.r.id}" style="cursor:grab"><title>エアコン（${xmlEsc(q.u.r.label)}）</title><rect data-c="${q.u.r.id}" x="${(cx - w2 / 2 - 7).toFixed(1)}" y="${(cy - h2 / 2 - 7).toFixed(1)}" width="${(w2 + 14).toFixed(1)}" height="${(h2 + 14).toFixed(1)}" fill="transparent"/><rect data-c="${q.u.r.id}" x="${(cx - w2 / 2).toFixed(1)}" y="${(cy - h2 / 2).toFixed(1)}" width="${w2.toFixed(1)}" height="${h2.toFixed(1)}" rx="3" fill="${on ? '#8e24aa' : '#ffd9b8'}" stroke="${on ? '#fff' : '#c2570c'}" stroke-width="2"${mv ? ' opacity=".75"' : ''}/></g>`;
+    }
     for (const v of peWalls(c)) h += line(v[0], v[1], `data-w="${v.i}" stroke="transparent" stroke-width="18" style="cursor:pointer"`); // 間仕切りを押して選ぶ
+    for (const q of peWins(c)) { // 窓（水色）・玄関ドア（茶色）
+      const on = q.w.id === PE.sel?.v; h += line(q.a, q.e, `stroke="#fff" stroke-width="${on ? 16 : 12}" pointer-events="none"`) + line(q.a, q.e, `stroke="${on ? '#1e7bd6' : isDoor(q.w) ? '#8a5a2b' : '#29b6f6'}" stroke-width="${on ? 11 : 8}" pointer-events="none"`) + line(q.a, q.e, `data-v="${xmlEsc(q.w.id)}" stroke="transparent" stroke-width="28" style="cursor:pointer"`);
+    }
     if (PE.mv) { const { ch, d } = PE.mv, sh = (v) => [v[0] + ch.nx * d, v[1] + ch.ny * d]; for (const [p, q] of ch.lines) h += line(sh(p), sh(q), 'stroke="#1e7bd6" stroke-width="10" pointer-events="none"'); const m = sh(ch.lines[0].reduce((u, v) => [(u[0] + v[0]) / 2, (u[1] + v[1]) / 2])); h += `<text x="${X(m[0])}" y="${(PE.oy - m[1] * PE.s - 14).toFixed(1)}" class="pe-len">${Math.abs(d).toFixed(2)}m 移動</text>`; }
     else if (selW) { const [p, q] = PE.prev || selW; for (const [a, e] of PE.one ? [] : peChain(c, selW).lines) h += line(a, e, 'stroke="#9cc4ec" stroke-width="12" pointer-events="none"'); h += line(p, q, 'stroke="#1e7bd6" stroke-width="10" pointer-events="none"'); }
     for (const r of rs) { const t = r.name ? r.label : mk(r), L0 = roomLab(R, PE.k, r); h += `<text x="${X(L0.x)}" y="${Y(L0.y)}" class="${r.name ? 'pe-rn' : 'pe-rm'}">${xmlEsc(t)}</text>`; if (r.area * PE.s * PE.s > 9000) h += `<text x="${X(L0.x)}" y="${(PE.oy - L0.y * PE.s + 17).toFixed(1)}" class="pe-ra">${r.area.toFixed(1)}㎡（${(r.area / TATAMI).toFixed(1)}畳）</text>`; for (const m of r.marks || []) h += `<text x="${X(m.x)}" y="${Y(m.y)}" class="pe-rn">${xmlEsc(m.name)}</text>`; }
@@ -8019,6 +8095,10 @@ export function initFeatures(C) {
       nums += `<g data-d="${d.n}" data-n="1" style="cursor:pointer"><circle data-d="${d.n}" data-n="1" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="11" fill="${on ? '#1e7bd6' : d.man ? '#0a8f4a' : '#fff'}" stroke="${on ? '#fff' : col}" stroke-width="2"/><text data-d="${d.n}" data-n="1" x="${cx.toFixed(1)}" y="${(cy + 4.5).toFixed(1)}" class="pe-dn" fill="${on || d.man ? '#fff' : col}">${d.n}</text>${d.fan ? `<text data-d="${d.n}" data-n="1" x="${cx.toFixed(1)}" y="${(cy + 24).toFixed(1)}" class="pe-fan">ファン</text>` : ''}</g>`;
     }
     h += nums; // 番号は線より上に
+    if (selV && !selV.g.gar && !PE.p1) { // 窓の両端のつまみと幅
+      [selV.a, selV.e].forEach((p, i) => { h += `<circle data-h="${i}" cx="${X(p[0])}" cy="${Y(p[1])}" r="9" fill="#fff" stroke="#1e7bd6" stroke-width="3" style="cursor:grab"/>`; });
+      if (PE.mw) h += `<text x="${X(selV.c[0])}" y="${(PE.oy - selV.c[1] * PE.s - 18).toFixed(1)}" class="pe-len">幅${selV.L.toFixed(2)}m</text>`;
+    }
     if ((selD?.man || selW) && !PE.mv && !PE.p1 && PE.tool !== 'wall') (PE.prev || (selW ? [selW[0], selW[1]] : [selD.a, selD.b])).forEach((p, i) => { h += `<circle data-h="${i}" cx="${X(p[0])}" cy="${Y(p[1])}" r="9" fill="#fff" stroke="#1e7bd6" stroke-width="3" style="cursor:grab"/>`; }); // 両端のつまみ
     if (PE.p1) { h += `<circle cx="${X(PE.p1.p[0])}" cy="${Y(PE.p1.p[1])}" r="7" fill="#c8102e" stroke="#fff" stroke-width="2" pointer-events="none"/>`; if (PE.hov) h += line(PE.p1.p, PE.hov, 'stroke="#c8102e" stroke-width="6" pointer-events="none"') + `<text x="${X(PE.hov[0])}" y="${(PE.oy - PE.hov[1] * PE.s - 14).toFixed(1)}" class="pe-len">${Math.hypot(PE.hov[0] - PE.p1.p[0], PE.hov[1] - PE.p1.p[1]).toFixed(2)}m</text>`; }
     { const ax = 40, ay = H - 52; h += `<g pointer-events="none"><circle cx="${ax}" cy="${ay}" r="29" fill="#fff" opacity=".92"/>${northMark(R, ax, ay, 1.5)}</g>`; }
@@ -8027,11 +8107,21 @@ export function initFeatures(C) {
     // 上の帯：階・道具・拡大
     const btn = (t, f, on, cls = '') => { const x = el('button', `mini ${cls}${on ? ' on' : ''}`, t); x.type = 'button'; x.addEventListener('click', f); return x; };
     PE.bar.replaceChildren(...R.floors.map((f) => btn(`${f.k + 1}階`, () => { const ps = $('partFloor'); ps.value = String(f.k); PE.k = f.k; PE.sel = PE.p1 = PE.prev = null; PE.s = 0; renderParts(b); }, f.k === PE.k)), el('i', 'pe-sp'),
-      btn('選ぶ・直す', () => { PE.tool = 'sel'; PE.p1 = PE.hov = null; drawPlanEd(); }, PE.tool === 'sel'), btn('＋間仕切りを描く', () => { PE.tool = 'wall'; PE.sel = PE.p1 = PE.hov = null; drawPlanEd(); }, PE.tool === 'wall'), btn('＋ドアを足す', () => { PE.tool = 'door'; PE.sel = PE.p1 = PE.hov = null; newDoors = null; drawPlanEd(); }, PE.tool === 'door'), el('i', 'pe-sp'),
+      btn('選ぶ・直す', () => { PE.tool = 'sel'; PE.p1 = PE.hov = null; drawPlanEd(); }, PE.tool === 'sel'), btn('＋間仕切りを描く', () => { PE.tool = 'wall'; PE.sel = PE.p1 = PE.hov = null; drawPlanEd(); }, PE.tool === 'wall'), btn('＋ドアを足す', () => { PE.tool = 'door'; PE.sel = PE.p1 = PE.hov = null; newDoors = null; drawPlanEd(); }, PE.tool === 'door'), btn('＋窓を足す', () => { PE.tool = 'win'; PE.sel = PE.p1 = PE.hov = null; drawPlanEd(); }, PE.tool === 'win'), btn('＋エアコンを足す', () => { PE.tool = 'ac'; PE.sel = PE.p1 = PE.hov = null; drawPlanEd(); }, PE.tool === 'ac'), el('i', 'pe-sp'),
       btn('−', () => peZoom(1 / 1.4)), btn('＋', () => peZoom(1.4)), btn('全体', () => { PE.s = 0; drawPlanEd(true); }), btn('× 閉じる', closePlanEd, false, 'pe-x'));
     // 下の枠：選んだ部屋・ドア
     const kd = PE.card; kd.replaceChildren(); const row = el('div', 'rm-pick-btns'), room = R.rooms[selR], left = rs.filter((q) => !q.name);
     if (PE.tool === 'wall') { kd.append(el('b', null, PE.p1 ? '間仕切りのもう一方の端を押してください' : '間仕切りの端を押してください'), el('span', 'heat-sub', ' 縦・横にそろい、壁と45.5cmの方眼に合います（Shiftで斜め）。続けて描けます。ドアは「＋ドアを足す」に切り替えて、そのまま入れられます')); if (PE.p1) { const r0 = el('div', 'rm-pick-btns'); r0.append(btn('1点目を取り消す', () => { PE.p1 = PE.hov = null; drawPlanEd(); })); kd.append(r0); } }
+    else if (PE.tool === 'win') {
+      const ts = el('select'); ts.setAttribute('aria-label', '足す窓の種類'); for (const [k, v] of Object.entries(WIN_TYPES)) { const o = el('option', null, `${v.name}（幅${v.w}×高さ${v.h}m）`); o.value = k; ts.append(o); } ts.value = PE.wt in WIN_TYPES ? PE.wt : 'haki'; PE.wt = ts.value; ts.addEventListener('change', () => { PE.wt = ts.value; });
+      kd.append(el('b', null, '種類を選んで、窓を付ける外壁を押してください'), el('span', 'heat-sub', ' 続けて足せます')); row.append(ts, ...(selV ? [btn(`足した「${selV.w.name}」の大きさ・高さを直す`, () => { PE.tool = 'sel'; drawPlanEd(); })] : [])); kd.append(row);
+    } else if (PE.tool === 'ac') {
+      kd.append(el('b', null, 'エアコンを付ける壁の近くを、部屋の中で押してください'), el('span', 'heat-sub', ' 1部屋に1台です。エアコンのある部屋を押すと、その壁へ動きます')); row.append(el('span', 'heat-sub', '置き方'));
+      for (const [v, t] of [['room', '部屋ごとに1台ずつ'], ['whole', '家全体（少ない台数で）']]) row.append(btn(t, () => { if (AC.rc.mode === v) return; AC.rc.mode = v; saveLoadCfg(b, AC.cfg); PE.sel = null; peAcSaved(b, R); }, AC.rc.mode === v)); kd.append(row);
+      if (!partsOf(b).length) kd.append(el('div', 'heat-sub', '間仕切りがない建物では、エアコンは3Dの表示だけです（部屋ごとの室温は計算しません）'));
+      if (selC) row.append(btn(`${selC.u.r.label}のエアコンの大きさを直す`, () => { PE.tool = 'sel'; drawPlanEd(); }));
+    } else if (selV) peWinCard(c, selV, kd, btn);
+    else if (selC) peAcCard(c, selC, AC, kd, btn);
     else if (selW) {
       const L = Math.hypot(selW[1][0] - selW[0][0], selW[1][1] - selW[0][1]);
       kd.append(el('b', null, `間仕切り・長さ${L.toFixed(2)}m`)); row.append(btn('この間仕切りを削除', () => peDelWall(c, selW), false, 'pe-del'), el('span', 'heat-sub', '線を引っぱると横へずらせます（ドアも一緒に動きます）。白い丸は長さ')); kd.append(row);
@@ -8059,7 +8149,7 @@ export function initFeatures(C) {
         if (near) r5.append(btn(`「${near.name}」を消す`, () => setSpotName(b, R, room, [near.x, near.y], ''), false, 'pe-del'));
         kd.append(r5);
       }
-    } else kd.append(el('b', null, left.length ? `名前のない部屋：あと${left.length}か所` : '部屋かドアを押してください'), el('span', 'heat-sub', ' 部屋を押すと名前、番号でドア、壁で間仕切りを直せます。引っぱると移動、ホイール・2本指で拡大'));
+    } else kd.append(el('b', null, left.length ? `名前のない部屋：あと${left.length}か所` : '部屋・ドア・窓・エアコンを押してください'), el('span', 'heat-sub', ' 部屋を押すと名前、番号でドア、壁で間仕切り、水色の線で窓、四角でエアコンを直せます。引っぱると移動、ホイール・2本指で拡大'));
     { const w = shiftWarn(b, R); if (w) kd.prepend(w); }
   }
   /** 押した所に近い壁の線に合わせる。on：1点目の壁（2点目は同じ線の上に置く）。壁の端・交わる所には15px（最大0.25m）以内で吸い付く */
@@ -8183,14 +8273,25 @@ export function initFeatures(C) {
     if (t == null) { const h = Math.abs(ux) >= Math.abs(uy) ? 0 : 1, u = h ? uy : ux, v = o[h] + u * t0, w = ring[0][h] + Math.round((v - ring[0][h]) / PEG) * PEG; t = Math.abs(w - v) < Math.min(0.12, 9 / PE.s) ? (w - o[h]) / u : t0; }
     return [o[0] + ux * t, o[1] + uy * t];
   }
+  /** 押した所（引っぱって放した所）の部屋の、近い壁にエアコンを付ける */
+  function peAcAt(c, [x, y], from) {
+    const { b, R } = c, id = roomAtPoint(R, PE.k, x, y), r = R.rooms[id]; if (!r) { toast('部屋の中を押してください'); drawPlanEd(); return; }
+    if (acPut(b, loadCfg(b), R, r, x, y, from)) { PE.sel = { c: r.key }; peAcSaved(b, R); } else drawPlanEd();
+  }
   function peEvents(cv) {
     const ps = new Map(); let dn = null, pin = null;
     const at = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }, W = ([x, y]) => [(x - PE.ox) / PE.s, (PE.oy - y) / PE.s];
     cv.addEventListener('wheel', (e) => { e.preventDefault(); if (PE) peZoom(Math.exp(-Math.max(-120, Math.min(120, e.deltaY)) * 0.002), ...at(e)); }, { passive: false });
     cv.addEventListener('pointerdown', (e) => {
       if (!PE || e.button > 0) return; e.preventDefault(); const p = at(e); ps.set(e.pointerId, p); try { cv.setPointerCapture(e.pointerId); } catch { /* 古いブラウザ */ }
-      if (ps.size === 2) { const [a, b] = [...ps.values()]; pin = Math.hypot(a[0] - b[0], a[1] - b[1]); dn = null; PE.prev = PE.mv = null; return; }
-      const g = (k) => e.target?.getAttribute?.(k); dn = { p, last: p, moved: false, r: g('data-r'), d: g('data-d'), h: g('data-h'), w: g('data-w'), n: g('data-n') };
+      if (ps.size === 2) { const [a, b] = [...ps.values()]; pin = Math.hypot(a[0] - b[0], a[1] - b[1]); dn = null; PE.prev = PE.mv = PE.mw = PE.mc = null; return; }
+      const g = (k) => e.target?.getAttribute?.(k); dn = { p, last: p, moved: false, r: g('data-r'), d: g('data-d'), h: g('data-h'), w: g('data-w'), n: g('data-n'), v: g('data-v'), c: g('data-c') };
+      { // 窓・エアコンを引っぱる準備
+        const c = peCtx(); if (!c) return;
+        if (dn.h != null && PE.sel?.v) { const q = peWin(c); if (q && !q.g.gar) { dn.wq = q; dn.end = Number(dn.h); return; } }
+        if (dn.v != null && ['sel', 'win'].includes(PE.tool)) { const q = peWins(c).find((z) => z.w.id === dn.v); if (q && !q.g.gar) { const o = peOuter(c, ...q.c, q.w.h), o2 = peOuter(c, ...W(p), q.w.h); dn.wq = q; dn.end = null; dn.wi = o?.i; dn.wo = o && o2 && o.i === o2.i ? o.t - o2.t : 0; } return; }
+        if (dn.c != null && ['sel', 'ac'].includes(PE.tool)) { const r = c.R.rooms[Number(dn.c)]; dn.ac = peAcs(c).us.find((z) => z.u.r.key === r?.key); if (dn.ac) { const w = W(p); dn.ao = [dn.ac.p.rx - w[0], dn.ac.p.ry - w[1]]; } return; }
+      }
       if (dn.w != null && PE.tool === 'sel' && Number(dn.w) === PE.sel?.w) { const c = peCtx(), v = c && peWall(c); if (v) { dn.ch = peChain(c, v); dn.at = W(p); } } // 選んだ間仕切りを引っぱる：横へずらす
       if (dn.h != null) { const c = peCtx(), wl = c && peWall(c), d = wl ? { a: wl[0], b: wl[1] } : c && peDoor(c); if (d) { dn.wl = wl; const o = dn.h === '0' ? d.b : d.a, m = dn.h === '0' ? d.a : d.b, L = Math.hypot(m[0] - o[0], m[1] - o[1]) || 1; dn.o = o; dn.l = { o, ux: (m[0] - o[0]) / L, uy: (m[1] - o[1]) / L }; } else dn.h = null; }
     });
@@ -8201,7 +8302,15 @@ export function initFeatures(C) {
       if (ps.size === 2 && pin) { const [a, b] = [...ps.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (d > 5) { peZoom(d / pin, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); pin = d; } return; }
       if (!dn) return;
       if (!dn.moved && Math.hypot(p[0] - dn.p[0], p[1] - dn.p[1]) < 5) return; dn.moved = true;
-      if (dn.h != null) { // つまみ：もとの壁の線の上だけを動かす
+      if (dn.wq) { // 窓：つまみは幅、本体は位置（近い外壁へ）
+        const c = peCtx(); if (!c) return; const w = dn.wq.w; PE.sel = { v: w.id };
+        if (dn.end != null) {
+          const o = peOuter(c, ...dn.wq.c, w.h), f = peOuter(c, ...(dn.end ? dn.wq.a : dn.wq.e), w.h), [px, py] = c.R.fromR(...W(p)); if (!o || !f || o.i !== f.i) return;
+          const sd = f.t < o.t ? 1 : -1, t = (px - o.p[0]) * o.ux + (py - o.p[1]) * o.uy, L = Math.max(0.2, Math.min(10, sd > 0 ? o.len - 0.03 - f.t : f.t - 0.03, Math.round((t - f.t) * sd * 100) / 100)), ww = Math.floor(L * 100 + 1e-6) / 100;
+          PE.mw = { id: w.id, p: { ww, ...peWinPatch(o, f.t + (sd * ww) / 2) } };
+        } else { const o = peOuter(c, ...W(p), w.h); if (!o) return; PE.mw = { id: w.id, p: peWinPatch(o, peWinT(c, o, o.t + (o.i === dn.wi ? dn.wo : 0), winRaw(w).w)) }; }
+      } else if (dn.ac) { const w = W(p); PE.sel = { c: dn.ac.u.r.key }; PE.mc = [w[0] + dn.ao[0], w[1] + dn.ao[1]];
+      } else if (dn.h != null) { // つまみ：もとの壁の線の上だけを動かす
         const c = peCtx(); if (!c) return; const q = dn.wl ? peWallEnd(c, ...W(p), dn) : peSnap(c, ...W(p), dn.l).p, t = (q[0] - dn.o[0]) * dn.l.ux + (q[1] - dn.o[1]) * dn.l.uy, tt = dn.wl ? Math.max(0.2, t) : Math.max(MDOOR_MIN, Math.min(MDOOR_MAX, t)), z = [dn.o[0] + dn.l.ux * tt, dn.o[1] + dn.l.uy * tt];
         PE.prev = dn.h === '0' ? [z, dn.o] : [dn.o, z];
       } else if (dn.ch) { const w = W(p); PE.mv = { ch: dn.ch, d: peSlide(peCtx(), dn.ch, (w[0] - dn.at[0]) * dn.ch.nx + (w[1] - dn.at[1]) * dn.ch.ny) };
@@ -8210,10 +8319,18 @@ export function initFeatures(C) {
     });
     const up = (e) => {
       if (!ps.delete(e.pointerId) || !PE) return; if (ps.size < 2) pin = null; const q = dn; if (ps.size) return; dn = null; if (!q) { drawPlanEd(true); return; }
-      const c = peCtx(); if (!c || e.type === 'pointercancel') { PE.prev = PE.mv = null; drawPlanEd(true); return; }
+      const c = peCtx(); if (!c || e.type === 'pointercancel') { PE.prev = PE.mv = PE.mw = PE.mc = null; drawPlanEd(true); return; }
+      if (q.moved && q.wq) { const m = PE.mw; PE.mw = null; const w = m && (S.windows[c.b.id] || []).find((z) => z.id === m.id); if (w) peWinSet(c.b, w, m.p); else drawPlanEd(); return; }
+      if (q.moved && q.ac) { PE.mc = null; peAcAt(c, W(e.type === 'pointerup' ? at(e) : q.last), q.ac.u); return; }
       if (q.moved && q.ch) { const mv = PE.mv; PE.mv = null; if (mv && Math.abs(mv.d) >= 0.005) peMoveChain(c, mv.ch, mv.d); else drawPlanEd(true); return; }
       if (q.moved) { if (q.h != null && PE.prev) { const wl = peWall(c), d = peDoor(c), pv = PE.prev; PE.prev = null; if (wl) peMoveWall(c, wl, ...pv); else if (d) moveDoor(c.b, c.R, d, ...pv); } return; }
       if (q.n != null && !PE.p1) PE.tool = 'sel'; // 追加の途中でも、番号を押したドアは直せる
+      if (['sel', 'win', 'ac'].includes(PE.tool)) {
+        if (q.v != null) { PE.tool = 'sel'; PE.sel = { v: q.v }; drawPlanEd(); return; }
+        if (q.c != null) { const r = c.R.rooms[Number(q.c)]; PE.tool = 'sel'; PE.sel = r ? { c: r.key } : null; drawPlanEd(); return; }
+        if (PE.tool === 'win' && q.h == null) { peAddWin(c, ...W(q.p)); return; }
+        if (PE.tool === 'ac') { peAcAt(c, W(q.p), null); return; }
+      }
       if (PE.tool === 'wall') {
         const p = pePoint(c, ...W(q.p), PE.p1?.p, e.shiftKey); if (!PE.p1) { PE.p1 = { p }; drawPlanEd(); return; }
         if (Math.hypot(p[0] - PE.p1.p[0], p[1] - PE.p1.p[1]) < 0.2) { toast('短すぎます。もう一方の端を押してください'); return; }
@@ -8276,6 +8393,35 @@ export function initFeatures(C) {
     const M = { n: [sp.v, sp.c - ins, 0, -1], s: [sp.v, sp.c + ins, 0, 1], e: [sp.c - ins, sp.v, -1, 0], w: [sp.c + ins, sp.v, 1, 0] }[wall];
     const [x, y] = R.fromR(M[0], M[1]), [nx, ny] = R.fromR(M[2], M[3]);
     return { x, y, nx, ny, z: (F.z1 ?? (F.z0 + 2.4)) - 0.4, wall, k: r.k, rid: r.id, rx: M[0], ry: M[1], rnx: M[2], rny: M[3] }; // rx・ry：部屋の切り分けの座標（間取り図用）
+  }
+  /**
+   * エアコンを、部屋 r の中の点（x, y：部屋の切り分けの座標）にいちばん近い壁に付ける（「部屋ごとの室温」と平面図の画面で共用）。
+   * from：動かすエアコン（acUnits の1台）。なければ、その部屋のエアコンを動かすか、新しく足す。返り値：'move'（同じ部屋の中）・'to'（ほかの部屋へ）・'add'、付けられなければ null
+   */
+  function acPut(b, cfg, R, r, x, y, from) {
+    const rc = rmCfg(cfg), units = acUnits(R, rc), keys = () => (rc.whole ? rc.whole.slice() : units.map((u) => u.r.key));
+    if (roomKind(r.name) === 'store') { toast('収納にはエアコンを置けません'); return null; }
+    const u = units.find((q) => q.r.key === r.key);
+    if (from && u && from.r.key !== r.key) { toast(`${r.label}にはもうエアコンがあります（1部屋に1台です）`); return null; }
+    // いちばん近い実際の壁
+    const [x0, y0, x1, y1] = r.bbox, hz = (q) => q.w === 'n' || q.w === 's', dist = (q) => { const [v, c] = hz(q) ? [x, y] : [y, x]; return Math.hypot(c - q.c, Math.max(0, q.a - v, v - q.b)); };
+    const near = roomEdges(r).reduce((p, q) => (!p || dist(q) < dist(p) ? q : p), null); if (!near) { toast('壁の近くを押してください'); return null; }
+    const wall = near.w, pc = (v, a, c) => Math.round(Math.max(0, Math.min(1, (v - a) / (c - a || 1))) * 1000) / 10, pos = Math.round(hz(near) ? pc(x, x0, x1) : pc(y, y0, y1)), dep = hz(near) ? pc(near.c, y0, y1) : pc(near.c, x0, x1);
+    if (from && from.r.key !== r.key) { // 選んだエアコンを、ほかの部屋へ移す（運転する時間は引き継ぐ。能力は部屋の広さの目安）
+      const f = from.r.key;
+      if (rc.mode === 'whole') { rc.whole = keys().map((q) => (q === f ? r.key : q)); rc.wpos ||= {}; rc.wpos[r.key] = { wall, pos, dw: wall, dep }; for (const g of ['wop', 'whm']) if (rc[g]?.[f]) rc[g][r.key] = rc[g][f]; else if (rc[g]) delete rc[g][r.key]; }
+      else { const o = rc.ac[f] || {}, nw = { ...(rc.ac[r.key] || {}), on: true, wall, pos, dw: wall, dep, op: from.op }; delete nw.hm; if (o.hm) nw.hm = o.hm; rc.ac[r.key] = nw; rc.ac[f] = { ...o, on: false }; }
+      saveLoadCfg(b, cfg); toast(`${from.r.label}のエアコンを${r.label}へ移しました`); return 'to';
+    }
+    if (!u && rc.mode === 'whole' && keys().length >= WHOLE_CAP) { toast(`家全体のエアコンは${WHOLE_CAP}台までです`); return null; }
+    if (rc.mode === 'whole') { rc.wpos ||= {}; rc.wpos[r.key] = { ...(rc.wpos[r.key] || {}), wall, pos, dw: wall, dep }; if (!u) rc.whole = [...keys(), r.key]; } else rc.ac[r.key] = { ...(rc.ac[r.key] || {}), on: true, wall, pos, dw: wall, dep };
+    saveLoadCfg(b, cfg); toast(u ? `${r.label}のエアコンを動かしました` : `${r.label}にエアコンを足しました`); return u ? 'move' : 'add';
+  }
+  /** エアコンを外す */
+  function acOff(b, cfg, R, r) {
+    const rc = rmCfg(cfg), units = acUnits(R, rc);
+    if (rc.mode === 'whole') rc.whole = (rc.whole ? rc.whole.slice() : units.map((u) => u.r.key)).filter((k2) => k2 !== r.key); else rc.ac[r.key] = { ...(rc.ac[r.key] || {}), on: false };
+    saveLoadCfg(b, cfg); toast(`${r.label}のエアコンを外しました`);
   }
   function showACs(b, R) {
     try { if (!C.V?.setACs) return; const rc = rmCfg(loadCfg(b)); C.V.setACs(acUnits(R, rc).map((u) => acPlace(R, u, rc.mode === 'whole' ? rc.wpos?.[u.r.key] : rc.ac[u.r.key])).filter(Boolean)); } catch (e) { console.warn(e); }
@@ -8438,11 +8584,9 @@ export function initFeatures(C) {
     const acBs = []; const acAdd = acB('move', 'エアコンを足す・動かす', '足す・動かすのを終える'), acDel = acB('del', 'エアコンを外す', '外すのを終える');
     for (const [y, a2, a3] of acBs) { y.classList.toggle('on', V.acEdit === y._m); y.textContent = V.acEdit === y._m ? a3 : a2; }
     if (!ro) ctl2.append(acAdd, acDel);
-    const wholeKeys = () => (rc.whole ? rc.whole.slice() : units.map((u) => u.r.key));
     const selAC = (rid) => { V.acSel = V.acSel === rooms[rid].key ? null : rooms[rid].key; draw(); }; // 印を押すと選ぶ（もう一度押すとやめる）
     const delAC = (r) => {
-      if (rc.mode === 'whole') rc.whole = wholeKeys().filter((k2) => k2 !== r.key); else rc.ac[r.key] = { ...(rc.ac[r.key] || {}), on: false };
-      V.acSel = null; saveLoadCfg(b, cfg); toast(`${r.label}のエアコンを外しました`); X.recalc(); showACs(b, R);
+      acOff(b, cfg, R, r); V.acSel = null; X.recalc(); showACs(b, R);
     };
     const moveAC = (x, y, id) => {
       const r = id == null ? null : rooms[id]; if (!r) { toast('部屋の中を押してください'); return; }
@@ -8451,24 +8595,8 @@ export function initFeatures(C) {
         if (!u) { toast(`${r.label}にはエアコンがありません`); return; }
         V.acSel = r.key; draw(); return; // まず選ぶだけ（外すのは、図の上の「外す」のボタン）
       }
-      if (roomKind(r.name) === 'store') { toast('収納にはエアコンを置けません'); return; }
-      const from = V.acSel ? units.find((q) => q.r.key === V.acSel) : null; // 選んでいるエアコン
-      if (from && u && from !== u) { toast(`${r.label}にはもうエアコンがあります（1部屋に1台です）`); return; }
-      // いちばん近い実際の壁
-      const [x0, y0, x1, y1] = r.bbox, hz = (q) => q.w === 'n' || q.w === 's', dist = (q) => { const [v, c] = hz(q) ? [x, y] : [y, x]; return Math.hypot(c - q.c, Math.max(0, q.a - v, v - q.b)); };
-      const near = roomEdges(r).reduce((p, q) => (!p || dist(q) < dist(p) ? q : p), null); if (!near) { toast('壁の近くを押してください'); return; }
-      const wall = near.w, pc = (v, a, c) => Math.round(Math.max(0, Math.min(1, (v - a) / (c - a || 1))) * 1000) / 10, pos = Math.round(hz(near) ? pc(x, x0, x1) : pc(y, y0, y1)), dep = hz(near) ? pc(near.c, y0, y1) : pc(near.c, x0, x1);
-      if (from && from !== u) { // 選んだエアコンを、ほかの部屋へ移す（運転する時間は引き継ぐ。能力は部屋の広さの目安）
-        const f = from.r.key; V.acSel = null;
-        if (rc.mode === 'whole') { rc.whole = wholeKeys().map((q) => (q === f ? r.key : q)); rc.wpos ||= {}; rc.wpos[r.key] = { wall, pos, dw: wall, dep }; for (const g of ['wop', 'whm']) if (rc[g]?.[f]) rc[g][r.key] = rc[g][f]; else if (rc[g]) delete rc[g][r.key]; }
-        else { const o = rc.ac[f] || {}, nw = { ...(rc.ac[r.key] || {}), on: true, wall, pos, dw: wall, dep, op: from.op }; delete nw.hm; if (o.hm) nw.hm = o.hm; rc.ac[r.key] = nw; rc.ac[f] = { ...o, on: false }; }
-        saveLoadCfg(b, cfg); toast(`${from.r.label}のエアコンを${r.label}へ移しました`); X.recalc(); showACs(b, R); return;
-      }
-      V.acSel = null;
-      if (!u && rc.mode === 'whole' && wholeKeys().length >= WHOLE_CAP) { toast(`家全体のエアコンは${WHOLE_CAP}台までです`); return; }
-      if (rc.mode === 'whole') { rc.wpos ||= {}; rc.wpos[r.key] = { ...(rc.wpos[r.key] || {}), wall, pos, dw: wall, dep }; if (!u) rc.whole = [...wholeKeys(), r.key]; } else rc.ac[r.key] = { ...(rc.ac[r.key] || {}), on: true, wall, pos, dw: wall, dep };
-      saveLoadCfg(b, cfg);
-      if (u) { showACs(b, R); draw(); toast(`${r.label}のエアコンを動かしました`); } else { toast(`${r.label}にエアコンを足しました`); X.recalc(); showACs(b, R); }
+      const from = V.acSel ? units.find((q) => q.r.key === V.acSel) : null, res = acPut(b, cfg, R, r, x, y, from); if (!res) return; // 選んでいるエアコンがあれば、それを動かす・移す
+      V.acSel = null; if (res === 'move') { showACs(b, R); draw(); } else { X.recalc(); showACs(b, R); }
     };    /** 札を押した時刻（1時間）のON・OFFを入れ替える（毎日同じ時間割として保存） */
     const toggleAC = (rid, hh) => {
       const u = units.find((q) => q.r.id === rid); if (!u) return;
@@ -8904,6 +9032,7 @@ export function initFeatures(C) {
     renderScenList();
     if (S.target) { C.applyHeights(); C.refreshAll(); }
     if (!S.selected) C.selectBuilding(null);
+    if (PE) { PE.sel = PE.p1 = PE.prev = PE.mv = PE.mw = PE.mc = null; drawPlanEd(); } // 平面図の画面も戻した内容に
     updUndo();
     toast(what ? `${what}を1つ戻しました` : '操作を1つ戻しました');
   }
