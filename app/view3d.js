@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ, roofZ, seenFromInside, ringDistance } from './shadow.js?v=512';
-import { sunLight } from './sun.js?v=512';
+import { roofFacets, planeZ, roofZ, seenFromInside, ringDistance } from './shadow.js?v=513';
+import { sunLight } from './sun.js?v=513';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -359,9 +359,12 @@ export function createView3D(C) {
   const doorMats = { swing: [new THREE.MeshBasicMaterial({ color: 0x5d7389, side: THREE.DoubleSide }), new THREE.MeshBasicMaterial({ color: 0x46596c, side: THREE.DoubleSide })], slide: [new THREE.MeshBasicMaterial({ color: 0x7d9a83, side: THREE.DoubleSide }), new THREE.MeshBasicMaterial({ color: 0x627d67, side: THREE.DoubleSide })] };
   const DOOR_HT = 2.0, DOOR_T = 0.04;
   /** 室内ドアの板：ds：[{ p, q（切れ目の両端）, t: 'swing'|'slide', closed }]。閉めていれば切れ目をふさぎ、開けていれば開き戸は直角に開き、引き戸は横へずらす */
-  function doorMeshes(ds, z0, add) {
+  // 垂れ壁：ドア・開口の上（高さ2.0mから天井まで）は壁。部屋ごとの室温の計算も、開口の高さを2.0mとしている。zc：天井の高さ、wm：壁の2色
+  function doorMeshes(ds, z0, add, zc, wm) {
     for (const d of ds || []) {
       const [p, q] = [d.p, d.q], ex = q[0] - p[0], ey = q[1] - p[1], L = Math.hypot(ex, ey); if (L < 0.2) continue;
+      if (wm && zc > z0 + DOOR_HT + 0.02) { const [la, lb] = partGeo([[p, q]], z0 + DOOR_HT, zc); if (la) add(la, wm[0]); if (lb) add(lb, wm[1]); }
+      if (d.t === 'open') continue; // 開口（建具なし）は板を描かない
       const ux = ex / L, uy = ey / L, nx = -uy, ny = ux, z1 = z0 + DOOR_HT, lines = [];
       if (d.closed) lines.push([p, q]);
       else if (d.t === 'slide') { const o = 0.06; lines.push([[q[0] + nx * o - ux * 0.05, q[1] + ny * o - uy * 0.05], [q[0] + ex + nx * o, q[1] + ey + ny * o]]); } // 横の壁に重ねて引き込む
@@ -420,7 +423,7 @@ export function createView3D(C) {
         inFloor.add(new THREE.Mesh(f === fls[fls.length - 1] && hb?.roofPieces?.length ? slopeCeilGeo(f.xy, f.ch, f.z1, hb) : plateGeo(f.xy, f.ch, f.z1), inCeilMat));
         const [pa, pb] = partGeo(f.parts, f.z0 + 0.02, f.z1); if (pa) inFloor.add(new THREE.Mesh(pa, inPartA)); if (pb) inFloor.add(new THREE.Mesh(pb, inPartB)); // 間仕切り（床から天井まで）
         for (const s of f.parts || []) inParts.push({ i: s.i, p: s[0], q: s[1], z0: f.z0 + 0.02, z1: f.z1 }); // 押して選ぶ判定用
-        doorMeshes(f.doors, f.z0 + 0.02, (g, m) => inFloor.add(new THREE.Mesh(g, m))); // 室内ドア
+        doorMeshes(f.doors, f.z0 + 0.02, (g, m) => inFloor.add(new THREE.Mesh(g, m)), f.z1, [inPartA, inPartB]); // 室内ドアと、その上の垂れ壁
       }
       for (const r of floor.room.rims || []) { const g = rimGeo(r); if (g) inFloor.add(new THREE.Mesh(g, inRimMat)); }
     } else if (id && floor?.xy?.length >= 3 && inFloor) { // 床：その階の外周の形の板（木の床の色。光の計算はしない）
@@ -728,7 +731,7 @@ export function createView3D(C) {
       for (const [pos, mat] of [[A, peekWallA], [B, peekWallB]]) if (pos.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); add(g, mat); }
       add(plateGeo(xy, f.ch, z1), peekCeil); add(plateGeo(xy, f.fh, z0), peekFloor); // 吹き抜けの範囲は穴をあける
       { const [pa, pb] = partGeo(f.parts, z0, z1); if (pa) add(pa, peekWallA); if (pb) add(pb, peekWallB); } // 間仕切り
-      doorMeshes(f.doors, z0, add); // 室内ドア
+      doorMeshes(f.doors, z0, add, z1, [peekWallA, peekWallB]); // 室内ドアと、その上の垂れ壁
     }
     if (enabled) map.triggerRepaint();
   }
