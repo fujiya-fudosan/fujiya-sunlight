@@ -883,3 +883,17 @@ body.viewer .ins-box { display: none !important; }
 .ac-state { font-size: 13px; font-weight: 700; color: #b4550a; }
 .ac-state.def { color: #2f5d50; }
 .ac-reset .mini:disabled { opacity: .45; cursor: default; }
+
+/* お客様用：カーテン・シャッターを変えてみる */
+.va-box { margin: 10px 0; }
+.va-sub { display: block; font-size: 13px; margin: 8px 0 2px; }
+.va-row { display: grid; grid-template-columns: minmax(7em, 38%) 1fr; align-items: center; gap: 8px; margin: 6px 0; font-size: 13px; }
+.va-row select { width: 100%; min-width: 0; min-height: 40px; padding: 4px 6px; font-size: 16px; }
+.va-each { margin-top: 8px; }
+.va-each > summary { min-height: 40px; display: flex; align-items: center; font-size: 14px; font-weight: 700; cursor: pointer; }
+.va-each > summary::before { content: '▶'; font-size: 10px; margin-right: 6px; }
+.va-each[open] > summary::before { content: '▼'; }
+.va-win { border-top: 1px solid #f0e2cf; padding: 6px 0; font-size: 13px; }
+.va-res { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 8px 0; padding: 8px; background: #fff; border: 1px solid #e3c9a8; border-radius: 6px; font-size: 14px; }
+.va-res .mini { min-height: 40px; }
+body.viewer .va-res .mini { display: inline-block !important; }

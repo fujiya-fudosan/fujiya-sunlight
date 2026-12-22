@@ -400,6 +400,7 @@ export const U_PART = 2.2, U_DOOR = 2.5, U_FLOOR = 1.4, DOOR_H = 2.0; // 間仕�
  * M：{
  *   n（部屋の数）, UA[]（外気への熱の逃げ W/K）, C[]（熱容量 J/K）, vf[]（換気を分ける割合）, ventH(i, Tmean)（家全体の換気・すき間風 W/K）,
  *   または分けるとき：ventM（機械換気の外気 W/K）・vfM[]（給気の部屋の割合）, ventT（排気の部屋へ流れる空気 W/K）・vfX[]（排気の部屋の割合）, leakH(i, Tmean)（すき間風 W/K）・vfL[]（すき間風の割合）,
+ *   cut?[]（カーテン・シャッターを閉めている間に減る熱の逃げ W/K。部屋ごとに8760）,
  *   gain(i, r)（日射・人・家電など W）, links: [{ a, b, G（壁・床を伝わる W/K）, door?, hole? }],
  *   temp（外気温 8760）, ac: [{ r, capH, capC（W）, slots(i)→運転中か }], mode: 'op'（間歇）| 'free'（エアコンなし）,
  *   season(i)→{ heat: bool, cool: bool }, tH, tC, tUp, fan?(ドアの番号, h, acOn)→ パイプファンが運ぶ熱 W/K（冷暖房の季節だけ）
@@ -412,12 +413,12 @@ export function simulateRooms(M) {
   const outT = Array.from({ length: n }, () => new Float32Array(8760)), outQ = Array.from({ length: n }, () => new Float32Array(8760));
   const acOf = new Map((M.ac || []).map((a) => [a.r, a]));
   const acOn = new Uint8Array(n), gains = new Float64Array(n), Gs = new Float64Array(M.links.length);
-  const doors = M.doors || [], A = new Float64Array(n), B = new Float64Array(n), qSum = new Float64Array(n);
+  const ua = new Float64Array(n), doors = M.doors || [], A = new Float64Array(n), B = new Float64Array(n), qSum = new Float64Array(n);
   for (let pass = 0; pass < 2; pass++) {
     for (let i = 0; i < 8760; i++) {
       if (pass === 1) for (let r = 0; r < n; r++) outT[r][i] = T[r];
       const to = M.temp[i], ss = M.season(i), h = i % 24;
-      for (let r = 0; r < n; r++) { gains[r] = M.gain(i, r); acOn[r] = 0; }
+      for (let r = 0; r < n; r++) { gains[r] = M.gain(i, r); acOn[r] = 0; ua[r] = M.UA[r] - (M.cut ? M.cut[r][i] : 0); }
       if (M.mode === 'op' && (ss.heat || ss.cool)) for (const a of M.ac || []) if (a.slots(h, ss.cool)) acOn[a.r] = 1;
       qSum.fill(0);
       const fg = M.fan && M.mode === 'op' && (ss.heat || ss.cool) ? M.links.map((L) => (L.door ? M.fan(L.door.id, h, acOn) : 0)) : null; // パイプファン
@@ -436,8 +437,8 @@ export function simulateRooms(M) {
         for (let r = 0; r < n; r++) {
           if (split) { // 外気：給気（居室）とすき間風。排気の部屋には居室を通った空気（居室の平均温度）が入る
             const ho = M.ventM * M.vfM[r] + HL * M.vfL[r], hx = M.ventT * M.vfX[r];
-            A[r] = M.C[r] / dt + M.UA[r] + ho + hx; B[r] = (M.C[r] / dt) * T[r] + (M.UA[r] + ho) * to + hx * Tsup + gains[r];
-          } else { const hv = Hv * M.vf[r]; A[r] = M.C[r] / dt + M.UA[r] + hv; B[r] = (M.C[r] / dt) * T[r] + (M.UA[r] + hv) * to + gains[r]; }
+            A[r] = M.C[r] / dt + ua[r] + ho + hx; B[r] = (M.C[r] / dt) * T[r] + (ua[r] + ho) * to + hx * Tsup + gains[r];
+          } else { const hv = Hv * M.vf[r]; A[r] = M.C[r] / dt + ua[r] + hv; B[r] = (M.C[r] / dt) * T[r] + (ua[r] + hv) * to + gains[r]; }
         }
         M.links.forEach((L, k) => { const g = Gs[k]; A[L.a] += g; A[L.b] += g; B[L.a] += g * T[L.b]; B[L.b] += g * T[L.a]; });
         for (let r = 0; r < n; r++) {
