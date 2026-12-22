@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=523" rel="stylesheet">
+<link href="style.css?v=524" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -292,6 +292,7 @@
           <p id="planRectHint" class="hint" hidden>間口・奥行は、外形を囲む最小の長方形の長い辺・短い辺です。数字を変えて「更新」を押すと、その寸法になるように外形を伸び縮みさせます（形は保ったまま）。「基準の辺」の側は位置が動きません。</p>
           <div id="levelBox" hidden>
             <h3 class="sub-h">階ごとの形</h3>
+            <p class="hint">1階の「床」は地面から1階の床まで、1階の「高さ」は地面から2階の床までです。2階より上の「高さ」は、その階の床から上の階の床までです。窓は床からの高さを保って一緒に動きます。</p>
             <ul id="levelList" class="att-list level-list"></ul>
             <button id="levelAdd" type="button">上に1階追加（外周を描く）</button>
           </div>
@@ -494,6 +495,8 @@
         <div id="winPlanBox" hidden><button id="winPlan" type="button" class="pe-open">⛶ 平面図で窓を追加・修正する</button><p class="hint">上から見た図の外壁を押して窓を足し、引っぱって位置と幅を直せます。間仕切り・ドア・エアコンも同じ画面で直せます。</p></div>
         <details id="winDetails" class="sub win-details">
           <summary>窓を個別に設定する（3D表示で窓が光ります）</summary>
+        <p id="flvNote" class="hint" hidden>各階の床の高さは「2 敷地・建物」の「階ごとの形」で変えます。</p>
+        <div id="flvBox">
         <div class="floor-set">
           <span>床の高さ（この建物・地面から）<small id="flvWho"></small></span>
           <label>1階<input id="flv0" type="number" min="0" max="3" step="0.01"> m</label>
@@ -501,7 +504,8 @@
           <label>3階<input id="flv2" type="number" min="3" max="14" step="0.01"> m</label>
           <button type="button" id="flvReset" class="mini">最初の値</button>
         </div>
-        <p class="hint">いま選んでいる建物だけに使います。変えると、その建物の窓が、階と窓上の高さ（床から）をそのままにして付き直します。4階より上は、3階と2階の差ずつ上がります。設定していない建物は初期値（1階0.45m・2階3.15m・3階5.85m）です。階ごとに描いた建物は、2階より上の床を階ごとの形（各階の下端）から決めるので、ここでは1階の床だけ変えられます。「最初の値」でこの建物を初期値に戻します。</p>
+        <p class="hint">いま選んでいる建物だけに使います。変えると、その建物の窓が、階と窓上の高さ（床から）をそのままにして付き直します。4階より上は、3階と2階の差ずつ上がります。設定していない建物は初期値（1階0.45m・2階3.15m・3階5.85m）です。「最初の値」でこの建物を初期値に戻します。</p>
+        </div>
 
         <div class="grid2">
           <label>窓の名前<input id="winName" type="text" maxlength="20" placeholder="例：リビング南窓"></label>
@@ -745,6 +749,6 @@
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=523"></script>
+<script type="module" src="app.js?v=524"></script>
 </body>
 </html>
