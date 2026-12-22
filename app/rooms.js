@@ -2,7 +2,7 @@
 // 外周と間仕切りで囲まれた範囲を部屋として切り分け、部屋どうしのつながり（間仕切り・ドア・階段・吹き抜け）と
 // 部屋ごとのエアコン（間歇運転）で、1時間ごとの室温を計算する。
 // この機能をやめるときは、このファイルと、features.js の「部屋ごとの室温」の区画（rooms / doors / roomBox の付く行）、
-// a3report.js の roomTable、view3d.js の setACs、index.html の roomBox を消す。
+// a3report.js の roomPlans、view3d.js の setACs、index.html の roomBox を消す。
 
 export const ROOM_NAMES = ['LDK', '寝室1', '寝室2', '子供部屋', '浴室', '洗面室', 'トイレ', '廊下', 'ホール', '階段', '収納', 'WIC'];
 

@@ -282,7 +282,7 @@ const yen = (v) => `${Math.round(v).toLocaleString('ja-JP')}円`;
 const hm = (m) => { const r = Math.round(m); return `${Math.floor(r / 60)}時間${String(r % 60).padStart(2, '0')}分`; };
 
 // フォント：Noto Sans JP（可変フォント）はChromeのPDF保存で文字が「Type 3」に分かれて重くなり、Googleドライブで開けない・粗くなるため使わない
-const CSS = `@page{size:A3 landscape;margin:0}*{box-sizing:border-box}body{margin:0;font-family:"Yu Gothic","YuGothic","Hiragino Sans","Hiragino Kaku Gothic ProN","Meiryo",sans-serif;font-weight:500;line-height:1.45;color:#222;-webkit-print-color-adjust:exact;print-color-adjust:exact;background:#888}
+const CSS = `.rhead{display:flex;align-items:center;gap:3mm;font-size:7.5pt;margin:.6mm 0}.rout{font-size:9pt;font-weight:700;padding:.3mm 2.5mm;border:.4mm solid #1e6fd0;border-radius:1.5mm;color:#1e6fd0;white-space:nowrap}.rout b{font-size:15pt;line-height:1.1}.rscale{display:inline-flex}.rscale i{font-style:normal;padding:.2mm 1.8mm;border:.2mm solid #999;margin-left:-.2mm;color:#191919}.rlg b{display:inline-block;vertical-align:middle;margin-right:1mm;width:5mm;height:1.2mm}.rw{background:#29b6f6}.rd{background:#8a5a2b}.rlg .ra{height:2mm;background:#fff;border:.35mm solid #e8661c}.rnorth{width:9mm;height:9mm;margin:-3mm 0 -3mm auto}.rplans{display:grid;gap:3mm;align-items:end}.rplans.n1{grid-template-columns:minmax(0,1fr)}.rplans.n2{grid-template-columns:repeat(2,minmax(0,1fr))}.rplans.n3{grid-template-columns:repeat(3,minmax(0,1fr))}.rplans>div{position:relative}.rplans svg{width:100%;height:auto;max-height:54mm}.rfl{position:absolute;left:0;top:0;font-size:10pt;font-weight:700}@page{size:A3 landscape;margin:0}*{box-sizing:border-box}body{margin:0;font-family:"Yu Gothic","YuGothic","Hiragino Sans","Hiragino Kaku Gothic ProN","Meiryo",sans-serif;font-weight:500;line-height:1.45;color:#222;-webkit-print-color-adjust:exact;print-color-adjust:exact;background:#888}
 .page{width:420mm;height:296mm;overflow:hidden;padding:8mm 11mm 6mm;display:flex;flex-direction:column;position:relative;background:#fff;margin:0 auto}
 .topbar{position:sticky;top:0;background:#2E5E4E;color:#fff;padding:8px 14px;font-size:14px;display:flex;gap:12px;align-items:center;z-index:9}.topbar button{font-size:14px;padding:4px 14px}
 header{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2.5px solid #2E5E4E;padding-bottom:2mm}header h1{margin:0;font-size:19pt;color:#2E5E4E}header .sub{font-size:10pt;margin-top:.8mm}header .meta{text-align:right;font-size:9pt;line-height:1.5}
@@ -397,14 +397,13 @@ export function a3Place(propName, name, address) {
   return k(t) === k(propName) ? '' : t;
 }
 /** A3資料のHTML。d：画面から集めた値（日当たり・外皮・性能）と入力（お金）。m：computeMoney の結果 */
-/** 部屋ごとの室温（目安）の表（白黒で読めるように数字だけ）。r：{ cols: [{ name, sub, date }], rows: [{ name, ac, v: [[間歇, なし] ×4] }], out: [外気温 ×4], units, sched, mode } */
-function roomTable(r) {
-  if (!r?.rows?.length) return '';
-  const f = (v) => (Number.isFinite(v) ? v.toFixed(1) : '—');
-  const head = `<tr><th rowspan="2">部屋</th>${r.cols.map((c) => `<th colspan="2" class="c">${esc(c.name)}<div class="sm">${esc(c.date)}${c.sub ? `・${esc(c.sub)}` : ''}</div></th>`).join('')}</tr><tr>${r.cols.map(() => '<th class="r sm">間歇</th><th class="r sm">なし</th>').join('')}</tr>`;
-  const body = r.rows.map((x) => `<tr><td class="nw">${esc(x.name)}${x.ac ? '<span class="sm">（エアコン）</span>' : ''}</td>${x.v.map(([a, b]) => `<td class="r">${f(a)}</td><td class="r">${f(b)}</td>`).join('')}</tr>`).join('');
-  const out = `<tr class="tot"><td>外気温</td>${r.out.map((v) => `<td class="r" colspan="2">${f(v)}</td>`).join('')}</tr>`;
-  return `<h3>部屋ごとの室温の目安（℃）</h3><table class="rooms">${head}${body}${out}</table><div class="sm">間歇：エアコンを時間を決めて運転（${esc(r.sched)}、エアコン：${esc(r.units.join('・') || 'なし')}）。なし：エアコンを使わず窓を閉めたままの室温。冬の朝6時はエアコンをつける前。冬は1月、夏は8月の代表的な1日。部屋ごとの室温は目安のため、部屋どうしの比べやすさとしてご覧ください。</div>`;
+/**
+ * 部屋ごとの室温（目安）：各階の平面図に、1月6日 朝6時の室温を色と数字で出す（白黒で印刷しても数字で読める）。
+ * r：{ name, out（外気温）, scale: [[℃, 色]], north（北の印）, floors: [{ name, svg }], on: [その時刻にエアコンを使っている部屋], next: [その時刻からつける部屋], units, sched }
+ */
+function roomPlans(r) {
+  if (!r?.floors?.length) return '';
+  return `<h3>部屋ごとの室温の目安（${esc(r.name)}・℃）</h3><div class="rhead"><span class="rout">外気温 <b>${Number.isFinite(r.out) ? r.out.toFixed(1).replace('-', '−') : '—'}℃</b></span><span class="rscale">${r.scale.map(([t, c]) => `<i style="background:${c}">${t}℃</i>`).join('')}</span><span class="rlg"><b class="rw"></b>窓</span><span class="rlg"><b class="rd"></b>玄関ドア</span><span class="rlg"><b class="ra"></b>エアコン</span>${r.north || ''}</div><div class="rplans n${Math.min(3, r.floors.length)}">${r.floors.map((f) => `<div><div class="rfl">${esc(f.name)}</div>${f.svg}</div>`).join('')}</div><div class="sm">エアコンを時間を決めて運転した場合（${r.units.length ? `時間帯は上の冷暖房費と同じ` : 'エアコンなし'}）。${r.on.length ? `${esc(r.on.join('・'))}はエアコンを使っている時間の室温です` : r.next?.length ? '朝の暖房をつける直前の室温です' : 'エアコンを止めている時間の室温です'}。平均的な年の気象データによる目安で、天気によって変わります。</div>`;
 }
 export function buildA3Html(d, m) {
   const tl = (c) => `<div class="tl">${c.map((v) => `<i class="${v === 2 ? 'on' : v === 1 ? 'pt' : ''}"></i>`).join('')}</div>`;
@@ -478,7 +477,7 @@ ${d.img ? `<div class="img"><img src="${d.img}"><div class="cap">${esc(d.imgCap)
 <div class="split2"><div><h3>毎月の冷暖房費の目安（万円）</h3>${monthSvg(d.monthly)}<div class="legend"><span><b style="background:#C8402A"></b>暖房</span><span><b style="background:repeating-linear-gradient(45deg,#2273B5 0 1.3px,#D6E8F7 1.3px 3px)"></b>冷房（斜線）</span>${d.opL ? `<span><b style="background:#fff;border:1px dashed #555"></b>24時間運転</span><span>年 約${man2(m.elec)}万円（24時間なら約${man2(d.elec24 || 0)}万円）</span>` : `<span>年 約${man2(m.elec)}万円</span>`}</div>${monthTable(d.monthly)}</div>
 <div><h3>外皮の部位別の熱損失（W/K）</h3><table class="loss">${d.loss.map(([n, v]) => `<tr><td class="nw">${esc(n)}</td><td class="bar"><div class="lb" style="width:${(v / d.lossMax * 100).toFixed(1)}%"></div></td><td class="r nw">${v.toFixed(1)}</td><td class="r nw sm">${Math.round(v / d.lossTot * 100)}%</td></tr>`).join('')}<tr class="tot"><td>合計</td><td class="sm">外皮面積 ${d.envTotal.toFixed(1)}㎡</td><td class="r">${d.lossTot.toFixed(1)}</td><td></td></tr></table>
 <div class="perf">${esc(d.perfLine)}　${esc(d.gradeName)}　概算UA値 <span class="big">${d.ua.toFixed(2)}</span>（この建物の形と窓から計算した熱損失の合計÷外皮面積。等級の認定の計算とは異なります）<br><span class="sm">${d.opL ? `冷暖房費は時間を決めてエアコンを運転した場合（${esc(d.opL)}）の電気代（${Number(d.price) || 32}円/kWh）。グラフの数字も同じ。点線の枠は24時間運転した場合` : `冷暖房費は24時間エアコンで冷暖房した場合の電気代（${Number(d.price) || 32}円/kWh）`}</span></div></div></div>
-${roomTable(d.rooms)}
+${roomPlans(d.rooms)}
 <p class="note">周辺の建物は国土交通省 PLATEAU の3D都市モデル、建物は販売チラシをもとに作成しているため、建物や窓の面積は実際と異なります。樹木・塀・看板などは含みません。日当たりは窓の面の一部にでも日が当たる時間を数えています。春分と秋分は太陽の通り道がほぼ同じなので、まとめて表示しています。${condNote(d.cond)}</p>
 <h3>購入後にかかるお金の累計（住まいの維持費を積み上げ）</h3>${chartSvg(m)}
 <div class="legend lg1">${A3_SERIES.filter(([k]) => k !== 'loan' && m.cat[k].some((v) => v)).map(([k, n, , css]) => `<span><b style="background:${css}"></b>${n} ${m.Y}年 約${man(m.cat[k].reduce((t, v) => t + v, 0))}万円</span>`).join('')}</div>
