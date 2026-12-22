@@ -147,23 +147,32 @@ export function detectRooms(floors, opt = {}) {
     for (const r of ids) { if (r.n * c * c < 0.3) { for (const v of r.cells) lab[v] = -2; continue; } keep.push(r); }
     const remap = new Map(); keep.forEach((r, k) => remap.set(r.id, rooms.length + k));
     for (let s = 0; s < N; s++) if (lab[s] >= 0) lab[s] = remap.get(lab[s]) ?? -2;
+    // 壁のますも、壁の線（中心）で分けて両側の部屋に入れる（面積は壁の中心線まで）。ドアの両側・外壁の長さを調べる前の lab は raw に残す
+    const raw = lab.slice(), segX = (ax, ay, bx, by, p, q) => { const o = (x1, y1, x2, y2, x3, y3) => (x2 - x1) * (y3 - y1) - (y2 - y1) * (x3 - x1); return o(ax, ay, bx, by, p[0], p[1]) * o(ax, ay, bx, by, q[0], q[1]) < 0 && o(p[0], p[1], q[0], q[1], ax, ay) * o(p[0], p[1], q[0], q[1], bx, by) < 0; };
+    const near = []; for (let dj = -3; dj <= 3; dj++) for (let di = -3; di <= 3; di++) if (di || dj) near.push([di, dj, di * di + dj * dj]); near.sort((p, q) => p[2] - q[2]);
+    for (let s = 0; s < N; s++) {
+      if (!inside[s] || raw[s] >= 0) continue; const i = s % W, j = (s - i) / W, x = X(i), y = Y(j), ws = walls.filter((w) => segDist(x, y, w[0], w[1]) < 0.45);
+      for (const [di, dj] of near) { const i2 = i + di, j2 = j + dj; if (i2 < 0 || j2 < 0 || i2 >= W || j2 >= H) continue; const u = raw[j2 * W + i2]; if (u >= 0 && !ws.some((w) => segX(x, y, X(i2), Y(j2), w[0], w[1]))) { lab[s] = u; break; } }
+    }
+    for (let ch = true; ch;) { ch = false; const l0 = lab.slice(); for (let s = 0; s < N; s++) if (inside[s] && l0[s] < 0) for (const u of [s - 1, s + 1, s - W, s + W]) if (l0[u] >= 0) { lab[s] = l0[u]; ch = true; break; } } // 残り（小さすぎて部屋にしない範囲など）は、となりの部屋へ
+    for (const r of keep) r.all = []; { const by = new Map(keep.map((r) => [remap.get(r.id), r])); for (let s = 0; s < N; s++) if (inside[s] && lab[s] >= 0) by.get(lab[s])?.all.push(s); }
     for (const r of keep) {
-      const id = remap.get(r.id), area = r.n * c * c;
+      const id = remap.get(r.id), area = r.all.length * c * c;
       // 名札の位置：重心にいちばん近い、その部屋のます
       const gx = r.sx / r.n, gy = r.sy / r.n; let best = r.cells[0], bd = Infinity;
       for (const v of r.cells) { const i = v % W, j = (v - i) / W, d = (i - gx) ** 2 + (j - gy) ** 2; if (d < bd) { bd = d; best = v; } }
-      let i0 = W, i1 = 0, j0 = H, j1 = 0; for (const v of r.cells) { const i = v % W, j = (v - i) / W; i0 = Math.min(i0, i); i1 = Math.max(i1, i); j0 = Math.min(j0, j); j1 = Math.max(j1, j); }
-      rooms.push({ id, k: f.k, area, h: f.h, lx: X(best % W), ly: Y(Math.floor(best / W)), bbox: [xa + i0 * c, ya + j0 * c, xa + (i1 + 1) * c, ya + (j1 + 1) * c], outline: outlineOf(r.cells, W, xa, ya, c), extLen: 0, roofA: 0, floorA: 0, ovhA: 0, wins: [], name: null, guessed: false, cells: r.cells });
+      let i0 = W, i1 = 0, j0 = H, j1 = 0; for (const v of r.all) { const i = v % W, j = (v - i) / W; i0 = Math.min(i0, i); i1 = Math.max(i1, i); j0 = Math.min(j0, j); j1 = Math.max(j1, j); }
+      rooms.push({ id, k: f.k, area, h: f.h, lx: X(best % W), ly: Y(Math.floor(best / W)), bbox: [xa + i0 * c, ya + j0 * c, xa + (i1 + 1) * c, ya + (j1 + 1) * c], outline: outlineOf(r.all, W, xa, ya, c), extLen: 0, roofA: 0, floorA: 0, ovhA: 0, wins: [], name: null, guessed: false });
     }
     // 外壁に面する長さ（隣のますが外周の外）
     const R = (v) => rooms[lab[v]];
     for (let s = 0; s < N; s++) {
       if (lab[s] < 0) continue; const i = s % W, j = (s - i) / W;
-      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { let u = (j + dj) * W + i + di; if (!inside[u]) { R(s).extLen += c; continue; } if (lab[u] === -2) { const u2 = (j + 2 * dj) * W + i + 2 * di; if (u2 >= 0 && u2 < N && !inside[u2]) R(s).extLen += c; } }
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { let u = (j + dj) * W + i + di; if (!inside[u]) R(s).extLen += c; }
     }
     for (const d of fdoors) { // ドアの両側の部屋
       const L = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]) || 1, nx = -(d.b[1] - d.a[1]) / L, ny = (d.b[0] - d.a[0]) / L;
-      const side = (s) => { for (const r2 of [0.25, 0.35, 0.5, 0.7]) { const v = cellOf(d.m[0] + nx * r2 * s, d.m[1] + ny * r2 * s); if (v >= 0 && lab[v] >= 0) return lab[v]; } return -1; };
+      const side = (s) => { for (const r2 of [0.25, 0.35, 0.5, 0.7]) { const v = cellOf(d.m[0] + nx * r2 * s, d.m[1] + ny * r2 * s); if (v >= 0 && raw[v] >= 0) return raw[v]; } return -1; };
       d.r1 = side(1); d.r2 = side(-1);
       d.n = (allDoors.filter((q) => q.k === f.k).length) + 1; allDoors.push(d);
       if (d.t === 'none' || d.r1 < 0 || d.r2 < 0 || d.r1 === d.r2) continue;
@@ -176,16 +185,13 @@ export function detectRooms(floors, opt = {}) {
     }
     FL.push({ k: f.k, lab, inside, holes: f.holes || [], h: f.h, xy: f.xy, z0: f.z0, z1: f.z1 });
   }
-  // 間仕切りでとなり合う部屋（壁のますをはさんだ両側）
+  // 間仕切りでとなり合う部屋
   const links = new Map(), lk = (a, b) => { const key = a < b ? `${a}|${b}` : `${b}|${a}`; if (!links.has(key)) links.set(key, { a: Math.min(a, b), b: Math.max(a, b), wallL: 0, vA: 0, openA: 0 }); return links.get(key); };
   for (const F of FL) {
     const { lab } = F;
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
       const s = j * W + i; if (lab[s] < 0) continue;
-      for (const [di, dj] of [[1, 0], [0, 1]]) { // 右・下へ壁のますを越えて、別の部屋に着いたら壁
-        let t = 1, u = -1; for (; t <= 4; t++) { const ii = i + di * t, jj = j + dj * t; if (ii >= W || jj >= H) break; u = jj * W + ii; if (lab[u] !== -2) break; }
-        if (t > 1 && t <= 4 && u >= 0 && lab[u] >= 0 && lab[u] !== lab[s]) lk(lab[s], lab[u]).wallL += c;
-      }
+      for (const u of [i + 1 < W ? s + 1 : -1, j + 1 < H ? s + W : -1]) if (u >= 0 && lab[u] >= 0 && lab[u] !== lab[s]) lk(lab[s], lab[u]).wallL += c; // 右・下が別の部屋なら壁
     }
   }
   // 上下の階：重なる面積（床・天井を伝わる熱）と、吹き抜け・階段で開いている面積
@@ -233,7 +239,6 @@ export function detectRooms(floors, opt = {}) {
     const at = (r, o) => r.name !== '階段' && (r.stairAt || []).some(([x, y]) => { const v = cellOf(x, y); return v >= 0 && byK.get(o.k)?.lab[v] === o.id; });
     if (lo.name === '階段' || hi.name === '階段' || at(lo, hi) || at(hi, lo)) L.openA = Math.max(L.openA, Math.min(3.3, L.vA)); // 下の階・上の階のどちらかが階段（2階のLDKの中の階段から3階の階段へ上がる場合も）
   }
-  for (const r of rooms) delete r.cells;
   return { rooms, doors, allDoors, links: [...links.values()], floors: FL.map((F) => ({ k: F.k, xy: F.xy, h: F.h, z0: F.z0, z1: F.z1, lab: F.lab })), grid: { W, H, xa, ya, c } };
 }
 
