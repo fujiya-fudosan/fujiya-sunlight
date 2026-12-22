@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=519';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=519';
-import { initFeatures, noteSaved } from './features.js?v=519';
-import { createView3D, RADIUS_3D } from './view3d.js?v=519';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=520';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=520';
+import { initFeatures, noteSaved } from './features.js?v=520';
+import { createView3D, RADIUS_3D } from './view3d.js?v=520';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -1098,7 +1098,7 @@ function initTabs() {
   const insNone = el('p', 'hint', '窓を付けた建物を選ぶと、仕様・熱抵抗・気密（C値）まで設定できます。窓がまだないときは、検討プランの断熱等級・窓・玄関ドアを選べます。'); insNone.id = 'insNone'; const insWrap = el('div'); insWrap.id = 'insWrap'; copy(); new MutationObserver(copy).observe(wh, { childList: true, characterData: true, subtree: true });
   const share = document.querySelector('#scenSection .share-box');
   const D = $('details'), notes = D.querySelector('.notes').closest('section');
-  for (const s of [sec('roomSection', '間取り（間仕切り・ドア・部屋の名前・吹き抜け）', none, body), sec('winSection', '窓・バルコニー・庇', host, $('winDetails'), $('attDetails')), sec('insSection', '断熱性能（仕様・断熱等級・窓・玄関ドア・気密）', host2, insNone, ph, insWrap), sec('loadSection', '冷暖房負荷・室温・電気代／修繕', lnone, $('loadWrap'), $('repairWrap')), sec('shareSection', 'お客様用のURL', share)]) D.insertBefore(s, notes);
+  for (const s of [sec('roomSection', '間取り（間仕切り・ドア・部屋の名前・吹き抜け）', none, body), sec('winSection', '窓・バルコニー・庇', host, $('winPlanBox'), $('winDetails'), $('attDetails')), sec('insSection', '断熱性能（仕様・断熱等級・窓・玄関ドア・気密）', host2, insNone, ph, insWrap), sec('loadSection', '冷暖房負荷・室温・電気代／修繕', lnone, $('loadWrap'), $('repairWrap')), sec('shareSection', 'お客様用のURL', share)]) D.insertBefore(s, notes);
   for (const t of TABS) for (const id of t.secs) if ($(id)) D.insertBefore($(id), notes); // 欄を作業の順番に並べ替える
   $('navTabs').replaceChildren(...TABS.map((t) => { const b = el('button', null, t.name); b.type = 'button'; b.dataset.tab = t.id; b.setAttribute('role', 'tab'); b.addEventListener('click', () => { tabAll = false; setTab(t.id); }); return b; }));
   $('navAll').addEventListener('click', () => { tabAll = !tabAll; drawTabs(); });

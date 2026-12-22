@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=519" rel="stylesheet">
+<link href="style.css?v=520" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -491,6 +491,7 @@
           <button id="elevClose" type="button" hidden>閉じる</button>
         </div>
         <div id="elevBox"></div>
+        <div id="winPlanBox" hidden><button id="winPlan" type="button" class="pe-open">⛶ 平面図で窓を追加・修正する</button><p class="hint">上から見た図の外壁を押して窓を足し、引っぱって位置と幅を直せます。間仕切り・ドア・エアコンも同じ画面で直せます。</p></div>
         <details id="winDetails" class="sub win-details">
           <summary>窓を個別に設定する（3D表示で窓が光ります）</summary>
         <div class="floor-set">
@@ -744,6 +745,6 @@
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=519"></script>
+<script type="module" src="app.js?v=520"></script>
 </body>
 </html>
