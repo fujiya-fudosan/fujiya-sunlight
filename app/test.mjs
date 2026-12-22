@@ -693,6 +693,8 @@ function convexHullRef(pts) {
     const t = 0.11, sh = ([x, y]) => [x * Math.cos(t) - y * Math.sin(t) + 0.4, x * Math.sin(t) + y * Math.cos(t) - 0.3], r = RM.fitDoors(W, D0.map((d) => ({ k: 0, a: sh(d.a), b: sh(d.b) })));
     const e = Math.max(...D0.flatMap((d) => [d.a, d.b]).map((p) => { const q = r.fn(sh(p)); return Math.hypot(q[0] - p[0], q[1] - p[1]); }));
     check('ずれたドアを壁に合わせ直す', r.off.length === 2 && e < 0.02, `${e.toFixed(4)}m`);
+    { const Z = RM.detectRooms([{ k: 0, xy: [[0, 0], [8.03, 0], [8.03, 5.04], [0, 5.04]], parts: [[[3.07, 0], [3.07, 5.04]], [[3.07, 2.52], [8.03, 2.52]]], h: 2.7 }]), sum = Z.rooms.reduce((v, q) => v + q.area, 0), ex = [3.07 * 5.04, 4.96 * 2.52, 4.96 * 2.52];
+      check('部屋の面積：合計が外周の面積と合う（壁の中心線まで）', Math.abs(sum - 8.03 * 5.04) < 0.6, sum.toFixed(2)); check('部屋の面積：どの部屋も寸法と4%以内', Z.rooms.slice().sort((p, q) => q.area - p.area).every((q, i) => Math.abs(q.area / ex[i] - 1) < 0.04), Z.rooms.map((q) => q.area.toFixed(2)).join()); }
     check('壁の上のドアはずれと見なさない', RM.fitDoors(W, D0) === null);
   }
   { // 階段の範囲：ホールと「仕切らない」でつながっていても、階段の所だけ
