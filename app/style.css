@@ -897,3 +897,11 @@ body.viewer .ins-box { display: none !important; }
 .va-res { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 8px 0; padding: 8px; background: #fff; border: 1px solid #e3c9a8; border-radius: 6px; font-size: 14px; }
 .va-res .mini { min-height: 40px; }
 body.viewer .va-res .mini { display: inline-block !important; }
+/* 間取り図・平面図で窓を押したときの、カーテン・シャッターの欄 */
+.rm-win { margin: 8px auto; max-width: 560px; }
+.rm-win.on { padding: 8px 10px; background: #fff; border: 2px solid #1e7bd6; border-radius: 8px; }
+.rm-win-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px; }
+.pe-acc { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 4px 0; }
+.pe-acc .va-row { grid-template-columns: auto 16.5em; margin: 2px 0; }
+.pe-acc .va-row select { font-size: 14px; min-height: 34px; }
+@media (pointer: coarse) { .pe-acc .va-row select { font-size: 16px; min-height: 40px; } }
