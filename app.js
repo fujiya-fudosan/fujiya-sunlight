@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=521';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=521';
-import { initFeatures, noteSaved } from './features.js?v=521';
-import { createView3D, RADIUS_3D } from './view3d.js?v=521';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=522';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=522';
+import { initFeatures, noteSaved } from './features.js?v=522';
+import { createView3D, RADIUS_3D } from './view3d.js?v=522';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -76,7 +76,7 @@ $('showPin').addEventListener('change', (e) => { setPin(e.target.checked); try {
 const targetMarker = new maplibregl.Marker({ element: Object.assign(document.createElement('div'), { className: 'target-marker' }) });
 
 // 第3段階の機能（検討プラン・新築・窓・累積日影図・画像保存）
-const F = initFeatures({ reveal: (n) => reveal(n),
+const F = initFeatures({ reveal: (n) => reveal(n), loadShown: () => loadShown(), loadHidden: () => tabsOn && !tabAll && !loadShown(),
   S, map, $, el, toast: (m) => toast(m), overlay,
   applyHeights: () => applyHeights(), refreshAll: () => refreshAll(), draw: () => draw(), scheduleDraw: () => scheduleDraw(),
   selectBuilding: (id) => selectBuilding(id), openSheet: (o) => openSheet(o),
@@ -1060,6 +1060,8 @@ const TABS = [
 ];
 let tabNow = 'plan', tabAll = false, tabsOn = false;
 const tabOfEl = (n) => { if (n?.closest?.('#bldgSection')) return 'bldg'; return TABS.find((t) => t.secs.some((id) => $(id)?.contains(n)))?.id; };
+/** 冷暖房負荷を使うタブ（6 断熱性能・7 電気代・修繕）を見ているか */
+const loadShown = () => tabsOn && !tabAll && !S.viewOnly && (tabNow === 'ins' || tabNow === 'cost');
 function drawTabs() {
   if (!tabsOn) return;
   for (const t of TABS) for (const id of t.secs) $(id)?.classList.toggle('tab-off', !tabAll && t.id !== tabNow);
@@ -1080,7 +1082,10 @@ function setTab(id, keep) {
   if (!tabsOn || (id === tabNow && !tabAll && keep)) return;
   tabNow = id; if (id !== 'room') F.closePlanEd?.(); if (id !== 'win') F.clearWin?.();
   if (id === 'win' && !tabAll) $('winDetails').open = true;
-  if (id === 'ins') { F.ensureLoadHost(); if (!$('insWrap').children.length) F.onRefresh(); document.querySelector('#loadWrap .load-box')?._start?.(); } // 窓を付けた建物を選び、外皮面積・UA値を計算して出す
+  if ((id === 'ins' || id === 'cost') && S.target) { // 窓を付けた建物を選び、押さなくてもすぐ計算して出す（断熱性能：外皮面積・UA値、電気代：冷暖房負荷）
+    F.ensureLoadHost(); if (!$('insWrap').children.length) F.onRefresh();
+    const lb = document.querySelector('#loadWrap .load-box'); if (lb) { if (id === 'cost') lb.open = true; lb._start?.(); }
+  }
   drawTabs();
   if (!keep) { openSheet(true); const f = TABS.find((t) => t.id === id).secs.map((x) => $(x)).concat(id === 'bldg' ? [$('bldgSection')] : []).filter((x) => x?.offsetParent).sort((a, b) => a.offsetTop - b.offsetTop)[0]; f?.scrollIntoView({ block: 'start' }); }
 }
