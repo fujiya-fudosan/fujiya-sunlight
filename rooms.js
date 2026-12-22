@@ -4,9 +4,9 @@
 // この機能をやめるときは、このファイルと、features.js の「部屋ごとの室温」の区画（rooms / doors / roomBox の付く行）、
 // a3report.js の roomPlans、view3d.js の setACs、index.html の roomBox を消す。
 
-export const ROOM_NAMES = ['LDK', '寝室1', '寝室2', '子供部屋', '浴室', '洗面室', 'トイレ', '廊下', 'ホール', '階段', '収納', 'WIC'];
+export const ROOM_NAMES = ['LDK', '寝室1', '寝室2', '子供部屋', '浴室', '洗面室', 'トイレ', '廊下', '玄関', 'ホール', '階段', '収納', 'WIC'];
 
-/** 部屋の種類：main 主たる居室（LDK）・bed その他の居室（寝室・子供部屋）・wet 浴室・洗面室・トイレ・store 収納・stair 階段・hall 廊下・ホール・'' 未設定 */
+/** 部屋の種類：main 主たる居室（LDK）・bed その他の居室（寝室・子供部屋）・wet 浴室・洗面室・トイレ・store 収納・stair 階段・hall 廊下・ホール・玄関・'' 未設定 */
 const kindMemo = new Map(); // 1年分の計算で何度も呼ぶので、名前ごとの答えを覚えておく
 export function roomKind(name) { let k = kindMemo.get(name); if (k === undefined) { k = kindOf(name); kindMemo.set(name, k); } return k; }
 function kindOf(name) {
@@ -16,7 +16,7 @@ function kindOf(name) {
   if (name === '浴室' || name === '洗面室' || name === 'トイレ') return 'wet';
   if (name === '収納' || name === 'WIC') return 'store';
   if (name === '階段') return 'stair';
-  if (name === '廊下' || name === 'ホール') return 'hall';
+  if (name === '廊下' || name === 'ホール' || name === '玄関') return 'hall';
   return '';
 }
 /** 居室（省エネ基準の「主たる居室」「その他の居室」）か */
@@ -214,7 +214,7 @@ export function detectRooms(floors, opt = {}) {
     const F = byK.get(nm.k); if (!F) continue;
     let r = -1; for (const d of [0, 0.2, 0.4]) { for (const [dx, dy] of [[0, 0], [d, 0], [-d, 0], [0, d], [0, -d]]) { const v = cellOf(nm.x + dx, nm.y + dy); if (v >= 0 && F.lab[v] >= 0) { r = F.lab[v]; break; } } if (r >= 0) break; }
     if (r >= 0 && nm.name === '階段') { rooms[r].stair = true; (rooms[r].stairAt ||= []).push([nm.x, nm.y]); } // ホールなどと1つの部屋になっても、階段のある所を覚えておく
-    if (r >= 0 && nm.name && nm.name !== '洋室' && ROOM_NAMES.includes(nm.name) && (nm.name === '階段' || nm.name === 'ホール' || isMerged(rooms[r]))) (rooms[r].marks ||= []).push({ name: nm.name, x: nm.x, y: nm.y }); // 「仕切らない」で1つになった部屋にも、間取り図に両方の名前を出すため
+    if (r >= 0 && nm.name && nm.name !== '洋室' && ROOM_NAMES.includes(nm.name) && (nm.name === '階段' || nm.name === 'ホール' || nm.name === '玄関' || isMerged(rooms[r]))) (rooms[r].marks ||= []).push({ name: nm.name, x: nm.x, y: nm.y }); // 「仕切らない」で1つになった部屋にも、間取り図に両方の名前を出すため
     if (r >= 0 && !rooms[r].named) { rooms[r].name = nm.name || null; rooms[r].named = true; rooms[r].fromLabel = !!nm.label; }
   }
   const usedN = new Set(rooms.map((r) => r.name).filter(Boolean));

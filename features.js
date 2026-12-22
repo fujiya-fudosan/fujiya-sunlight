@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=523';
-import { sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=523';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=523';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=523';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=524';
+import { sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=524';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=524';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=524';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2064,12 +2064,23 @@ export function initFeatures(C) {
       h.addEventListener('change', () => {
         const v = Number(h.value);
         if (!(v >= 2 && v <= 10)) { toast('階の高さは2〜10mで入力してください'); h.value = String(lv.h); return; }
+        if (i === 0 && v < flAt(b, 0) + 1) { toast('1階の高さは、1階の床より1m以上高くしてください'); h.value = String(lv.h); return; }
         const h0 = a.H; lv.h = v; syncLevelItem(a); shiftRoof(a, a.H - h0); persist(b); C.applyHeights(); C.refreshAll();
       });
       const redraw = el('button', 'mini', '外周を描き直す'); redraw.type = 'button';
       redraw.addEventListener('click', () => { startDraw('relevel', b.id, null, { li: i, ref: a.levels.filter((_, k) => k !== i).map((x) => x.ring) }); });
       const fix = el('button', 'mini', '形を直す'); fix.type = 'button';
       fix.addEventListener('click', () => levelFix(b, i));
+      if (i === 0) { // 1階の床（地面から）。窓は migrateWinFloors が、床からの高さを保って付き直す（1つ戻すのときも）
+        const f = el('input'); f.type = 'number'; f.min = '0'; f.max = '2'; f.step = '0.01'; f.value = String(flAt(b, 0)); f.title = '1階の床の高さ（m・地面から）'; f.setAttribute('aria-label', '1階の床の高さ（地面から m）');
+        f.addEventListener('change', () => {
+          const v = Number(f.value), v0 = flAt(b, 0);
+          if (f.value === '' || !(v >= 0 && v <= 2 && v <= lv.h - 1)) { toast('1階の床は0〜2mで、2階の床より1m以上低くしてください'); f.value = String(v0); return; }
+          (FLS.last ||= {})[b.id] ||= lvOf(b).slice(); delete FLS.b[b.id]; save(FLV_KEY, FLS);
+          a.fl1 = v; persist(b); C.applyHeights(); C.refreshAll(); toast(`1階の床を地面から${v}mにしました（1階の窓も一緒に動きます）`);
+        });
+        li.append(' 床', f, 'm ');
+      }
       li.append(' 高さ', h, 'm ', fix, redraw);
       if (a.levels.length > 2 || i > 0) {
         const del = el('button', 'mini', 'この階を削除'); del.type = 'button';
@@ -2083,7 +2094,7 @@ export function initFeatures(C) {
       if (p) {
         const mr = minRect(p.xy);
         let ar = 0; for (let k = 0; k < p.xy.length; k++) { const q = p.xy[k], r = p.xy[(k + 1) % p.xy.length]; ar += q[0] * r[1] - r[0] * q[1]; }
-        li.append(el('span', 'lv-info', `地面から ${(p.base - b.base).toFixed(2)}m〜${(p.top - b.base).toFixed(2)}m（${i + 1}階の床 ${flAt(b, i).toFixed(2)}m）・外形 約${mr.w.toFixed(1)}m×${mr.d.toFixed(1)}m・面積 約${(Math.abs(ar) / 2).toFixed(1)}㎡`));
+        li.append(el('span', 'lv-info', `地面から ${(p.base - b.base).toFixed(2)}m〜${(p.top - b.base).toFixed(2)}m（${i + 1}階の床 ${flAt(b, i).toFixed(2)}m・${i + 1 < a.levels.length ? '上の階の床まで' : '上端まで'} ${(p.top - b.base - flAt(b, i)).toFixed(2)}m）・外形 約${mr.w.toFixed(1)}m×${mr.d.toFixed(1)}m・面積 約${(Math.abs(ar) / 2).toFixed(1)}㎡`));
       }
       const up = b.levelParts?.[i + 1];
       ul.append(li);
@@ -4025,6 +4036,7 @@ export function initFeatures(C) {
     return Array.from({ length: 20 }, (_, i) => 0.5 + i * 3);
   }
   /** 床の高さを変える前の窓を、階と窓上の高さ（床から）を変えずに新しい床の高さへ付け直す */
+  let undoing = false; // 「1つ戻す」の途中：窓も一緒に戻しているので、床の高さの違いでもう一度動かさない
   function migrateWinFloors() {
     let n = 0;
     // 階ごとの建物：形の高さが変わったら、その建物の窓を階と窓上の高さ（床から）を保って付き直す
@@ -4033,6 +4045,7 @@ export function initFeatures(C) {
         const b = S.byId.get(bid); if (!b?.levelParts?.length || !Array.isArray(ws) || !ws.length) continue;
         const cur = lvOf(b), prev = FLS.last?.[bid] || (FLS.b[bid] || FLS.g);
         if (prev.length === cur.length && prev.every((v, i) => Math.abs(v - cur[i]) < 1e-3)) continue;
+        if (undoing) { (FLS.last ||= {})[bid] = cur.slice(); save(FLV_KEY, FLS); continue; }
         const st = WS.all();
         const move = (w) => { if (w.flv !== 2 || !Number.isFinite(w.h)) return; const k = flIdx(prev, w.h); w.h = Math.round((flvAt(cur, k) + (w.h - flvAt(prev, k))) * 1000) / 1000; };
         for (const sc of Object.values(st.scopes || {})) { const l = sc?.[bid]; if (Array.isArray(l)) l.forEach(move); }
@@ -4207,7 +4220,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=523`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=524`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4220,7 +4233,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=523`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=524`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760), clock = new Float32Array(8760), h24 = new Float32Array(8760); let v = 0;
@@ -5265,8 +5278,9 @@ export function initFeatures(C) {
   function showFlv() {
     const b = winHost(), L = lvOf(b);
     const lvB = !!b?.levelParts?.length;
+    $('flvBox').hidden = lvB; $('flvNote').hidden = !lvB; // 階ごとの建物は「階ごとの形」で変える
     [0, 1, 2].forEach((i) => { const e = $('flv' + i); if (e && document.activeElement !== e) { e.value = flvAt(L, i).toFixed(2); e.disabled = !b || (lvB && i > 0); } });
-    const t = $('flvWho'); if (t) t.textContent = !b ? '（建物を選んでください）' : (lvB ? '（2階より上は階ごとの形から）' : '') + (FLS.b[b.id] ? '（この建物の設定）' : autoFloors(b) ? `（地上${b.r.s}階・建物の高さから割り出し）` : '（初期値）');
+    const t = $('flvWho'); if (t) t.textContent = !b ? '（建物を選んでください）' : (FLS.b[b.id] ? '（この建物の設定）' : autoFloors(b) ? `（地上${b.r.s}階・建物の高さから割り出し）` : '（初期値）');
   }
   function applyFlv(a) {
     const b = winHost(); if (!b) { toast('先に建物を選んでください'); return; }
@@ -5410,7 +5424,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=523`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=524`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -5552,7 +5566,7 @@ export function initFeatures(C) {
     let cutTop = null; // 斜線で切った最上階の屋根の面積（勾配どおり）
     const inter = (r1, r2) => { try { return mpArea(PCm.intersection([closeR(r1)], [closeR(r2)])); } catch { return 0; } };
     let wall = 0, ceilFlat = 0, lowerRoof = 0, roofTop = 0, gable = 0, floor = 0, ovh = 0, vol = 0, attic = 0, fa = 0, fa1 = 0, perim1 = 0, base1 = 0;
-    const fl1 = Number.isFinite(b.userItem?.fl1) ? b.userItem.fl1 : 0.45; let roomH1 = CEIL_H;
+    const fl1 = b.levelParts?.length ? lvOf(b)[0] : Number.isFinite(b.userItem?.fl1) ? b.userItem.fl1 : 0.45; let roomH1 = CEIL_H;
     lv.forEach((p, i) => {
       const A = ringArea(p.xy), h = p.top - p.base;
       const zc = p.planes ? (x, y) => Math.max(0, Math.min(h, roofZ(p.planes, x, y) - (p.base - b.base))) : null; // その地点の、この階の高さ
@@ -7883,13 +7897,13 @@ export function initFeatures(C) {
       used.push([best[1] - bw / 2, best[2] - up, best[1] + bw / 2, best[2] + dn]); return [best[1], best[2]];
     };
     for (const r of R.rooms.filter((q) => q.k === k)) {
-      const L0 = LAB.get(r.id), [cx, cy] = P(L0.x, L0.y).split(',').map(Number), t = opt.temps?.get(r.id), ink = opt.temps ? tInk(t) : '#191919', small = r.area < 3 || (!!opt.print && (r.bbox[2] - r.bbox[0]) * s < 50), fz = opt.print ? [small ? 11 : 14, small ? 14 : 20] : [small ? 9 : 11, small ? 10 : 13]; // fz：名前・室温の字の大きさ（A3資料は印刷で読めるように大きく）
+      const L0 = LAB.get(r.id), tv = opt.temps?.get(r.id), tTx = Number.isFinite(tv) ? `${tv.toFixed(1)}${opt.print ? '<tspan font-size="65%">℃</tspan>' : ''}` : '−', [cx, cy] = P(L0.x, L0.y).split(',').map(Number), t = opt.temps?.get(r.id), ink = opt.temps ? tInk(t) : '#191919', small = r.area < 3 || (!!opt.print && (r.bbox[2] - r.bbox[0]) * s < 72), fz = opt.print ? [small ? 11 : 14, small ? 14 : 20] : [small ? 9 : 11, small ? 10 : 13]; // fz：名前・室温の字の大きさ（A3資料は印刷で読めるように大きく）
       if (opt.marks && !r.name) { // 名前のない部屋：記号（一覧の行と同じ）
         h += `<text data-r="${r.id}" x="${cx}" y="${cy + 5}" font-size="16" font-weight="700" text-anchor="middle" fill="#c0392b" stroke="#fff" stroke-width="3" paint-order="stroke" style="cursor:pointer">${opt.marks.get(r.id) || '？'}</text>`; continue;
       }
       h += `<text data-r="${r.id}" x="${cx}" y="${cy - (opt.temps ? 2 : 0)}" font-size="${fz[0]}" text-anchor="middle" fill="${ink}" style="cursor:pointer">${xmlEsc(r.name ? r.label : S.viewOnly || opt.print ? '' : '？')}${r.guessed && !S.viewOnly && !opt.print ? '*' : ''}</text>`;
-      if (opt.temps) h += `<text data-r="${r.id}" x="${cx}" y="${cy + (opt.print ? fz[1] * 0.85 : small ? 9 : 12)}" font-size="${fz[1]}" font-weight="700" text-anchor="middle" fill="${ink}" style="cursor:pointer">${Number.isFinite(t) ? t.toFixed(1) : '−'}</text>`;
-      for (const m of L0.ms) { const [mx, my] = P(m.x, m.y).split(',').map(Number); h += `<text data-r="${r.id}" x="${mx}" y="${opt.temps ? my - 2 : my + 4}" font-size="${opt.print ? 14 : 11}" text-anchor="middle" fill="${ink}" style="cursor:pointer">${xmlEsc(m.name)}</text>`; if (opt.temps) h += `<text data-r="${r.id}" x="${mx}" y="${my + (opt.print ? 17 : 12)}" font-size="${opt.print ? 20 : 13}" font-weight="700" text-anchor="middle" fill="${ink}" style="cursor:pointer">${Number.isFinite(t) ? t.toFixed(1) : '−'}</text>`; } // 1つになった部屋の中の階段・ホール（室温は部屋全体で同じ）
+      if (opt.temps) h += `<text data-r="${r.id}" x="${cx}" y="${cy + (opt.print ? fz[1] * 0.85 : small ? 9 : 12)}" font-size="${fz[1]}" font-weight="700" text-anchor="middle" fill="${ink}" style="cursor:pointer">${tTx}</text>`;
+      for (const m of L0.ms) { const [mx, my] = P(m.x, m.y).split(',').map(Number); h += `<text data-r="${r.id}" x="${mx}" y="${opt.temps ? my - 2 : my + 4}" font-size="${opt.print ? 14 : 11}" text-anchor="middle" fill="${ink}" style="cursor:pointer">${xmlEsc(m.name)}</text>`; if (opt.temps) h += `<text data-r="${r.id}" x="${mx}" y="${my + (opt.print ? 17 : 12)}" font-size="${opt.print ? 20 : 13}" font-weight="700" text-anchor="middle" fill="${ink}" style="cursor:pointer">${tTx}</text>`; } // 1つになった部屋の中の階段・ホール（室温は部屋全体で同じ）
       const ai = opt.acInfo?.get(r.id);
       if (ai) { // エアコンのON・OFF（スライダーの時刻）と稼働時間
         // 枠：暖房の月はオレンジ、冷房の月は青、冷暖房しない月は灰色。ONは塗りつぶし（白い文字）、OFFは白地に枠
@@ -8035,7 +8049,7 @@ export function initFeatures(C) {
   function peAddWin(c, x, y) {
     const { b } = c, t = PE.wt in WIN_TYPES ? PE.wt : 'haki', T = WIN_TYPES[t], h = Math.round((flAt(b, PE.k) + topDefault(t) - T.h / 2) * 1000) / 1000, o = peOuter(c, x, y, h);
     if (!o || o.d > Math.max(0.5, Math.min(1, 30 / PE.s))) { toast('外壁（黒い太線）の近くを押してください'); return; }
-    if (o.len < 0.4) { toast('この壁は短くて窓を付けられません'); return; }
+    if (o.len < 0.4) { toast(`この壁は短くて${T.door ? '玄関ドア' : '窓'}を付けられません`); return; }
     const list = S.windows[b.id] || (S.windows[b.id] = []), p = peWinPatch(o, peWinT(c, o, o.t, T.w)), nw = { id: uid('w'), name: `${dirName(p.az)}の${T.name}${list.length + 1}`, t, h, ...p, ww: T.w, wh: T.h, flv: 2 };
     // 階ごとの建物に最初の窓を付けるとき：今の床の高さを覚える（「4 窓」で追加するときと同じ）
     if (b.levelParts?.length && !Object.values(WS.all().scopes || {}).some((sc) => sc?.[b.id]?.length)) { (FLS.last ||= {})[b.id] = lvOf(b).slice(); save(FLV_KEY, FLS); }
@@ -8047,10 +8061,10 @@ export function initFeatures(C) {
     const hOf = (tp, wh) => Math.round((flAt(b, PE.k) + tp - wh / 2) * 1000) / 1000;
     kd.append(el('b', null, `${w.name}（${dirName(q.g.normalAz)}の壁・幅${q.L.toFixed(2)}m）`));
     const near = peWins(c).filter((z) => z.w.id !== w.id && z.g.edge === q.g.edge && !z.g.gar === !q.g.gar && Math.hypot(z.c[0] - q.c[0], z.c[1] - q.c[1]) < (z.L + q.L) / 2 - 0.02); if (near.length) kd.append(el('span', 'door-over', `${near.map((z) => z.w.name).join('・')}と重なっています`));
-    const r1 = el('div', 'rm-pick-btns'), ts = el('select'); ts.setAttribute('aria-label', '窓の種類'); for (const [k, v] of Object.entries(WIN_TYPES)) { const o = el('option', null, v.name); o.value = k; ts.append(o); } ts.value = winType(w);
+    const r1 = el('div', 'rm-pick-btns'), ts = el('select'); ts.setAttribute('aria-label', isDoor(w) ? '玄関ドアの種類' : '窓の種類'); for (const [k, v] of Object.entries(WIN_TYPES)) { const o = el('option', null, v.name); o.value = k; ts.append(o); } ts.value = winType(w);
     ts.addEventListener('change', () => { const T = WIN_TYPES[ts.value]; peWinSet(b, w, { t: ts.value, ww: T.w, wh: T.h, h: hOf(topDefault(ts.value), T.h) }); });
     r1.append(ts, num(d.w, 0.2, 10, (n) => peWinSet(b, w, { ww: n }), '幅'), num(d.h, 0.2, 10, (n) => peWinSet(b, w, { wh: n, h: hOf(top, n) }), '高さ'), num(top, 0.3, 6, (n) => peWinSet(b, w, { h: hOf(n, d.h) }), '窓上 床から'));
-    const r2 = el('div', 'rm-pick-btns'); r2.append(btn('この窓を削除', () => { S.windows[b.id] = (S.windows[b.id] || []).filter((z) => z.id !== w.id); PE.sel = null; peWinSaved(b); toast(`${w.name}を消しました（「1つ戻す」で戻せます）`); }, false, 'pe-del'), btn('ガラス・カーテンなど（4 窓）', () => { closePlanEd(); openWindow(w.id); }),
+    const r2 = el('div', 'rm-pick-btns'); r2.append(btn(isDoor(w) ? 'この玄関ドアを削除' : 'この窓を削除', () => { S.windows[b.id] = (S.windows[b.id] || []).filter((z) => z.id !== w.id); PE.sel = null; peWinSaved(b); toast(`${w.name}を消しました（「1つ戻す」で戻せます）`); }, false, 'pe-del'), btn('ガラス・カーテンなど（4 窓）', () => { closePlanEd(); openWindow(w.id); }),
       el('span', 'heat-sub', q.g.gar ? 'ポーチ・ガレージの壁の窓です。位置は「4 窓」で直します' : '窓を引っぱると壁に沿って動きます（ほかの外壁へも移せます）。白い丸は幅'));
     kd.append(r1, r2); if (q.g.fit) kd.append(el('div', 'heat-sub', String(q.g.fit)));
   }
@@ -8120,14 +8134,15 @@ export function initFeatures(C) {
     // 上の帯：階・道具・拡大
     const btn = (t, f, on, cls = '') => { const x = el('button', `mini ${cls}${on ? ' on' : ''}`, t); x.type = 'button'; x.addEventListener('click', f); return x; };
     PE.bar.replaceChildren(...R.floors.map((f) => btn(`${f.k + 1}階`, () => { const ps = $('partFloor'); ps.value = String(f.k); PE.k = f.k; PE.sel = PE.p1 = PE.prev = null; PE.s = 0; renderParts(b); }, f.k === PE.k)), el('i', 'pe-sp'),
-      btn('選ぶ・直す', () => { PE.tool = 'sel'; PE.p1 = PE.hov = null; drawPlanEd(); }, PE.tool === 'sel'), btn('＋間仕切りを描く', () => { PE.tool = 'wall'; PE.sel = PE.p1 = PE.hov = null; drawPlanEd(); }, PE.tool === 'wall'), btn('＋ドアを足す', () => { PE.tool = 'door'; PE.sel = PE.p1 = PE.hov = null; newDoors = null; drawPlanEd(); }, PE.tool === 'door'), btn('＋窓を足す', () => { PE.tool = 'win'; PE.sel = PE.p1 = PE.hov = null; drawPlanEd(); }, PE.tool === 'win'), btn('＋エアコンを足す', () => { PE.tool = 'ac'; PE.sel = PE.p1 = PE.hov = null; drawPlanEd(); }, PE.tool === 'ac'), el('i', 'pe-sp'),
+      btn('選ぶ・直す', () => { PE.tool = 'sel'; PE.p1 = PE.hov = null; drawPlanEd(); }, PE.tool === 'sel'), btn('＋間仕切りを描く', () => { PE.tool = 'wall'; PE.sel = PE.p1 = PE.hov = null; drawPlanEd(); }, PE.tool === 'wall'), btn('＋ドアを足す', () => { PE.tool = 'door'; PE.sel = PE.p1 = PE.hov = null; newDoors = null; drawPlanEd(); }, PE.tool === 'door'), btn('＋窓を足す', () => { PE.tool = 'win'; if (WIN_TYPES[PE.wt]?.door) PE.wt = 'haki'; PE.sel = PE.p1 = PE.hov = null; drawPlanEd(); }, PE.tool === 'win' && !WIN_TYPES[PE.wt]?.door), btn('＋玄関ドアを足す', () => { PE.tool = 'win'; if (!WIN_TYPES[PE.wt]?.door) PE.wt = 'door'; PE.sel = PE.p1 = PE.hov = null; drawPlanEd(); }, PE.tool === 'win' && !!WIN_TYPES[PE.wt]?.door), btn('＋エアコンを足す', () => { PE.tool = 'ac'; PE.sel = PE.p1 = PE.hov = null; drawPlanEd(); }, PE.tool === 'ac'), el('i', 'pe-sp'),
       btn('−', () => peZoom(1 / 1.4)), btn('＋', () => peZoom(1.4)), btn('全体', () => { PE.s = 0; drawPlanEd(true); }), btn('× 閉じる', closePlanEd, false, 'pe-x'));
     // 下の枠：選んだ部屋・ドア
     const kd = PE.card; kd.replaceChildren(); const row = el('div', 'rm-pick-btns'), room = R.rooms[selR], left = rs.filter((q) => !q.name);
     if (PE.tool === 'wall') { kd.append(el('b', null, PE.p1 ? '間仕切りのもう一方の端を押してください' : '間仕切りの端を押してください'), el('span', 'heat-sub', ' 縦・横にそろい、壁と45.5cmの方眼に合います（Shiftで斜め）。続けて描けます。ドアは「＋ドアを足す」に切り替えて、そのまま入れられます')); if (PE.p1) { const r0 = el('div', 'rm-pick-btns'); r0.append(btn('1点目を取り消す', () => { PE.p1 = PE.hov = null; drawPlanEd(); })); kd.append(r0); } }
     else if (PE.tool === 'win') {
-      const ts = el('select'); ts.setAttribute('aria-label', '足す窓の種類'); for (const [k, v] of Object.entries(WIN_TYPES)) { const o = el('option', null, `${v.name}（幅${v.w}×高さ${v.h}m）`); o.value = k; ts.append(o); } ts.value = PE.wt in WIN_TYPES ? PE.wt : 'haki'; PE.wt = ts.value; ts.addEventListener('change', () => { PE.wt = ts.value; });
-      kd.append(el('b', null, '種類を選んで、窓を付ける外壁を押してください'), el('span', 'heat-sub', ' 続けて足せます')); row.append(ts, ...(selV ? [btn(`足した「${selV.w.name}」の大きさ・高さを直す`, () => { PE.tool = 'sel'; drawPlanEd(); })] : [])); kd.append(row);
+      const dr = !!WIN_TYPES[PE.wt]?.door, ts = el('select'); ts.setAttribute('aria-label', dr ? '足す玄関ドアの種類' : '足す窓の種類'); for (const [k, v] of Object.entries(WIN_TYPES)) { if (!!v.door !== dr) continue; // 窓と玄関ドアは、上のボタンで分ける
+        const o = el('option', null, `${v.name}（幅${v.w}×高さ${v.h}m）`); o.value = k; ts.append(o); } ts.value = PE.wt in WIN_TYPES ? PE.wt : 'haki'; PE.wt = ts.value; ts.addEventListener('change', () => { PE.wt = ts.value; });
+      kd.append(el('b', null, dr ? '玄関ドアを付ける外壁を押してください' : '種類を選んで、窓を付ける外壁を押してください'), el('span', 'heat-sub', ' 続けて足せます')); row.append(ts, ...(selV ? [btn(`足した「${selV.w.name}」の大きさ・高さを直す`, () => { PE.tool = 'sel'; drawPlanEd(); })] : [])); kd.append(row);
     } else if (PE.tool === 'ac') {
       kd.append(el('b', null, 'エアコンを付ける壁の近くを、部屋の中で押してください'), el('span', 'heat-sub', ' 1部屋に1台です。エアコンのある部屋を押すと、その壁へ動きます')); row.append(el('span', 'heat-sub', '置き方'));
       for (const [v, t] of [['room', '部屋ごとに1台ずつ'], ['whole', '家全体（少ない台数で）']]) row.append(btn(t, () => { if (AC.rc.mode === v) return; AC.rc.mode = v; saveLoadCfg(b, AC.cfg); PE.sel = null; peAcSaved(b, R); }, AC.rc.mode === v)); kd.append(row);
@@ -8162,7 +8177,7 @@ export function initFeatures(C) {
         if (near) r5.append(btn(`「${near.name}」を消す`, () => setSpotName(b, R, room, [near.x, near.y], ''), false, 'pe-del'));
         kd.append(r5);
       }
-    } else kd.append(el('b', null, left.length ? `名前のない部屋：あと${left.length}か所` : '部屋・ドア・窓・エアコンを押してください'), el('span', 'heat-sub', ' 部屋を押すと名前、番号でドア、壁で間仕切り、水色の線で窓、四角でエアコンを直せます。引っぱると移動、ホイール・2本指で拡大'));
+    } else kd.append(el('b', null, left.length ? `名前のない部屋：あと${left.length}か所` : '部屋・ドア・窓・エアコンを押してください'), el('span', 'heat-sub', ' 部屋を押すと名前、番号でドア、壁で間仕切り、水色の線で窓、茶色の線で玄関ドア、四角でエアコンを直せます。引っぱると移動、ホイール・2本指で拡大'));
     { const w = shiftWarn(b, R); if (w) kd.prepend(w); }
   }
   /** 押した所に近い壁の線に合わせる。on：1点目の壁（2点目は同じ線の上に置く）。壁の端・交わる所には15px（最大0.25m）以内で吸い付く */
@@ -9051,8 +9066,7 @@ export function initFeatures(C) {
     if (S.scenario) S.scenario = S.scenarios.find((x) => x.id === S.scenario.id) || null;
     if (!S.scenario) S.compare = false;
     renderScenList();
-    if (S.target) { C.applyHeights(); C.refreshAll(); }
-    if (!S.selected) C.selectBuilding(null);
+    undoing = true; try { if (S.target) { C.applyHeights(); C.refreshAll(); } if (!S.selected) C.selectBuilding(null); } finally { undoing = false; }
     if (PE) { PE.sel = PE.p1 = PE.prev = PE.mv = PE.mw = PE.mc = null; drawPlanEd(); } // 平面図の画面も戻した内容に
     updUndo();
     toast(what ? `${what}を1つ戻しました` : '操作を1つ戻しました');
@@ -9072,7 +9086,9 @@ export function initFeatures(C) {
    */
   (function fixLevelHeights() {
     if (S.viewOnly) return;
-    let ch = false;
+    let ch = false, fb = false;
+    for (const sc of S.scenarios || []) for (const a of sc.added || []) if (a.levels?.length > 1 && FLS.b[a.id]) { a.fl1 = FLS.b[a.id][0]; fb = ch = true; } // 前に「4 窓」で変えた1階の床の高さを、建物の側へ移す（値は同じ）
+    if (fb) { for (const sc of S.scenarios) for (const a of sc.added || []) if (a.levels?.length > 1) delete FLS.b[a.id]; save(FLV_KEY, FLS); }
     for (const sc of S.scenarios || []) for (const a of sc.added || []) {
       if (a.lvfix || !Array.isArray(a.levels) || a.levels.length < 2) continue;
       a.lvfix = 1; ch = true;
