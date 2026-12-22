@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=516';
-import { sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=516';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=516';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=516';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=517';
+import { sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=517';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=517';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=517';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -4084,14 +4084,51 @@ export function initFeatures(C) {
   }
   const WIN_MAX_AZ = 80; // 太陽が壁の正面からこの角度以上ずれていたら、窓に日が当たらないとみなす
   const WIN_PART_MIN = 3; // 9点のうち、この数以上に日が当たれば「一部」
-  /** 窓の日当たり：2＝窓全体に当たる、1＝一部に当たる（9点中3点以上）、0＝当たらない */
-  function winLight(g, pts, sun, cells) {
+  /**
+   * 点(x,y,高さz)のまわり r m に影を落とせる建物を、「見上げる角度の大きさ」（高さの差÷距離）の順に並べた表。
+   * 太陽の高さ t＝tan(高度) より小さい建物は影が届かないので、そこで調べるのを打ち切れる（判定の結果は、全部の建物を調べたときと同じ）。
+   * 1年分を計算するときだけ使う。計算の間、建物は変わらない（変わったら計算をやめる）
+   */
+  function shadeList(x, y, r, z, src) {
+    const L = [];
+    for (const b of src) {
+      if (b.deleted || b.top <= z) continue;
+      let k = 0;
+      for (const p of b.parts || [b]) {
+        if (p.top <= z) continue; const q = p.bbox;
+        const d = Math.hypot(Math.max(0, Math.max(q[0] - x, x - q[2]) - r), Math.max(0, Math.max(q[1] - y, y - q[3]) - r));
+        k = Math.max(k, d > 0 ? (p.top - z) / d : Infinity);
+      }
+      if (k > 0) L.push({ b, k: k * (1 + 1e-9) }); // 計算の端数で取りこぼさないように、ごくわずかに大きくする
+    }
+    L.sort((p, q) => (q.k > p.k ? 1 : q.k < p.k ? -1 : 0));
+    return { b: L.map((q) => q.b), k: Float64Array.from(L, (q) => q.k) };
+  }
+  /** 表のうち、太陽の高さ t のとき影が届くかもしれない建物の数 */
+  const shadeN = (L, t) => { let a = 0, z = L.k.length; while (a < z) { const m = (a + z) >> 1; if (L.k[m] >= t) a = m + 1; else z = m; } return a; };
+  /** 表を使った日照の判定（isSunlit と同じ結果） */
+  const litBy = (L, x, y, z, sun) => !!sun && sun.altitude > 0 && isSunlit(x, y, z, sun, L.b.slice(0, shadeN(L, Math.tan((sun.altitude * Math.PI) / 180))), null);
+  /** 窓の判定点のいちばん低い高さと、中心からの広がり */
+  const ptsSpan = (g, pts) => { let zmin = Infinity, r = 0; for (const p of pts) { zmin = Math.min(zmin, p.z); r = Math.max(r, Math.hypot(p.x - g.x, p.y - g.y)); } return { zmin, r: r + 0.5 }; };
+  /** 窓用の表 */
+  const winShade = (g, pts) => { const { zmin, r } = ptsSpan(g, pts); return shadeList(g.x, g.y, r, zmin, S.buildings); };
+  /** 長い計算の合間に画面へ順番をゆずる。setTimeout は、画面が隠れているとChromeが1秒〜1分に引き延ばすので使わない */
+  const breathCh = new MessageChannel(), breathQ = []; breathCh.port1.onmessage = () => breathQ.shift()?.();
+  const breathe = () => new Promise((res) => { breathQ.push(res); breathCh.port2.postMessage(0); });
+  /** 観測地点の太陽の位置・日の出入り（1年分の計算で、窓・壁ごとに同じ計算をくり返さないように覚えておく） */
+  const sunMemo = new Map(), dayMemo = new Map();
+  function stSun(st, ymd, i, mid) {
+    let M = sunMemo.get(st.code); if (!M) { M = new Array(8760); sunMemo.set(st.code, M); }
+    if (!M[i] || M[i].ymd !== ymd || M[i].mid !== mid) M[i] = { ymd, mid, s: sunPosition(jstDate(ymd, mid * 60), st.lat, st.lng) };
+    return M[i].s;
+  }
+  const stDay = (st, ymd) => { const k = `${st.code}|${ymd}`; let t = dayMemo.get(k); if (!t) { t = sunTimes(ymd, st.lat, st.lng); dayMemo.set(k, t); } return t; };
+  /** 窓の日当たり：2＝窓全体に当たる、1＝一部に当たる（9点中3点以上）、0＝当たらない。L：winShade の表（1年分を計算するとき） */
+  function winLight(g, pts, sun, cells, L) {
     if (cells) cells.length = 0;
     if (!sun || sun.altitude <= 0 || azDiff(sun.azimuth, g.normalAz) >= WIN_MAX_AZ) return 0; // 壁とほぼ平行な光は数えない
     // まず窓全体（判定点すべて）に影を落とす可能性のある建物だけに絞り、9点はその中で判定する（計算を軽くするため）
-    let zmin = Infinity, r = 0;
-    for (const p of pts) { zmin = Math.min(zmin, p.z); r = Math.max(r, Math.hypot(p.x - g.x, p.y - g.y)); }
-    r += 0.5;
+    const { zmin, r } = ptsSpan(g, pts);
     const t = Math.tan((sun.altitude * Math.PI) / 180), dx = -Math.sin((sun.azimuth * Math.PI) / 180), dy = -Math.cos((sun.azimuth * Math.PI) / 180);
     const cands = [];
     const hit = (p) => {
@@ -4099,8 +4136,9 @@ export function initFeatures(C) {
       const s1 = Math.min((p.top - zmin) / t, 5000), ex = g.x - dx * s1, ey = g.y - dy * s1, bb = p.bbox;
       return !((g.x > ex ? g.x : ex) + r < bb[0] || (g.x < ex ? g.x : ex) - r > bb[2] || (g.y > ey ? g.y : ey) + r < bb[1] || (g.y < ey ? g.y : ey) - r > bb[3]);
     };
-    for (const b of S.buildings) {
-      if (b.deleted || b.top <= zmin) continue;
+    const src = L ? L.b : S.buildings, nb = L ? shadeN(L, t) : src.length;
+    for (let i = 0; i < nb; i++) {
+      const b = src[i]; if (b.deleted || b.top <= zmin) continue;
       if (b.parts) { for (const p of b.parts) if (hit(p)) { cands.push(b); break; } } else if (hit(b)) cands.push(b);
     }
     let n = 0; for (const p of pts) { const on = isSunlit(p.x, p.y, p.z, sun, cands, null); if (on) n++; if (cells) cells.push(on); } // cells：9マスそれぞれに日が当たるか
@@ -4169,7 +4207,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=516`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=517`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4182,7 +4220,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=516`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=517`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -4304,12 +4342,12 @@ export function initFeatures(C) {
    * 地面：窓の高さ h から見える地面を、見える量が同じになる3つの帯（窓から 0.66h・1.73h・5.9h の位置）で代表させる。
    *   gDif：その地面が空からの光を受ける割合（見えない帯は0）、groundLit(sun)：その時刻に日が当たっている割合
    */
-  function viewFactors(g, pts) {
+  function viewFactors(g, pts, L) {
     const R = Math.PI / 180, cells = [];
     let sw = 0, sv = 0;
     for (let da = -75; da <= 75; da += 15) for (let al = 5; al < 90; al += 10) {
       const w = Math.cos(al * R) ** 2 * Math.cos(da * R); // 垂直な面に届く量の重み
-      winLight(g, pts, { altitude: al, azimuth: (((g.normalAz + da) % 360) + 360) % 360 }, cells);
+      winLight(g, pts, { altitude: al, azimuth: (((g.normalAz + da) % 360) + 360) % 360 }, cells, L);
       sw += w; sv += w * (cells.length ? cells.filter(Boolean).length / cells.length : 0);
     }
     const a = g.normalAz * R, nx = Math.sin(a), ny = Math.cos(a);
@@ -4333,13 +4371,14 @@ export function initFeatures(C) {
         }
         if (!vis) break;
       }
+      const GL = vis ? shadeList(px, py, 0, zg + 0.05, near) : null;
       let gw = 0, gv = 0; // その地面の点から見える空（水平な面に届く量の重み）
-      if (vis) for (let az = 15; az < 360; az += 30) for (const al of [10, 30, 50, 70]) { const w = Math.sin(al * R) * Math.cos(al * R); gw += w; if (isSunlit(px, py, zg + 0.05, { altitude: al, azimuth: az }, near, null)) gv += w; }
-      return { px, py, vis, sky: gw ? gv / gw : 0 };
+      if (vis) for (let az = 15; az < 360; az += 30) for (const al of [10, 30, 50, 70]) { const w = Math.sin(al * R) * Math.cos(al * R); gw += w; if (litBy(GL, px, py, zg + 0.05, { altitude: al, azimuth: az })) gv += w; }
+      return { px, py, vis, GL, sky: gw ? gv / gw : 0 };
     });
     return {
       sky: sw ? sv / sw : 1, gAny: gp.some((q) => q.vis), gDif: gp.reduce((t, q) => t + q.vis * q.sky, 0) / gp.length,
-      groundLit: (sun) => (sun && sun.altitude > 0 ? gp.reduce((t, q) => t + (q.vis && isSunlit(q.px, q.py, zg + 0.05, sun, near, null) ? 1 : 0), 0) / gp.length : 0),
+      groundLit: (sun) => (sun && sun.altitude > 0 ? gp.reduce((t, q) => t + (q.vis && litBy(q.GL, q.px, q.py, zg + 0.05, sun) ? 1 : 0), 0) / gp.length : 0),
     };
   }
   /**
@@ -4388,28 +4427,29 @@ export function initFeatures(C) {
       { let cx = 0, cy = 0; for (const [x, y] of R) { cx += x; cy += y; } cx /= R.length; cy /= R.length; rp.push([cx, cy]); for (const [x, y] of R.slice(0, 8)) rp.push([(x + cx) / 2, (y + cy) / 2]); }
       const roofPts = rp.filter(([x, y]) => pointInRing(x, y, R)).slice(0, 5); if (!roofPts.length) roofPts.push(rp[0]);
       const near = S.buildings.filter((o) => !o.deleted && o.bbox && o.top > rz && Math.hypot(Math.max(o.bbox[0] - rp[0][0], rp[0][0] - o.bbox[2], 0), Math.max(o.bbox[1] - rp[0][1], rp[0][1] - o.bbox[3], 0)) <= 300);
-      for (const f of faces) f.vf = viewFactors(f.g, f.pts);
+      for (const f of faces) { f.L = winShade(f.g, f.pts); f.vf = viewFactors(f.g, f.pts, f.L); }
+      const roofL = roofPts.map(([x, y]) => shadeList(x, y, 0, rz, near));
       const wall = new Float32Array(8760), roof = new Float32Array(8760), W = 1e6 / 3600, cells = [];
       for (let doy = 0; doy < 365; doy++) {
-        const ymd = doyYmd(doy), t = sunTimes(ymd, st.lat, st.lng), sr = t.sunrise / 60, ss = t.sunset / 60;
+        const ymd = doyYmd(doy), t = stDay(st, ymd), sr = t.sunrise / 60, ss = t.sunset / 60;
         for (let j = 0; j < 24; j++) {
           const i = doy * 24 + j, d2 = data[i] / 100, d3 = data[8760 + i] / 100;
           if (!d2 && !d3) continue;
           let sun = null, sw = 0;
           for (const f of faces) {
             const r = nedoSlope(d2, d3, doy + 1, j + 1, st, f.g.normalAz - 180, sr, ss);
-            if (!sun && d2 > 0) sun = sunPosition(jstDate(ymd, r.mid * 60), st.lat, st.lng);
+            if (!sun && d2 > 0) sun = stSun(st, ymd, i, r.mid);
             let lit = 0;
-            if (r.ib > 0) { winLight(f.g, f.pts, sun, cells); lit = cells.length ? cells.filter(Boolean).length / cells.length : 0; }
+            if (r.ib > 0) { winLight(f.g, f.pts, sun, cells, f.L); lit = cells.length ? cells.filter(Boolean).length / cells.length : 0; }
             const gl = d2 > 0 && f.vf.gAny ? f.vf.groundLit(sun) : 0;
             const refl = (r.ir * (d2 * gl + d3 * f.vf.gDif)) / (d2 + d3);
             sw += f.area * (r.ib * lit + (r.is - r.isC) * f.vf.sky + r.isC * (r.ib > 0 ? lit : f.vf.sky) + refl);
           }
           wall[i] = (sw / areaUse) * W;
-          let rl = 0; if (d2 > 0 && sun) { for (const [x, y] of roofPts) if (isSunlit(x, y, rz, sun, near, null)) rl++; rl /= roofPts.length; }
+          let rl = 0; if (d2 > 0 && sun) { roofPts.forEach(([x, y], q) => { if (litBy(roofL[q], x, y, rz, sun)) rl++; }); rl /= roofPts.length; }
           roof[i] = (d2 * rl + d3) * W;
         }
-        if (doy % 10 === 9) { onProgress?.(doy + 1); await new Promise((res) => setTimeout(res, 0)); if (S.buildings !== ref) throw new Error('stale'); }
+        if (doy % 10 === 9) { onProgress?.(doy + 1); await breathe(); if (S.buildings !== ref) throw new Error('stale'); }
       }
       const out = { wall, roof, n: faces.length, areaAll };
       opqPut(pk, out);
@@ -4431,19 +4471,19 @@ export function initFeatures(C) {
       if (saved) litStat.hit++; else litStat.miss++;
       const dir = new Float32Array(8760), dif = new Float32Array(8760), lit = saved || new Float32Array(8760), ia = new Float32Array(8760).fill(1);
       const W = 1e6 / 3600; // MJ/㎡（1時間の積算）→ W/㎡（1時間の平均）
-      const vf = viewFactors(g, pts);
+      const L = winShade(g, pts), vf = viewFactors(g, pts, L);
       const houi = g.normalAz - 180;
       for (let doy = 0; doy < 365; doy++) {
-        const ymd = doyYmd(doy), t = sunTimes(ymd, st.lat, st.lng);
+        const ymd = doyYmd(doy), t = stDay(st, ymd);
         const sr = t.sunrise / 60, ss = t.sunset / 60;
         for (let j = 0; j < 24; j++) {
           const i = doy * 24 + j, d2 = data[i] / 100, d3 = data[8760 + i] / 100;
           if (!d2 && !d3) continue;
           const r = nedoSlope(d2, d3, doy + 1, j + 1, st, houi, sr, ss);
           dir[i] = r.ib * W; ia[i] = glassAngle(r.cos);
-          const needG = d2 > 0 && vf.gAny, sun = (r.ib > 0 && !saved) || needG ? sunPosition(jstDate(ymd, r.mid * 60), st.lat, st.lng) : null;
+          const needG = d2 > 0 && vf.gAny, sun = (r.ib > 0 && !saved) || needG ? stSun(st, ymd, i, r.mid) : null;
           if (r.ib > 0 && !saved) {
-            winLight(g, pts, sun, cells);
+            winLight(g, pts, sun, cells, L);
             lit[i] = cells.length ? cells.filter(Boolean).length / cells.length : 0;
           }
           // 散乱光：空全体から来る分は窓から見える空の割合、太陽のまわりから来る分は直達と同じ影。
@@ -4452,7 +4492,7 @@ export function initFeatures(C) {
           const refl = d2 + d3 > 0 ? (r.ir * (d2 * gl + d3 * vf.gDif)) / (d2 + d3) : 0;
           dif[i] = ((r.is - r.isC) * vf.sky + r.isC * (r.ib > 0 ? lit[i] : vf.sky) + refl) * W;
         }
-        if (doy % (saved ? 73 : 5) === 4) { onProgress?.(doy + 1); await new Promise((res) => setTimeout(res, 0)); if (S.buildings !== ref) throw new Error('stale'); }
+        if (doy % (saved ? 73 : 5) === 4) { onProgress?.(doy + 1); await breathe(); if (S.buildings !== ref) throw new Error('stale'); }
       }
       const out = { dir, dif, lit, temp, ia };
       if (!saved) litSave(litKey, lit);
@@ -5367,7 +5407,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=516`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=517`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
