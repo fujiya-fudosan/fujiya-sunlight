@@ -905,3 +905,4 @@ body.viewer .va-res .mini { display: inline-block !important; }
 .pe-acc .va-row { grid-template-columns: auto 16.5em; margin: 2px 0; }
 .pe-acc .va-row select { font-size: 14px; min-height: 34px; }
 @media (pointer: coarse) { .pe-acc .va-row select { font-size: 16px; min-height: 40px; } }
+.va-hold { max-width: 560px; margin: 0 auto; }
