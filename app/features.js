@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=514';
-import { sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=514';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=514';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=514';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=515';
+import { sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=515';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=515';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=515';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -4169,7 +4169,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=514`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=515`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4182,7 +4182,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=514`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=515`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760); let v = 0;
@@ -5367,7 +5367,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=514`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=515`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -7791,9 +7791,21 @@ export function initFeatures(C) {
       const [cx, cy] = P(...x.d.m).split(',').map(Number), L = x.d.w || 1, nx = -(x.d.b[1] - x.d.a[1]) / L, ny = (x.d.b[0] - x.d.a[0]) / L, g = x.to === x.d.r1 ? 1 : -1, ux = nx * g, uy = -ny * g, col = x.on ? (x.season === 'cool' ? '#1e6fd0' : '#e8661c') : '#8a8a8a', q = (t, v = 0) => `${(cx + ux * t - uy * v).toFixed(1)},${(cy + uy * t + ux * v).toFixed(1)}`;
       h += `<g pointer-events="none"><title>パイプファン</title><circle cx="${cx}" cy="${cy}" r="7.5" fill="${x.on ? col : '#fff'}" stroke="${col}" stroke-width="1.5"/><polygon points="${q(5)} ${q(-3, 4)} ${q(-3, -4)}" fill="${x.on ? '#fff' : col}"/></g>`;
     }
+    // 「仕切らない」で1つにした部屋の名前の場所：壁で囲まれた範囲（「仕切らない」のドアも壁とみたもの）ごとに、その真ん中へ。
+    // 階段などの名前はその名前がある範囲、部屋の名前は残りでいちばん広い範囲。分けられないときは、これまでどおり（名前を置いた所）
+    const subR = () => { R._subs ||= {}; if (!(k in R._subs)) { try { const f = R.src?.floors.find((q) => q.k === k); R._subs[k] = f ? detectRooms([{ ...f, holes: [] }], { names: [], doors: [], wins: [] }) : null; } catch (e) { R._subs[k] = null; } } return R._subs[k]; };
+    const lab = (r) => {
+      const ms = r.marks || [], d = { x: r.lx, y: r.ly, ms: ms.map((m) => ({ name: m.name, x: m.x, y: m.y })) }; if (!ms.length) return d;
+      const SR = subR(); if (!SR) return d;
+      const mine = SR.rooms.filter((q) => q.k === k && roomAtPoint(R, k, q.lx, q.ly) === r.id); if (mine.length < 2) return d;
+      const taken = new Set(), out = ms.map((m) => { const q = SR.rooms[roomAtPoint(SR, k, m.x, m.y)]; if (q && mine.includes(q) && !taken.has(q.id)) { taken.add(q.id); return { name: m.name, x: q.lx, y: q.ly }; } return { name: m.name, x: m.x, y: m.y }; });
+      const main = mine.filter((q) => !taken.has(q.id)).sort((p, q) => q.area - p.area)[0];
+      return { x: main ? main.lx : r.lx, y: main ? main.ly : r.ly, ms: out };
+    };
+    const LAB = new Map(R.rooms.filter((q) => q.k === k).map((q) => [q.id, lab(q)]));
     // エアコンの札が部屋の名前・室温に重ならないように、先に字の場所を控えておく（[左, 上, 右, 下]）
     const used = [], putBox = (x, y, name, sm) => { const w = Math.max((name || '').length * (sm ? 9 : 11), 26) / 2; used.push([x - w, y - 12, x + w, y + (opt.temps ? 13 : 3)]); };
-    if (opt.acInfo) for (const r of R.rooms.filter((q) => q.k === k)) { const [x, y] = P(r.lx, r.ly).split(',').map(Number); putBox(x, y, r.name ? r.label : '？', r.area < 3); for (const m of r.marks || []) { const [mx, my] = P(m.x, m.y).split(',').map(Number); putBox(mx, my, m.name); } }
+    if (opt.acInfo) for (const r of R.rooms.filter((q) => q.k === k)) { const L0 = LAB.get(r.id), [x, y] = P(L0.x, L0.y).split(',').map(Number); putBox(x, y, r.name ? r.label : '？', r.area < 3); for (const m of L0.ms) { const [mx, my] = P(m.x, m.y).split(',').map(Number); putBox(mx, my, m.name); } }
     if (opt.acInfo) for (const m of (opt.acMarks || []).filter((q) => q.k === k)) { const [x, y] = P(m.rx, m.ry).split(',').map(Number), hz = Math.abs(m.rny) > Math.abs(m.rnx), u = 0.4 * s, v = 0.12 * s; used.push(hz ? [x - u, y - v, x + u, y + v] : [x - v, y - u, x + v, y + u]); } // エアコンの印にも重ねない
     if (opt.acInfo) for (const x of (opt.fans || []).filter((q) => q.d.k === k)) { const [cx, cy] = P(...x.d.m).split(',').map(Number); used.push([cx - 9, cy - 9, cx + 9, cy + 9]); } // パイプファンの印にも
     /** 札（幅 bw・上 up・下 dn）の真ん中を決める。いつもの所（名前の下）から近く、字に重ならず、その部屋の中にある所 */
@@ -7808,13 +7820,13 @@ export function initFeatures(C) {
       used.push([best[1] - bw / 2, best[2] - up, best[1] + bw / 2, best[2] + dn]); return [best[1], best[2]];
     };
     for (const r of R.rooms.filter((q) => q.k === k)) {
-      const [cx, cy] = P(r.lx, r.ly).split(',').map(Number), t = opt.temps?.get(r.id), ink = opt.temps ? tInk(t) : '#191919', small = r.area < 3;
+      const L0 = LAB.get(r.id), [cx, cy] = P(L0.x, L0.y).split(',').map(Number), t = opt.temps?.get(r.id), ink = opt.temps ? tInk(t) : '#191919', small = r.area < 3;
       if (opt.marks && !r.name) { // 名前のない部屋：記号（一覧の行と同じ）
         h += `<text data-r="${r.id}" x="${cx}" y="${cy + 5}" font-size="16" font-weight="700" text-anchor="middle" fill="#c0392b" stroke="#fff" stroke-width="3" paint-order="stroke" style="cursor:pointer">${opt.marks.get(r.id) || '？'}</text>`; continue;
       }
       h += `<text data-r="${r.id}" x="${cx}" y="${cy - (opt.temps ? 2 : 0)}" font-size="${small ? 9 : 11}" text-anchor="middle" fill="${ink}" style="cursor:pointer">${xmlEsc(r.name ? r.label : S.viewOnly ? '' : '？')}${r.guessed && !S.viewOnly ? '*' : ''}</text>`;
       if (opt.temps) h += `<text data-r="${r.id}" x="${cx}" y="${cy + (small ? 9 : 12)}" font-size="${small ? 10 : 13}" font-weight="700" text-anchor="middle" fill="${ink}" style="cursor:pointer">${Number.isFinite(t) ? t.toFixed(1) : '−'}</text>`;
-      for (const m of r.marks || []) { const [mx, my] = P(m.x, m.y).split(',').map(Number); h += `<text data-r="${r.id}" x="${mx}" y="${opt.temps ? my - 2 : my + 4}" font-size="11" text-anchor="middle" fill="${ink}" style="cursor:pointer">${xmlEsc(m.name)}</text>`; if (opt.temps) h += `<text data-r="${r.id}" x="${mx}" y="${my + 12}" font-size="13" font-weight="700" text-anchor="middle" fill="${ink}" style="cursor:pointer">${Number.isFinite(t) ? t.toFixed(1) : '−'}</text>`; } // 1つになった部屋の中の階段・ホール（室温は部屋全体で同じ）
+      for (const m of L0.ms) { const [mx, my] = P(m.x, m.y).split(',').map(Number); h += `<text data-r="${r.id}" x="${mx}" y="${opt.temps ? my - 2 : my + 4}" font-size="11" text-anchor="middle" fill="${ink}" style="cursor:pointer">${xmlEsc(m.name)}</text>`; if (opt.temps) h += `<text data-r="${r.id}" x="${mx}" y="${my + 12}" font-size="13" font-weight="700" text-anchor="middle" fill="${ink}" style="cursor:pointer">${Number.isFinite(t) ? t.toFixed(1) : '−'}</text>`; } // 1つになった部屋の中の階段・ホール（室温は部屋全体で同じ）
       const ai = opt.acInfo?.get(r.id);
       if (ai) { // エアコンのON・OFF（スライダーの時刻）と稼働時間
         // 枠：暖房の月はオレンジ、冷房の月は青、冷暖房しない月は灰色。ONは塗りつぶし（白い文字）、OFFは白地に枠
