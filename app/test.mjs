@@ -666,6 +666,11 @@ function convexHullRef(pts) {
     check('1つになった部屋に、ホールと階段の両方の名前が残る', N.rooms[0].name === 'ホール' && N.rooms[0].marks.map((m) => m.name).join() === '階段' && N.rooms.filter((r) => r.k === 1).every((r) => !r.marks.length));
     { const G = RM.detectRooms([{ k: 0, xy: rg, parts: [[[4, 0], [4, 5]]], mdoors: [[[4, 2], [4, 2.45]]], h: 2.9 }], { names: [{ k: 0, x: 2, y: 2, name: 'ホール' }, { k: 0, x: 6, y: 2, name: '収納' }], doors: [{ k: 0, x: 4, y: 2.2, t: 'none', st: 'auto' }] });
       check('「仕切らない」で1つになった収納の名前も残る', G.rooms.length === 1 && G.rooms[0].name === 'ホール' && G.rooms[0].merged && G.rooms[0].marks.map((m) => m.name).join() === '収納'); }
+    { const G = RM.detectRooms([{ k: 0, xy: rg, parts: [[[4, 0], [4, 5]]], mdoors: [[[4, 2], [4, 2.45]]], h: 2.9 }, { k: 1, xy: rg, parts: [], h: 2.9 }], { names: [{ k: 0, x: 6, y: 2, name: '階段' }, { k: 0, x: 2, y: 2, name: 'LDK' }, { k: 1, x: 2, y: 2, name: 'ホール' }], doors: [{ k: 0, x: 4, y: 2.2, t: 'none', st: 'auto' }] });
+      const q = G.rooms[0]; check('LDKと1つになった階段は、入れた順によらずLDKとして扱う', q.name === 'LDK' && q.key === '0:LDK:1' && q.key0 === '0:階段:1' && q.marks.map((m) => m.name).join() === '階段' && G.links.some((L) => L.vert && L.openA > 0));
+      const rc = RM.moveAcKeys({ mode: 'room', ac: { '0:階段:1': { on: true, hm: 'x' }, '0:LDK:1': { on: false } }, wpos: { '0:階段:1': { pos: 5 } }, whole: ['0:階段:1', '1:ホール:1'] }, G.rooms);
+      check('保存済みのエアコンの設定を、新しい部屋名へ引き継ぐ', rc.ac['0:LDK:1'].hm === 'x' && !rc.ac['0:階段:1'] && rc.wpos['0:LDK:1'].pos === 5 && rc.whole.join() === '0:LDK:1,1:ホール:1');
+      rc.ac['0:階段:1'] = { on: false }; RM.moveAcKeys(rc, G.rooms); check('引き継ぎは1回だけ', rc.ac['0:LDK:1'].on === true); }
     check('ホールと1つになった階段も、真上の部屋とだけ上下が開いている', N.links.filter((L) => L.vert && L.openA > 0).map((L) => N.rooms[L.hi].name).join() === 'LDK');
     { // 部屋の外周：点で接する所があっても、外周の線が斜めに欠けない（囲む面積が部屋の広さと合い、辺はすべて縦か横）
       const F1 = RM.detectRooms([{ k: 0, xy: rg, parts: [[[4, 0], [4, 5]], [[0, 2.5], [8, 2.5]], [[4, 2.5], [5.5, 2.5]]], mdoors: [[[4, 0.8], [4, 1.25]], [[5.2, 2.5], [5.65, 2.5]], [[4, 3.4], [4, 3.85]]], h: 2.9 }], { doors: [[4, 1.03], [5.43, 2.5], [4, 3.63]].map(([x, y]) => ({ k: 0, x, y, t: 'none', st: 'auto' })) });
