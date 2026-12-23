@@ -223,13 +223,17 @@ export function detectRooms(floors, opt = {}) {
     if (r >= 0 && nm.name && nm.name !== '洋室' && ROOM_NAMES.includes(nm.name) && (nm.name === '階段' || nm.name === 'ホール' || nm.name === '玄関' || isMerged(rooms[r]))) (rooms[r].marks ||= []).push({ name: nm.name, x: nm.x, y: nm.y }); // 「仕切らない」で1つになった部屋にも、間取り図に両方の名前を出すため
     if (r >= 0 && !rooms[r].named) { rooms[r].name = nm.name || null; rooms[r].named = true; rooms[r].fromLabel = !!nm.label; }
   }
+  // LDKと階段・ホールなどが「仕切らない」で1つになった部屋は、名前を入れた順によらずLDKとして扱う（人・家電の熱や給気の配分、エアコンの表示のため）
+  // name0：この決まりの前の名前（保存済みのエアコンの設定を引き継ぐため）
+  for (const r of rooms) if (r.name && !isLiving(r.name) && r.name !== '洋室' && (r.marks || []).some((m) => m.name === 'LDK')) { r.name0 = r.name; if (!r.marks.some((m) => m.name === r.name)) { const m0 = (opt.names || []).find((q) => q.k === r.k && q.name === r.name); if (m0) r.marks.push({ name: r.name, x: m0.x, y: m0.y }); } r.name = 'LDK'; }
   const usedN = new Set(rooms.map((r) => r.name).filter(Boolean));
   const beds = ['寝室1', '寝室2'].filter((n) => !usedN.has(n));
   for (const r of rooms.filter((q) => q.name === '洋室').sort((p, q) => q.area - p.area)) r.name = beds.shift() || '子供部屋';
   if (!(opt.names || []).length) guessNames(rooms);
   for (const r of rooms) if (r.name && !ROOM_NAMES.includes(r.name)) r.name = null;
   // 同じ名前（子供部屋が2つなど）は区別できるように番号を付けたキーにする
-  const cnt = {};
+  const cnt = {}, cnt0 = {};
+  for (const r of rooms) { const n = r.name0 || r.name || '未設定'; cnt0[n] = (cnt0[n] || 0) + 1; r.key0 = `${r.k}:${n}:${cnt0[n]}`; } // 前の版でのキー
   for (const r of rooms) { const n = r.name || '未設定'; cnt[n] = (cnt[n] || 0) + 1; r.key = `${r.k}:${n}:${cnt[n]}`; r.label = r.name ? (rooms.filter((q) => q.name === r.name && q.k === r.k).length > 1 ? `${r.name}（${rooms.filter((q) => q.name === r.name && q.k === r.k && q.id <= r.id).length}）` : r.name) : `部屋${r.id + 1}`; }
   for (const r of rooms) { const seen = new Set([r.name]); r.marks = (r.marks || []).filter((m) => !seen.has(m.name) && seen.add(m.name)); } // 部屋の名前と違うものだけ（1つずつ）
   // 階段：下の階か上の階の階段と、その上・下の部屋の重なりを開いている面積にする（上限3.3㎡）
@@ -242,6 +246,17 @@ export function detectRooms(floors, opt = {}) {
   return { rooms, doors, allDoors, links: [...links.values()], floors: FL.map((F) => ({ k: F.k, xy: F.xy, h: F.h, z0: F.z0, z1: F.z1, lab: F.lab })), grid: { W, H, xa, ya, c } };
 }
 
+/** 保存済みのエアコンの設定（部屋のキーごと）を、部屋の名前の決まりが変わったあとのキーへ移す（1つの設定につき1回だけ） */
+export function moveAcKeys(rc, rooms) {
+  if (rc.kv === 2) return rc;
+  const mv = rooms.filter((r) => r.key0 && r.key0 !== r.key);
+  if (mv.length) {
+    const to = new Map(mv.map((r) => [r.key0, r.key]));
+    for (const g of ['ac', 'wkw', 'wpos', 'wop', 'whm']) { const o = rc[g]; if (!o || typeof o !== 'object') continue; const old = mv.map((r) => o[r.key0]); for (const r of mv) { delete o[r.key0]; } mv.forEach((r, i) => { if (old[i] !== undefined) o[r.key] = old[i]; else delete o[r.key]; }); }
+    if (Array.isArray(rc.whole)) rc.whole = [...new Set(rc.whole.map((q) => to.get(q) || q))];
+  }
+  rc.kv = 2; return rc;
+}
 /** 点（平面座標）がどの部屋か（部屋の番号。なければ -1）。少しずれていても近くの部屋を探す */
 /** ドアの上のパイプファン（ホールなどの空気を部屋へ送る）：q 風量 ㎥/h、w 消費電力 W、tm 動かす時間（ac：エアコンと同じ／all：24時間／hm：op の時間帯）、off：止めている（お客様用の画面の比較用） */
 export const FAN_DEF = { q: 100, w: 5, tm: 'ac', op: [17, 23] };
