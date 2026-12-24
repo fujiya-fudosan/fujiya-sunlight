@@ -8,6 +8,8 @@ export const ROOM_NAMES = ['LDK', '寝室1', '寝室2', '子供部屋', '浴室'
 
 /** デッドスペース（部屋にしない、囲われた範囲）の名前。名前の選択肢には出さず、地図で描いた範囲（floors の deads）だけに付ける */
 export const DEAD = 'デッドスペース';
+/** 吹き抜けの上の階の部分。名前がない部屋の半分以上が吹き抜けのときに、自動で付ける */
+export const VOID = '吹き抜け';
 /** 部屋の種類：dead デッドスペース・main 主たる居室（LDK）・bed その他の居室（寝室・子供部屋）・wet 浴室・洗面室・トイレ・store 収納・stair 階段・hall 廊下・ホール・玄関・'' 未設定 */
 const kindMemo = new Map(); // 1年分の計算で何度も呼ぶので、名前ごとの答えを覚えておく
 export function roomKind(name) { let k = kindMemo.get(name); if (k === undefined) { k = kindOf(name); kindMemo.set(name, k); } return k; }
@@ -19,6 +21,7 @@ function kindOf(name) {
   if (name === '収納' || name === 'WIC') return 'store';
   if (name === '階段') return 'stair';
   if (name === DEAD) return 'dead';
+  if (name === VOID) return 'void';
   if (name === '廊下' || name === 'ホール' || name === '玄関') return 'hall';
   return '';
 }
@@ -227,14 +230,20 @@ export function detectRooms(floors, opt = {}) {
     if (r >= 0 && nm.name && nm.name !== '洋室' && ROOM_NAMES.includes(nm.name) && (nm.name === '階段' || nm.name === 'ホール' || nm.name === '玄関' || isMerged(rooms[r]))) (rooms[r].marks ||= []).push({ name: nm.name, x: nm.x, y: nm.y }); // 「仕切らない」で1つになった部屋にも、間取り図に両方の名前を出すため
     if (r >= 0 && !rooms[r].named) { rooms[r].name = nm.name || null; rooms[r].named = true; rooms[r].fromLabel = !!nm.label; }
   }
+  // 吹き抜けの部分：名前がなく、床の半分以上が吹き抜けの部屋
+  for (const F of FL) {
+    const hs = F.holes || []; if (!hs.length) continue; const n = new Map(), v = new Map();
+    for (let s = 0; s < W * H; s++) { const r = F.lab[s]; if (r < 0) continue; n.set(r, (n.get(r) || 0) + 1); if (hs.some((q) => pointInRing(X(s % W), Y(Math.floor(s / W)), q))) v.set(r, (v.get(r) || 0) + 1); }
+    for (const [r, c1] of v) if (!rooms[r].name && c1 / n.get(r) >= 0.5) { rooms[r].name = VOID; rooms[r].void = true; }
+  }
   // LDKと階段・ホールなどが「仕切らない」で1つになった部屋は、名前を入れた順によらずLDKとして扱う（人・家電の熱や給気の配分、エアコンの表示のため）
   // name0：この決まりの前の名前（保存済みのエアコンの設定を引き継ぐため）
   for (const r of rooms) if (r.name && !isLiving(r.name) && r.name !== '洋室' && (r.marks || []).some((m) => m.name === 'LDK')) { r.name0 = r.name; if (!r.marks.some((m) => m.name === r.name)) { const m0 = (opt.names || []).find((q) => q.k === r.k && q.name === r.name); if (m0) r.marks.push({ name: r.name, x: m0.x, y: m0.y }); } r.name = 'LDK'; }
   const usedN = new Set(rooms.map((r) => r.name).filter(Boolean));
   const beds = ['寝室1', '寝室2'].filter((n) => !usedN.has(n));
   for (const r of rooms.filter((q) => q.name === '洋室').sort((p, q) => q.area - p.area)) r.name = beds.shift() || '子供部屋';
-  if (!(opt.names || []).length) guessNames(rooms.filter((r) => !r.dead));
-  for (const r of rooms) if (r.name && r.name !== DEAD && !ROOM_NAMES.includes(r.name)) r.name = null;
+  if (!(opt.names || []).length) guessNames(rooms.filter((r) => !r.dead && !r.void));
+  for (const r of rooms) if (r.name && r.name !== DEAD && r.name !== VOID && !ROOM_NAMES.includes(r.name)) r.name = null;
   // 同じ名前（子供部屋が2つなど）は区別できるように番号を付けたキーにする
   const cnt = {}, cnt0 = {};
   for (const r of rooms) { const n = r.name0 || r.name || '未設定'; cnt0[n] = (cnt0[n] || 0) + 1; r.key0 = `${r.k}:${n}:${cnt0[n]}`; } // 前の版でのキー
