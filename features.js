@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=541';
-import { DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=541';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=541';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=541';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=542';
+import { DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=542';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=542';
+import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=542';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -529,6 +529,20 @@ export function initFeatures(C) {
     if (!rps.length) return null;
     return rps.slice().sort((p, q) => ((q.base ?? host.base) + q.h) - ((p.base ?? host.base) + p.h))[0];
   }
+  /** 屋根の板：屋根の面 planes（cap で頭打ち）から厚さ T だけ下までを、日影の計算用の薄い層と3D用の形にする。b0：高さの基準（標高） */
+  const ROOF_T = 0.2;
+  function roofSlab(nb, xy, cap, planes, b0, bbox, T = ROOF_T) {
+    const parts = [], st = 0.1;
+    for (const f of roofFacets(xy, cap, planes)) {
+      if (!f.pl) { parts.push({ xy: f.xy, base: b0 + cap - T, top: b0 + cap, bbox: bbox(f.xy) }); continue; }
+      const zs = f.xy.map(([x, y]) => planeZ(f.pl, x, y)), z0 = Math.min(...zs), z1 = Math.max(...zs), n = Math.max(1, Math.ceil((z1 - z0) / st));
+      for (let i = 0; i < n; i++) { // 高さ10cmごとの帯に分ける
+        const lo = z0 + ((z1 - z0) * i) / n, hi = z0 + ((z1 - z0) * (i + 1)) / n, m = (lo + hi) / 2; let r = n === 1 ? f.xy : clipLinear(f.xy, (x, y) => planeZ(f.pl, x, y) - lo + 1e-9); if (r && n > 1) r = clipLinear(r, (x, y) => hi - planeZ(f.pl, x, y) + 1e-9);
+        if (r?.length >= 3) parts.push({ xy: r, base: b0 + m - T, top: b0 + m, bbox: bbox(r) });
+      }
+    }
+    nb.parts = parts; nb.roofPieces = [{ xy, h: cap, planes, base: b0, th: T }]; nb.openUnder = true;
+  }
   function lroofBuildings(host, a) {
     let xy, b0;
     if (a.auto) { const pc = pieceOf(host, a); if (!pc) return []; xy = pc.xy; b0 = pc.top; }
@@ -572,10 +586,8 @@ export function initFeatures(C) {
       return (cut || [xy]).filter((r) => r.length >= 3 && Math.abs(ringArea(r)) > 0.1).flatMap((r, n) => {
         const zs = r.map(([x, y]) => roofZ(planes, x, y, cap)), zLo = Math.min(...zs);
         if (!(cap > 0.3) || !(zLo > 0.3)) return [];
-        const nb = mk(n, r, cap), bU = b0 + Math.max(0, zLo - 0.2);
-        nb.parts = slopeLayers(r, cap, planes, 0.15).map((l) => ({ xy: l.xy, base: bU, top: b0 + l.h, bbox: bbox(l.xy) }));
-        nb.roofPieces = [{ xy: r, h: cap, planes, base: bU }];
-        nb.openUnder = true; nb.lroof = { b0, eave: b0 + zLo, hi: b0 + Math.max(...zs), D: 0, follow: true };
+        const nb = mk(n, r, cap); roofSlab(nb, r, cap, planes, b0, bbox);
+        nb.lroof = { b0, eave: b0 + zLo, hi: b0 + Math.max(...zs), D: 0, follow: true };
         return [nb];
       });
     }
@@ -586,10 +598,10 @@ export function initFeatures(C) {
     const hi = ofs + k * (dMax - dMin) + 0.05; // 屋根の板の厚さ5cmを足す（軒でも薄い板が見えるように）
     const planes = [{ a: ofs + 0.05 + k * dMax, bx: -k * dx, by: -k * dy }];
     const nb = mk(0, xy, hi);
-    const bU = a.open ? b0 + Math.max(0, ofs - 0.12) : b0; // 屋根だけ（ルーフバルコニーの屋根など）：軒の高さより下は開けておく（軒裏の高さから上だけ）
+    if (a.open) { roofSlab(nb, xy, hi, planes, b0, bbox, 0.17); nb.lroof = { b0, eave: b0 + ofs, hi: b0 + hi - 0.05, D: dMax - dMin }; return [nb]; } // 屋根だけ：軒の高さより下は開けておく（軒裏は軒の高さの12cm下）
+    const bU = b0;
     nb.parts = slopeLayers(xy, hi, planes, 0.15).map((l) => ({ xy: l.xy, base: bU, top: b0 + l.h, bbox: bbox(l.xy) }));
     nb.roofPieces = [{ xy, h: hi, planes, base: bU }];
-    if (a.open) nb.openUnder = true;
     nb.lroof = { b0, eave: b0 + ofs, hi: b0 + hi - 0.05, D: dMax - dMin };
     return [nb];
   }
@@ -4275,7 +4287,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=541`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=542`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4288,7 +4300,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=541`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=542`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760), clock = new Float32Array(8760), h24 = new Float32Array(8760); let v = 0;
@@ -5542,7 +5554,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=541`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=542`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;

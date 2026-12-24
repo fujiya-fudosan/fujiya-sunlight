@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ, roofZ, seenFromInside, ringDistance } from './shadow.js?v=541';
-import { sunLight } from './sun.js?v=541';
+import { roofFacets, planeZ, roofZ, seenFromInside, ringDistance } from './shadow.js?v=542';
+import { sunLight } from './sun.js?v=542';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -194,7 +194,7 @@ export function createView3D(C) {
       let pieces;
       if (b.roofPieces) {
         pieces = b.roofPieces.flatMap((rp) => roofFacets(rp.xy, rp.h, rp.planes).map((f) => ({
-          ring: f.xy, holes: [], base: rp.base, outer: rp.xy, // outer：屋根の面で分ける前の外周
+          ring: f.xy, holes: [], base: rp.base, th: rp.th, outer: rp.xy, // outer：屋根の面で分ける前の外周
           z: f.pl ? (x, y) => b.base + Math.min(rp.h, planeZ(f.pl, x, y)) : () => b.base + rp.h,
           n: f.pl ? new THREE.Vector3(-f.pl.bx, -f.pl.by, 1).normalize() : new THREE.Vector3(0, 0, 1),
         })));
@@ -209,8 +209,8 @@ export function createView3D(C) {
         if (Math.abs(area) < 0.05) continue;
         if (area < 0) ring = ring.slice().reverse(); // 反時計回りにそろえる
         const z0 = (pc.base ?? b.base) - g0; // 階ごとの建物の上の階は、その階の床から
-        const zt = (x, y) => pc.z(x, y) - g0;
-        if (Math.max(...ring.map(([x, y]) => zt(x, y))) - z0 < (b.kind === 'attach' ? 0.05 : 0.2)) continue; // バルコニー・庇の薄い板も描く
+        const zt = (x, y) => pc.z(x, y) - g0, zb = pc.th ? (x, y) => zt(x, y) - pc.th : () => z0; // zb：下端（th：屋根の板の厚さ。勾配に沿って下も斜めにする）
+        if (Math.max(...ring.map(([x, y]) => zt(x, y) - zb(x, y))) < (b.kind === 'attach' ? 0.05 : 0.2)) continue; // バルコニー・庇の薄い板も描く
         // 壁（外向きの法線）。上端は屋根の高さに合わせる
         for (let i = 0; i < ring.length; i++) {
           const p = ring[i], q = ring[(i + 1) % ring.length];
@@ -230,8 +230,9 @@ export function createView3D(C) {
             hs.push({ s0, s1, zb: Math.max(z0, w.zc - w.hh), zt: Math.min(top - 0.02, w.zc + w.hh) }); inHoles.add(w.id);
           }
           if (!hs.length) {
-            push(p[0], p[1], z0, nx, ny, 0); push(q[0], q[1], z0, nx, ny, 0); push(q[0], q[1], zq, nx, ny, 0);
-            push(p[0], p[1], z0, nx, ny, 0); push(q[0], q[1], zq, nx, ny, 0); push(p[0], p[1], zp, nx, ny, 0);
+            const bp = zb(p[0], p[1]), bq = zb(q[0], q[1]);
+            push(p[0], p[1], bp, nx, ny, 0); push(q[0], q[1], bq, nx, ny, 0); push(q[0], q[1], zq, nx, ny, 0);
+            push(p[0], p[1], bp, nx, ny, 0); push(q[0], q[1], zq, nx, ny, 0); push(p[0], p[1], zp, nx, ny, 0);
           } else { // 壁を縦の帯に分け、窓のある帯は窓の下と上だけを描く
             const cuts = [...new Set([0, len, ...hs.flatMap((h) => [h.s0, h.s1])])].sort((a, c) => a - c);
             const at = (sv, z) => push(p[0] + (ex * sv) / len, p[1] + (ey * sv) / len, z, nx, ny, 0), topAt = (sv) => zp + ((zq - zp) * sv) / len;
@@ -263,7 +264,7 @@ export function createView3D(C) {
         // 宙に浮いた部分（階ごとの建物の張り出し・バルコニー・庇）は底面も描く
         if (z0 > b.base - g0 + 0.01 || b.kind === 'attach') {
           const hb = pc.holes.concat(voidAt(z0)).map((h) => h.map(([x, y]) => new THREE.Vector2(x, y))), pb = contour.concat(...hb);
-          for (const [a, bb, cc] of THREE.ShapeUtils.triangulateShape(contour, hb)) for (const k of [a, cc, bb]) push(pb[k].x, pb[k].y, z0, 0, 0, -1);
+          for (const [a, bb, cc] of THREE.ShapeUtils.triangulateShape(contour, hb)) for (const k of [a, cc, bb]) push(pb[k].x, pb[k].y, zb(pb[k].x, pb[k].y), 0, 0, -1);
         }
       }
     }
