@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ, roofZ, seenFromInside, ringDistance } from './shadow.js?v=538';
-import { sunLight } from './sun.js?v=538';
+import { roofFacets, planeZ, roofZ, seenFromInside, ringDistance } from './shadow.js?v=539';
+import { sunLight } from './sun.js?v=539';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -225,7 +225,7 @@ export function createView3D(C) {
           if (b.id === inId) for (const w of hw) {
             if (w.nx * nx + w.ny * ny < 0.9) continue;
             const s = ((w.x - p[0]) * ex + (w.y - p[1]) * ey) / len, d = Math.abs((w.x - p[0]) * nx + (w.y - p[1]) * ny);
-            const s0 = Math.max(0, s - w.hw), s1 = Math.min(len, s + w.hw), top = Math.min(zp, zq);
+            const s0 = Math.max(0, s - w.hw), s1 = Math.min(len, s + w.hw), hz = (v) => zp + ((zq - zp) * v) / len, top = Math.min(hz(s0), hz(s1)); // top：窓のある所の壁の上端（勾配屋根の妻壁は、壁の端の低い高さで切らない）
             if (d > 0.12 || s1 - s0 < 0.05 || w.zc < z0 || w.zc > top) continue;
             hs.push({ s0, s1, zb: Math.max(z0, w.zc - w.hh), zt: Math.min(top - 0.02, w.zc + w.hh) }); inHoles.add(w.id);
           }
