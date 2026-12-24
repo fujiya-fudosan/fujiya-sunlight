@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=543';
-import { DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=543';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=543';
-import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=543';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=544';
+import { DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=544';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=544';
+import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=544';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -530,7 +530,8 @@ export function initFeatures(C) {
     return rps.slice().sort((p, q) => ((q.base ?? host.base) + q.h) - ((p.base ?? host.base) + p.h))[0];
   }
   /** 屋根の板：屋根の面 planes（cap で頭打ち）から厚さ T だけ下までを、日影の計算用の薄い層と3D用の形にする。b0：高さの基準（標高） */
-  const ROOF_T = 0.3;
+  const ROOF_T = 0.3; // 厚さの初期値（m）
+  const roofT = (a) => (Number.isFinite(a.th) && a.th >= 0.05 && a.th <= 1 ? a.th : ROOF_T);
   function roofSlab(nb, xy, cap, planes, b0, bbox, T = ROOF_T) {
     const parts = [], st = 0.1;
     for (const f of roofFacets(xy, cap, planes)) {
@@ -586,7 +587,11 @@ export function initFeatures(C) {
       return (cut || [xy]).filter((r) => r.length >= 3 && Math.abs(ringArea(r)) > 0.1).flatMap((r, n) => {
         const zs = r.map(([x, y]) => roofZ(planes, x, y, cap)), zLo = Math.min(...zs);
         if (!(cap > 0.3) || !(zLo > 0.3)) return [];
-        const nb = mk(n, r, cap); roofSlab(nb, r, cap, planes, b0, bbox);
+        const nb = mk(n, r, cap), T = roofT(a);
+        if (a.tri) { // 三角（下が水平）：いちばん低い軒の所の厚さが T。棟に近いほど厚い
+          const bU = b0 + Math.max(0, zLo - T); nb.parts = slopeLayers(r, cap, planes, 0.15).map((l) => ({ xy: l.xy, base: bU, top: b0 + l.h, bbox: bbox(l.xy) })).filter((l) => l.top > bU + 0.01);
+          nb.roofPieces = [{ xy: r, h: cap, planes, base: bU }]; nb.openUnder = true;
+        } else roofSlab(nb, r, cap, planes, b0, bbox, T);
         nb.lroof = { b0, eave: b0 + zLo, hi: b0 + Math.max(...zs), D: 0, follow: true };
         return [nb];
       });
@@ -3492,7 +3497,7 @@ export function initFeatures(C) {
       const li = el('li', S.sel3d?.aid === a.id || lrHit === a.id ? 'sel' : null); li.dataset.aid = a.id;
       li.append(el('b', null, `${LR_NAME[a.follow ? 'follow' : a.type] || '下屋'}（範囲を描いたもの${++n}）`));
       const row = el('div', 'row wrap heat-row');
-      if (!a.follow) controls(a, row); // 延ばした屋根は、向き・勾配・高さとも母屋に合わせる
+      if (!a.follow) controls(a, row); else row.append(...followCtl(a, save)); // 延ばした屋根は、向き・勾配・高さとも母屋に合わせる。形と厚さだけ選ぶ
       const redraw = el('button', 'mini', '範囲を描き直す'); redraw.type = 'button';
       redraw.addEventListener('click', () => lrDraw(b, a));
       const del = el('button', 'mini', '削除'); del.type = 'button';
@@ -3525,6 +3530,15 @@ export function initFeatures(C) {
     S.attach[b.id] = (S.attach[b.id] || []).filter((x) => x.id !== a.id); if (!S.attach[b.id].length) delete S.attach[b.id];
     lrHit = null; C.setSel3d?.(null); saveAtt(); C.applyHeights(); C.refreshAll(); C.selectBuilding(b.id); toast(`${LR_NAME[a.type] || '下屋'}を削除しました（「1つ戻す」で戻せます）`);
   }
+  /** 延ばした屋根の形（板状・三角）と厚さの欄。done：変えたあとの処理 */
+  function followCtl(a, done) {
+    const sel = el('select'), t = el('input'), l1 = el('label', 'inline', '形 '), l2 = el('label', 'inline', ' 厚さ ');
+    for (const [v, n] of [['', '板状（勾配に沿う）'], ['1', '三角（下が水平）']]) { const o = el('option', null, n); o.value = v; sel.append(o); }
+    sel.value = a.tri ? '1' : ''; sel.setAttribute('aria-label', '延ばした屋根の形'); sel.addEventListener('change', () => { if (sel.value) a.tri = 1; else delete a.tri; done(); });
+    t.type = 'number'; t.min = '5'; t.max = '100'; t.step = '1'; t.value = String(Math.round(roofT(a) * 100)); t.className = 'heat-eta'; t.title = a.tri ? 'いちばん低い軒の所の厚さ（cm）' : '屋根の板の厚さ（cm）'; t.setAttribute('aria-label', '延ばした屋根の厚さ（cm）');
+    t.addEventListener('change', () => { const v = Number(t.value); if (t.value === '' || !(v >= 5 && v <= 100)) { toast('厚さは5〜100cmで入力してください'); t.value = String(Math.round(roofT(a) * 100)); return; } a.th = v / 100; done(); });
+    l1.append(sel); l2.append(t, 'cm'); return [l1, l2];
+  }
   /** 3Dでダブルクリックした下屋・延ばした屋根・パラペット：画面の下に「範囲を描き直す」「削除」を出す。ほかを選んだら消す */
   function roofBar(o) {
     $('roofBar')?.remove(); if (!o) { lrHit = null; return; }
@@ -3533,7 +3547,7 @@ export function initFeatures(C) {
     if (S.viewOnly || !h) return;
     const bar = el('div', 'look-chip roof-bar'); bar.id = 'roofBar';
     const bt = (t, f, cls) => { const x = el('button', cls || null, t); x.type = 'button'; x.addEventListener('click', () => { const c = find(); C.setSel3d?.(null); if (c) f(c); }); return x; };
-    bar.append(el('span', null, `選んだ屋根：${LR_NAME[h.a.type] || '下屋'}`)); if (!h.a.auto) bar.append(bt('範囲を描き直す', ({ b, a }) => lrDraw(b, a))); bar.append(bt('削除', ({ b, a }) => lrDelete(b, a), 'danger'), bt('閉じる', () => {}));
+    bar.append(el('span', null, `選んだ屋根：${LR_NAME[h.a.follow ? 'follow' : h.a.type] || '下屋'}`)); if (h.a.follow) bar.append(...followCtl(h.a, () => { saveAtt(); C.applyHeights(); C.refreshAll(); C.selectBuilding(o.host); roofBar(o); })); if (!h.a.auto) bar.append(bt('範囲を描き直す', ({ b, a }) => lrDraw(b, a))); bar.append(bt('削除', ({ b, a }) => lrDelete(b, a), 'danger'), bt('閉じる', () => {}));
     document.getElementById('mapWrap').append(bar);
   }
   /** 3Dでダブルクリックした袖壁：画面の下の操作欄で、3Dを見ながら位置・出幅・高さを直す */
@@ -4287,7 +4301,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=543`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=544`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4300,7 +4314,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=543`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=544`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760), clock = new Float32Array(8760), h24 = new Float32Array(8760); let v = 0;
@@ -5554,7 +5568,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=543`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=544`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
