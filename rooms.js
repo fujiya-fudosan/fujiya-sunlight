@@ -6,7 +6,9 @@
 
 export const ROOM_NAMES = ['LDK', '寝室1', '寝室2', '子供部屋', '浴室', '洗面室', 'トイレ', '廊下', '玄関', 'ホール', '階段', '収納', 'WIC'];
 
-/** 部屋の種類：main 主たる居室（LDK）・bed その他の居室（寝室・子供部屋）・wet 浴室・洗面室・トイレ・store 収納・stair 階段・hall 廊下・ホール・玄関・'' 未設定 */
+/** デッドスペース（部屋にしない、囲われた範囲）の名前。名前の選択肢には出さず、地図で描いた範囲（floors の deads）だけに付ける */
+export const DEAD = 'デッドスペース';
+/** 部屋の種類：dead デッドスペース・main 主たる居室（LDK）・bed その他の居室（寝室・子供部屋）・wet 浴室・洗面室・トイレ・store 収納・stair 階段・hall 廊下・ホール・玄関・'' 未設定 */
 const kindMemo = new Map(); // 1年分の計算で何度も呼ぶので、名前ごとの答えを覚えておく
 export function roomKind(name) { let k = kindMemo.get(name); if (k === undefined) { k = kindOf(name); kindMemo.set(name, k); } return k; }
 function kindOf(name) {
@@ -16,6 +18,7 @@ function kindOf(name) {
   if (name === '浴室' || name === '洗面室' || name === 'トイレ') return 'wet';
   if (name === '収納' || name === 'WIC') return 'store';
   if (name === '階段') return 'stair';
+  if (name === DEAD) return 'dead';
   if (name === '廊下' || name === 'ホール' || name === '玄関') return 'hall';
   return '';
 }
@@ -87,7 +90,7 @@ export function findGaps(ring, parts) {
 
 /**
  * 部屋を切り分ける。
- * floors：[{ k, xy（外周 平面座標）, parts: [[p, q], ...], h（階の高さ m）, holes: [吹き抜けの外周（この階の床の穴）], gars: [ガレージの外周] }]
+ * floors：[{ k, xy（外周 平面座標）, parts: [[p, q], ...], h（階の高さ m）, holes: [吹き抜けの外周（この階の床の穴）], gars: [ガレージの外周], deads: [デッドスペースの外周（まわりの壁は parts に入れておく）] }]
  * opt：{ cell（格子の大きさ m、初期 0.1）, names: [{ k, x, y, name }], doors: [{ k, x, y, t, st }], wins: [{ k, x, y, ax, ay（室内へ向く単位ベクトル）, area, id }] }
  * 返り値：{ rooms: [...], doors: [...], links: [...], floors: [...] }
  */
@@ -195,7 +198,7 @@ export function detectRooms(floors, opt = {}) {
     }
   }
   // 上下の階：重なる面積（床・天井を伝わる熱）と、吹き抜け・階段で開いている面積
-  const byK = new Map(FL.map((F) => [F.k, F]));
+  const byK = new Map(FL.map((F) => [F.k, F])), deadAt = (k, x, y) => !!floors.find((f) => f.k === k)?.deads?.some((q) => pointInRing(x, y, q)); // デッドスペースは吹き抜けでも上下につながない
   for (const F of FL) {
     const U = byK.get(F.k + 1);
     for (let s = 0; s < W * H; s++) {
@@ -204,7 +207,7 @@ export function detectRooms(floors, opt = {}) {
       if (!U || !U.inside[s]) room.roofA += c * c; // 上に階がない部分（屋根・屋上の天井）
       if (F.k === floors[0].k) room.floorA += c * c;
       else { const D = byK.get(F.k - 1); if (!D || !D.inside[s]) room.ovhA += c * c; }
-      if (above >= 0) { const L = lk(r, above); L.vA += c * c; if ((U.holes || []).some((hr) => pointInRing(x, y, hr))) L.openA += c * c; L.vert = true; L.lo = r; L.hi = above; }
+      if (above >= 0) { const L = lk(r, above); L.vA += c * c; if (!deadAt(F.k, x, y) && !deadAt(U.k, x, y) && (U.holes || []).some((hr) => pointInRing(x, y, hr))) L.openA += c * c; L.vert = true; L.lo = r; L.hi = above; }
     }
   }
   // 窓：室内へ少し入った点の部屋
@@ -216,6 +219,7 @@ export function detectRooms(floors, opt = {}) {
   // 名前：保存した名前（部屋の中の点）→ チラシの「洋室」は広い順に寝室1・寝室2・子供部屋 → 名前がなければ推定
   const isMerged = (r) => allDoors.some((d) => d.t === 'none' && d.k === r.k && (d.r1 === r.id || d.r2 === r.id)); // 「仕切らない」で1つになった部屋か
   for (const r of rooms) r.merged = isMerged(r);
+  { const D = new Map(floors.map((f) => [f.k, f.deads || []])); for (const r of rooms) if ((D.get(r.k) || []).some((q) => pointInRing(r.lx, r.ly, q))) { r.name = DEAD; r.named = r.dead = true; } } // 地図で描いたデッドスペース
   for (const nm of opt.names || []) {
     const F = byK.get(nm.k); if (!F) continue;
     let r = -1; for (const d of [0, 0.2, 0.4]) { for (const [dx, dy] of [[0, 0], [d, 0], [-d, 0], [0, d], [0, -d]]) { const v = cellOf(nm.x + dx, nm.y + dy); if (v >= 0 && F.lab[v] >= 0) { r = F.lab[v]; break; } } if (r >= 0) break; }
@@ -229,8 +233,8 @@ export function detectRooms(floors, opt = {}) {
   const usedN = new Set(rooms.map((r) => r.name).filter(Boolean));
   const beds = ['寝室1', '寝室2'].filter((n) => !usedN.has(n));
   for (const r of rooms.filter((q) => q.name === '洋室').sort((p, q) => q.area - p.area)) r.name = beds.shift() || '子供部屋';
-  if (!(opt.names || []).length) guessNames(rooms);
-  for (const r of rooms) if (r.name && !ROOM_NAMES.includes(r.name)) r.name = null;
+  if (!(opt.names || []).length) guessNames(rooms.filter((r) => !r.dead));
+  for (const r of rooms) if (r.name && r.name !== DEAD && !ROOM_NAMES.includes(r.name)) r.name = null;
   // 同じ名前（子供部屋が2つなど）は区別できるように番号を付けたキーにする
   const cnt = {}, cnt0 = {};
   for (const r of rooms) { const n = r.name0 || r.name || '未設定'; cnt0[n] = (cnt0[n] || 0) + 1; r.key0 = `${r.k}:${n}:${cnt0[n]}`; } // 前の版でのキー
@@ -241,6 +245,7 @@ export function detectRooms(floors, opt = {}) {
     const lo = rooms[L.lo], hi = rooms[L.hi];
     // 階段がホールやLDKと1つの部屋になっているとき：階段のある所の真上・真下の部屋とだけつながる
     const at = (r, o) => r.name !== '階段' && (r.stairAt || []).some(([x, y]) => { const v = cellOf(x, y); return v >= 0 && byK.get(o.k)?.lab[v] === o.id; });
+    if (lo.dead || hi.dead) continue;
     if (lo.name === '階段' || hi.name === '階段' || at(lo, hi) || at(hi, lo)) L.openA = Math.max(L.openA, Math.min(3.3, L.vA)); // 下の階・上の階のどちらかが階段（2階のLDKの中の階段から3階の階段へ上がる場合も）
   }
   return { rooms, doors, allDoors, links: [...links.values()], floors: FL.map((F) => ({ k: F.k, xy: F.xy, h: F.h, z0: F.z0, z1: F.z1, lab: F.lab })), grid: { W, H, xa, ya, c } };
@@ -385,7 +390,7 @@ export function doorClosed(d, rooms, acOn, whole = false) {
   if (d.st === 'open') return false;
   if (d.st === 'closed') return true;
   const A = rooms[d.r1], B = rooms[d.r2], ka = roomKind(A?.name), kb = roomKind(B?.name);
-  if (A?.name === 'トイレ' || B?.name === 'トイレ' || ka === 'store' || kb === 'store') return true; // トイレ・収納：いつも閉める（浴室・洗面室は開けておく：カビにくく、暖かい空気も回る）
+  if (A?.name === 'トイレ' || B?.name === 'トイレ' || ka === 'store' || kb === 'store' || ka === 'dead' || kb === 'dead') return true; // トイレ・収納：いつも閉める（浴室・洗面室は開けておく：カビにくく、暖かい空気も回る）
   if (ka === 'wet' || kb === 'wet') return false; // 浴室・洗面室のドアは、LDK・寝室でエアコンを使っていても開けておく（暖かい空気が回るように）
   if (whole) return false; // 1〜2台で家全体：ほかの部屋へ流れるように開けておく
   for (const [r, k] of [[A, ka], [B, kb]]) if ((k === 'bed' || k === 'main') && acOn[r.id]) return true; // 寝室・子供部屋・LDK：エアコンを使っている時間は閉める
@@ -395,7 +400,7 @@ export function doorClosed(d, rooms, acOn, whole = false) {
 export function doorAutoText(d, rooms, whole = false) {
   const ka = roomKind(rooms[d.r1]?.name), kb = roomKind(rooms[d.r2]?.name);
   if (d.t === 'open') return '開口（いつも開いている）';
-  if (rooms[d.r1]?.name === 'トイレ' || rooms[d.r2]?.name === 'トイレ' || ka === 'store' || kb === 'store') return 'いつも閉める';
+  if (rooms[d.r1]?.name === 'トイレ' || rooms[d.r2]?.name === 'トイレ' || ka === 'store' || kb === 'store' || ka === 'dead' || kb === 'dead') return 'いつも閉める';
   if (ka === 'wet' || kb === 'wet') return '開ける';
   if (!whole && ([ka, kb].includes('bed') || [ka, kb].includes('main'))) return 'エアコンを使う時間は閉める';
   return '開ける';
