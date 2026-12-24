@@ -824,6 +824,7 @@ body.viewer .ins-box { display: none !important; }
 /* 3Dで選んだ屋根の操作 */
 .roof-bar { flex-wrap: wrap; justify-content: center; padding: 8px 12px; max-width: calc(100% - 24px); z-index: 6; }
 .roof-bar label.inline { margin: 0; gap: 4px; display: inline-flex; align-items: center; }
+.roof-bar select { width: auto; height: 34px; min-height: 0; padding: 2px 26px 2px 8px; font-size: 14px; }
 .roof-bar input[type=number] { width: 4.8em; height: 34px; min-height: 0; padding: 2px 6px; font-size: 14px; }
 .roof-bar .danger { color: #b3261e; border-color: #b3261e; }
 #annexList li.sel { padding: 8px; border: 2px solid #1e7bd6; border-radius: 8px; background: #eef5fd; }
