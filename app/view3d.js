@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ, roofZ, seenFromInside, ringDistance } from './shadow.js?v=536';
-import { sunLight } from './sun.js?v=536';
+import { roofFacets, planeZ, roofZ, seenFromInside, ringDistance } from './shadow.js?v=537';
+import { sunLight } from './sun.js?v=537';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -314,16 +314,20 @@ export function createView3D(C) {
    * いちばん上の階の天井：外周 xy（holes：さらに上へ続く吹き抜けの穴）の範囲を細かい三角形に分け、平らな天井の高さ z と屋根の裏（少し下）の低いほうに合わせる。
    * 屋根の勾配で天井が下がる部分（勾配天井）にも色が付くようにする。b：その建物（屋根の形を調べる）
    */
-  function slopeCeilGeo(xy, holes, z, b) {
+  /** 屋根に沿って下がる天井の高さの関数（いちばん上の階）。z：平らな天井の高さ、drop：屋根の面から天井まで */
+  function ceilFn(z, b, drop = 0.04) {
     const g0 = S.groundZ ?? 0;
     // この階の屋根だけを見る（下の階の箱は外す。壁ぎわの点が下の階の高さを拾うと、天井が垂れ下がって穴があいたように見える）
     const tops = b.roofPieces.filter((rp) => b.base + rp.h - g0 > z - 0.5), rps = tops.length ? tops : b.roofPieces;
-    const zAt = (x, y) => { // その場所の天井の高さ
+    return (x, y) => { // その場所の天井の高さ
       let top = null;
       for (const rp of rps) if (inPoly(x, y, rp.xy)) { const t = b.base + roofZ(rp.planes || [], x, y, rp.h) - g0; if (top == null || t > top) top = t; }
       if (top == null) { let bd = Infinity; for (const rp of rps) { const d = ringDistance(rp.xy, [x, y]); if (d < bd) { bd = d; top = b.base + roofZ(rp.planes || [], x, y, rp.h) - g0; } } } // 外周の線の上の点：いちばん近い屋根の面で
-      return top == null ? z : Math.min(z, top - 0.04);
+      return top == null ? z : Math.min(z, top - drop);
     };
+  }
+  function slopeCeilGeo(xy, holes, z, b, drop = 0.04) {
+    const zAt = ceilFn(z, b, drop);
     const V = (r) => r.map(([x, y]) => new THREE.Vector2(x, y));
     const con = V(xy), hs = (holes || []).filter((h) => h?.length >= 3).map(V), pts = con.concat(...hs), pos = [];
     const put = (A, B, C, d) => { // 辺が30cmより長い三角形は4つに分ける
@@ -344,8 +348,10 @@ export function createView3D(C) {
   const inPartA = new THREE.MeshBasicMaterial({ color: 0xe9e6df, side: THREE.DoubleSide }), inPartB = new THREE.MeshBasicMaterial({ color: 0xd4d0c7, side: THREE.DoubleSide }); // 間仕切り（向きで2色にして、奥行きが分かるように）
   /** 間仕切り（[[x,y],[x,y]] の線）を、厚さ t・高さ z0〜z1 の薄い板にする。返り値 [A, B]（面の向きで分けた2つ）（ないときは null） */
   function partGeo(parts, z0, z1, t = 0.1) {
-    if (!parts?.length || !(z1 > z0)) return [null, null];
-    const A = [], B = [], quad = (arr, a, b) => arr.push(a[0], a[1], z0, b[0], b[1], z0, b[0], b[1], z1, a[0], a[1], z0, b[0], b[1], z1, a[0], a[1], z1);
+    const fn = typeof z1 === 'function' ? z1 : null; // z1 が関数のとき：勾配天井に沿わせる（30cmごとに分ける）
+    if (!parts?.length || (!fn && !(z1 > z0))) return [null, null];
+    const A = [], B = [], quad1 = (arr, a, b) => { const ta = fn ? Math.max(z0, fn(a[0], a[1])) : z1, tb = fn ? Math.max(z0, fn(b[0], b[1])) : z1; arr.push(a[0], a[1], z0, b[0], b[1], z0, b[0], b[1], tb, a[0], a[1], z0, b[0], b[1], tb, a[0], a[1], ta); };
+    const quad = (arr, a, b) => { const n = fn ? Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.3)) : 1, at = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; for (let i = 0; i < n; i++) quad1(arr, at(i / n), at((i + 1) / n)); };
     for (const [p, q] of parts) {
       const ex = q[0] - p[0], ey = q[1] - p[1], L = Math.hypot(ex, ey); if (L < 0.05) continue;
       const nx = (-ey / L) * t / 2, ny = (ex / L) * t / 2, P1 = [p[0] + nx, p[1] + ny], Q1 = [q[0] + nx, q[1] + ny], P2 = [p[0] - nx, p[1] - ny], Q2 = [q[0] - nx, q[1] - ny];
@@ -363,7 +369,7 @@ export function createView3D(C) {
   function doorMeshes(ds, z0, add, zc, wm) {
     for (const d of ds || []) {
       const [p, q] = [d.p, d.q], ex = q[0] - p[0], ey = q[1] - p[1], L = Math.hypot(ex, ey); if (L < 0.2) continue;
-      if (wm && zc > z0 + DOOR_HT + 0.02) { const [la, lb] = partGeo([[p, q]], z0 + DOOR_HT, zc); if (la) add(la, wm[0]); if (lb) add(lb, wm[1]); }
+      if (wm && (typeof zc === 'function' ? zc((p[0] + q[0]) / 2, (p[1] + q[1]) / 2) : zc) > z0 + DOOR_HT + 0.02) { const [la, lb] = partGeo([[p, q]], z0 + DOOR_HT, zc); if (la) add(la, wm[0]); if (lb) add(lb, wm[1]); }
       if (d.t === 'open') continue; // 開口（建具なし）は板を描かない
       const ux = ex / L, uy = ey / L, nx = -uy, ny = ux, z1 = z0 + DOOR_HT, lines = [];
       if (d.closed) lines.push([p, q]);
@@ -420,10 +426,11 @@ export function createView3D(C) {
       for (const f of fls) {
         inFloor.add(new THREE.Mesh(plateGeo(f.xy, f.fh, f.z0 + 0.02), inFloorMat));
         // 天井：いちばん上の階は、屋根の勾配で下がっている部分（勾配天井）まで同じ色にする。ほかの階は平らな板
-        inFloor.add(new THREE.Mesh(f === fls[fls.length - 1] && hb?.roofPieces?.length ? slopeCeilGeo(f.xy, f.ch, f.z1, hb) : plateGeo(f.xy, f.ch, f.z1), inCeilMat));
-        const [pa, pb] = partGeo(f.parts, f.z0 + 0.02, f.z1); if (pa) inFloor.add(new THREE.Mesh(pa, inPartA)); if (pb) inFloor.add(new THREE.Mesh(pb, inPartB)); // 間仕切り（床から天井まで）
-        for (const s of f.parts || []) inParts.push({ i: s.i, p: s[0], q: s[1], z0: f.z0 + 0.02, z1: f.z1 }); // 押して選ぶ判定用
-        doorMeshes(f.doors, f.z0 + 0.02, (g, m) => inFloor.add(new THREE.Mesh(g, m)), f.z1, [inPartA, inPartB]); // 室内ドアと、その上の垂れ壁
+        const sl = f === fls[fls.length - 1] && hb?.roofPieces?.length, zt = sl ? ceilFn(f.z1, hb, f.drop) : f.z1;
+        inFloor.add(new THREE.Mesh(sl ? slopeCeilGeo(f.xy, f.ch, f.z1, hb, f.drop) : plateGeo(f.xy, f.ch, f.z1), inCeilMat));
+        const [pa, pb] = partGeo(f.parts, f.z0 + 0.02, zt); if (pa) inFloor.add(new THREE.Mesh(pa, inPartA)); if (pb) inFloor.add(new THREE.Mesh(pb, inPartB)); // 間仕切り（床から天井まで）
+        for (const s of f.parts || []) inParts.push({ i: s.i, p: s[0], q: s[1], z0: f.z0 + 0.02, z1: sl ? Math.min(zt(...s[0]), zt(...s[1])) : f.z1 }); // 押して選ぶ判定用
+        doorMeshes(f.doors, f.z0 + 0.02, (g, m) => inFloor.add(new THREE.Mesh(g, m)), zt, [inPartA, inPartB]); // 室内ドアと、その上の垂れ壁
       }
       for (const r of floor.room.rims || []) { const g = rimGeo(r); if (g) inFloor.add(new THREE.Mesh(g, inRimMat)); }
     } else if (id && floor?.xy?.length >= 3 && inFloor) { // 床：その階の外周の形の板（木の床の色。光の計算はしない）
@@ -717,7 +724,8 @@ export function createView3D(C) {
     peekGroup.clear();
     const add = (g, mat) => { const m = new THREE.Mesh(g, mat); m.renderOrder = 22; m.frustumCulled = false; peekGroup.add(m); };
     for (const pk of peek.values()) for (const r of pk.rims) { const g = rimGeo(r); if (g) add(g, peekWallB); } // 吹き抜けのふち
-    for (const pk of peek.values()) for (const f of pk.floors) {
+    for (const [pid, pk] of peek) for (const f of pk.floors) {
+      const hb = S.byId?.get(pid), sl = f === pk.floors[pk.floors.length - 1] && hb?.roofPieces?.length, zt = sl ? ceilFn(f.z1, hb, f.drop) : null; // いちばん上の階：屋根に沿った天井
       const xy = f.xy, n = xy.length; if (!(n >= 3) || !(f.z1 - f.z0 > 0.5)) continue;
       const z0 = f.z0 + 0.02, z1 = f.z1, A = [], B = [];
       let area = 0; for (let i = 0; i < n; i++) { const p = xy[i], q = xy[(i + 1) % n]; area += p[0] * q[1] - q[0] * p[1]; }
@@ -726,12 +734,13 @@ export function createView3D(C) {
         const p = xy[i], q = xy[(i + 1) % n], ex = q[0] - p[0], ey = q[1] - p[1]; if (Math.hypot(ex, ey) < 0.05) continue;
         // 目の位置から外側の面が見えている壁（窓の付いている手前の壁など）は描かない。描くと、窓の穴をその壁がふさいでしまう
         if (inEye && (inEye[0] - p[0]) * sign * ey + (inEye[1] - p[1]) * -sign * ex > 0) continue;
-        (Math.abs(ex) >= Math.abs(ey) ? A : B).push(p[0], p[1], z0, q[0], q[1], z0, q[0], q[1], z1, p[0], p[1], z0, q[0], q[1], z1, p[0], p[1], z1);
+        const arr = Math.abs(ex) >= Math.abs(ey) ? A : B, m = zt ? Math.max(1, Math.ceil(Math.hypot(ex, ey) / 0.3)) : 1;
+        for (let u = 0; u < m; u++) { const a = [p[0] + (ex * u) / m, p[1] + (ey * u) / m], c = [p[0] + (ex * (u + 1)) / m, p[1] + (ey * (u + 1)) / m], za = zt ? Math.max(z0, zt(...a)) : z1, zc = zt ? Math.max(z0, zt(...c)) : z1; arr.push(a[0], a[1], z0, c[0], c[1], z0, c[0], c[1], zc, a[0], a[1], z0, c[0], c[1], zc, a[0], a[1], za); }
       }
       for (const [pos, mat] of [[A, peekWallA], [B, peekWallB]]) if (pos.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); add(g, mat); }
-      add(plateGeo(xy, f.ch, z1), peekCeil); add(plateGeo(xy, f.fh, z0), peekFloor); // 吹き抜けの範囲は穴をあける
-      { const [pa, pb] = partGeo(f.parts, z0, z1); if (pa) add(pa, peekWallA); if (pb) add(pb, peekWallB); } // 間仕切り
-      doorMeshes(f.doors, z0, add, z1, [peekWallA, peekWallB]); // 室内ドアと、その上の垂れ壁
+      add(zt ? slopeCeilGeo(xy, f.ch, z1, hb, f.drop) : plateGeo(xy, f.ch, z1), peekCeil); add(plateGeo(xy, f.fh, z0), peekFloor); // 吹き抜けの範囲は穴をあける
+      { const [pa, pb] = partGeo(f.parts, z0, zt || z1); if (pa) add(pa, peekWallA); if (pb) add(pb, peekWallB); } // 間仕切り
+      doorMeshes(f.doors, z0, add, zt || z1, [peekWallA, peekWallB]); // 室内ドアと、その上の垂れ壁
     }
     if (enabled) map.triggerRepaint();
   }

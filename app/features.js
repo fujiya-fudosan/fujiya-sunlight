@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=536';
-import { DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=536';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=536';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=536';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=537';
+import { DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=537';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=537';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=537';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2086,7 +2086,25 @@ export function initFeatures(C) {
         });
         li.append(' 床', f, 'm ');
       }
-      li.append(' 高さ', h, 'm ', fix, redraw);
+      li.append(' 高さ', h, 'm ');
+      { // 天井高（床から）。空欄なら自動（上の階の床から0.4m下）。いちばん上の階で屋根があれば、勾配天井も選べる
+        const last = i === a.levels.length - 1, done = (t) => { persist(b); C.applyHeights(); C.refreshAll(); C.selectBuilding(b.id); partsRecalc(); toast(t); };
+        const c = el('input'); c.type = 'number'; c.min = '1.8'; c.max = '6'; c.step = '0.01'; c.value = Number.isFinite(lv.ceil) ? String(lv.ceil) : ''; c.placeholder = `自動${(flAt(b, i + 1) - flAt(b, i) - CEIL_GAP).toFixed(2)}`; c.title = 'この階の床から天井まで（m）。空欄なら、上の階の床から0.4m下'; c.setAttribute('aria-label', `${i + 1}階の天井高（m）`); c.style.width = '6.4em';
+        c.addEventListener('change', () => {
+          if (c.value === '') { delete lv.ceil; done(`${i + 1}階の天井高を自動に戻しました`); return; }
+          const v = Number(c.value), mx = last ? 6 : flAt(b, i + 1) - flAt(b, i) - 0.05;
+          if (!(v >= 1.8 && v <= mx)) { toast(`天井高は1.8〜${mx.toFixed(2)}mで入力してください${last ? '' : '（上の階の床より低く）'}`); c.value = Number.isFinite(lv.ceil) ? String(lv.ceil) : ''; return; }
+          lv.ceil = v; done(`${i + 1}階の天井高を${v}mにしました`);
+        });
+        li.append(' 天井高', c, 'm ');
+        if (last && b.roof) {
+          const on = Number.isFinite(lv.cs), cb = el('input'); cb.type = 'checkbox'; cb.checked = on; const lb = el('label', 'check'); lb.append(cb, ' 勾配天井');
+          cb.addEventListener('change', () => { if (cb.checked) lv.cs = 0.3; else delete lv.cs; done(cb.checked ? '屋根に沿った勾配天井にしました' : '勾配天井をやめました'); });
+          li.append(lb);
+          if (on) { const d = el('input'); d.type = 'number'; d.min = '0.05'; d.max = '1.5'; d.step = '0.01'; d.value = String(lv.cs); d.title = '屋根の上の面から天井まで（屋根の厚み・断熱など）'; d.setAttribute('aria-label', '屋根の面から天井まで（m）'); d.addEventListener('change', () => { const v = Number(d.value); if (!(v >= 0.05 && v <= 1.5)) { toast('屋根の面から天井までは0.05〜1.5mで入力してください'); d.value = String(lv.cs); return; } lv.cs = v; done(`勾配天井を、屋根の面から${v}m下にしました`); }); li.append('（屋根の面から', d, 'm下） '); }
+        }
+      }
+      li.append(fix, redraw);
       if (a.levels.length > 2 || i > 0) {
         const del = el('button', 'mini', 'この階を削除'); del.type = 'button';
         del.addEventListener('click', () => {
@@ -4234,7 +4252,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=536`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=537`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4247,7 +4265,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=536`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=537`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760), clock = new Float32Array(8760), h24 = new Float32Array(8760); let v = 0;
@@ -5093,6 +5111,7 @@ export function initFeatures(C) {
     // 天井の高さ：階の高さ−天井のふところ0.4m（分からなければ2.4m。屋根より上にはしない）。床からの高さのスライダーの上限と、天井の板の高さに使う
     const st = flAt(b, floorIdxOf(b, rel) + 1) - floor, room = b.top - b.base - floor - 0.1;
     let ceilH = st > 2.4 && st < 4.5 ? Math.round((st - 0.4) * 20) / 20 : 2.4; if (room > 1.8 && room < ceilH) ceilH = Math.round(room * 20) / 20;
+    { const fk = floorIdxOf(b, rel), ci = ceilInfo(b, fk), F = ci.set || ci.drop != null ? roomLevels(b).floors.find((q) => q.k === fk) : null; if (F) ceilH = Math.max(1.8, Math.round((F.z1 - F.z0) * 100) / 100); } // 天井高・勾配天井を入れた階（勾配天井は、いちばん高い所まで）
     lookFrom(g.x - Math.sin(a) * (0.3 + IN), g.y - Math.cos(a) * (0.3 + IN), z, g.normalAz, winLabel(w) + '（室内）', b.id, z - 1.5, ringAt(b, w.h), ceilH, roomLevels(b));
     if (LK && !w.gar) { LK.win = w.id; LK.winB = b.id; lookInfo(); } // この窓から眺めている印（操作盤に「窓の位置」のボタンを出す）
   }
@@ -5500,7 +5519,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=536`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=537`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -5638,7 +5657,11 @@ export function initFeatures(C) {
     const PCm = await loadPC();
     // 斜線で切った階ごとの建物：各階を、切ったあとの外周と上限の面で数える（全部切られた階は数えない）
     const cutP = (p) => (b.slopeCut && b.levelParts ? (b.roofPieces || []).find((r) => Math.abs(r.base - p.base) < 0.01) || null : undefined);
-    const lv = (b.levelParts || [{ xy: b.xy, base: b.base, top: b.roof ? b.base + b.roof.eave : b.top }]).map((p) => { const c = cutP(p); return c === null ? null : { xy: c ? c.xy : p.xy, base: p.base, top: c ? Math.min(p.top, b.base + c.h) : p.top, shedK: p.shedK, planes: c?.planes?.length ? c.planes : null }; }).filter(Boolean).sort((p, q) => p.base - q.base);
+    const lv = (b.levelParts || [{ xy: b.xy, base: b.base, top: b.roof ? b.base + b.roof.eave : b.top }]).map((p, k) => { const c = cutP(p); return c === null ? null : { k, xy: c ? c.xy : p.xy, base: p.base, top: c ? Math.min(p.top, b.base + c.h) : p.top, shedK: p.shedK, planes: c?.planes?.length ? c.planes : null }; }).filter(Boolean).sort((p, q) => p.base - q.base);
+    // 階ごとの建物で、軒がいちばん上の階の上端より低い屋根：その階を屋根の面で切って、壁・体積を数える（上端より上は下の「軒より上」で足す）
+    const topP = b.levelParts && b.roof && lv.length ? lv[lv.length - 1] : null, topPl = topP ? (b.roofPieces || []).slice().reverse().find((x) => x.planes?.length)?.planes : null, lowEave = !!(topPl && !topP.planes && b.base + b.roof.eave < topP.top - 0.02);
+    if (lowEave) topP.planes = topPl;
+    const csI = topP && topPl ? ceilInfo(b, topP.k) : null, slopeC = csI?.drop != null; // 勾配天井
     let cutTop = null; // 斜線で切った最上階の屋根の面積（勾配どおり）
     const inter = (r1, r2) => { try { return mpArea(PCm.intersection([closeR(r1)], [closeR(r2)])); } catch { return 0; } };
     let wall = 0, ceilFlat = 0, lowerRoof = 0, roofTop = 0, gable = 0, floor = 0, ovh = 0, vol = 0, attic = 0, fa = 0, fa1 = 0, perim1 = 0, base1 = 0;
@@ -5651,9 +5674,12 @@ export function initFeatures(C) {
       // 気積は部屋の中の体積（床面積×天井高）。階ごとの建物：階の高さ − ふところ0.4m（1階は床の高さも引く）。それ以外：高さ3mごとに1階・天井高2.4m
       // 屋根断熱のときは、いちばん上の階の天井の上（小屋裏）も断熱の内側なので、ふところを引かない（軒より上の分は下で足す）
       const topRoofIns = ins === 'roof' && i === lv.length - 1;
-      const roomH = b.levelParts ? Math.max(1.8, h - (topRoofIns ? 0 : CEIL_GAP) - (i === 0 ? fl1 : 0)) : Math.min(h, Math.max(1, Math.round(h / 3)) * CEIL_H + (topRoofIns ? CEIL_GAP : 0));
+      const roomH = b.levelParts ? Math.max(1.8, topRoofIns ? h - (i === 0 ? fl1 : 0) : Math.min(ceilInfo(b, p.k).h, h - (i === 0 ? fl1 : 0))) : Math.min(h, Math.max(1, Math.round(h / 3)) * CEIL_H + (topRoofIns ? CEIL_GAP : 0));
       if (i === 0) { perim1 = ringPerim(p.xy); base1 = Math.min(fl1, Math.max(0, h - 1.8)); }
-      if (zc) { // 部屋の体積・屋根の面積を、0.2mの格子で数える
+      if (slopeC && p === topP) { // 勾配天井：屋根の面から drop だけ下までが部屋
+        let xa = Infinity, ya = Infinity, xb = -Infinity, yb = -Infinity; for (const [x, y] of p.xy) { xa = Math.min(xa, x); ya = Math.min(ya, y); xb = Math.max(xb, x); yb = Math.max(yb, y); }
+        const c = 0.2, f0 = p.base - b.base + (i === 0 ? fl1 : 0); for (let x = xa + c / 2; x < xb; x += c) for (let y = ya + c / 2; y < yb; y += c) if (pointInRing(x, y, p.xy)) vol += c * c * Math.max(0, Math.min(csI.set ? csI.h : Infinity, roofZ(topPl, x, y, b.roof.ridge) - f0 - csI.drop));
+      } else if (zc) { // 部屋の体積・屋根の面積を、0.2mの格子で数える
         let xa = Infinity, ya = Infinity, xb = -Infinity, yb = -Infinity; for (const [x, y] of p.xy) { xa = Math.min(xa, x); ya = Math.min(ya, y); xb = Math.max(xb, x); yb = Math.max(yb, y); }
         const c = 0.2, off = i === 0 && b.levelParts ? fl1 : 0; let v = 0, sA = 0;
         for (let x = xa + c / 2; x < xb; x += c) for (let y = ya + c / 2; y < yb; y += c) {
@@ -5677,7 +5703,7 @@ export function initFeatures(C) {
     const rp = (b.roofPieces || []).slice().reverse().find((x) => x.planes?.length); // 階ごとの建物は、最後（最上階）が屋根
     let sloped = null;
     if (rp && b.roof) {
-      const ring = b.levelParts ? lv[lv.length - 1].xy : b.xy, eaveRel = b.roof.eave, ridge = b.roof.ridge;
+      const ring = b.levelParts ? lv[lv.length - 1].xy : b.xy, eaveRel = lowEave ? topP.top - b.base : b.roof.eave, ridge = b.roof.ridge;
       const zAt = (x, y) => { let z = Infinity, k = -1; rp.planes.forEach((pl, j) => { const v = pl.a + pl.bx * x + pl.by * y; if (v < z) { z = v; k = j; } }); return { z: Math.min(z, ridge), pl: rp.planes[k] }; };
       let xa = Infinity, ya = Infinity, xb = -Infinity, yb = -Infinity; for (const [x, y] of ring) { xa = Math.min(xa, x); ya = Math.min(ya, y); xb = Math.max(xb, x); yb = Math.max(yb, y); }
       const c = 0.25; let sA = 0;
@@ -5707,8 +5733,8 @@ export function initFeatures(C) {
     const walls = Math.max(0, wall + (roofIns ? gable : 0) - gOut - baseA);
     floor = Math.max(0, floor - gCeil);
     // 吹き抜け：上の階の床の厚み（天井のふところ）の分だけ、暖める空気が増える。床面積は、国の計算方法（建築研究所「吹抜け等の仮想床面積の計算方法について」）に合わせて、仮想の床があるものとして今のまま数える
-    const voidA = voidAreaOf(b), voidVol = voidA * CEIL_GAP; vol += voidVol;
-    return { voidA, voidVol, lv, wallAll: wall, baseA, base1, gableA: gable, sloped, roofTopA: roofTop, walls, top, lowerRoof, floor, ovh, gWall, gCeil, gOut, total: walls + top + lowerRoof + floor + ovh + gWall + gCeil, vol: Math.max(1, vol + (roofIns ? attic : 0) - gVol), roofIns, hasRoof: sloped != null, fa: Math.max(1, fa - gCeil), fa1: Math.max(0, fa1 - gCeil) };
+    const voidA = voidAreaOf(b), voidVol = [...new Set(voidsOf(b).map((v) => v.fl))].reduce((t, fl) => t + voidRings(b, fl).reduce((u, r) => u + ringArea(r), 0) * Math.max(0, flAt(b, fl) - flAt(b, fl - 1) - ceilInfo(b, fl - 1).h), 0); vol += voidVol;
+    return { voidA, voidVol, lv, wallAll: wall, baseA, base1, gableA: gable, sloped, roofTopA: roofTop, walls, top, lowerRoof, floor, ovh, gWall, gCeil, gOut, total: walls + top + lowerRoof + floor + ovh + gWall + gCeil, vol: Math.max(1, vol + (roofIns && !slopeC ? attic : 0) - gVol), roofIns, hasRoof: sloped != null, fa: Math.max(1, fa - gCeil), fa1: Math.max(0, fa1 - gCeil) };
   }
   /** 「選択した建物」の欄に出す各階の床面積と外皮面積（冷暖房負荷の計算と同じ面積） */
   async function envInfo(b) {
@@ -7276,13 +7302,21 @@ export function initFeatures(C) {
     C.V.setPeek(nbrGoals().map((b) => ({ id: b.id, ...roomLevels(b) })));
   }
   /** 建物の各階の室内の形：floors [{ z0（床）, z1（天井）。対象地点の地面から, xy（その階の外周）, fh（床にあいた吹き抜けの外周）, ch（天井にあいた吹き抜けの外周） }]、rims [{ xy, z0, z1 }]（吹き抜けのふちの立ち上がり） */
+  /** 階 k の天井：{ h（床から）, set（天井高を入れてあるか）, drop（勾配天井なら、屋根の面から天井まで。なければ null） } */
+  function ceilInfo(b, k) {
+    const lvs = b?.userItem?.levels, lv = b?.levelParts && lvs?.length > 1 ? lvs[k] : null, st = flAt(b, k + 1) - flAt(b, k), last = !!lv && k === lvs.length - 1;
+    const set = Number.isFinite(lv?.ceil) && lv.ceil >= 1.8 && lv.ceil <= 6;
+    return { h: set ? (last ? lv.ceil : Math.min(lv.ceil, st - 0.05)) : st - CEIL_GAP, set, drop: last && b.roof && Number.isFinite(lv.cs) ? lv.cs : null };
+  }
   function roomLevels(b, raw = false) { // raw：部屋の切り分け用（「仕切らない」のドアの壁も残す）。ふだんは室内の表示用に、その壁を抜く
     const g0 = S.groundZ ?? 0, H = b.top - b.base, floors = [], rims = [], vr = new Map(), V = (k) => { if (!vr.has(k)) vr.set(k, raw ? voidRings(b, k) : openRings(b, k)); return vr.get(k); };
     for (let k = 0; k < 12; k++) { // 床：階の高さ。天井：次の階の床−天井のふところ0.4m（屋根より上にはしない）
       const f = flAt(b, k); if (!(f + 1.8 <= H)) break;
-      const c = Math.min(flAt(b, k + 1) - 0.4, H - 0.15), ring = ringAt(b, f + 1.0);
+      const ci = ceilInfo(b, k); let c = Math.min(flAt(b, k + 1) - 0.4, H - 0.15);
+      if (ci.drop != null) c = Math.min(b.roof.ridge - ci.drop, ci.set ? f + ci.h : Infinity); else if (ci.set) c = Math.min(f + ci.h, H - 0.05); // 勾配天井：いちばん高い所。低い所は3Dで屋根に合わせて下げる
+      const ring = ringAt(b, f + 1.0);
       if (!(ring?.length >= 3) || !(c - f > 1.5)) continue;
-      floors.push({ k, z0: b.base - g0 + f, z1: b.base - g0 + c, xy: ring, fh: k > 0 ? V(k) : [], ch: V(k + 1), parts: raw ? partsXY(b, k) : openParts(b, k, partsXY(b, k)), doors: raw ? [] : doorsXY(b, k) });
+      floors.push({ k, z0: b.base - g0 + f, z1: b.base - g0 + c, ...(ci.drop != null ? { drop: ci.drop } : {}), xy: ring, fh: k > 0 ? V(k) : [], ch: V(k + 1), parts: raw ? partsXY(b, k) : openParts(b, k, partsXY(b, k)), doors: raw ? [] : doorsXY(b, k) });
       for (const xy of V(k + 1)) rims.push({ xy, z0: b.base - g0 + c, z1: b.base - g0 + flAt(b, k + 1) + 0.02 }); // 天井から上の階の床まで
     }
     return { floors, rims };
@@ -7875,7 +7909,7 @@ export function initFeatures(C) {
     const toR = (x, y) => [x * c + y * sn, -x * sn + y * c], fromR = (x, y) => [x * c - y * sn, x * sn + y * c], RR = (pts) => pts.map((p) => toR(p[0], p[1]));
     const toXY = (ll) => { const v = S.proj.toXY(ll[0], ll[1]); return toR(v[0], v[1]); };
     const md = (a.mdoors || []).filter(okPart);
-    const floors = RL.floors.map((f) => ({ k: f.k, xy: RR(f.xy), parts: f.parts.map((q) => RR([q[0], q[1]])), mdoors: md.filter((d) => d.fl === f.k).map((d) => [toXY(d.a), toXY(d.b)]), h: Math.max(2, flAt(b, f.k + 1) - flAt(b, f.k)), holes: (f.fh || []).map(RR), gars: f.k === 0 ? gars.map(RR) : [], deads: deadRings(b, f.k).map(RR), z0: f.z0, z1: f.z1 }));
+    const floors = RL.floors.map((f) => ({ k: f.k, xy: RR(f.xy), parts: f.parts.map((q) => RR([q[0], q[1]])), mdoors: md.filter((d) => d.fl === f.k).map((d) => [toXY(d.a), toXY(d.b)]), h: Math.max(2, ceilInfo(b, f.k).set ? ceilInfo(b, f.k).h + CEIL_GAP : flAt(b, f.k + 1) - flAt(b, f.k)), holes: (f.fh || []).map(RR), gars: f.k === 0 ? gars.map(RR) : [], deads: deadRings(b, f.k).map(RR), z0: f.z0, z1: f.drop != null ? Math.min(f.z1, f.z0 + 2.4) : f.z1 }));
     const names = (a.rooms || []).filter(okRoomRec).map((r) => { const [x, y] = toXY(r.at); return { k: r.fl, x, y, name: r.name, label: !!r.label }; });
     const doors = (a.doors || []).filter(okDoorRec).map((d) => { const [x, y] = toXY(d.at); return { k: d.fl, x, y, t: d.t, st: d.st, fan: okFan(d.fan) }; });
     const wins = [];
