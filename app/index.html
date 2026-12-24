@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=537" rel="stylesheet">
+<link href="style.css?v=538" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -356,7 +356,7 @@
           <h3 class="sub-h">範囲を描いて付ける下屋・パラペット</h3>
           <ul id="annexList" class="att-list"></ul>
           <button id="lrPick" type="button" hidden>地図で屋上を選ぶ</button>
-          <p class="hint">ふつうは「窓・バルコニー」の欄の「バルコニー・庇・袖壁・下屋・パラペットを付ける」で、壁を選んで付けてください。ここは、階ごとに描いていない建物（PLATEAUの既存建物など）で、低い部分の上に範囲を描いて付けるときに使います。</p>
+          <p class="hint">ふつうは「窓・バルコニー」の欄の「バルコニー・庇・下屋・パラペットを付ける」で、壁を選んで付けてください。ここは、階ごとに描いていない建物（PLATEAUの既存建物など）で、低い部分の上に範囲を描いて付けるときに使います。</p>
           <div class="grid2">
             <label>種類<select id="lrType"><option value="shed">下屋（片流れの屋根）</option><option value="parapet">パラペット（立ち上がりの壁）</option><option value="canopy">屋根だけ（ルーフバルコニーの屋根など・下は開いたまま）</option><option value="follow">母屋の屋根を延ばす（下は開いたまま）</option></select></label>
             <label>水上（高い側）<select id="lrDir"><option value="0">北</option><option value="45">北東</option><option value="90">東</option><option value="135">南東</option><option value="180">南</option><option value="225">南西</option><option value="270">西</option><option value="315">北西</option></select></label>
@@ -555,13 +555,12 @@
         <div id="winOthers" class="win-others"></div>
         </details>
         <details id="attDetails" class="sub att-details">
-          <summary>バルコニー・庇・袖壁・下屋・パラペットを付ける</summary>
+          <summary>バルコニー・庇・下屋・パラペットを付ける</summary>
           <div class="grid2">
             <label>種類
               <select id="attKind">
                 <option value="balcony">バルコニー</option>
                 <option value="eave">庇</option>
-                <option value="wing">袖壁</option>
                 <option value="shedroof">下屋（片流れの屋根）</option>
                 <option value="parapet">パラペット</option>
               </select>
@@ -611,7 +610,7 @@
           <label class="inline">壁の上の位置（外から見て左端0〜右端100、中心の位置）<input id="attPos" type="range" min="0" max="100" value="50"></label>
           <button id="attAdd" type="button" class="primary full">追加</button>
           <ul id="attList" class="att-list"></ul>
-          <p class="hint">階のボタンを押すと高さの目安が入ります（バルコニーの床：2階3.5m・3階6.5m、庇：窓の上で1階2.7m・2階5.7m・3階8.7m）。バルコニーは床板（厚さ15cm）と手すり、庇は厚さ10cmの板として、宙に浮いた形で日影を計算します。袖壁は、壁から直角に出る厚さ15cmの壁です（玄関ポーチの横など。下端の高さは1階の床からで、地面からにするときは1階の床の高さ分マイナスにします）。バルコニーの「袖壁」を選ぶと、手すり壁の左右の一面を、床から入れた高さの壁にします。下屋は、選んだ壁の位置を水上（その階の床からの高さ）にして、出幅の先の軒へ勾配（寸）で下がる厚さ12cmの屋根です（1階の屋上に付けるときは、2階の壁を選び、階は「2階」にします）。パラペットは、選んだ壁の前の「幅×出幅」の範囲を囲む前と左右の立ち上がりの壁で、高さはその階の床（屋上）からです。窓ごとの日当たり、面ごと・階ごとの表、地図の影、3D表示に反映されます。</p>
+          <p class="hint">階のボタンを押すと高さの目安が入ります（バルコニーの床：2階3.5m・3階6.5m、庇：窓の上で1階2.7m・2階5.7m・3階8.7m）。バルコニーは床板（厚さ15cm）と手すり、庇は厚さ10cmの板として、宙に浮いた形で日影を計算します。玄関横などの袖壁は、「3 間取り」の平面図の「＋袖壁を足す」で付けます。バルコニーの「袖壁」を選ぶと、手すり壁の左右の一面を、床から入れた高さの壁にします。下屋は、選んだ壁の位置を水上（その階の床からの高さ）にして、出幅の先の軒へ勾配（寸）で下がる厚さ12cmの屋根です（1階の屋上に付けるときは、2階の壁を選び、階は「2階」にします）。パラペットは、選んだ壁の前の「幅×出幅」の範囲を囲む前と左右の立ち上がりの壁で、高さはその階の床（屋上）からです。窓ごとの日当たり、面ごと・階ごとの表、地図の影、3D表示に反映されます。</p>
         </details>
         <div id="loadWrap"></div>
         <div id="repairWrap"></div>
@@ -758,6 +757,6 @@
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=537"></script>
+<script type="module" src="app.js?v=538"></script>
 </body>
 </html>
