@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=539" rel="stylesheet">
+<link href="style.css?v=540" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -292,7 +292,7 @@
           <p id="planRectHint" class="hint" hidden>間口・奥行は、外形を囲む最小の長方形の長い辺・短い辺です。数字を変えて「更新」を押すと、その寸法になるように外形を伸び縮みさせます（形は保ったまま）。「基準の辺」の側は位置が動きません。</p>
           <div id="levelBox" hidden>
             <h3 class="sub-h">階ごとの形</h3>
-            <p class="hint">1階の「床」は地面から1階の床まで、1階の「高さ」は地面から2階の床までです。2階より上の「高さ」は、その階の床から上の階の床までです。窓は床からの高さを保って一緒に動きます。「天井高」はその階の床から天井までで、空欄なら上の階の床から0.4m下です。いちばん上の階に屋根があれば「勾配天井」も選べます。天井高は、室内の見え方と冷暖房の計算（部屋の体積）に使います。</p>
+            <p class="hint">1階の「床」は地面から1階の床まで、各階の「高さ」はその階の床から上の階の床まで（いちばん上の階は上端まで）です。階の高さや1階の床を変えると、上の階と屋根も一緒に上下します。窓は床からの高さを保って一緒に動きます。「天井高」はその階の床から天井までで、空欄なら上の階の床から0.4m下です。いちばん上の階に屋根があれば「勾配天井」も選べます。天井高は、室内の見え方と冷暖房の計算（部屋の体積）に使います。</p>
             <ul id="levelList" class="att-list level-list"></ul>
             <button id="levelAdd" type="button">上に1階追加（外周を描く）</button>
           </div>
@@ -757,6 +757,6 @@
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=539"></script>
+<script type="module" src="app.js?v=540"></script>
 </body>
 </html>
