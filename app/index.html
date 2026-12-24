@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=533" rel="stylesheet">
+<link href="style.css?v=534" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -304,6 +304,15 @@
               <button id="voidDraw" type="button">吹き抜けの範囲を描く</button>
             </div>
             <ul id="voidList" class="att-list level-list"></ul>
+          </div>
+          <div id="deadBox" hidden>
+            <h3 class="sub-h">デッドスペース（部屋にしない範囲）</h3>
+            <p class="hint">浴室の上や天井の低い所など、使わない範囲を地図に描いて指定します。まわりに壁が入り、室内から眺めると閉じた箱に見えます。間取り図では×印になり、部屋の名前・室温・エアコンの対象から外れます。部屋ごとの室温では、断熱の内側でエアコンのない空間として計算します（建物全体の床面積・外皮面積は変わりません）。その階の外周の中に描いてください。</p>
+            <div class="row wrap">
+              <select id="deadFloor" aria-label="デッドスペースのある階"></select>
+              <button id="deadDraw" type="button">デッドスペースの範囲を描く</button>
+            </div>
+            <ul id="deadList" class="att-list level-list"></ul>
           </div>
           <div id="wallBox" hidden>
             <h3 class="sub-h">間仕切り</h3>
@@ -749,6 +758,6 @@
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=533"></script>
+<script type="module" src="app.js?v=534"></script>
 </body>
 </html>

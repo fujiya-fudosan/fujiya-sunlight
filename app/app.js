@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=533';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=533';
-import { initFeatures, noteSaved } from './features.js?v=533';
-import { createView3D, RADIUS_3D } from './view3d.js?v=533';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=534';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=534';
+import { initFeatures, noteSaved } from './features.js?v=534';
+import { createView3D, RADIUS_3D } from './view3d.js?v=534';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -1051,7 +1051,7 @@ setNavH(); window.addEventListener('resize', setNavH);
 const TABS = [
   { id: 'plan', name: '1 物件', secs: ['targetSection', 'scenSection'], subs: [['対象物件', 'targetSection'], ['検討プラン', 'scenSection']] },
   { id: 'bldg', name: '2 敷地・建物', secs: ['siteSection', 'addSection', 'bldgHome', 'chgSection'], subs: [['敷地', 'siteSection'], ['選択した建物', 'bldgSection'], ['階ごとの形', 'levelBox'], ['屋根', 'roofBox'], ['北側斜線', 'slopeBox'], ['ガレージ・ポーチ', 'garageBox'], ['下屋・パラペット', 'annexBox'], ['建物の追加', 'addSection'], ['変更の一覧', 'chgSection', 1]] },
-  { id: 'room', name: '3 間取り', secs: ['roomSection'], subs: [['間仕切り・ドア', 'wallBox'], ['部屋の名前', 'roomBox'], ['吹き抜け', 'voidBox']] },
+  { id: 'room', name: '3 間取り', secs: ['roomSection'], subs: [['間仕切り・ドア', 'wallBox'], ['部屋の名前', 'roomBox'], ['吹き抜け', 'voidBox'], ['デッドスペース', 'deadBox']] },
   { id: 'win', name: '4 窓', secs: ['winSection'], subs: [['窓', 'winDetails', 1], ['バルコニー・庇・下屋', 'attDetails', 1]] },
   { id: 'sun', name: '5 日当たり', secs: ['timeSection', 'elevSection', 'nbrSection', 'heightSection', 'dispSection', 'timelineSection'], subs: [['日付・時刻・再生', 'timeSection'], ['面ごとの日照', 'elevSection'], ['周辺からの見え方', 'nbrSection'], ['測定する高さ', 'heightSection'], ['表示', 'dispSection']] },
   { id: 'ins', name: '6 断熱性能', secs: ['insSection'], subs: [['仕様・断熱等級', 'insPre'], ['窓・玄関ドア', 'insWin'], ['気密（C値）', 'insAir']] },
@@ -1095,7 +1095,7 @@ function initTabs() {
   const sec = (id, title, ...kids) => { const s = el('section'); s.id = id; s.append(el('h2', null, title), ...kids); return s; };
   const none = el('div'); none.id = 'roomNone'; none.append(el('p', 'hint', '間取りを入れる計画建物を選んでください。'));
   { const b = el('button', 'primary', '計画建物を選ぶ'); b.type = 'button'; b.addEventListener('click', () => { const p = [...S.byId.values()].find((x) => x.kind === 'plan'); if (p) { selectBuilding(p.id); setTab('room'); } else toast('計画建物がありません。「1 物件」で検討プランを選ぶか、「2 敷地・建物」で建物を追加してください'); }); none.append(b); }
-  const body = el('div'); body.id = 'roomBody'; body.append($('wallBox'), $('voidBox'));
+  const body = el('div'); body.id = 'roomBody'; body.append($('wallBox'), $('voidBox'), $('deadBox'));
   const lnone = el('p', 'hint', '窓を付けた建物を選ぶと、ここに冷暖房負荷・室温・電気代と、修繕・A3資料の欄が出ます。上の「冷暖房負荷・室温」を押すと、窓を付けた建物を選び直します。'); lnone.id = 'loadNone';
   const ph = el('div'); ph.id = 'perfHome'; ph.append($('scenPerfEdit'));
   $('scenPerfGo').addEventListener('click', () => $('navLoad').click());

@@ -656,6 +656,10 @@ function convexHullRef(pts) {
     const T3 = RM.detectRooms([{ k: 0, xy: rg, parts: [], h: 2.9 }, { k: 1, xy: rg, parts: [[[2, 0], [2, 4]]], h: 2.9 }], { names: [{ k: 0, x: 3, y: 2, name: 'LDK' }, { k: 1, x: 1, y: 2, name: '階段' }, { k: 1, x: 4, y: 2, name: 'ホール' }] });
     check('上の階の階段の下（LDKの中の階段）も上下が開いている', T3.links.some((L) => L.vert && L.openA > 0 && T3.rooms[L.hi].name === '階段'), T3.links.filter((L) => L.vert).map((L) => `${T3.rooms[L.lo].name}→${T3.rooms[L.hi].name} ${L.openA.toFixed(1)}㎡`).join('・'));
   }
+  { const rg = [[0, 0], [8, 0], [8, 4], [0, 4]], dz = [[5, 2], [8, 2], [8, 4], [5, 4]], w = [[[5, 2], [8, 2]], [[5, 4], [5, 2]]];
+    const D = RM.detectRooms([{ k: 0, xy: rg, parts: [], h: 2.9 }, { k: 1, xy: rg, parts: w, deads: [dz], holes: [[[4, 1], [7, 1], [7, 3], [4, 3]]], h: 2.9 }], { names: [] }), d = D.rooms.find((r) => r.dead), L = D.links.find((q) => q.vert && q.hi === d?.id);
+    check('デッドスペース：部屋から分かれ、名前の推定・ドア・吹き抜けの対象にならない', D.rooms.length === 3 && d?.name === RM.DEAD && Math.abs(d.area - 6) < 0.3 && !D.doors.length && L?.openA === 0 && L.vA > 5 && RM.roomKind(d.name) === 'dead' && D.rooms.filter((r) => r.name === 'LDK').length === 1, D.rooms.map((r) => `${r.k + 1}階${r.label}${r.area.toFixed(1)}㎡`).join('・'));
+  }
   check('階段の上は上下の階が開いている', R.links.some((L) => L.vert && L.openA > 0 && R.rooms[L.lo].name === '階段'));
   { // 手で描いたドア：切れ目のない壁の途中・広い切れ目
     const rg = [[0, 0], [8, 0], [8, 5], [0, 5]];
