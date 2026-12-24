@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=539';
-import { DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=539';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=539';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=539';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=540';
+import { DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=540';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=540';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=540';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -2065,12 +2065,11 @@ export function initFeatures(C) {
       const p = b.levelParts?.[i];
       const li = el('li');
       li.append(el('b', null, `${i + 1}階`));
-      const h = el('input'); h.type = 'number'; h.min = '2'; h.max = '10'; h.step = '0.01'; h.value = String(lv.h); h.title = 'この階の高さ（m）。1階は地面から2階の床まで';
+      const h = el('input'); h.type = 'number'; h.min = '2'; h.max = '10'; h.step = '0.001'; const f0 = i === 0 ? flAt(b, 0) : 0, r3 = (v) => Math.round(v * 1000) / 1000; h.value = String(r3(lv.h - f0)); h.title = 'この階の床から、上の階の床までの高さ（m）'; h.setAttribute('aria-label', `${i + 1}階の高さ（床から上の階の床まで m）`); // 保存（lv.h）は、1階だけ地面から2階の床まで
       h.addEventListener('change', () => {
         const v = Number(h.value);
-        if (!(v >= 2 && v <= 10)) { toast('階の高さは2〜10mで入力してください'); h.value = String(lv.h); return; }
-        if (i === 0 && v < flAt(b, 0) + 1) { toast('1階の高さは、1階の床より1m以上高くしてください'); h.value = String(lv.h); return; }
-        const h0 = a.H; lv.h = v; syncLevelItem(a); shiftRoof(a, a.H - h0); persist(b); C.applyHeights(); C.refreshAll();
+        if (!(v >= 2 && v <= 10)) { toast('階の高さは2〜10mで入力してください'); h.value = String(r3(lv.h - f0)); return; }
+        const h0 = a.H; lv.h = r3(v + f0); syncLevelItem(a); shiftRoof(a, a.H - h0); persist(b); C.applyHeights(); C.refreshAll();
       });
       const redraw = el('button', 'mini', '外周を描き直す'); redraw.type = 'button';
       redraw.addEventListener('click', () => { startDraw('relevel', b.id, null, { li: i, ref: a.levels.filter((_, k) => k !== i).map((x) => x.ring) }); });
@@ -2080,9 +2079,10 @@ export function initFeatures(C) {
         const f = el('input'); f.type = 'number'; f.min = '0'; f.max = '2'; f.step = '0.01'; f.value = String(flAt(b, 0)); f.title = '1階の床の高さ（m・地面から）'; f.setAttribute('aria-label', '1階の床の高さ（地面から m）');
         f.addEventListener('change', () => {
           const v = Number(f.value), v0 = flAt(b, 0);
-          if (f.value === '' || !(v >= 0 && v <= 2 && v <= lv.h - 1)) { toast('1階の床は0〜2mで、2階の床より1m以上低くしてください'); f.value = String(v0); return; }
+          if (f.value === '' || !(v >= 0 && v <= 2)) { toast('1階の床は0〜2mで入力してください'); f.value = String(v0); return; }
           (FLS.last ||= {})[b.id] ||= lvOf(b).slice(); delete FLS.b[b.id]; save(FLV_KEY, FLS);
-          a.fl1 = v; persist(b); C.applyHeights(); C.refreshAll(); toast(`1階の床を地面から${v}mにしました（1階の窓も一緒に動きます）`);
+          { const h0 = a.H; lv.h = r3(lv.h + v - v0); a.fl1 = v; syncLevelItem(a); shiftRoof(a, a.H - h0); } // 1階の高さ（床から床）を保って、上の階と屋根も一緒に動かす
+          persist(b); C.applyHeights(); C.refreshAll(); toast(`1階の床を地面から${v}mにしました（窓・上の階・屋根も一緒に動きます）`);
         });
         li.append(' 床', f, 'm ');
       }
@@ -2093,7 +2093,7 @@ export function initFeatures(C) {
         c.addEventListener('change', () => {
           if (c.value === '') { delete lv.ceil; done(`${i + 1}階の天井高を自動に戻しました`); return; }
           const v = Number(c.value), mx = last ? 6 : flAt(b, i + 1) - flAt(b, i) - 0.05;
-          if (!(v >= 1.8 && v <= mx)) { toast(`天井高は1.8〜${mx.toFixed(2)}mで入力してください${last ? '' : '（上の階の床より低く）'}`); c.value = Number.isFinite(lv.ceil) ? String(lv.ceil) : ''; return; }
+          if (!(v >= 1.8 && v <= mx)) { toast(last ? '天井高は1.8〜6mで入力してください' : `${i + 1}階の高さ（床から上の階の床まで）が${(mx + 0.05).toFixed(2)}mのため、天井高は${mx.toFixed(2)}mまでです。もっと高くするときは、先に${i + 1}階の「高さ」を直してください`); c.value = Number.isFinite(lv.ceil) ? String(lv.ceil) : ''; return; }
           lv.ceil = v; done(`${i + 1}階の天井高を${v}mにしました`);
         });
         li.append(' 天井高', c, 'm ');
@@ -4252,7 +4252,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=539`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=540`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4265,7 +4265,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=539`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=540`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760), clock = new Float32Array(8760), h24 = new Float32Array(8760); let v = 0;
@@ -5519,7 +5519,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=539`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=540`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
