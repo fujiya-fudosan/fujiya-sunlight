@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=535';
-import { DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=535';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=535';
-import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=535';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=536';
+import { DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=536';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=536';
+import { snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=536';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -4234,7 +4234,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=535`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=536`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4247,7 +4247,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=535`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=536`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760), clock = new Float32Array(8760), h24 = new Float32Array(8760); let v = 0;
@@ -5500,7 +5500,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=535`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=536`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -8101,12 +8101,12 @@ export function initFeatures(C) {
     const ul = el('ul', 'att-list level-list rm-list');
     for (const r of R.rooms.filter((q) => q.k === k && !q.dead)) {
       const li = el('li'), sel = el('select'); sel.setAttribute('aria-label', '部屋の名前');
-      for (const n of ['', ...ROOM_NAMES]) { const o = el('option', null, n || '（未設定）'); o.value = n; sel.append(o); }
-      sel.value = r.name || '';
+      for (const n of ['', ...ROOM_NAMES]) { const o = el('option', null, n || (r.void ? '吹き抜け（自動）' : '（未設定）')); o.value = n; sel.append(o); }
+      sel.value = r.void ? '' : r.name || '';
       sel.addEventListener('change', () => setRoomName(b, R, r, sel.value));
       if (!r.name) { const mk = el('button', 'rm-mark', marks.get(r.id)); mk.type = 'button'; mk.title = '図でこの部屋を光らせる'; mk.addEventListener('click', () => { pickRoom(b, r); renderRoomBox(b); box.querySelector('.rm-plan')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }); li.append(mk); }
       li.classList.toggle('rm-on', r.id === selId);
-      li.append(sel, el('span', 'heat-sub', ` ${r.area.toFixed(1)}㎡（${(r.area / TATAMI).toFixed(1)}畳）${r.guessed ? '・推定' : ''}${r.marks?.length ? `・${r.marks.map((m) => m.name).join('・')}を含む` : ''}${r.wins.filter((w) => !w.door).length ? `・窓${r.wins.filter((w) => !w.door).length}` : ''}`));
+      li.append(sel, el('span', 'heat-sub', ` ${r.area.toFixed(1)}㎡${r.void ? '' : `（${(r.area / TATAMI).toFixed(1)}畳）`}${r.guessed ? '・推定' : ''}${r.marks?.length ? `・${r.marks.map((m) => m.name).join('・')}を含む` : ''}${r.wins.filter((w) => !w.door).length ? `・窓${r.wins.filter((w) => !w.door).length}` : ''}`));
       ul.append(li);
     }
     box.append(ul);
@@ -8254,7 +8254,7 @@ export function initFeatures(C) {
     }
     if (PE.mv) { const { ch, d } = PE.mv, sh = (v) => [v[0] + ch.nx * d, v[1] + ch.ny * d]; for (const [p, q] of ch.lines) h += line(sh(p), sh(q), 'stroke="#1e7bd6" stroke-width="10" pointer-events="none"'); const m = sh(ch.lines[0].reduce((u, v) => [(u[0] + v[0]) / 2, (u[1] + v[1]) / 2])); h += `<text x="${X(m)}" y="${Y(m, -14)}" class="pe-len">${Math.abs(d).toFixed(2)}m 移動</text>`; }
     else if (selW) { const [p, q] = PE.prev || selW; for (const [a, e] of PE.one ? [] : peChain(c, selW).lines) h += line(a, e, 'stroke="#9cc4ec" stroke-width="12" pointer-events="none"'); h += line(p, q, 'stroke="#1e7bd6" stroke-width="10" pointer-events="none"'); }
-    for (const r of rs) { if (r.dead) continue; const t = r.name ? r.label : mk(r), L0 = roomLab(R, PE.k, r); h += `<text x="${X([L0.x, L0.y])}" y="${Y([L0.x, L0.y])}" class="${r.name ? 'pe-rn' : 'pe-rm'}">${xmlEsc(t)}</text>`; if (r.area * PE.s * PE.s > 9000) h += `<text x="${X([L0.x, L0.y])}" y="${Y([L0.x, L0.y], 17)}" class="pe-ra">${r.area.toFixed(1)}㎡（${(r.area / TATAMI).toFixed(1)}畳）</text>`; for (const m of r.marks || []) h += `<text x="${X([m.x, m.y])}" y="${Y([m.x, m.y])}" class="pe-rn">${xmlEsc(m.name)}</text>`; }
+    for (const r of rs) { if (r.dead) continue; const t = r.name ? r.label : mk(r), L0 = roomLab(R, PE.k, r); h += `<text x="${X([L0.x, L0.y])}" y="${Y([L0.x, L0.y])}" class="${r.name ? 'pe-rn' : 'pe-rm'}">${xmlEsc(t)}</text>`; if (r.area * PE.s * PE.s > 9000) h += `<text x="${X([L0.x, L0.y])}" y="${Y([L0.x, L0.y], 17)}" class="pe-ra">${r.area.toFixed(1)}㎡${r.void ? '' : `（${(r.area / TATAMI).toFixed(1)}畳）`}</text>`; for (const m of r.marks || []) h += `<text x="${X([m.x, m.y])}" y="${Y([m.x, m.y])}" class="pe-rn">${xmlEsc(m.name)}</text>`; }
     if (PE.sel?.at && R.rooms[selR]?.merged) h += `<circle cx="${X(PE.sel.at)}" cy="${Y(PE.sel.at)}" r="5" fill="#c8102e" stroke="#fff" stroke-width="2" pointer-events="none"/>`; // 押した所
     const ds = R.allDoors.filter((d) => d.k === PE.k), put = []; let nums = '';
     for (const d of ds) { // ドア：線（押しやすいように透明の太い線も）と番号。番号が重なるときは、壁の横へずらす
@@ -8320,7 +8320,7 @@ export function initFeatures(C) {
       kd.append(el('b', null, `デッドスペース（${room.area.toFixed(1)}㎡）`), el('span', 'heat-sub', ' 部屋の名前・室温・エアコンの対象にしません')); if (dv) row.append(btn('このデッドスペースを削除', () => { PE.sel = null; delDead(b, dv); }, false, 'pe-del')); kd.append(row);
     } else if (room) {
       kd.append(el('b', null, `${nm(room)}（${room.area.toFixed(1)}㎡・${(room.area / TATAMI).toFixed(1)}畳）の名前${room.merged ? '（部屋全体）' : ''}`));
-      for (const n of [...ROOM_NAMES, ...(room.name ? [''] : [])]) row.append(btn(n || '名前を消す', () => { const i = left.indexOf(room), nx = i >= 0 && n ? left[i + 1] || left.find((q) => q !== room) : null; if (nx) PE.sel = { r: [nx.lx, nx.ly] }; setRoomName(b, R, room, n); }, n && n === room.name));
+      for (const n of [...ROOM_NAMES, ...(room.name && !room.void ? [''] : [])]) row.append(btn(n || '名前を消す', () => { const i = left.indexOf(room), nx = i >= 0 && n ? left[i + 1] || left.find((q) => q !== room) : null; if (nx) PE.sel = { r: [nx.lx, nx.ly] }; setRoomName(b, R, room, n); }, n && n === room.name));
       kd.append(row);
       if (room.merged && PE.sel.at) { // 「仕切らない」で1つになった部屋：押した所だけの名前
         const at = PE.sel.at, near = (room.marks || []).filter((m) => Math.hypot(m.x - at[0], m.y - at[1]) < 1.2)[0], r5 = el('div', 'rm-pick-btns');
@@ -8564,12 +8564,12 @@ export function initFeatures(C) {
     if (rc.mode === 'whole') {
       let keys = (rc.whole || []).filter((key) => R.rooms.some((r) => r.key === key));
       if (!rc.whole) {
-        const byA = R.rooms.filter((r) => !r.dead).sort((p, q) => q.area - p.area), main = R.rooms.find((r) => roomKind(r.name) === 'main') || byA[0];
+        const byA = R.rooms.filter((r) => !r.dead && !r.void).sort((p, q) => q.area - p.area), main = R.rooms.find((r) => roomKind(r.name) === 'main') || byA[0];
         keys = main ? [main.key] : [];
         const ks = [...new Set(R.rooms.map((r) => r.k))].filter((k) => k !== main?.k);
         // ほかの階に1台ずつ（寝室の多い階から。3階建てなら合わせて3台）：廊下・ホール・階段のいちばん広い部屋、なければいちばん広い部屋
         for (const kk of ks.sort((p, q) => R.rooms.filter((r) => r.k === q && roomKind(r.name) === 'bed').length - R.rooms.filter((r) => r.k === p && roomKind(r.name) === 'bed').length)) {
-          const on = R.rooms.filter((r) => r.k === kk && !r.dead), pick = on.filter((r) => ['hall', 'stair'].includes(roomKind(r.name))).sort((p, q) => q.area - p.area)[0] || on.sort((p, q) => q.area - p.area)[0];
+          const on = R.rooms.filter((r) => r.k === kk && !r.dead && !r.void), pick = on.filter((r) => ['hall', 'stair'].includes(roomKind(r.name))).sort((p, q) => q.area - p.area)[0] || on.sort((p, q) => q.area - p.area)[0];
           if (pick) keys.push(pick.key);
         }
       }
