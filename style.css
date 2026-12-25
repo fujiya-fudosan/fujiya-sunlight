@@ -708,12 +708,13 @@ body.look-docked .toast { bottom: 92px; } /* 眺めている間は、景色の�
 .rm-sunrow .mini.on { background: #ffd91a; border-color: #d9a400; color: #191919; font-weight: 700; }
 .rm-sunsw { display: inline-block; width: 16px; height: 12px; margin-right: 5px; vertical-align: -1px; background: #ffd91a; outline: 1px solid #d9a400; }
 .rm-sunsw.dull { background: repeating-linear-gradient(45deg, #d9a400 0 2px, #fff 2px 5px); }
+.rm-days { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .rm-suntx { min-height: 1.4em; }
 .rm-suntx b { margin-right: 6px; }
 .rm-sunnote { font-size: 12px; line-height: 1.5; color: #555; margin: 0 0 6px; }
 .rm-full .rm-sunrow { justify-content: center; }
 .rm-full .rm-sunnote { text-align: center; }
-@media (max-width: 899px) { .rm-suntx { flex: 1; min-height: 2.8em; } .rm-full .rm-sunnote { text-align: left; } }
+@media (max-width: 899px) { .rm-days { display: grid; grid-template-columns: 1fr 1fr; flex: 1 1 100%; } .rm-suntx { flex: 1; min-height: 4.2em; } .rm-full .rm-sunnote { text-align: left; } }
 .rm-gr button.mini { min-width: 52px; }
 .rm-gr-l { font-size: 13px; margin-right: 2px; }
 .rm-grbox { margin: 6px 0 10px; }
