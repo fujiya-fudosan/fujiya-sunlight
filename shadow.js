@@ -313,6 +313,15 @@ export function sunPatch(cell, sun, ring, z0, parts = []) {
   }) };
 }
 
+/** 気象庁の「日照」の基準：直達日射（太陽に正対する面）が 120W/㎡ 以上 */
+export const SUNSHINE_W = 120;
+/** 直達日射 dn（W/㎡）の、快晴のときに対する割合（0〜1）。快晴の値は Meinel の近似式 1353×0.7^(AM^0.678)。altitude：太陽の高さ（°） */
+export function clearRate(dn, altitude) {
+  if (!(dn > 0) || !(altitude > 0)) return 0;
+  const am = 1 / (Math.sin((altitude * Math.PI) / 180) + 0.50572 * (altitude + 6.07995) ** -1.6364);
+  return Math.min(1, dn / (1353 * 0.7 ** (am ** 0.678)));
+}
+
 /** 点 c から外周 ringXY までの水平距離（いちばん近い辺まで。m） */
 export function ringDistance(ringXY, c) {
   let best = Infinity;
