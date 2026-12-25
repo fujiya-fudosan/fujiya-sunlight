@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=548';
-import { DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay, clearDay } from './rooms.js?v=548';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=548';
-import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, clearRate, SUNSHINE_W, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=548';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=549';
+import { DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay, clearDay } from './rooms.js?v=549';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=549';
+import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, clearRate, SUNSHINE_W, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=549';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -4321,7 +4321,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=548`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=549`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4334,7 +4334,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=548`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=549`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760), clock = new Float32Array(8760), h24 = new Float32Array(8760); let v = 0;
@@ -5588,7 +5588,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=548`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=549`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -8119,7 +8119,10 @@ export function initFeatures(C) {
     }
     const wayQ = opt.sun?.dull ? null : opt.sun?.quads?.ways?.get(k), sunW = opt.sun?.quads?.walls?.get(k), sunQ = opt.sun?.quads?.get(k); // 床の日なた（黄色。気象データが曇りの時刻は斜線）
     const arQ = (q) => q.reduce((t, a, i) => { const c = q[(i + 1) % q.length]; return t + a[0] * c[1] - c[0] * a[1]; }, 0), hasSun = !!(sunQ?.length || sunW?.length);
-    if (wayQ?.length) h += `<path class="rm-sunway" d="${wayQ.map((q) => `M${(arQ(q) < 0 ? q.slice().reverse() : q).map(([x, y]) => P(x, y)).join('L')}Z`).join('')}" fill="#fff6b8" stroke="#fff6b8" stroke-width="1.2" opacity="${(0.65 * opt.sun.op).toFixed(2)}" pointer-events="none"/>`; // 窓からの光の通り道（床より上を通る光。薄い黄色）
+    if (wayQ?.length) { // 窓からの光の通り道（床より上を通る光）：色は付けず、まわりの薄い枠線だけ。線を引いてから、内側をマスクで消す（マスごとの境目の線を出さないため）
+      const id = `rmway${k}-${++sunSvgNo}`, d = wayQ.map((q) => `M${(arQ(q) < 0 ? q.slice().reverse() : q).map(([x, y]) => P(x, y)).join('L')}Z`).join('');
+      h += `<defs><mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${Wpx.toFixed(0)}" height="${Hpx.toFixed(0)}"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#000" stroke="#000" stroke-width="3"/></mask></defs><path class="rm-sunway" d="${d}" fill="none" stroke="#6b5a1e" stroke-width="5" stroke-linejoin="round" opacity="0.5" mask="url(#${id})" pointer-events="none"/>`;
+    }
     if (sunQ?.length) {
       const id = `rmsun${k}-${++sunSvgNo}`, ar = (q) => q.reduce((t, a, i) => { const c = q[(i + 1) % 4]; return t + a[0] * c[1] - c[0] * a[1]; }, 0);
       const dOf = (qs) => qs.map((q) => `M${(ar(q) < 0 ? q.slice().reverse() : q).map(([x, y]) => P(x, y)).join('L')}Z`).join(''), byR = new Map(); for (const q of sunQ) { if (!byR.has(q.r)) byR.set(q.r, []); byR.get(q.r).push(q); } // 向きをそろえて1つの形にする（重なった所が濃くならないように）。部屋ごとに分け、その部屋の形で切り抜く（間仕切りの向こうへはみ出さないように）
@@ -9270,7 +9273,7 @@ export function initFeatures(C) {
     }
     box.append(el('p', 'hint', `${rc.mode === 'whole' ? `エアコンは${units.map((u) => `${u.r.label}${u.op || u.hm ? `（${unitTxt(u)}）` : ''}`).join('・')}に置き、${units.some((u) => u.op || u.hm) ? '時間を書いたエアコンはその時間、ほかは' : ''}建物全体の間歇運転の時間帯（${opLabel(cfg)}）だけ運転します。` : `エアコンは${units.length ? units.map((u) => u.r.label).join('・') : '（なし）'}に置き、${units.map((u) => `${u.r.label}は${unitTxt(u)}`).join('、')}だけ運転します。上の冷暖房負荷の「間歇運転」と電気代も、この部屋ごとの運転で計算しています（24時間運転は家全体を冷暖房した場合の計算です）。`}「エアコンなし」は、1年中エアコンを使わず窓も閉めたままの室温（自然室温）です。部屋ごとの室温は目安なので、部屋どうしの比べやすさとして見てください。`));
     const det = el('details', 'heat-note'); det.append(el('summary', null, '計算のしかた'));
-    det.append(el('p', 'hint', '間取り図の濃い黄色は窓を通った日差しが床に当たる所、オレンジの線は壁に当たる所、薄い黄色は窓からの光の通り道の想定です。その日時の太陽の位置と、周りの建物・庇・バルコニー・間仕切り・吹き抜けから計算しています。室内の開き戸・引き戸は閉まっているものとします（建具のない開口は日差しを通します）。屋根の軒の出は、庇などとして入力した分だけが入ります。家具・カーテン・すだれなどは考えていません。黄色の濃さは、室温の計算と同じ気象データ（NEDO METPV-20 平均年）の直達日射の強さです。直達日射が120W/㎡に満たない時刻（気象庁の「日照」の基準より弱い）は、曇り（雨を含む）として斜線で示します。「代表日」は1日の平均気温が1月・8月の平均にいちばん近い日（天気は問いません）、「晴れの日」は9〜15時に晴れている時間がいちばん長い日のうち、平均気温が月の平均にいちばん近い日です。'));
+    det.append(el('p', 'hint', '間取り図の濃い黄色は窓を通った日差しが床に当たる所、オレンジの線は壁に当たる所、薄い枠線は窓からの光の通り道（床より上を通る光）の想定です。その日時の太陽の位置と、周りの建物・庇・バルコニー・間仕切り・吹き抜けから計算しています。室内の開き戸・引き戸は閉まっているものとします（建具のない開口は日差しを通します）。屋根の軒の出は、庇などとして入力した分だけが入ります。家具・カーテン・すだれなどは考えていません。黄色の濃さは、室温の計算と同じ気象データ（NEDO METPV-20 平均年）の直達日射の強さです。直達日射が120W/㎡に満たない時刻（気象庁の「日照」の基準より弱い）は、曇り（雨を含む）として斜線で示します。「代表日」は1日の平均気温が1月・8月の平均にいちばん近い日（天気は問いません）、「晴れの日」は9〜15時に晴れている時間がいちばん長い日のうち、平均気温が月の平均にいちばん近い日です。'));
     det.append(el('p', 'hint', `外周と間仕切りで囲まれた範囲を部屋にし、建物全体の冷暖房負荷と同じ考え方（熱容量で室温を持ち越す）で、部屋ごとに10分きざみで計算しています。外壁・天井（屋根）・床・熱橋の熱損失は、建物全体の値を各部屋の外壁の長さ×階の高さ・上に階がない面積・1階の床面積の割合で分け、窓・玄関ドアは付いている部屋に入れます。窓の日射は付いている部屋に、外壁・屋根の日射は分けた熱損失の割合で入れます。熱容量は床面積の割合で分けます。換気は、外の空気が給気口のある居室（LDK・寝室・子供部屋）に容積の割合で入り、居室を通った空気が排気口のある浴室・洗面室・トイレへ流れて出ていく形にしています（排気の部屋には居室の平均温度の空気が入ります。第一種の熱交換の分は外の空気から引きます）。すき間風は外まわり（外壁・屋根・床）の面積の割合で分けます。居室か浴室・洗面室・トイレのない間取りは、換気・すき間風を容積の割合で分けます。人は朝（6〜9時）と夕方〜夜（17〜23時）はLDK、昼（9〜17時）は半分の人がLDK、夜（23〜6時）は寝室にいるものとし、家電の熱は6割をLDK、4割を床面積の割合で分けます。部屋どうしは、間仕切り壁（U値${U_PART}）・閉めたドア（U値${U_DOOR}）・上下の階の間の床（U値${U_FLOOR}）を伝わる熱と、開いたドア（温度差で空気が上下に入れ替わる流れ。開けている開き戸・引き戸は、半開きや家具などでさえぎられる分を見込んで全開の出入口の半分、開口〈建具なし〉は全開の値）・階段・吹き抜けを通る空気の行き来でつながっています。ドアは、トイレ・収納はいつも閉め、浴室・洗面室はいつも開け（LDK・寝室でエアコンを使っていても開けたまま）、寝室・子供部屋・LDKのほかのドアはエアコンを使う時間は閉め、それ以外の時間とホール・廊下は開けるのが初期値です（家全体（少ない台数で）のときは、トイレ・収納以外は開けたまま）。エアコンは国の省エネ基準のルームエアコン（居室間歇運転）の考え方に合わせ、主たる居室（LDK）・その他の居室（寝室・子供部屋）に置き、浴室・トイレ・廊下などの非居室は冷暖房しません。暖房は${season.tH}℃、冷房は${season.tC}℃に保ち、能力（暖房能力、冷房は能力の8割を顕熱の分とする）を上限にします。冬の朝6時は、エアコンをつける前の室温です。代表日は、1月・8月のうち1日の平均気温がその月の平均にいちばん近い日（${doyYmd(dW).slice(5).replace('-', '/')}・${doyYmd(dS).slice(5).replace('-', '/')}）です。家具・家電の置き場所、部屋の上下の温度差、窓を開けての換気（冷暖房しない月を除く）は入れていません。`));
     box.append(det);
     showACs(b, R);
@@ -9361,7 +9364,7 @@ export function initFeatures(C) {
     }
     const { dn, rate } = skyAt(doy, Math.floor(hour), sunH, sun.altitude), any = quads.size > 0 || quads.walls.size > 0, dull = dn < SUNSHINE_W;
     const sky = dull ? '曇りの時刻です（雨を含む）。' : rate < CLEAR_R ? '薄日の時刻です。' : '晴れの時刻です。';
-    return { quads, any, dull, op: 0.4 + 0.5 * rate, sky, text: `${!any ? '室内に日は入りません（想定）' : dull ? '斜線は床、点線は壁に、晴れていれば日が当たる所（想定）' : '黄色は床、オレンジの線は壁に日が当たる所。薄い色は光の通り道（想定）'}` };
+    return { quads, any, dull, op: 0.4 + 0.5 * rate, sky, text: `${!any ? '室内に日は入りません（想定）' : dull ? '斜線は床、点線は壁に、晴れていれば日が当たる所（想定）' : '黄色は床、オレンジの線は壁に日が当たる所。薄い枠線は光の通り道（想定）'}` };
   }
   function sunPatches(sun) {
     if (!C.V?.setSunPatches) return;
