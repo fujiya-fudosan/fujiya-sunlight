@@ -712,6 +712,13 @@ body.look-docked .toast { bottom: 92px; } /* 眺めている間は、景色の�
 .rm-grt th small { display: block; font-size: 10px; font-weight: 400; }
 .rm-grt td { font-size: 16px; font-weight: 700; }
 .rm-grt .on { outline: 3px solid #1e7bd6; outline-offset: -3px; }
+.rm-grt .rm-gr-c td { font-size: 13px; }
+.rm-cost { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 6px 0; padding: 7px 10px; border: 2px solid #1e1a8f; border-radius: 8px; background: #fff; }
+.rm-cost[hidden] { display: none; }
+.rm-cost-l { font-size: 13px; font-weight: 700; }
+.rm-cost b { font-size: 18px; color: #1e1a8f; }
+.rm-cost-d { font-size: 13px; font-weight: 700; }
+.rm-cost .heat-sub { flex-basis: 100%; margin: 0; }
 .rm-full .rm-grt { margin: 0 auto; max-width: 560px; }
 .rm-ctl .mini.on { background: #1e7bd6; color: #fff; border-color: #1e7bd6; }
 .rm-time { min-width: 6.5em; font-variant-numeric: tabular-nums; }
