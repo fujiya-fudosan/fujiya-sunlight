@@ -736,6 +736,11 @@ function convexHullRef(pts) {
   check('エアコンなしは外気温に近づく', Math.abs(fr.T[0][5000]) < 0.05 && Math.abs(fr.T[1][5000]) < 0.05, `${fr.T[0][5000].toFixed(2)}℃`);
   const small = RM.simulateRooms({ ...M, mode: 'op', ac: [{ r: 0, capH: 300, capC: 300, slots: () => true }] });
   check('能力が足りないと設定温度まで上がらない', small.T[0][5000] < 19, `${small.T[0][5000].toFixed(2)}℃`);
+  { // 冷房：能力のうち顕熱に使える割合（顕熱比）を掛ける。外気温35℃、Aだけ冷房27℃
+    const hot = { ...M, temp: new Float32Array(8760).fill(35), season: () => ({ heat: false, cool: true }), tC: 27, mode: 'op', ac: [{ r: 0, capH: 300, capC: 300, slots: () => true }] };
+    const c1 = RM.simulateRooms(hot).T[0][5000], c2 = RM.simulateRooms({ ...hot, shf: () => 0.5 }).T[0][5000], c3 = RM.simulateRooms({ ...hot, ac: [{ r: 0, capH: 300, capC: 150, slots: () => true }] }).T[0][5000];
+    check('冷房の顕熱比：顕熱に使える分が減ると室温が上がる（能力を半分にしたのと同じ）', c2 > c1 + 0.5 && Math.abs(c2 - c3) < 0.01, `${c1.toFixed(2)}→${c2.toFixed(2)}℃`);
+  }
 }
 
 // ---------- 間取り図の日なた ----------

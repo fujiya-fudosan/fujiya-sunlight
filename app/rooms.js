@@ -431,7 +431,7 @@ export const U_PART = 2.2, U_DOOR = 2.5, U_FLOOR = 1.4, DOOR_H = 2.0; // 間仕�
  *   または分けるとき：ventM（機械換気の外気 W/K）・vfM[]（給気の部屋の割合）, ventT（排気の部屋へ流れる空気 W/K）・vfX[]（排気の部屋の割合）, leakH(i, Tmean)（すき間風 W/K）・vfL[]（すき間風の割合）,
  *   cut?[]（カーテン・シャッターを閉めている間に減る熱の逃げ W/K。部屋ごとに8760）,
  *   gain(i, r)（日射・人・家電など W）, links: [{ a, b, G（壁・床を伝わる W/K）, door?, hole? }],
- *   temp（外気温 8760）, ac: [{ r, capH, capC（W）, slots(i)→運転中か }], mode: 'op'（間歇）| 'free'（エアコンなし）,
+ *   temp（外気温 8760）, ac: [{ r, capH, capC（W）, slots(i)→運転中か }], shf?(i)→冷房能力のうち顕熱に使える割合, mode: 'op'（間歇）| 'free'（エアコンなし）,
  *   season(i)→{ heat: bool, cool: bool }, tH, tC, tUp, fan?(ドアの番号, h, acOn)→ パイプファンが運ぶ熱 W/K（冷暖房の季節だけ）
  * }
  * 返り値：{ T: [Float32Array(8760)]（各時刻〈i時ちょうど〉の室温）, Q: [Float32Array(8760)]（エアコンの熱 W、＋暖房・−冷房） }
@@ -446,7 +446,7 @@ export function simulateRooms(M) {
   for (let pass = 0; pass < 2; pass++) {
     for (let i = 0; i < 8760; i++) {
       if (pass === 1) for (let r = 0; r < n; r++) outT[r][i] = T[r];
-      const to = M.temp[i], ss = M.season(i), h = i % 24;
+      const to = M.temp[i], ss = M.season(i), h = i % 24, kC = M.shf ? M.shf(i) : 1;
       for (let r = 0; r < n; r++) { gains[r] = M.gain(i, r); acOn[r] = 0; ua[r] = M.UA[r] - (M.cut ? M.cut[r][i] : 0); }
       if (M.mode === 'op' && (ss.heat || ss.cool)) for (const a of M.ac || []) if (a.slots(h, ss.cool)) acOn[a.r] = 1;
       qSum.fill(0);
@@ -474,7 +474,7 @@ export function simulateRooms(M) {
           let t = B[r] / A[r], q = 0;
           const a = acOn[r] ? acOf.get(r) : null;
           if (a && ss.heat && t < M.tH) { q = Math.min(a.capH, (M.tH - t) * A[r]); t += q / A[r]; }
-          else if (a && ss.cool && t > M.tC) { q = -Math.min(a.capC, (t - M.tC) * A[r]); t += q / A[r]; }
+          else if (a && ss.cool && t > M.tC) { q = -Math.min(a.capC * kC, (t - M.tC) * A[r]); t += q / A[r]; }
           if (M.mode === 'op') { // 冷暖房の計算と同じく、暑すぎる分は窓を開けて逃がす（暖房期は上限まで、冷暖房しない月は冷房の温度か外気温まで）
             if (ss.heat) t = Math.min(t, Math.max(M.tH, M.tUp));
             else if (!ss.cool) t = Math.min(t, Math.max(M.tC, to));
