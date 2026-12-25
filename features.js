@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=550';
-import { DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=550';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=550';
-import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, clearRate, SUNSHINE_W, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=550';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=551';
+import { DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=551';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=551';
+import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, clearRate, SUNSHINE_W, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=551';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -4327,7 +4327,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=550`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=551`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4340,7 +4340,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=550`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=551`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760), clock = new Float32Array(8760), h24 = new Float32Array(8760); let v = 0;
@@ -5594,7 +5594,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=550`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=551`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -8148,18 +8148,12 @@ export function initFeatures(C) {
     }
     const wayQ = opt.sun?.dull ? null : opt.sun?.quads?.ways?.get(k), sunW = opt.sun?.quads?.walls?.get(k), sunQ = opt.sun?.quads?.get(k); // 床の日なた（黄色。気象データが曇りの時刻は斜線）
     const arQ = (q) => q.reduce((t, a, i) => { const c = q[(i + 1) % q.length]; return t + a[0] * c[1] - c[0] * a[1]; }, 0), hasSun = !!(sunQ?.length || sunW?.length);
-    if (wayQ?.length) { // 窓からの光の通り道（床より上を通る光）：色は付けず、まわりの薄い枠線だけ。線を引いてから、内側をマスクで消す（マスごとの境目の線を出さないため）
-      const id = `rmway${k}-${++sunSvgNo}`, d = wayQ.map((q) => `M${(arQ(q) < 0 ? q.slice().reverse() : q).map(([x, y]) => P(x, y)).join('L')}Z`).join('');
-      h += `<defs><mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${Wpx.toFixed(0)}" height="${Hpx.toFixed(0)}"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#000" stroke="#000" stroke-width="3"/></mask></defs><path class="rm-sunway" d="${d}" fill="none" stroke="#4a3a10" stroke-width="5" stroke-linejoin="round" opacity="0.5" mask="url(#${id})" pointer-events="none"/>`;
-    }
-    if (sunQ?.length) {
-      const id = `rmsun${k}-${++sunSvgNo}`, ar = (q) => q.reduce((t, a, i) => { const c = q[(i + 1) % 4]; return t + a[0] * c[1] - c[0] * a[1]; }, 0);
-      const dOf = (qs) => qs.map((q) => `M${(ar(q) < 0 ? q.slice().reverse() : q).map(([x, y]) => P(x, y)).join('L')}Z`).join(''), byR = new Map(); for (const q of sunQ) { if (!byR.has(q.r)) byR.set(q.r, []); byR.get(q.r).push(q); } // 向きをそろえて1つの形にする（重なった所が濃くならないように）。部屋ごとに分け、その部屋の形で切り抜く（間仕切りの向こうへはみ出さないように）
-      h += `<defs>${[...byR.keys()].map((r) => `<clipPath id="${id}c${r}"><polygon points="${R.rooms[r].outline.map(([x, y]) => P(x, y)).join(' ')}"/></clipPath>`).join('')}<pattern id="${id}p" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2.2" height="7" fill="${SUN_EDGE}"/></pattern></defs>`;
-      for (const [r, qs] of byR) { // 室温の色（青・オレンジ）が透けて混ざらないよう、こげ茶の縁取り→白→黄色の順に重ねる。日射が弱い時刻は、白に近い薄い黄色
-        const d = dOf(qs), cp = `clip-path="url(#${id}c${r})" pointer-events="none"`;
-        h += opt.sun.dull ? `<path d="${d}" ${cp} fill="#fff" stroke="${SUN_EDGE}" stroke-width="2.4" opacity="0.6"/><path d="${d}" ${cp} fill="#fff" stroke="#fff" stroke-width="0.8" opacity="0.6"/><path class="rm-sunp" d="${d}" ${cp} fill="url(#${id}p)" fill-opacity="0.85"/>` : `<path d="${d}" ${cp} fill="#fff" stroke="${SUN_EDGE}" stroke-width="3.4"/><path d="${d}" ${cp} fill="#fff" stroke="#fff" stroke-width="0.8"/><path class="rm-sunp" d="${d}" ${cp} fill="${SUN_C}" stroke="${SUN_C}" stroke-width="0.8" opacity="${opt.sun.op.toFixed(2)}"/>`;
-      }
+    const polyD = (qs) => qs.map((q) => `M${(arQ(q) < 0 ? q.slice().reverse() : q).map(([x, y]) => P(x, y)).join('L')}Z`).join(''); // 向きをそろえて1つの形にする（重なった所が濃くならないように）
+    if (wayQ?.length) h += `<path class="rm-sunway" d="${polyD(wayQ)}" fill="none" stroke="#4a3a10" stroke-width="1" stroke-linejoin="round" opacity="0.5" pointer-events="none"/>`; // 窓からの光の通り道（床より上を通る光）：薄い枠線だけ
+    if (sunQ?.length) { // 室温の色（青・オレンジ）が透けて混ざらないよう、こげ茶の縁取り→白→黄色の順に重ねる。日射が弱い時刻は、白に近い薄い黄色
+      const id = `rmsun${k}-${++sunSvgNo}`, d = polyD(sunQ), cp = 'pointer-events="none"';
+      if (opt.sun.dull) h += `<defs><pattern id="${id}p" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2.2" height="7" fill="${SUN_EDGE}"/></pattern></defs><path d="${d}" ${cp} fill="#fff" stroke="${SUN_EDGE}" stroke-width="1.6" opacity="0.6"/><path class="rm-sunp" d="${d}" ${cp} fill="url(#${id}p)" fill-opacity="0.85"/>`;
+      else h += `<path d="${d}" ${cp} fill="#fff" stroke="${SUN_EDGE}" stroke-width="2.6"/><path class="rm-sunp" d="${d}" ${cp} fill="${SUN_C}" opacity="${opt.sun.op.toFixed(2)}"/>`;
     }
     const halo = (c) => (hasSun ? ` stroke="${c === '#fff' ? '#333' : '#fff'}" stroke-width="2.5" paint-order="stroke"` : ''); // 日なたに重なっても字が読めるように
     const ln = (p, q, c0, w) => { const [x1, y1] = P(...p).split(','), [x2, y2] = P(...q).split(','); return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c0}" stroke-width="${w}" pointer-events="none"/>`; };
@@ -8205,6 +8199,7 @@ export function initFeatures(C) {
     if (opt.acInfo) for (const x of (opt.fans || []).filter((q) => q.d.k === k)) { const [cx, cy] = P(...x.d.m).split(',').map(Number); used.push([cx - 9, cy - 9, cx + 9, cy + 9]); } // パイプファンの印にも
     /** 札（幅 bw・上 up・下 dn）の真ん中を決める。いつもの所（名前の下）から近く、字に重ならず、その部屋の中にある所 */
     const placeAc = (r, x0, y0, bw, up, dn) => {
+      const mk = `${k}|${r.id}|${Wpx.toFixed(0)}|${Hpx.toFixed(0)}|${[x0, y0, bw, up, dn].map((v) => v.toFixed(1))}|${used.map((q) => q.map(Math.round)).join(';')}`, M0 = (R._acAt ||= new Map()), got = M0.get(mk); if (got) { used.push([got[0] - bw / 2, got[1] - up, got[0] + bw / 2, got[1] + dn]); return got; }
       const hit = (x, y) => used.reduce((t, q) => t + Math.max(0, Math.min(x + bw / 2, q[2]) - Math.max(x - bw / 2, q[0])) * Math.max(0, Math.min(y + dn, q[3]) - Math.max(y - up, q[1])), 0);
       const inR = (x, y) => roomAtPoint(R, k, ...unP(x, y)) === r.id;
       let best = null; for (let dy = -100; dy <= 60; dy += 4) for (let dx = -72; dx <= 72; dx += 6) {
@@ -8212,6 +8207,7 @@ export function initFeatures(C) {
         let out = 0; for (const u of [-0.45, -0.2, 0.2, 0.45]) for (const v of [-up + 2, 4]) if (!inR(x + u * bw, y + v)) out++; // 札がほかの部屋へはみ出す量
         const c = hit(x, y) + out * 12 + Math.hypot(dx, dy); if (!best || c < best[0]) best = [c, x, y];
       }
+      if (M0.size > 400) M0.clear(); M0.set(mk, [best[1], best[2]]);
       used.push([best[1] - bw / 2, best[2] - up, best[1] + bw / 2, best[2] + dn]); return [best[1], best[2]];
     };
     for (const r of R.rooms.filter((q) => q.k === k && !q.dead)) {
@@ -8981,10 +8977,11 @@ export function initFeatures(C) {
     const tLab = el('b', 'rm-time');
     // 0時をまたぐときは日付も動かす（同じ日の0時へ戻ると、前の晩の室温になり、急に変わったように見えるため）。年末と年始はつなげる
     const shiftH = (d) => { const t = (V.doy * 24 + V.hour + d + 8760) % 8760; V.doy = Math.floor(t / 24); V.hour = t - V.doy * 24; };
-    tIn.addEventListener('input', () => { V.hour = Number(tIn.value); draw(); });
+    let drawQ = 0; const drawSoon = () => { if (!drawQ) drawQ = requestAnimationFrame(() => { drawQ = 0; draw(); }); }; // 指で動かしている間に描き直しがたまらないように
+    tIn.addEventListener('input', () => { V.hour = Number(tIn.value); drawSoon(); });
     const play = el('button', 'mini', '▶ 再生'); play.type = 'button';
     const stop = () => { if (rmPlay) { clearInterval(rmPlay); rmPlay = null; } play.textContent = '▶ 再生'; };
-    play.addEventListener('click', () => { if (rmPlay) { stop(); return; } play.textContent = '❚❚ 一時停止'; rmPlay = setInterval(() => { if (!box.isConnected && !full) { stop(); return; } shiftH(0.5); draw(); }, 400); });
+    play.addEventListener('click', () => { if (rmPlay) { stop(); return; } play.textContent = '❚❚ 一時停止'; let last = 0; rmPlay = setInterval(() => { if (!box.isConnected && !full) { stop(); return; } if (document.hidden || performance.now() < last) return; const t0 = performance.now(); shiftH(0.5); draw(); last = performance.now() + (performance.now() - t0); }, 400); }); // 描くのに時間がかかる端末では、かかった分だけ間をあける（固まらないように）
     const step = (d) => { const x = el('button', 'mini', d > 0 ? '+30分' : '−30分'); x.type = 'button'; x.addEventListener('click', () => { shiftH(d); draw(); }); return x; };
     const skyTag = el('span', 'rm-skytag'); // 時刻の横に、その時刻の天気（スクロールしても見えるように）
     ctl2.append(tLab, step(-0.5), step(0.5), play, skyTag, tIn);
@@ -9153,6 +9150,7 @@ export function initFeatures(C) {
       last.append(el('span', 'heat-sub', !ro ? '変えると、室温と間歇運転の電気代（間取り図の上の金額）を計算し直し、このプランの設定として保存します。運転時間は左上の「1つ戻す」で戻せます。設定温度は、すべてのプランに共通です。' : '変えると、室温と「時間を決めて運転」の電気代を計算し直します（設定温度は「24時間つけっぱなし」の電気代にも反映）。この画面だけの設定で、開き直すと元に戻ります。'));
       w.append(last); return w;
     };
+    let vsKey = '', vsEl = null;
     const drawSched = () => {
       sched.replaceChildren(); if (!units.length) return;
       const ss = seasonOf(V.doy * 24 + Math.floor(V.hour)), col = ss.heat ? '#e8661c' : ss.cool ? '#1e6fd0' : '#9a9a9a', hNow = Math.floor(V.hour);
@@ -9175,7 +9173,7 @@ export function initFeatures(C) {
       }
       sched.append(tb);
       if (fans.length && !ro) sched.append(el('div', 'heat-sub', `丸に矢印はパイプファン（${fans.length}か所）：${[...new Set(fans.map((x) => `${x.f.q}㎥/h・${fanTxt(x.f)}`))].join('／')}。設定は「3 間取り」の平面図でドアを押すと変えられます`));
-      sched.append(viewSched());
+      { const key = `${ss.heat ? 'h' : ss.cool ? 'c' : V.setC ? 'nc' : 'n'}`; if (!vsEl || vsKey !== key) { vsEl = viewSched(); vsKey = key; } sched.append(vsEl); } // 設定を変えたときは欄全体が作り直されるので、ここでは季節だけ見る
     };
     const ctls = el('div', 'rm-ctls'); ctls.append(ctl, ctl3); if (!ro) ctls.append(ctlAc);
     const freeMsg = el('div', 'rm-free'), toB = el('button', 'mini', '間歇運転に切り替える'); toB.type = 'button'; toB.addEventListener('click', () => { V.mode = 'op'; draw(); }); freeMsg.append(el('b', null, 'エアコンなしの室温を表示中'), el('span', null, 'エアコンの設定は反映していません。'), toB);
@@ -9355,6 +9353,61 @@ export function initFeatures(C) {
     }
     return out;
   }
+  /**
+   * 間取り図用の日なた：窓を縦の帯（18本）に分け、帯ごとに光が壁に当たるまでの距離から、床・壁・通り道を出す。
+   * 細かい四角を並べず、つながる所を1つの形にまとめる（スマートフォンでも軽く描けるように）。影の判定は3Dの日だまりと同じ（6×6）
+   * 返り値：階 → 床の形（多角形）の並び。walls：階 → 日が当たる壁（線）、ways：階 → 光の通り道（多角形）
+   */
+  function planLight(b, sun, PX, VR, toR) {
+    const NC = 18, SU = NC / PATCH_N, out = new Map(), RAD2 = Math.PI / 180, dx = -Math.sin(sun.azimuth * RAD2), dy = -Math.cos(sun.azimuth * RAD2), tn = Math.tan(sun.altitude * RAD2);
+    out.walls = new Map(); out.ways = new Map(); const add = (m, k, v) => { if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
+    const walls = new Map(), wallsOf = (k) => { if (!walls.has(k)) { const r = ringAt(b, flAt(b, k) + 1.0) || []; walls.set(k, r.map((p, i) => [p, r[(i + 1) % r.length]]).concat(PX(b, k).map((q) => [q[0], q[1]]))); } return walls.get(k); };
+    /** 点 (x, y) から光の向きに進んで、min より先で最初に当たる壁 { s, i } */
+    const hit = (k, x, y, min) => { let best = null; const E = wallsOf(k); for (let i = 0; i < E.length; i++) { const [p, q] = E[i], ex = q[0] - p[0], ey = q[1] - p[1], den = dx * ey - dy * ex; if (Math.abs(den) < 1e-9) continue; const s = ((p[0] - x) * ey - (p[1] - y) * ex) / den, u = ((p[0] - x) * dy - (p[1] - y) * dx) / den; if (s > min && u >= -1e-6 && u <= 1 + 1e-6 && (!best || s < best.s)) best = { s, i }; } return best; };
+    const lineAt = (k, i, x, y) => { const [p, q] = wallsOf(k)[i], ex = q[0] - p[0], ey = q[1] - p[1], den = dx * ey - dy * ex; return Math.abs(den) < 1e-9 ? null : ((p[0] - x) * ey - (p[1] - y) * ex) / den; };
+    for (const w of S.windows[b.id] || []) {
+      try {
+        if (isDoor(w)) continue;
+        const g = windowGeom(b, w); if (!g || g.gar) continue;
+        const d = winDims(w), az = g.normalAz * RAD2, nx = Math.sin(az), ny = Math.cos(az), tx = Math.cos(az), ty = -Math.sin(az), pts = [], cells = [];
+        for (let i = 0; i < PATCH_N; i++) for (let j = 0; j < PATCH_N; j++) { const u = (i + 0.5) / PATCH_N - 0.5, v = (j + 0.5) / PATCH_N - 0.5; pts.push({ x: g.x + tx * u * d.w, y: g.y + ty * u * d.w, z: g.z + v * d.h }); }
+        winLight(g, pts, sun, cells); if (!cells.some(Boolean)) continue;
+        const k0 = floorIdxOf(b, w.h), ox = g.x - nx * 0.3, oy = g.y - ny * 0.3, zLo = g.z - d.h / 2, dz = d.h / PATCH_N;
+        const strips = new Map(), ws = new Map(), way = []; // strips・ws：「階|窓の中の段」→ 帯ごとの形
+        for (let c = 0; c < NC; c++) {
+          const i = Math.floor(c / SU), at = (t) => { const u = (t / NC - 0.5) * d.w; return [ox + tx * u, oy + ty * u]; }, L = at(c), Rr = at(c + 1), M = at(c + 0.5);
+          let far = null, run = 0;
+          const trace = (k, z0, z1, tag, min) => { // 窓の高さ z0〜z1 を通った光を、階 k の床・壁へ
+            const fz = b.base + flAt(b, k), h = hit(k, M[0], M[1], min); z0 = Math.max(z0, fz); if (z1 <= z0 + 1e-6) return;
+            const side = (P) => { const v = h ? lineAt(k, h.i, P[0], P[1]) : 60; return v == null || Math.abs(v - (h?.s ?? 60)) > 1.5 ? h.s : Math.max(0, v); }, sL = side(L), sR = side(Rr), sM = h ? h.s : 60;
+            const n = (z0 - fz) / tn, f = (z1 - fz) / tn, pt = (P, q) => [P[0] + dx * q, P[1] + dy * q];
+            if (n < sM) { // 床に当たる分
+              const e = Math.min(f, sM), voids = k > 0 ? VR(b, k) : [];
+              const inV = (q) => { const [x, y] = pt(M, q); return voids.some((r) => pointInRing(x, y, r)); };
+              const segs = []; if (!voids.length) segs.push([n, e, false]); else { const m = Math.max(1, Math.ceil((e - n) / 0.08)); let a0 = n, st = inV(n + (e - n) / m / 2); for (let t = 1; t <= m; t++) { const v = t < m ? inV(n + ((e - n) * (t + 0.5)) / m) : null; if (v !== st) { segs.push([a0, n + ((e - n) * t) / m, st]); a0 = n + ((e - n) * t) / m; st = v; } } }
+              segs.forEach(([q0, q1, v], t) => {
+                if (v) { trace(k - 1, fz + q0 * tn, fz + q1 * tn, `${tag}v${t}`, (q0 + q1) / 2); return; } // 吹き抜け：下の階の床・壁へ（この階の床の高さを過ぎてから先の壁だけを見る）
+                const end = (S1) => (q1 >= sM - 1e-6 ? S1 : Math.min(q1, S1)), key = `${k}|${tag}${t}`; if (!strips.has(key)) strips.set(key, []);
+                strips.get(key).push({ c, a: pt(L, Math.min(q0, sL)), b: pt(Rr, Math.min(q0, sR)), d: pt(L, end(sL)), e: pt(Rr, end(sR)) });
+              });
+            }
+            if (h && f > sM + 1e-6) { const key = `${k}|${h.i}`; if (!ws.has(key)) ws.set(key, []); ws.get(key).push({ c, a: pt(L, sL), b: pt(Rr, sR) }); }
+            if (k === k0) { const q = Math.min(f, sM); if (!far || q > far.q) far = { q, a: pt(L, f > sM ? sL : Math.min(f, sL)), b: pt(Rr, f > sM ? sR : Math.min(f, sR)) }; }
+          };
+          for (let j = 0; j < PATCH_N; j++) if (cells[i * PATCH_N + j]) { let e = j; while (e + 1 < PATCH_N && cells[i * PATCH_N + e + 1]) e++; trace(k0, zLo + j * dz, zLo + (e + 1) * dz, `r${run++}_`, 0.05); j = e; }
+          if (far) way.push({ c, a: L, b: Rr, d: far.a, e: far.b });
+        }
+        // となりの帯とつながる所を1つの多角形に（まっすぐな所の途中の点は省く）
+        const near = (p, q) => Math.abs(p[0] - q[0]) < 0.02 && Math.abs(p[1] - q[1]) < 0.02;
+        const thin = (Q) => { const P = Q.filter((p, i) => !near(p, Q[(i + Q.length - 1) % Q.length])); return P.filter((p, i) => { const a = P[(i + P.length - 1) % P.length], c = P[(i + 1) % P.length], ux = c[0] - a[0], uy = c[1] - a[1], l = Math.hypot(ux, uy); return l < 1e-6 || Math.abs((p[0] - a[0]) * uy - (p[1] - a[1]) * ux) / l > 0.004; }); }; // 同じ点を先に除いてから、まっすぐな所の途中の点を省く
+        const join = (list, m, k, tight) => { let cur = []; const flush = () => { if (cur.length) { const P = thin([...cur.flatMap((q) => [q.a, q.b]), ...cur.slice().reverse().flatMap((q) => [q.e, q.d])]); if (P.length >= 3) add(m, k, P.map(([x, y]) => toR(x, y))); } cur = []; }; for (const q of list) { const l = cur[cur.length - 1]; if (l && (l.c + 1 !== q.c || (tight && (!near(l.b, q.a) || Math.hypot(l.e[0] - q.d[0], l.e[1] - q.d[1]) > 0.6)))) flush(); cur.push(q); } flush(); };
+        for (const [key, list] of strips) join(list, out, Number(key.split('|')[0]), true);
+        join(way, out.ways, k0, false);
+        for (const [key, list] of ws) { let cur = null; const k = Number(key.split('|')[0]), flush = () => { if (cur && !near(cur.a, cur.b)) add(out.walls, k, [toR(...cur.a), toR(...cur.b)]); cur = null; }; for (const q of list) { if (cur && cur.c + 1 >= q.c) { cur.b = q.b; cur.c = q.c; } else { flush(); cur = { ...q }; } } flush(); }
+      } catch (e) { console.warn(e); }
+    }
+    return out;
+  }
   const CLEAR_R = 0.55; // 直達日射が快晴のときのこの割合以上なら「晴れ」、足りなければ「薄日」
   /** 気象データの空もよう：h時〜h+1時の直達日射 dn（太陽に正対する面。W/㎡。水平面の値を、その1時間の太陽の高さの平均で割る）と、快晴に対する割合 rate */
   function skyAt(doy, h, sunH, alt) {
@@ -9379,20 +9432,7 @@ export function initFeatures(C) {
       const shutD = (d) => d.t !== 'open' && d.t !== 'none';
       const pc = new Map(), vc = new Map(), memo = (m, k, f) => { if (!m.has(k)) m.set(k, f()); return m.get(k); };
       const PX = (_, k) => memo(pc, k, () => openParts(b, k, partsXY(b, k)).concat(R.allDoors.filter((d) => d.k === k && shutD(d)).map((d) => [R.fromR(...d.a), R.fromR(...d.b)]))), VR = (_, k) => memo(vc, k, () => openRings(b, k));
-      const sa = (sun.azimuth * Math.PI) / 180, bk = R.toR(Math.sin(sa) * 0.12, Math.cos(sa) * 0.12); // 壁ぎわで隣の部屋と取り違えないように、光が来るほうへ少し戻した所で部屋を決める
-      const opened = R.allDoors.filter((d) => !shutD(d)), ptSeg = (x, y, u, v) => { const ex = v[0] - u[0], ey = v[1] - u[1], t = Math.max(0, Math.min(1, ((x - u[0]) * ex + (y - u[1]) * ey) / (ex * ex + ey * ey || 1))); return Math.hypot(x - u[0] - ex * t, y - u[1] - ey * t); };
-      quads = new Map(); quads.walls = new Map(); quads.ways = new Map(); // walls：日が当たる壁（線）、ways：窓から当たる所までの光の通り道（窓の階だけ）
-      const seen = new Set();
-      for (const p of patchesOf(b, sun, PX, VR, [3, 8])) {
-        const E = [p.pts[0], p.pts[1], p.pts[2], p.pts[3]].map(([x, y]) => R.toR(x, y)), W = p.from.map(([x, y]) => R.toR(x, y));
-        if (p.on === 'wall') { const id = `${p.k}|${E[0].concat(E[1]).map((v) => v.toFixed(2))}`; if (!seen.has(id)) { seen.add(id); memo(quads.walls, p.k, () => []).push([E[0], E[1]]); } }
-        if (p.k === p.k0) { const far = p.on === 'wall' ? [E[1], E[0]] : [E[2], E[3]], id = `w${p.k}|${W[0].map((v) => v.toFixed(2))}|${far[0].map((v) => v.toFixed(1))}`; if (!seen.has(id)) { seen.add(id); memo(quads.ways, p.k, () => []).push([W[0], W[1], ...far]); } }
-        if (p.on !== 'floor') continue;
-        const q = p.pts.map(([x, y]) => R.toR(x, y)), r = roomAtPoint(R, p.k, (q[0][0] + q[2][0]) / 2 + bk[0], (q[0][1] + q[2][1]) / 2 + bk[1]); if (!R.rooms[r] || R.rooms[r].dead) continue;
-        const put = (z) => { const v = q.slice(); v.r = z; memo(quads, p.k, () => []).push(v); }; put(r); // r：日が当たる部屋
-        const mx = (q[0][0] + q[2][0]) / 2, my = (q[0][1] + q[2][1]) / 2, dr = opened.find((d) => d.k === p.k && (d.r1 === r || d.r2 === r) && ptSeg(mx, my, d.a, d.b) < 0.3); // 開いているドアの所は、両側の部屋に描く（すき間があかないように）
-        if (dr) { const o = dr.r1 === r ? dr.r2 : dr.r1; if (R.rooms[o] && !R.rooms[o].dead) put(o); }
-      }
+      quads = planLight(b, sun, PX, VR, (x, y) => R.toR(x, y));
       sopMemo = { key, ref: S.buildings, R, quads };
     }
     const { dn, rate } = skyAt(doy, Math.floor(hour), sunH, sun.altitude), any = quads.size > 0 || quads.walls.size > 0, dull = dn < SUNSHINE_W;
