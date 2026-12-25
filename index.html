@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=544" rel="stylesheet">
+<link href="style.css?v=545" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -121,6 +121,7 @@
           <label class="inline">断熱等級<select id="curGrade"></select></label>
           <label class="inline">窓<select id="curWin"></select></label>
           <label class="inline" id="curWinURow" hidden>U値<input id="curWinU" type="number" min="0.3" max="7" step="0.01" class="heat-eta" value="2.33">W/㎡K</label>
+          <label class="inline">窓ガラス<select id="curGl"></select></label>
           <label class="inline">玄関ドア<select id="curDoor"></select></label>
           <label class="inline" id="curDoorURow" hidden>U値<input id="curDoorU" type="number" min="0.3" max="7" step="0.01" class="heat-eta" value="2.04">W/㎡K</label>
         </div>
@@ -757,6 +758,6 @@
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=544"></script>
+<script type="module" src="app.js?v=545"></script>
 </body>
 </html>
