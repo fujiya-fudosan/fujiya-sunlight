@@ -715,6 +715,13 @@ function convexHullRef(pts) {
     check('区切られていない広い所は階段の範囲にしない', RM.stairRings({ ...f, parts: [], mdoors: [] }, [{ k: 0, x: 4, y: 1, name: '階段' }]).length === 0);
   }
   check('エアコンの能力の目安：12㎡（約7.4畳）→8畳用2.5kW', RM.acFor(12)[1] === 2.5);
+  { // 人と調理の発熱（建築研究所の標準の生活スケジュール・人体発熱の式）
+    const sum = (a) => a.reduce((t, v) => t + v, 0), p4 = RM.briRow(RM.BRI_PEOPLE, 4), v4 = RM.briRow(RM.BRI_COOK_VAPOR, 4);
+    check('4人世帯：1日のべ約65人・時間、夜は4人、14時台は0人', Math.abs(sum(p4) - 65.2) < 0.3 && p4[2] === 4 && p4[14] === 0, `${sum(p4).toFixed(1)}人・時間`);
+    check('調理の水蒸気：4人世帯で1日 約58g', Math.abs(sum(v4) - 57.7) < 0.5, `${sum(v4).toFixed(1)}g`);
+    check('人数：0人は0、6人は4人の1.5倍', sum(RM.briRow(RM.BRI_PEOPLE, 0)) === 0 && Math.abs(sum(RM.briRow(RM.BRI_PEOPLE, 6)) - sum(p4) * 1.5) < 1e-9);
+    check('1人の発熱：24℃で顕熱63W・潜熱56W、27℃で51W・68W、20℃で79W・40W', RM.psnS(24) === 63 && RM.psnL(24) === 56 && RM.psnS(27) === 51 && RM.psnL(27) === 68 && RM.psnS(20) === 79 && RM.psnL(20) === 40);
+  }
   { // パイプファン
     const f = RM.okFan({ q: 100 }), f2 = RM.okFan({ q: 9999, tm: 'x', op: [22, 6] });
     check('パイプファン100㎥/hは約33W/K', Math.abs(RM.fanG(f) - 33.3) < 0.1 && f2.q === 100 && f2.tm === 'ac');
