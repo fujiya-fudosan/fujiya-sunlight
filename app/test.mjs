@@ -719,6 +719,8 @@ function convexHullRef(pts) {
     const sum = (a) => a.reduce((t, v) => t + v, 0), p4 = RM.briRow(RM.BRI_PEOPLE, 4), v4 = RM.briRow(RM.BRI_COOK_VAPOR, 4);
     check('4人世帯：1日のべ約65人・時間、夜は4人、14時台は0人', Math.abs(sum(p4) - 65.2) < 0.3 && p4[2] === 4 && p4[14] === 0, `${sum(p4).toFixed(1)}人・時間`);
     check('調理の水蒸気：4人世帯で1日 約58g', Math.abs(sum(v4) - 57.7) < 0.5, `${sum(v4).toFixed(1)}g`);
+    { const g4 = RM.briHouseGain(4, 120.08), g6 = RM.briHouseGain(6, 120.08), g0 = RM.briHouseGain(0, 120.08), big = RM.briHouseGain(4, 240.16);
+      check('家電・調理・照明：4人世帯・120㎡で1日 約8.2kWh、5人以上は4人と同じ、0人は0、照明は床面積で増える', Math.abs(sum(g4) - 8200) < 150 && sum(g6) === sum(g4) && sum(g0) === 0 && sum(big) > sum(g4) + 2500, `${(sum(g4) / 1000).toFixed(2)}kWh・平均${(sum(g4) / 24).toFixed(0)}W`); }
     check('人数：0人は0、6人は4人の1.5倍', sum(RM.briRow(RM.BRI_PEOPLE, 0)) === 0 && Math.abs(sum(RM.briRow(RM.BRI_PEOPLE, 6)) - sum(p4) * 1.5) < 1e-9);
     check('1人の発熱：24℃で顕熱63W・潜熱56W、27℃で51W・68W、20℃で79W・40W', RM.psnS(24) === 63 && RM.psnL(24) === 56 && RM.psnS(27) === 51 && RM.psnL(27) === 68 && RM.psnS(20) === 79 && RM.psnL(20) === 40);
   }
