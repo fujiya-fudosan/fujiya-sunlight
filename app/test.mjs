@@ -2,7 +2,7 @@ const A3 = await import('./a3report.js');
 // 計算の自動検証（依頼書「17．動作確認」と国立天文台の暦要項との照合）
 // 実行: node app/test.mjs
 import { sunPosition, sunTimes, seasonalPoints, jstDate, fmtTime, sunLight } from './sun.js';
-import { makeProjector, facingWall, walkWall, seenFromInside, sunPatch, ringDistance, shadowExtent, isSunlit, shadowPolygons, pointInRing, pointInShadow, placeWindow, windowSunlit, rectRing, attachPieces, azDiff, sunBlocker, minRect, heightLimit, slopeParts, buildingShadow, splitByConvex, ringArea, northWalls, slopePlanes, slopeLayers, roofFacets, capLevel, roofZ, planeZ, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js';
+import { makeProjector, facingWall, walkWall, seenFromInside, sunPatch, clearRate, SUNSHINE_W, ringDistance, shadowExtent, isSunlit, shadowPolygons, pointInRing, pointInShadow, placeWindow, windowSunlit, rectRing, attachPieces, azDiff, sunBlocker, minRect, heightLimit, slopeParts, buildingShadow, splitByConvex, ringArea, northWalls, slopePlanes, slopeLayers, roofFacets, capLevel, roofZ, planeZ, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js';
 import { parseCityGml } from '../converter/parse.mjs';
 
 let ok = 0, ng = 0;
@@ -736,6 +736,15 @@ function convexHullRef(pts) {
   check('エアコンなしは外気温に近づく', Math.abs(fr.T[0][5000]) < 0.05 && Math.abs(fr.T[1][5000]) < 0.05, `${fr.T[0][5000].toFixed(2)}℃`);
   const small = RM.simulateRooms({ ...M, mode: 'op', ac: [{ r: 0, capH: 300, capC: 300, slots: () => true }] });
   check('能力が足りないと設定温度まで上がらない', small.T[0][5000] < 19, `${small.T[0][5000].toFixed(2)}℃`);
+}
+
+// ---------- 間取り図の日なた ----------
+{
+  const s = sunPosition(jstDate('2025-12-22', 11 * 60 + 40), 35.75, 139.71), ring = [[0, 0], [8, 0], [8, 8], [0, 8]];
+  const top = sunPatch({ x: 4, y: 0, z: 1.99, hw: 0.8, hh: 0.01, normalAz: 180 }, s, ring, 0);
+  const deep = Math.max(...top.pts.map((p) => p[1]));
+  check('冬至の南中：高さ2mの掃き出し窓の日は床の約3.3m奥まで', top.on === 'floor' && Math.abs(deep - 3.3) < 0.15, `${deep.toFixed(2)}m`);
+  check('直達日射の割合：快晴は1に近く、曇りの基準120W/㎡は小さい', clearRate(850, s.altitude) > 0.9 && clearRate(SUNSHINE_W, s.altitude) < 0.2 && clearRate(0, s.altitude) === 0, `${clearRate(850, s.altitude).toFixed(2)}・${clearRate(SUNSHINE_W, s.altitude).toFixed(2)}`);
 }
 
 console.log(`\n結果: OK ${ok} / NG ${ng}`);
