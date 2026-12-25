@@ -266,7 +266,7 @@ export function moveAcKeys(rc, rooms) {
   const mv = rooms.filter((r) => r.key0 && r.key0 !== r.key);
   if (mv.length) {
     const to = new Map(mv.map((r) => [r.key0, r.key]));
-    for (const g of ['ac', 'wkw', 'wpos', 'wop', 'whm']) { const o = rc[g]; if (!o || typeof o !== 'object') continue; const old = mv.map((r) => o[r.key0]); for (const r of mv) { delete o[r.key0]; } mv.forEach((r, i) => { if (old[i] !== undefined) o[r.key] = old[i]; else delete o[r.key]; }); }
+    for (const g of ['ac', 'wkw', 'wpos', 'wop', 'whm', 'wopC', 'whmC', 'wsep']) { const o = rc[g]; if (!o || typeof o !== 'object') continue; const old = mv.map((r) => o[r.key0]); for (const r of mv) { delete o[r.key0]; } mv.forEach((r, i) => { if (old[i] !== undefined) o[r.key] = old[i]; else delete o[r.key]; }); }
     if (Array.isArray(rc.whole)) rc.whole = [...new Set(rc.whole.map((q) => to.get(q) || q))];
   }
   rc.kv = 2; return rc;
@@ -495,12 +495,4 @@ export function typicalDay(temp, month, DOY_MONTH) {
   const mean = (d) => { let s = 0; for (let h = 0; h < 24; h++) s += temp[d * 24 + h]; return s / 24; };
   const mm = days.reduce((t, d) => t + mean(d), 0) / days.length;
   return days.reduce((a, b) => (Math.abs(mean(b) - mm) < Math.abs(mean(a) - mm) ? b : a));
-}
-
-/** その月の晴れた1日：日中に晴れている時間 clear(d) がいちばん長い日のうち、日平均気温が月平均にいちばん近い日（年の通し日 0〜364） */
-export function clearDay(temp, month, DOY_MONTH, clear) {
-  const days = []; for (let d = 0; d < 365; d++) if (DOY_MONTH[d] === month) days.push(d);
-  const mean = (d) => { let s = 0; for (let h = 0; h < 24; h++) s += temp[d * 24 + h]; return s / 24; };
-  const mm = days.reduce((t, d) => t + mean(d), 0) / days.length, n = new Map(days.map((d) => [d, clear(d)])), top = Math.max(...n.values());
-  return days.filter((d) => n.get(d) === top).reduce((a, b) => (Math.abs(mean(b) - mm) < Math.abs(mean(a) - mm) ? b : a));
 }
