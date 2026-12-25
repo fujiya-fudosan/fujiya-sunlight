@@ -747,5 +747,11 @@ function convexHullRef(pts) {
   check('直達日射の割合：快晴は1に近く、曇りの基準120W/㎡は小さい', clearRate(850, s.altitude) > 0.9 && clearRate(SUNSHINE_W, s.altitude) < 0.2 && clearRate(0, s.altitude) === 0, `${clearRate(850, s.altitude).toFixed(2)}・${clearRate(SUNSHINE_W, s.altitude).toFixed(2)}`);
 }
 
+{ // 晴れの日の選び方：晴れの時間が長い日を優先し、その中で平均気温に近い日
+  const RM2 = await import('./rooms.js'), t = new Float32Array(8760), M2 = Array.from({ length: 365 }, (_, d) => (d < 31 ? 1 : 2)); for (let d = 0; d < 31; d++) t.fill(d, d * 24, d * 24 + 24);
+  const got = RM2.clearDay(t, 1, M2, (d) => (d === 3 || d === 20 ? 6 : d === 15 ? 5 : 0));
+  check('晴れの日：晴れの時間が長い日のうち、気温が月平均に近い日', got === 20 && RM2.typicalDay(t, 1, M2) === 15, `${got}`);
+}
+
 console.log(`\n結果: OK ${ok} / NG ${ng}`);
 process.exit(ng ? 1 : 0);

@@ -496,3 +496,11 @@ export function typicalDay(temp, month, DOY_MONTH) {
   const mm = days.reduce((t, d) => t + mean(d), 0) / days.length;
   return days.reduce((a, b) => (Math.abs(mean(b) - mm) < Math.abs(mean(a) - mm) ? b : a));
 }
+
+/** その月の晴れた1日：日中に晴れている時間 clear(d) がいちばん長い日のうち、日平均気温が月平均にいちばん近い日（年の通し日 0〜364） */
+export function clearDay(temp, month, DOY_MONTH, clear) {
+  const days = []; for (let d = 0; d < 365; d++) if (DOY_MONTH[d] === month) days.push(d);
+  const mean = (d) => { let s = 0; for (let h = 0; h < 24; h++) s += temp[d * 24 + h]; return s / 24; };
+  const mm = days.reduce((t, d) => t + mean(d), 0) / days.length, n = new Map(days.map((d) => [d, clear(d)])), top = Math.max(...n.values());
+  return days.filter((d) => n.get(d) === top).reduce((a, b) => (Math.abs(mean(b) - mm) < Math.abs(mean(a) - mm) ? b : a));
+}
