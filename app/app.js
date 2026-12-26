@@ -1,9 +1,9 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=565';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=565';
-import { initFeatures, noteSaved } from './features.js?v=565';
-import { initFlood } from './flood.js?v=565';
-import { createView3D, RADIUS_3D } from './view3d.js?v=565';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=566';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=566';
+import { initFeatures, noteSaved } from './features.js?v=566';
+import { initFlood } from './flood.js?v=566';
+import { createView3D, RADIUS_3D } from './view3d.js?v=566';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -117,7 +117,7 @@ const F = initFeatures({ reveal: (n) => reveal(n), loadShown: () => loadShown(),
 
 // 3D表示（three.js による建物どうしの影）
 const V = createView3D({ S, map });
-const FL = initFlood({ S, map, V, F, $, el, toast: (m) => toast(m) }); // 浸水を見る（当社用）
+const FL = initFlood({ S, map, V, F, $, el, toast: (m) => toast(m), openSheet: (o) => openSheet(o) }); // 浸水を見る（当社用）
 if (new URLSearchParams(location.search).has('debug')) window.__V = V; // 動作確認用
 
 // 動作確認用（ブラウザの開発者ツールから状態を確認できるようにする）

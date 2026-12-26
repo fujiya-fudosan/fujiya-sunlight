@@ -21,7 +21,7 @@ export function meshCode(lng, lat) { // 2分の1地域メッシュ（converter/p
 const dec = (s) => { const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; };
 const words = (d, f1, f2, H) => (d < 0.03 ? '水は来ていません' : d < f1 - 0.1 ? '1階の床より下' : d < f1 + 0.1 ? '1階の床と同じくらい' : d < Math.min(f2, f1 + 2.6) ? `1階の床から${(d - f1).toFixed(1)}m上（床上浸水）` : d < f2 ? '1階の天井の近く' : d < H ? `2階の床から${(d - f2).toFixed(1)}m上` : '屋根より上');
 
-export function initFlood({ S, map, V, F, $, el, toast }) {
+export function initFlood({ S, map, V, F, $, el, toast, openSheet }) {
   const files = new Map(); let on = false, river = null, p = 1, raf = 0, info = null, seq = 0;
   const load = async (c) => { if (!files.has(c)) files.set(c, fetch(`./fld/${c}.json`).then((r) => (r.ok ? r.json() : null)).then((j) => { if (!j) return null; const o = {}; for (const [k, v] of Object.entries(j)) { const z = dec(v.z); o[k] = { z: new Int16Array(z.buffer), r: dec(v.r) }; } return o; }).catch(() => { files.delete(c); return null; })); return files.get(c); };
   const got = new Map();
@@ -35,7 +35,7 @@ export function initFlood({ S, map, V, F, $, el, toast }) {
   const box = el('div', 'flood-box'), btn = el('button', 'flood-btn', '浸水を見る'), body = el('div', 'flood-body'), chips = el('div', 'flood-row'), read = el('div', 'flood-read'), sl = el('input'), play = el('button', 'mini', '▶ 水が上がる'), eye = el('button', 'mini', '道に立った目線で見る'), note = el('p', 'hint', '想定できる最大の大雨のときの目安です（高潮・内水専用の想定は含みません）。出典：国土交通省 PLATEAU を加工');
   btn.type = play.type = eye.type = 'button'; btn.setAttribute('aria-pressed', 'false'); Object.assign(sl, { type: 'range', min: '0', max: '1', step: '0.01', value: '1' }); sl.setAttribute('aria-label', '水の高さ');
   { const r = el('div', 'flood-row'); r.append(play, sl, eye); body.append(chips, read, r, note); } body.hidden = true; box.append(btn, body); $('mapWrap').append(box);
-  const show = () => { box.hidden = !S.view3d || S.viewOnly || !S.target; };
+  const show = () => { $('navFlood').hidden = box.hidden = !S.view3d || S.viewOnly || !S.target; };
   function paint() {
     if (!info) { read.textContent = river ? `${river.name}：この地点は、この想定では浸水の区域外です（安全を保証するものではありません）` : 'この地点は、川の浸水の想定では区域外です（安全を保証するものではありません）'; V.setFlood?.(river && on ? grid() : null); return; }
     const d = Math.max(0, info.d * p), b = plan(), f1 = b?.kind === 'plan' ? F.floorAt(b, 0) : 0.45, f2 = b?.kind === 'plan' ? F.floorAt(b, 1) : 3.15, H = b ? b.top - b.base : 6;
@@ -62,8 +62,8 @@ export function initFlood({ S, map, V, F, $, el, toast }) {
     for (const { r, w } of have) { const x = el('button', 'mini', `${r.name} ${floodDepth(w.z, g0, w.r).d.toFixed(1)}m`); x.type = 'button'; x._r = r; x.addEventListener('click', () => pick(r)); chips.append(x); }
     pick(have[0]?.r || null);
   }
-  function set(v) { on = v; btn.setAttribute('aria-pressed', String(v)); btn.textContent = v ? '浸水を消す' : '浸水を見る'; body.hidden = !v; cancelAnimationFrame(raf); if (v) start(); else V.setFlood?.(null); }
-  btn.addEventListener('click', () => set(!on));
+  function set(v) { on = v; for (const b of [btn, $('navFlood')]) b.setAttribute('aria-pressed', String(v)); if (v && matchMedia('(max-width: 899px)').matches) openSheet?.(false); /* スマホ：下のパネルを下げて地図を見せる */ btn.textContent = v ? '浸水を消す' : '浸水を見る'; body.hidden = !v; cancelAnimationFrame(raf); if (v) start(); else V.setFlood?.(null); }
+  btn.addEventListener('click', () => set(!on)); $('navFlood').addEventListener('click', () => set(!on)); // 操作パネルの見出しの「浸水」も同じ
   sl.addEventListener('input', () => { cancelAnimationFrame(raf); p = Number(sl.value); if (info) paint(); });
   play.addEventListener('click', () => { if (!info) return; cancelAnimationFrame(raf); let t0 = 0; const T = Math.max(2500, info.d * 1300); const f = (t) => { t0 ||= t; p = Math.min(1, (t - t0) / T); paint(); if (p < 1 && on) raf = requestAnimationFrame(f); }; raf = requestAnimationFrame(f); });
   eye.addEventListener('click', () => { const b = plan(); if (!b || !F.lookStreet(b)) toast('家の前に立てる場所が見つかりませんでした'); });
