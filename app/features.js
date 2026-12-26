@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=556';
-import { BRI_PEOPLE, BRI_COOK_VAPOR, BRI_APP, BRI_LIGHT, briRow, briRooms, briHouseGain, psnS, psnL, PSN_TOTAL, DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, STD_AC, isHol, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=556';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=556';
-import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, clearRate, SUNSHINE_W, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=556';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=557';
+import { BRI_PEOPLE, BRI_COOK_VAPOR, BRI_APP, BRI_LIGHT, briRow, briRooms, briHouseGain, psnS, psnL, PSN_TOTAL, DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, STD_AC, isHol, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=557';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=557';
+import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, clearRate, SUNSHINE_W, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=557';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -4327,7 +4327,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=556`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=557`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4340,7 +4340,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=556`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=557`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760), clock = new Float32Array(8760), h24 = new Float32Array(8760); let v = 0;
@@ -5594,7 +5594,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=556`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=557`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -8880,7 +8880,27 @@ export function initFeatures(C) {
 
   // ---------- 部屋ごとの室温の計算と表示（冷暖房負荷の欄の中） ----------
   let rmSeen = false, rmFirst = null; // rmFirst：お客様用の画面を開いたときのエアコンの設定（「最初の設定に戻す」用）{ bid, v }
-  let rmView = null; // { mode: 'op'|'free', doy, hour, sel（部屋のキー） }
+  let rmView = null; // { mode: 'op'|'free', doy, hour, sel（部屋のキー）, pushed（3Dへ送った日時） }
+  // ---- 部屋ごとの室温の間取り図と、3Dの日時をそろえる（片方を動かしたら、もう片方も同じ日時に。日なたの出方が食い違って見えないように） ----
+  let rmRedraw = null, sync3 = null, rmMute = false; // rmRedraw：いま出ている間取り図を描き直す。sync3：最後に見た3Dの日時。rmMute：間取り図から3Dへ送っている間（送り返さない）
+  const rmYmd = (V) => `${String(S.ymd).slice(0, 4)}${doyYmd(V.doy).slice(4)}`;
+  const key3 = () => `${S.ymd}|${S.minutes}`, keyV = (V) => `${V.doy}|${V.hour}`;
+  /** 間取り図の日時 → 3D。夜の時刻は3Dに出せない（日の出〜日の入りだけ）ので、日付だけ合わせる */
+  const rmTo3d = (V) => {
+    rmMute = true;
+    try {
+      const ymd = rmYmd(V), m = Math.round(V.hour * 60);
+      if (ymd !== S.ymd) C.setYmd(ymd); // 日付を変えると、3Dと各欄を作り直す（この欄も作り直されるが、日時・表示の状態は rmView に残る）
+      if (S.times && m >= S.times.sunrise && m <= S.times.sunset && m !== S.minutes) C.setMinutes(m);
+    } catch (e) { console.warn(e); }
+    rmMute = false; sync3 = key3();
+  };
+  /** 3Dの日時 → 間取り図（3Dの日時が変わったときだけ。30分きざみに丸める） */
+  const rmFrom3d = () => {
+    if (rmMute) return; const k = key3(); if (k === sync3) return; const first = sync3 == null; sync3 = k; if (first || !rmView || !/^\d{4}-\d{2}-\d{2}$/.test(S.ymd)) return;
+    const doy = ymdDoy(S.ymd), hour = Math.min(23.5, Math.round(S.minutes / 30) / 2); if (doy === rmView.doy && hour === rmView.hour) return;
+    rmView.doy = doy; rmView.hour = hour; rmView.pushed = keyV(rmView); rmRedraw?.();
+  };
   let rmOpen = false, rmPlay = null;
   function roomSection(X) {
     const { b, cfg, env, data, LS, capNow, mS, mV, leakM, kWin, OPQ, ro } = X;
@@ -9000,7 +9020,7 @@ export function initFeatures(C) {
     if (X.qOnly) return { q: sumQ() }; // C値・断熱等級の比較用：間歇運転の冷暖房の量だけ
     const free = withOp(simulateRooms({ ...M, mode: 'free' }));
     const dW = typicalDay(data.temp.h24, 1, DOY_MONTH), stM = nearestMetpv(S.target.lat, S.target.lng), dS = SUMMER_DAY[stM.code] ? ymdDoy(`${HEAT_YEAR}-${SUMMER_DAY[stM.code]}`) : typicalDay(data.temp.h24, 8, DOY_MONTH);
-    if (!rmView) rmView = { mode: 'op', doy: dW, hour: 6, sel: main?.key || rooms[0].key };
+    if (!rmView) { rmView = { mode: 'op', doy: dW, hour: 6, sel: main?.key || rooms[0].key }; rmView.pushed = keyV(rmView); } // pushed：最初の日時は3Dへ送らない（動かしたときから3Dとそろえる）
     // A3資料：1月6日（冬の寒い朝の例）の朝6時の部屋ごとの室温を、各階の平面図の上に出す（間歇運転。お客様用の画面では作らない）
     const a3 = ro ? null : (() => {
       const h = 6, i = ymdDoy(`${HEAT_YEAR}-01-06`) * 24 + h, ss = seasonOf(i), on = new Uint8Array(n), next = []; // 6時ちょうどの室温は、その前の1時間（5〜6時）の結果なので、エアコン・ドアも5〜6時の状態で描く。next：6時からつける部屋
@@ -9038,8 +9058,9 @@ export function initFeatures(C) {
     const shiftH = (d) => { const t = (V.doy * 24 + V.hour + d + 8760) % 8760; V.doy = Math.floor(t / 24); V.hour = t - V.doy * 24; };
     let drawQ = 0; const drawSoon = () => { if (!drawQ) drawQ = requestAnimationFrame(() => { drawQ = 0; draw(); }); }; // 指で動かしている間に描き直しがたまらないように
     tIn.addEventListener('input', () => { V.hour = Number(tIn.value); drawSoon(); });
+    rmRedraw = () => { if (box.isConnected || full) drawSoon(); };
     const play = el('button', 'mini', '▶ 再生'); play.type = 'button';
-    const stop = () => { if (rmPlay) { clearInterval(rmPlay); rmPlay = null; } play.textContent = '▶ 再生'; };
+    const stop = () => { if (rmPlay) { clearInterval(rmPlay); rmPlay = null; if (keyV(V) !== V.pushed) { V.pushed = keyV(V); setTimeout(() => rmTo3d(V), 0); } } play.textContent = '▶ 再生'; };
     play.addEventListener('click', () => { if (rmPlay) { stop(); return; } play.textContent = '❚❚ 一時停止'; let last = 0; rmPlay = setInterval(() => { if (!box.isConnected && !full) { stop(); return; } if (document.hidden || performance.now() < last) return; const t0 = performance.now(); shiftH(0.5); draw(); last = performance.now() + (performance.now() - t0); }, 400); }); // 描くのに時間がかかる端末では、かかった分だけ間をあける（固まらないように）
     const step = (d) => { const x = el('button', 'mini', d > 0 ? '+30分' : '−30分'); x.type = 'button'; x.addEventListener('click', () => { shiftH(d); draw(); }); return x; };
     const skyTag = el('span', 'rm-skytag'); // 時刻の横に、その時刻の天気（スクロールしても見えるように）
@@ -9240,6 +9261,7 @@ export function initFeatures(C) {
     view.append(ctls, costBox, acMsg, winMsg, fullB, freeMsg, ctl2, sunRow, sunNote, plans, grBox, sched, info, graph, legend);
     body.append(view);
     function draw() {
+      if (keyV(V) !== V.pushed && (!rmPlay || rmYmd(V) === S.ymd)) { V.pushed = keyV(V); setTimeout(() => rmTo3d(V), 0); } // 日付・時刻を動かしたら、3Dも同じ日時に（描き終えてから。再生中に日付が変わったときは、止めたときに合わせる）
       bOp.classList.toggle('on', V.mode === 'op'); bFree.classList.toggle('on', V.mode === 'free'); freeMsg.hidden = V.mode !== 'free' || !units.length;
       dIn.value = doyYmd(V.doy); tIn.value = String(V.hour);
       const hh = Math.floor(V.hour), mm = Math.round((V.hour - hh) * 60);
@@ -9700,7 +9722,7 @@ export function initFeatures(C) {
     compose, closePlanEd, roofBar, clearWin, onMapClick, renderBuildingExtra, winHost, openWindow, openAttach, pickWin, lookWindow, lookEnd, pickPart, isLooking: () => !!LK, ensureLoadHost, envInfo, garagesOf, viewWindows, viewLoad, setViewLoad, viewTypes: () => { const used = new Set(Object.values(viewWindows()).flat().map((w) => w.t)); return customTypes.filter((t) => used.has(t.id)); }, setViewTypes: (a) => { for (const t of Array.isArray(a) ? a : []) if (okWT(t)) addTypeDef(t); }, floorSet: (ids) => { const b = {}; for (const id of ids || []) if (FLS.b[id]) b[id] = FLS.b[id]; return { g: FLS.g, b }; }, setViewFloors: (v) => { const g = okFlv(v?.g) ? v.g : okFlv(v) ? v : FLV_DEF.slice(), b = {}; for (const [k, a] of Object.entries(v?.b || {})) if (okFlv(a)) b[k] = a; FLS = { g, b }; }, editBuilding, resetBuilding, paintExtra,
     lookNbr: (id) => { const v = nbrList().find((x) => x.id === id); if (v) nbrLook(v); return !!v; }, // 3Dで印を2回続けて押したとき
     viewNbr: () => nbrList().map(cleanNbr).filter(Boolean), setViewNbr: (a) => { nbrViewList = (Array.isArray(a) ? a : []).slice(0, 30).map(cleanNbr).filter(Boolean); },
-    onRefresh() { renderSite(); renderWindows(); renderAttach(); renderCompare(); renderScenList(); renderCauses(); renderElevation(); renderChanges(); renderNbr(); },
-    onDraw(sun) { windowsNow(sun); if (LK) { skyUpdate(sun); lookTimeSync(); sunPatches(sun); } },
+    onRefresh() { rmFrom3d(); renderSite(); renderWindows(); renderAttach(); renderCompare(); renderScenList(); renderCauses(); renderElevation(); renderChanges(); renderNbr(); },
+    onDraw(sun) { rmFrom3d(); windowsNow(sun); if (LK) { skyUpdate(sun); lookTimeSync(); sunPatches(sun); } },
   };
 }
