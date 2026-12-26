@@ -914,6 +914,13 @@ export function roadBearing(a, b, s) {
   return (((Math.atan2(dx, dy) * 180) / Math.PI + (c > 0 ? 180 : 0)) % 360 + 360) % 360;
 }
 
+/** 道路の幅：片側の線 a→b（延長も含む）から、反対側の点 c までの直角の距離。{ w: 幅, foot: 線の上の点 }。a と b が近すぎるとき（50cm未満）は null */
+export function roadWidth(a, b, c) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy); if (!(L >= 0.5)) return null;
+  const t = ((c[0] - a[0]) * dx + (c[1] - a[1]) * dy) / (L * L), foot = [a[0] + dx * t, a[1] + dy * t];
+  return { w: Math.hypot(c[0] - foot[0], c[1] - foot[1]), foot };
+}
+
 /** 建物の外形を囲む長方形の傾き rot（°）のうち、図面の方位 up にいちばん近い向き（90°ごと）を返す */
 export function alignUp(up, rot) {
   let best = null;

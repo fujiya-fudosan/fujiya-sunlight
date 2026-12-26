@@ -785,5 +785,12 @@ function convexHullRef(pts) {
   check('直達日射の割合：快晴は1に近く、曇りの基準120W/㎡は小さい', clearRate(850, s.altitude) > 0.9 && clearRate(SUNSHINE_W, s.altitude) < 0.2 && clearRate(0, s.altitude) === 0, `${clearRate(850, s.altitude).toFixed(2)}・${clearRate(SUNSHINE_W, s.altitude).toFixed(2)}`);
 }
 
+// ---------- 道路の幅 ----------
+{
+  const SH = await import('./shadow.js');
+  const r = SH.roadWidth([0, 0], [3, 4], [-0.2, 7.4]), r2 = SH.roadWidth([0, 0], [10, 0], [25, -4]);
+  check('道路の幅：斜めの道路・線の延長でも直角に測る', near(r.w, 4.6, 1e-9) && near(r2.w, 4, 1e-9) && near(r2.foot[0], 25, 1e-9) && SH.roadWidth([0, 0], [0.2, 0], [1, 1]) === null, `${r.w.toFixed(2)}m・${r2.w.toFixed(2)}m`);
+}
+
 console.log(`\n結果: OK ${ok} / NG ${ng}`);
 process.exit(ng ? 1 : 0);
