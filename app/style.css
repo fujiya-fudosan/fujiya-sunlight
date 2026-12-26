@@ -984,3 +984,13 @@ body.looking .flood-read small, body.looking .flood-body .hint { display: none; 
   .flood-read strong { font-size: 15px; }
   .flood-read small, .flood-body .hint { display: none; }
 }
+/* スマホ：パネルを広げている間は、見出しのいちばん上に「3D地図を見る」を出す（下へ動かしても消えない） */
+.panel-nav #navMap { display: none; }
+@media (max-width: 899px) {
+  body:not(.viewer) #panel.open .brand { display: none; }
+  .panel-nav .nav-row.nav-top { flex-wrap: wrap !important; overflow: visible; }
+  .panel-nav .nav-row.nav-top .undo-btn { flex: none; }
+  .panel-nav #navMap { display: block; order: -3; flex: 1 0 calc(100% - 140px); min-height: 40px; background: #1e7bd6; border-color: #1e7bd6; color: #fff; font-weight: 700; font-size: 15px; }
+  .panel-nav #navView3d { order: -2; min-height: 40px; }
+  .panel-nav #navFlood { order: -1; min-height: 40px; }
+}
