@@ -1,9 +1,9 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=566';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=566';
-import { initFeatures, noteSaved } from './features.js?v=566';
-import { initFlood } from './flood.js?v=566';
-import { createView3D, RADIUS_3D } from './view3d.js?v=566';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=567';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=567';
+import { initFeatures, noteSaved } from './features.js?v=567';
+import { initFlood } from './flood.js?v=567';
+import { createView3D, RADIUS_3D } from './view3d.js?v=567';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -1043,12 +1043,13 @@ function openSheet(open) {
   $('sheetToggle').setAttribute('aria-expanded', String(open));
   $('sheetToggle').textContent = open ? '地図を広く表示' : '詳細設定を開く';
 }
+$('navMap').addEventListener('click', () => { if (!S.view3d) $('view3d').click(); openSheet(false); }); // スマホ：パネルを下げて3Dの地図を出す（いつも見える見出しに置く）
 $('sheetToggle').addEventListener('click', () => openSheet(!$('panel').classList.contains('open')));
 
 // ---------- 操作パネルの見出し（押すとその欄までスクロールする） ----------
 $('navView3d').addEventListener('click', () => $('view3d').click());
 const setNavH = () => document.documentElement.style.setProperty('--nav-h', `${$('panelNav').offsetHeight}px`);
-setNavH(); window.addEventListener('resize', setNavH);
+setNavH(); window.addEventListener('resize', setNavH); new ResizeObserver(setNavH).observe($('panelNav'));
 
 // ---------- 操作パネルのタブ（作業の順番に7つ。押したタブの項目だけを出す。お客様用の画面では使わない） ----------
 // secs：そのタブに出す欄（この順に並べる）。subs：[ボタンの名前, 移動先のid, 開く details か]

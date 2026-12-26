@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=566" rel="stylesheet">
+<link href="style.css?v=567" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -22,6 +22,7 @@
     <!-- 大きなタブ（作業の順番）と、その中の項目。中身は app.js の TABS -->
     <nav id="panelNav" class="panel-nav" aria-label="操作パネルのタブ">
       <div class="nav-row nav-top">
+        <button id="navMap" type="button">▼ 3D地図を見る</button>
         <button id="undoBtn" class="undo-btn" type="button" disabled>↶ 1つ戻す</button>
         <button id="redoBtn" class="undo-btn redo-btn" type="button" disabled>↷ やり直す</button>
         <button id="navView3d" type="button" aria-pressed="false">3D表示</button>
@@ -763,6 +764,6 @@
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=566"></script>
+<script type="module" src="app.js?v=567"></script>
 </body>
 </html>
