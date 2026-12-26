@@ -792,5 +792,16 @@ function convexHullRef(pts) {
   check('道路の幅：斜めの道路・線の延長でも直角に測る', near(r.w, 4.6, 1e-9) && near(r2.w, 4, 1e-9) && near(r2.foot[0], 25, 1e-9) && SH.roadWidth([0, 0], [0.2, 0], [1, 1]) === null, `${r.w.toFixed(2)}m・${r2.w.toFixed(2)}m`);
 }
 
+// ---------- 1つ戻す・やり直すの内容 ----------
+{
+  const { undoUnits, undoDiff, undoText } = await import('./features.js');
+  const base = () => ({ edits: {}, scenarios: ['a', 'b'].map((id) => ({ id, name: id, changes: {}, added: [{ id: `plan-${id}`, name: '計画建物1', H: 6, ring: [[0, 0], [6, 0], [6, 8], [0, 8]] }] })), windows: { scopes: { a: { 'plan-a': [{ id: 'w', name: '南の窓1', t: 'haki', ww: 1.69, wh: 2.03, h: 1.4, pos: 50 }] } } }, attach: {}, nbr: {}, extra: [], trash: [], load: { 'plan-a': { n: 4, specV: 1 } }, a3: {} });
+  const T = (f, plan = 'a') => { const B = base(); f(B); return undoText(undoDiff(undoUnits(base()), undoUnits(B)), plan); };
+  const w = T((s) => { s.windows.scopes.a['plan-a'][0].ww = 1.2; }), m = T((s) => { s.scenarios[0].added[0].ring = [[0.5, 0], [6.5, 0], [6.5, 8], [0.5, 8]]; }), o = T((s) => { s.scenarios[1].name = 'c'; });
+  check('戻す内容：窓の幅・建物の移動・ほかのプラン', w[0] === '窓「南の窓1」の幅 1.69m→1.20m' && m[0] === '建物を0.50m移動' && o[0] === 'ほかの検討プラン1件の変更', `${w}／${m}／${o}`);
+  const B = base(); B.windows.scopes.a['plan-a'][0].heat = 1; B.load['plan-a'].specV = 3;
+  check('戻す内容：計算済みの印・目印だけの違いは数えない', undoDiff(undoUnits(base()), undoUnits(B)).size === 0);
+}
+
 console.log(`\n結果: OK ${ok} / NG ${ng}`);
 process.exit(ng ? 1 : 0);
