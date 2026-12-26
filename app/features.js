@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=559';
-import { BRI_PEOPLE, BRI_COOK_VAPOR, BRI_APP, BRI_LIGHT, briRow, briRooms, briHouseGain, psnS, psnL, PSN_TOTAL, DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, STD_AC, isHol, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=559';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=559';
-import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, roadWidth, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, clearRate, SUNSHINE_W, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=559';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=560';
+import { BRI_PEOPLE, BRI_COOK_VAPOR, BRI_APP, BRI_LIGHT, briRow, briRooms, briHouseGain, psnS, psnL, PSN_TOTAL, DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, STD_AC, isHol, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=560';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=560';
+import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, roadWidth, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, clearRate, SUNSHINE_W, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=560';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1244,10 +1244,10 @@ export function initFeatures(C) {
   }
   $('siteDraw').addEventListener('click', siteStart);
   const siteBusy = () => { if (!S.target) { toast('先に対象物件（計画地）を指定してください'); return true; } if (roadPick || S.drawMode || siteTool) { toast('いまの操作を終えてから押してください'); return true; } if (S.looking) { toast('眺めるのを終えてから押してください'); return true; } return false; };
-  // ---------- 道路の幅を測る（当社用だけ。保存はしない） ----------
+  // ---------- 道路の幅を測る（当社用・2D表示のときだけ。保存はしない） ----------
   /** 道路の片側の線を2点でなぞり、反対側の線をクリックすると、直角に測った幅を出す。□は引っぱって直せる */
   function roadMeasureStart() {
-    if (S.viewOnly || siteBusy()) return;
+    if (S.viewOnly || S.view3d || siteBusy()) return;
     const pts = [], hs = []; let skip = false, lab = null;
     C.setDrawView(true); map.setMaxZoom(23); document.body.classList.add('drawing');
     for (const id of ['draft-fill', 'draft-acc', 'draft-sel', 'draft-line', 'draft-pt']) if (map.getLayer(id)) map.moveLayer(id);
@@ -1255,7 +1255,8 @@ export function initFeatures(C) {
     const line = (a, b, p = {}) => ({ type: 'Feature', properties: p, geometry: { type: 'LineString', coordinates: [a, b] } }), xy = (q) => S.proj.toXY(...q);
     const cut = (n) => { pts.length = Math.min(pts.length, n); for (const m of hs.splice(pts.length)) m.remove(); paint(); };
     const back = mk('1点戻す', () => cut(pts.length - 1)), again = mk('別の道路を測る', () => cut(0));
-    const end = () => { roadPick = null; bar.remove(); lab?.remove(); for (const m of hs.splice(0)) m.remove(); fpDraft(); document.body.classList.remove('drawing'); C.setDrawView(false); map.setMaxZoom(S.view3d ? 22 : 20); C.openSheet?.(true); };
+    const end = () => { $('view3d').removeEventListener('click', end); roadPick = null; bar.remove(); lab?.remove(); for (const m of hs.splice(0)) m.remove(); fpDraft(); document.body.classList.remove('drawing'); C.setDrawView(false); map.setMaxZoom(S.view3d ? 22 : 20); C.openSheet?.(true); };
+    $('view3d').addEventListener('click', end); // 測っている間に3D表示へ切り替えたら終わる
     function paint(hover) {
       const q = hover && pts.length < 3 ? [...pts, hover] : pts, fs = []; lab?.remove(); lab = null;
       let r = null;
@@ -4372,7 +4373,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=559`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=560`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4385,7 +4386,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=559`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=560`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760), clock = new Float32Array(8760), h24 = new Float32Array(8760); let v = 0;
@@ -5639,7 +5640,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=559`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=560`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
