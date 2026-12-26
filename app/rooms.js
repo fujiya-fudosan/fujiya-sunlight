@@ -434,10 +434,12 @@ export const U_PART = 2.2, U_DOOR = 2.5, U_FLOOR = 1.4, DOOR_H = 2.0; // 間仕�
  *   temp（外気温 8760）, ac: [{ r, capH, capC（W）, slots(i)→運転中か }], shf?(i)→冷房能力のうち顕熱に使える割合, mode: 'op'（間歇）| 'free'（エアコンなし）,
  *   mass?[]（部屋ごとの、熱をためる部分の一覧 [{ C（熱容量 J/K）, Kin（室内の空気との間 W/K）, Kout（外気との間 W/K。なければ0）, sf（窓から入った日射のうち、ここに当たる割合） }]。
  *     あるときは、部屋を「空気」と「熱をためる部分（外壁・天井・床・間仕切り・家具）」に分けて計算する。そのとき UA は熱をためない部分（窓・ドアなど）だけ、Cair[]（空気の熱容量 J/K）を使う）,
+ *     体感の温度用に、aw（室内に面した面積 ㎡。家具は0）と ks（表面の温度＝空気＋ks×（熱をためる部分−空気））を付けられる。winS?[]（部屋ごとの窓・玄関ドア { A（面積 ㎡）, ua（W/K） }）,
  *   solM?(i, r)（窓から入った日射 W。mass があれば sf の割合で熱をためる部分に、残りは空気に入る。なければ全部 gain と同じ扱い）,
  *   season(i)→{ heat: bool, cool: bool }, tH, tC, tUp, fan?(ドアの番号, h, acOn)→ パイプファンが運ぶ熱 W/K（冷暖房の季節だけ）
  * }
- * 返り値：{ T: [Float32Array(8760)]（各時刻〈i時ちょうど〉の室温）, Q: [Float32Array(8760)]（エアコンの熱 W、＋暖房・−冷房） }
+ * 返り値：{ T: [Float32Array(8760)]（各時刻〈i時ちょうど〉の室温）, Q: [Float32Array(8760)]（エアコンの熱 W、＋暖房・−冷房）,
+ *   Top?: [Float32Array(8760)]（体感の温度＝作用温度：空気の温度と、壁・天井・床・窓の表面温度を面積で平均した値との中間。mass があるときだけ） }
  */
 export function simulateRooms(M) {
   const n = M.n, steps = 6, dt = 3600 / steps;
@@ -450,10 +452,18 @@ export function simulateRooms(M) {
   const mass = M.mass || null, Cr = mass ? M.Cair : M.C, m0 = new Int32Array(n + 1), sm = new Float64Array(n), sAir = new Float64Array(n).fill(1);
   if (mass) for (let r = 0; r < n; r++) { m0[r + 1] = m0[r] + mass[r].length; sAir[r] = Math.max(0, 1 - mass[r].reduce((t, x) => t + (x.sf || 0), 0)); }
   const nm = m0[n], Tw = new Float64Array(nm).fill(M.tStart ?? 18), mC = new Float64Array(nm), mKi = new Float64Array(nm), mKo = new Float64Array(nm), mSf = new Float64Array(nm), mD = new Float64Array(nm);
-  if (mass) for (let r = 0; r < n; r++) mass[r].forEach((x, j) => { const k = m0[r] + j; mC[k] = x.C / dt; mKi[k] = x.Kin; mKo[k] = x.Kout || 0; mSf[k] = x.sf || 0; mD[k] = mC[k] + mKi[k] + mKo[k]; });
+  const mAw = new Float64Array(nm), mKs = new Float64Array(nm), outOp = mass ? Array.from({ length: n }, () => new Float32Array(8760)) : null;
+  const RS_WIN = 0.11; // 窓の室内側の表面熱伝達抵抗 ㎡K/W
+  const opTemp = (r, i, to) => { // 体感の温度（作用温度）
+    const ta = T[r]; let s = 0, a = 0;
+    for (let k = m0[r]; k < m0[r + 1]; k++) if (mAw[k] > 0) { s += mAw[k] * (ta + mKs[k] * (Tw[k] - ta)); a += mAw[k]; }
+    const w = M.winS && M.winS[r]; if (w && w.A > 0) { const u = Math.max(0, w.ua - (M.cut ? M.cut[r][i] : 0)) / w.A; s += w.A * (ta - Math.min(1, u * RS_WIN) * (ta - to)); a += w.A; }
+    return a > 0 ? (ta + s / a) / 2 : ta;
+  };
+  if (mass) for (let r = 0; r < n; r++) mass[r].forEach((x, j) => { const k = m0[r] + j; mAw[k] = x.aw || 0; mKs[k] = x.ks ?? 1; mC[k] = x.C / dt; mKi[k] = x.Kin; mKo[k] = x.Kout || 0; mSf[k] = x.sf || 0; mD[k] = mC[k] + mKi[k] + mKo[k]; });
   for (let pass = 0; pass < 2; pass++) {
     for (let i = 0; i < 8760; i++) {
-      if (pass === 1) for (let r = 0; r < n; r++) outT[r][i] = T[r];
+      if (pass === 1) for (let r = 0; r < n; r++) { outT[r][i] = T[r]; if (outOp) outOp[r][i] = opTemp(r, i, M.temp[i]); }
       const to = M.temp[i], ss = M.season(i), h = i % 24, kC = M.shf ? M.shf(i) : 1;
       for (let r = 0; r < n; r++) { sm[r] = M.solM ? M.solM(i, r) : 0; gains[r] = M.gain(i, r) + sm[r] * sAir[r]; acOn[r] = 0; ua[r] = M.UA[r] - (M.cut ? M.cut[r][i] : 0); }
       if (M.mode === 'op' && (ss.heat || ss.cool)) for (const a of M.ac || []) if (a.slots(h, ss.cool)) acOn[a.r] = 1;
@@ -497,7 +507,7 @@ export function simulateRooms(M) {
       if (pass === 1) for (let r = 0; r < n; r++) outQ[r][i] = qSum[r];
     }
   }
-  return { T: outT, Q: outQ };
+  return outOp ? { T: outT, Q: outQ, Top: outOp } : { T: outT, Q: outQ };
 }
 
 // ---- 人と調理の発熱：建築研究所の暖冷房負荷計算プログラム heat_load_calc（github.com/BRI-EES-House/heat_load_calc）の標準の生活スケジュールと人体発熱の式 ----

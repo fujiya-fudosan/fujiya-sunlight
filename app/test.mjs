@@ -751,6 +751,7 @@ function convexHullRef(pts) {
     const g = { gain: (i, r) => (r === 0 ? 500 : 0), mode: 'free', season: () => ({ heat: false, cool: false }) };
     const s1 = RM.simulateRooms({ ...M, ...g }), s2 = RM.simulateRooms({ ...MM, ...g });
     check('熱をためる部分を分けても、落ち着いた先の室温は同じ', Math.abs(s1.T[0][8000] - s2.T[0][8000]) < 0.05 && Math.abs(s1.T[1][8000] - s2.T[1][8000]) < 0.05 && s2.T[0][8000] > 5, `${s1.T[0][8000].toFixed(2)}・${s2.T[0][8000].toFixed(2)}℃`);
+    check('体感の温度：外気0℃で落ち着いたとき、外に面した部分と窓が冷たい分だけ空気の温度より低い', (() => { const o = RM.simulateRooms({ ...MM, ...g, mass: [nodes().map((x, k) => ({ ...x, aw: k === 0 ? 20 : 0, ks: 0.8 })), nodes()], winS: [{ A: 2, ua: 5 }, { A: 0, ua: 0 }] }), t = o.T[0][8000], p = o.Top[0][8000]; return p < t - 0.3 && p > t - 3 && Math.abs(o.Top[1][8000] - o.T[1][8000]) < 1e-6; })());
     const on = { mode: 'op', ac: [{ r: 0, capH: 1500, capC: 1500, slots: (h) => h >= 6 && h < 9 }] };
     const h1 = RM.simulateRooms({ ...M, ...on }), h2 = RM.simulateRooms({ ...MM, ...on }), d0 = 200 * 24, day = (o) => { let e = 0; for (let h = 0; h < 24; h++) e += o.Q[0][d0 + h]; return e; };
     check('暖房をつけて1時間後：空気を分けた方が早く暖まる（つける前は同じくらい）', h2.T[0][d0 + 7] > h1.T[0][d0 + 7] + 1 && Math.abs(h2.T[0][d0 + 6] - h1.T[0][d0 + 6]) < 2, `つける前 ${h1.T[0][d0 + 6].toFixed(1)}・${h2.T[0][d0 + 6].toFixed(1)}℃ → 1時間後 ${h1.T[0][d0 + 7].toFixed(1)}・${h2.T[0][d0 + 7].toFixed(1)}℃`);
