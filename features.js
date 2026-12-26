@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=560';
-import { BRI_PEOPLE, BRI_COOK_VAPOR, BRI_APP, BRI_LIGHT, briRow, briRooms, briHouseGain, psnS, psnL, PSN_TOTAL, DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, STD_AC, isHol, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=560';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=560';
-import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, roadWidth, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, clearRate, SUNSHINE_W, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=560';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=561';
+import { BRI_PEOPLE, BRI_COOK_VAPOR, BRI_APP, BRI_LIGHT, briRow, briRooms, briHouseGain, psnS, psnL, PSN_TOTAL, DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, STD_AC, isHol, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=561';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=561';
+import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, roadWidth, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, clearRate, SUNSHINE_W, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=561';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -1244,9 +1244,10 @@ export function initFeatures(C) {
   }
   $('siteDraw').addEventListener('click', siteStart);
   const siteBusy = () => { if (!S.target) { toast('先に対象物件（計画地）を指定してください'); return true; } if (roadPick || S.drawMode || siteTool) { toast('いまの操作を終えてから押してください'); return true; } if (S.looking) { toast('眺めるのを終えてから押してください'); return true; } return false; };
-  // ---------- 道路の幅を測る（当社用・2D表示のときだけ。保存はしない） ----------
-  /** 道路の片側の線を2点でなぞり、反対側の線をクリックすると、直角に測った幅を出す。□は引っぱって直せる */
-  function roadMeasureStart() {
+  // ---------- 道路の幅・敷地の2点間を測る（当社用・2D表示のときだけ。保存はしない） ----------
+  /** 道路の片側の線を2点でなぞり、反対側の線をクリックすると、直角に測った幅を出す。two：敷地を測る（2点の間の距離をそのまま出す）。□は引っぱって直せる */
+  function measureStart(two) {
+    const N = two ? 2 : 3; // 押す点の数
     if (S.viewOnly || S.view3d || siteBusy()) return;
     const pts = [], hs = []; let skip = false, lab = null;
     C.setDrawView(true); map.setMaxZoom(23); document.body.classList.add('drawing');
@@ -1254,13 +1255,16 @@ export function initFeatures(C) {
     const bar = el('div', 'fp-bar'), msg = el('b'), mk = (t, fn, c) => { const b = el('button', c || null, t); b.type = 'button'; b.addEventListener('click', fn); return b; };
     const line = (a, b, p = {}) => ({ type: 'Feature', properties: p, geometry: { type: 'LineString', coordinates: [a, b] } }), xy = (q) => S.proj.toXY(...q);
     const cut = (n) => { pts.length = Math.min(pts.length, n); for (const m of hs.splice(pts.length)) m.remove(); paint(); };
-    const back = mk('1点戻す', () => cut(pts.length - 1)), again = mk('別の道路を測る', () => cut(0));
+    const back = mk('1点戻す', () => cut(pts.length - 1)), again = mk(two ? '測り直す' : '別の道路を測る', () => cut(0));
     const end = () => { $('view3d').removeEventListener('click', end); roadPick = null; bar.remove(); lab?.remove(); for (const m of hs.splice(0)) m.remove(); fpDraft(); document.body.classList.remove('drawing'); C.setDrawView(false); map.setMaxZoom(S.view3d ? 22 : 20); C.openSheet?.(true); };
     $('view3d').addEventListener('click', end); // 測っている間に3D表示へ切り替えたら終わる
     function paint(hover) {
-      const q = hover && pts.length < 3 ? [...pts, hover] : pts, fs = []; lab?.remove(); lab = null;
+      const q = hover && pts.length < N ? [...pts, hover] : pts, fs = []; lab?.remove(); lab = null;
       let r = null;
-      if (q.length >= 2) fs.push(line(q[0], q[1], q.length > 2 || !hover ? { acc: 1 } : {}));
+      if (two && q.length === 2) {
+        const A = xy(q[0]), B = xy(q[1]); r = { w: Math.hypot(B[0] - A[0], B[1] - A[1]) }; fs.push(line(q[0], q[1]));
+        lab = new maplibregl.Marker({ element: el('div', 'len-label hover', `約${r.w.toFixed(1)}m`) }).setLngLat([(q[0][0] + q[1][0]) / 2, (q[0][1] + q[1][1]) / 2]).addTo(map);
+      } else if (q.length >= 2) fs.push(line(q[0], q[1], q.length > 2 || !hover ? { acc: 1 } : {}));
       if (q.length === 3 && (r = roadWidth(...q.map(xy)))) {
         const f = S.proj.toLL(...r.foot); fs.push(line(f, q[2]));
         lab = new maplibregl.Marker({ element: el('div', 'len-label hover', `約${r.w.toFixed(1)}m`) }).setLngLat([(f[0] + q[2][0]) / 2, (f[1] + q[2][1]) / 2]).addTo(map);
@@ -1271,25 +1275,28 @@ export function initFeatures(C) {
         if (hs[i]) { if (!hs[i]._drag) hs[i].setLngLat(p); return; }
         const m = hs[i] = new maplibregl.Marker({ element: el('div', 'rect-handle'), draggable: true }).setLngLat(p).addTo(map);
         m.getElement().addEventListener('click', (ev) => ev.stopPropagation());
-        m.on('drag', () => { const ll = m.getLngLat(), o = pts[i]; pts[i] = [ll.lng, ll.lat]; if (i < 2 && pts.length > 1 && !roadWidth(xy(pts[0]), xy(pts[1]), xy(pts[0]))) pts[i] = o; m._drag = true; paint(); m._drag = false; });
+        m.on('drag', () => { const ll = m.getLngLat(), o = pts[i]; pts[i] = [ll.lng, ll.lat]; if (!two && i < 2 && pts.length > 1 && !roadWidth(xy(pts[0]), xy(pts[1]), xy(pts[0]))) pts[i] = o; m._drag = true; paint(); m._drag = false; });
         m.on('dragend', () => { m.setLngLat(pts[i]); skip = true; setTimeout(() => { skip = false; }, 80); });
       });
-      back.hidden = !pts.length; again.hidden = pts.length < 3;
-      msg.textContent = !pts.length ? '① 道路の片側の線の上を、1か所クリックしてください（大きく拡大すると合わせやすくなります）' : pts.length === 1 ? '② 同じ側の線の上で、少し離れた所をもう1か所クリックしてください。長くなぞるほど正確です'
+      back.hidden = !pts.length; again.hidden = pts.length < N;
+      msg.textContent = two ? (!pts.length ? '① 測りたい線の端をクリックしてください（大きく拡大すると合わせやすくなります）' : pts.length === 1 ? '② もう一方の端をクリックしてください' : `距離 約${r.w.toFixed(1)}m（地図上の目安）。□を引っぱると直せます。続けてほかの線の端をクリックすると、次の線を測れます`) : !pts.length ? '① 道路の片側の線の上を、1か所クリックしてください（大きく拡大すると合わせやすくなります）' : pts.length === 1 ? '② 同じ側の線の上で、少し離れた所をもう1か所クリックしてください。長くなぞるほど正確です'
         : pts.length === 2 ? '③ 反対側の線をクリックしてください。なぞった線から直角に幅を測ります' : `道路の幅 約${r ? r.w.toFixed(1) : '—'}m（地図上の目安）。□を引っぱると直せます。ほかの所をクリックすると、同じ線からそこまでの幅を測ります`;
     }
-    roadPick = { move: (ll) => { if (pts.length && pts.length < 3 && !skip) paint(siteSnap(ll)); }, click: (ll0) => {
+    roadPick = { move: (ll) => { if (pts.length && pts.length < N && !skip) paint(siteSnap(ll)); }, click: (ll0) => {
       if (skip) return; const ll = siteSnap(ll0);
-      if (pts.length === 1 && !roadWidth(xy(pts[0]), xy(ll), xy(ll))) { toast('1点目から50cm以上離れた所をクリックしてください'); return; }
+      if (two && pts.length === 2) cut(0); // 次の線を測り始める
+      if (two && pts.length && segLen(pts[0], ll) < 0.1) return; // 同じ所の2度押し
+      if (!two && pts.length === 1 && !roadWidth(xy(pts[0]), xy(ll), xy(ll))) { toast('1点目から50cm以上離れた所をクリックしてください'); return; }
       if (pts.length === 3) pts[2] = ll; else pts.push(ll);
       paint();
     } };
-    bar.append(msg, el('span', 'hint', '地図・航空写真には誤差があり、認定幅員ではありません。4m以上あるかどうかなどは、役所の道路台帳と現地で確認してください。'), back, again, mk('終わる', end, 'primary')); document.body.append(bar);
+    bar.append(msg, el('span', 'hint', two ? '地図・航空写真には誤差があります。正確な寸法は、測量図と現地で確認してください。' : '地図・航空写真には誤差があり、認定幅員ではありません。4m以上あるかどうかなどは、役所の道路台帳と現地で確認してください。'), back, again, mk('終わる', end, 'primary')); document.body.append(bar);
     paint();
     map.easeTo({ center: [S.target.lng, S.target.lat], zoom: Math.max(map.getZoom(), 19.5), pitch: 0, bearing: 0, duration: 400 });
     C.openSheet?.(false);
   }
-  $('roadMeasure').addEventListener('click', roadMeasureStart);
+  $('roadMeasure').addEventListener('click', () => measureStart(false));
+  $('siteMeasure').addEventListener('click', () => measureStart(true));
   // ---------- 敷地を動かす・回す（あとから配置を変える。計画建物も一緒に動かせる） ----------
   function siteMoveStart() {
     if (siteBusy()) return; const sc = S.scenario, ring = siteOf(sc); if (!ring) return;
@@ -4373,7 +4380,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=560`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=561`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4386,7 +4393,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=560`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=561`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760), clock = new Float32Array(8760), h24 = new Float32Array(8760); let v = 0;
@@ -5640,7 +5647,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=560`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=561`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
