@@ -765,7 +765,7 @@ function convexHullRef(pts) {
     const hrs = (m) => [...m].filter((c) => c === '1').length, S = RM.STD_AC;
     check('省エネ基準の時間割：1年は平日251日・休日114日、1月1日は休日・1月2日は平日', RM.STD_HOL.length === 365 && [...RM.STD_HOL].filter((c) => c === '1').length === 114 && RM.isHol(0) && !RM.isHol(24) && RM.isHol(8759) === (RM.STD_HOL[364] === '1'));
     check('省エネ基準の時間割：LDKは平日14時間（6〜10・12〜14・16〜24時）・休日13時間（8〜14・16〜23時）', hrs(S.main.h[0]) === 14 && hrs(S.main.h[1]) === 13 && S.main.h[0][5] === '0' && S.main.h[0][6] === '1' && S.main.h[0][10] === '0' && S.main.h[1][7] === '0' && S.main.h[1][23] === '0', `${hrs(S.main.h[0])}・${hrs(S.main.h[1])}`);
-    check('省エネ基準の時間割：寝室・子供部屋は、冬の就寝中（0時〜起床）は暖房せず、夏は冷房する', ['bed', 'kid', 'kid2'].every((k) => [0, 1].every((d) => !S[k].h[d].slice(0, 7).includes('1') && S[k].c[d].slice(0, 7) === '1111111')) && hrs(S.bed.h[0]) === 1 && hrs(S.bed.c[0]) === 8 && hrs(S.bed.c[1]) === 9);
+    check('省エネ基準の時間割：寝室・子供部屋は、冬の就寝中（0時〜起床）は暖房せず、夏は冷房する', ['bed', 'kid'].every((k) => [0, 1].every((d) => !S[k].h[d].slice(0, 7).includes('1') && S[k].c[d].slice(0, 7) === '1111111')) && hrs(S.bed.h[0]) === 1 && hrs(S.bed.c[0]) === 8 && hrs(S.bed.c[1]) === 9);
     const seen = new Set(); RM.simulateRooms({ ...M, mode: 'op', ac: [{ r: 0, capH: 300, capC: 300, slots: (h, cool, hol) => { if (h === 0) seen.add(hol); return !hol; } }] });
     check('部屋ごとの計算：運転するかの判定に、その日が休日かどうかを渡している', seen.has(true) && seen.has(false));
   }
