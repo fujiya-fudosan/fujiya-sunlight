@@ -803,5 +803,11 @@ function convexHullRef(pts) {
   check('戻す内容：計算済みの印・目印だけの違いは数えない', undoDiff(undoUnits(base()), undoUnits(B)).size === 0);
 }
 
+{ // 浸水：区画コードは建物データの変換と同じ
+  const { meshCode, floodDepth } = await import('./flood.js'), { halfMeshCode } = await import('../converter/parse.mjs');
+  check('浸水：深さは水面−地面。公表の区分から外れるときは区分の端に合わせる', near(floodDepth(18.11, 16, 2).d, 2.11, 1e-9) && !floodDepth(18.11, 16, 2).fix && floodDepth(24.38, 17, 1).d === 0.5 && floodDepth(24.38, 17, 1).fix && floodDepth(10, 9, 3).d === 3);
+  check('浸水：区画コードが建物データと同じ', [[139.7103478, 35.7580282], [139.679, 35.7845], [139.73653, 35.74386], [139.7012, 35.7391]].every(([x, y]) => meshCode(x, y) === halfMeshCode(x, y)));
+}
+
 console.log(`\n結果: OK ${ok} / NG ${ng}`);
 process.exit(ng ? 1 : 0);

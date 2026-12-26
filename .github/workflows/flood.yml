@@ -1,0 +1,26 @@
+name: 浸水データの変換
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  flood:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: node --max-old-space-size=6144 flood/convert.mjs
+      - name: flood-data ブランチに保存（次の「アプリの公開」で公開サイトに入る）
+        run: |
+          cd fldout
+          git init -q -b flood-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -q -m "浸水面の格子 $(date -u +%Y-%m-%d)"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" flood-data

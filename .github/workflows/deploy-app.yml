@@ -32,7 +32,9 @@ jobs:
         run: |
           git fetch --depth 1 origin data
           git worktree add site origin/data
-          cp app/index.html app/style.css app/app.js app/sun.js app/shadow.js app/features.js app/view3d.js app/a3report.js app/rooms.js site/
+          cp app/index.html app/style.css app/app.js app/sun.js app/shadow.js app/features.js app/view3d.js app/a3report.js app/rooms.js app/flood.js site/
+          # 浸水データ（flood-data ブランチ）
+          rm -rf site/fld && mkdir -p site/fld && git fetch --depth 1 origin flood-data && git archive FETCH_HEAD | tar x -C site/fld && gunzip site/fld/*.gz
           mkdir -p site/metpv && cp app/metpv/*.b64 site/metpv/
           mkdir -p site/media && cp app/media/* site/media/
           cd site

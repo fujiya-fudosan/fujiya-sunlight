@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ, roofZ, seenFromInside, ringDistance } from './shadow.js?v=563';
-import { sunLight } from './sun.js?v=563';
+import { roofFacets, planeZ, roofZ, seenFromInside, ringDistance } from './shadow.js?v=564';
+import { sunLight } from './sun.js?v=564';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
@@ -35,6 +35,35 @@ export function createView3D(C) {
   const accIn = new THREE.MeshBasicMaterial({ color: 0x8e44ad, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }); // 内側を個別に設定した窓の印
   const accOut = new THREE.MeshBasicMaterial({ color: 0x16a085, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }); // 外側を個別に設定した窓の印
   const winSel = new THREE.MeshBasicMaterial({ color: 0x1e7bd6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 }); // 選んでいる窓の縁取り
+
+  // 浸水（flood.js）：水面と、水面より下の壁に重ねる水の色
+  const FN = 132, FS = 5; let floodData = null, floodDrop = 0, floodGroup = null; const FU = { wtex: { value: null }, wdrop: { value: 0 }, won: { value: 0 } };
+  const wet = (m) => {
+    m.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, FU);
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp=(modelMatrix*vec4(position,1.)).xyz;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;uniform sampler2D wtex;uniform float wdrop,won;').replace('#include <opaque_fragment>', `#include <opaque_fragment>
+      if(won>.5){float wz=texture2D(wtex,vWp.xy/${(FN * FS).toFixed(1)}+.5).r-wdrop,d=wz-vWp.z;if(wz>.03&&wz>-50.){if(d>0.)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.05,.33,.52),clamp(.42+d*.03,0.,.58));if(abs(d)<.045)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(1.),.85);}}`);
+    };
+    return m;
+  };
+  for (const m of [winLit, winDark, winPart]) wet(m);
+  let surMat = null;
+  function buildFlood() {
+    if (!floodGroup) return; floodGroup.traverse((o) => o.geometry?.dispose()); floodGroup.clear(); FU.won.value = floodData ? 1 : 0; if (!floodData) return;
+    const a = floodData.a, at = (i, j) => (i < 0 || j < 0 || i >= FN || j >= FN ? -999 : a[j * FN + i]);
+    FU.wtex.value?.dispose(); const t = new THREE.DataTexture(a, FN, FN, THREE.RedFormat, THREE.FloatType); t.needsUpdate = true; FU.wtex.value = t;
+    const pos = [], vz = (i, j) => { let s = 0, n = 0; for (const [x, y] of [[i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]]) { const v = at(x, y); if (v > -50) { s += v; n++; } } return s / n; }, X = (i) => (i - FN / 2) * FS;
+    for (let j = 0; j < FN; j++) for (let i = 0; i < FN; i++) { if (at(i, j) < 0.03) continue; const P = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(([x, y]) => [X(x), X(y), vz(x, y)]); for (const k of [0, 1, 2, 0, 2, 3]) pos.push(...P[k]); }
+    if (!pos.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+    const clip = (m, flat) => { m.onBeforeCompile = (s) => { s.uniforms.wdrop = FU.wdrop; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vZz;uniform float wdrop;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvZz=position.z-wdrop;transformed.z=${flat ? '.06' : 'vZz'};`); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vZz;').replace('void main() {', 'void main() {\nif(vZz<.03)discard;'); }; return m; };
+    surMat = clip(new THREE.MeshBasicMaterial({ color: 0x2f86ab, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }), false);
+    const sur = new THREE.Mesh(g, surMat), bed = new THREE.Mesh(g, clip(new THREE.MeshBasicMaterial({ color: 0x3f8fb0, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }), true));
+    sur.renderOrder = 41; bed.renderOrder = 5; sur.frustumCulled = bed.frustumCulled = false; floodGroup.add(bed, sur);
+    if (floodData.pole) for (let i = 0; i < 5; i++) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1, 12).rotateX(Math.PI / 2), wet(new THREE.MeshBasicMaterial({ color: i % 2 ? 0xffffff : 0xd6432f }))); m.position.set(floodData.pole[0], floodData.pole[1], i + 0.5); floodGroup.add(m); } // 1mごとに色が変わるものさし
+  }
+  function setFlood(o) { if (o === floodData) return; floodData = o; floodDrop = 0; FU.wdrop.value = 0; buildFlood(); map.triggerRepaint(); }
+  function setFloodLevel(d) { floodDrop = d; FU.wdrop.value = d; map.triggerRepaint(); }
 
   const layer = {
     id: 'three3d', type: 'custom', renderingMode: '3d',
@@ -71,6 +100,7 @@ export function createView3D(C) {
       acGroup = new THREE.Group();
       scene.add(acGroup);
       setACs(lastACs);
+      floodGroup = new THREE.Group(); scene.add(floodGroup); buildFlood();
       garGroup = new THREE.Group();
       scene.add(garGroup);
       inGroup = new THREE.Group();
@@ -92,6 +122,7 @@ export function createView3D(C) {
       const l = new THREE.Matrix4().makeTranslation(mc.x, mc.y, mc.z).scale(new THREE.Vector3(s, -s, s));
       camera.projectionMatrix = m.multiply(l);
       lastMat = camera.projectionMatrix.clone(); // 窓を押したときの判定に使う
+      if (floodData && surMat) { let h = 99; try { h = map.transform.getCameraAltitude(); } catch { /* 高さが分からないときは上からの見え方 */ } const n = FN / 2, w = floodData.a[n * FN + n] - floodDrop; surMat.opacity = h < w ? 0.16 : 0.55; } // 目より上に水面があるときは、水を透かす
       renderer.resetState();
       // 地図の描画バッファ（高解像度画面の倍率込み）と同じ範囲に描く
       const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
@@ -273,7 +304,7 @@ export function createView3D(C) {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    const mat0 = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    const mat0 = wet(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
     if (inT1 > inT0 && stencilOk()) { // 室内から眺めている建物だけ、窓の印（ステンシル）のある所には描かない
       const n = pos.length / 3; geo.addGroup(0, inT0 * 3, 0); geo.addGroup(inT0 * 3, (inT1 - inT0) * 3, 1); geo.addGroup(inT1 * 3, n - inT1 * 3, 0);
       const mat1 = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xb4b4b0, side: THREE.DoubleSide }); // 窓は壁に本当の穴をあけるので、印（ステンシル）では抜かない（地図の地面の描画と印が重なり、壁が消えることがあるため） // 室内の壁は白（影の中でも暗くなりすぎないように、少し自分で光らせる）
@@ -831,7 +862,7 @@ export function createView3D(C) {
   }
 
   return {
-    setWindows, setWallHighlight, pickWindow, pickPart, setPartSel, pickBuilding, pickFace, setSel3d, setGarages, setInside, setMarks, pickMark, setSky, setEye, setPeek, setSunPatches, setACs, setLookShadow, setLookLite,
+    setWindows, setWallHighlight, pickWindow, pickPart, setPartSel, pickBuilding, pickFace, setSel3d, setGarages, setInside, setMarks, pickMark, setSky, setEye, setPeek, setSunPatches, setACs, setLookShadow, setLookLite, setFlood, setFloodLevel,
     debugWin() { if (!lastMat || !lastWins.length) return null; const w = lastWins[0], cv = map.getCanvas(), v = new THREE.Vector3(w.x, w.y, w.z - (S.groundZ ?? 0)).applyMatrix4(lastMat); return [(v.x + 1) / 2 * cv.clientWidth, (1 - v.y) / 2 * cv.clientHeight, v.z]; },
     setEnabled(on) { enabled = on; if (on) update(); map.triggerRepaint(); },
     get enabled() { return enabled; },

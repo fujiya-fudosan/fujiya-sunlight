@@ -53,6 +53,7 @@ https://fujiya-fudosan.github.io/fujiya-sunlight/
 | 場所 | 内容 |
 |---|---|
 | `app/` | アプリ本体（画面・太陽位置・日影計算）。`app/test.mjs` は計算の自動検証 |
+| `app/flood.js`・`flood/` | 浸水を見る（当社用・3D表示）と、PLATEAUの浸水モデルを約5m四方の格子に直すプログラム。結果は `flood-data` ブランチ |
 | `converter/` | PLATEAUのCityGMLを日影計算用の軽量データに変換するプログラム |
 | `converter/wards.json` | 変換する区の一覧（行を足すと対象区を広げられます） |
 | `.github/workflows/convert.yml` | GitHub上で変換を自動実行する設定 |
@@ -75,6 +76,7 @@ GitHubの「Actions」→「PLATEAU建物データの変換」→「Run workflow
   - 板橋区（2025年度） https://www.geospatial.jp/ckan/dataset/plateau-13119-itabashi-ku-2025
   - 北区（2025年度） https://www.geospatial.jp/ckan/dataset/plateau-13117-kita-ku-2025
   - 豊島区（2025年度） https://www.geospatial.jp/ckan/dataset/plateau-13116-toshima-ku-2025
+  - 荒川の浸水：東京23区（2020年度） https://www.geospatial.jp/ckan/dataset/plateau-tokyo23ku
 - 国土地理院 地理院タイル・標高・住所検索
 
 ## 使用ライブラリ
