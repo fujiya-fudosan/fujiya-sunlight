@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=561" rel="stylesheet">
+<link href="style.css?v=562" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -22,10 +22,12 @@
     <!-- 大きなタブ（作業の順番）と、その中の項目。中身は app.js の TABS -->
     <nav id="panelNav" class="panel-nav" aria-label="操作パネルのタブ">
       <div class="nav-row nav-top">
-        <button id="undoBtn" class="undo-btn" type="button" disabled title="Ctrl＋Z（Macは⌘＋Z）でも戻せます">↶ 1つ戻す</button>
+        <button id="undoBtn" class="undo-btn" type="button" disabled>↶ 1つ戻す</button>
+        <button id="redoBtn" class="undo-btn redo-btn" type="button" disabled>↷ やり直す</button>
         <button id="navView3d" type="button" aria-pressed="false">3D表示</button>
         <button id="navAll" type="button" aria-pressed="false" title="タブで分けず、全部の項目を縦に並べて出します">全部表示</button>
       </div>
+      <div id="undoNext" class="undo-next" hidden></div>
       <div id="navTabs" class="nav-row nav-tabs" role="tablist"></div>
       <div id="navSubs" class="nav-row nav-subs"></div>
       <button id="navLoad" type="button" hidden></button><button id="navRepair" type="button" hidden></button>
@@ -760,6 +762,6 @@
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=561"></script>
+<script type="module" src="app.js?v=562"></script>
 </body>
 </html>
