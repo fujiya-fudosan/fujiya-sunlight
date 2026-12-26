@@ -949,3 +949,22 @@ body.viewer .va-res .mini { display: inline-block !important; }
 .rm-free[hidden] { display: none; }
 .rm-free b { color: #a80d26; font-size: 14px; }
 body.viewer .rm-free .mini { display: inline-block !important; }
+
+/* 浸水を見る（flood.js・3D表示のときだけ） */
+.flood-box { position: absolute; right: 12px; bottom: 34px; z-index: 6; width: min(350px, calc(100% - 24px)); display: flex; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: none; }
+.flood-box[hidden], .flood-body[hidden] { display: none; }
+.flood-box > * { pointer-events: auto; }
+.flood-btn { min-height: 44px; padding: 0 16px; border: 2px solid #0d5d78; border-radius: 10px; background: #fff; color: #0d5d78; font-weight: 700; cursor: pointer; }
+.flood-btn[aria-pressed="true"] { background: #0d5d78; color: #fff; }
+.flood-body { order: -1; width: 100%; background: #fff; border: 1px solid #9db4bd; border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; }
+.flood-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.flood-row input { flex: 1; min-width: 90px; accent-color: #0d5d78; }
+.flood-row button { min-height: 38px; }
+.flood-row button[aria-pressed="true"] { background: #0d5d78; color: #fff; border-color: #0d5d78; }
+.flood-read { font-weight: 600; line-height: 1.5; }
+.flood-read b { font-size: 30px; line-height: 1; margin: 0 3px; font-variant-numeric: tabular-nums; }
+.flood-read strong { display: block; color: #0d5d78; font-size: 17px; }
+.flood-read small { display: block; font-weight: 400; color: #46606a; }
+.flood-body .hint { margin: 0; }
+body.looking .flood-box { bottom: 108px; width: min(270px, calc(100% - 24px)); } /* 眺めている間は小さく・「元の視点に戻る」に重ねない */
+body.looking .flood-read small, body.looking .flood-body .hint { display: none; }

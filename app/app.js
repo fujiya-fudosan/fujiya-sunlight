@@ -2,6 +2,7 @@
 import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=563';
 import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=563';
 import { initFeatures, noteSaved } from './features.js?v=563';
+import { initFlood } from './flood.js?v=563';
 import { createView3D, RADIUS_3D } from './view3d.js?v=563';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
@@ -116,6 +117,7 @@ const F = initFeatures({ reveal: (n) => reveal(n), loadShown: () => loadShown(),
 
 // 3D表示（three.js による建物どうしの影）
 const V = createView3D({ S, map });
+const FL = initFlood({ S, map, V, F, $, el, toast: (m) => toast(m) }); // 浸水を見る（当社用）
 if (new URLSearchParams(location.search).has('debug')) window.__V = V; // 動作確認用
 
 // 動作確認用（ブラウザの開発者ツールから状態を確認できるようにする）
@@ -654,6 +656,7 @@ function refreshAll() {
   if (S.selected) { try { renderBuilding(); } catch (e) { console.error(e); toast(`建物の欄の表示でエラー：${e.message}`); } } // 建物の欄で止まっても、窓などの欄は作り直す
   renderDataInfo();
   F.onRefresh();
+  FL.sync(); // 浸水を見る
   if (S.viewOnly) renderViewer();
 }
 
@@ -1011,7 +1014,7 @@ $('view3d').addEventListener('click', () => {
   map.setPaintProperty('bldg-fill', 'fill-opacity', S.view3d ? 0 : 0.88); // 3D表示中もクリックで建物を選べるように残す
   map.setLayoutProperty('shadow3d', 'visibility', 'none');
   map.setLayoutProperty('shadowOuter', 'visibility', S.view3d ? 'visible' : 'none'); // 300mより外の建物の影
-  V.setEnabled(S.view3d);
+  V.setEnabled(S.view3d); FL.sync();
   map.setMaxZoom(S.drawMode ? 23 : S.view3d ? 22 : 20); // 3Dは近くまで寄れる（眺める小窓のときは24まで）
   // 3D表示の拡大・縮小（ピンチ・マウスホイール）は、画面の中心を基準にする。指の真ん中の地面を基準にすると、視点を寝かせたときに遠くの地面へ向かって数十m飛ぶことがあるため。2D表示は指の位置が基準
   try { const o = S.view3d ? { around: 'center' } : {}; map.touchZoomRotate.enable(o); map.scrollZoom.disable(); map.scrollZoom.enable(o); } catch (e) { console.warn(e); } // パソコンのマウスホイール・トラックパッドも同じ

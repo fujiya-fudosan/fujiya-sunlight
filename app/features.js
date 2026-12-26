@@ -5406,6 +5406,20 @@ export function initFeatures(C) {
     return true;
   }
   /** 窓のIDから、その窓から眺める（お客様用の画面で窓を押したとき）。窓がなければ false */
+  /** 道に立って家を見る場所（浸水を見る：flood.js）：窓・玄関のある壁の正面で、ほかの建物に当たらない所。pole：ものさしを立てる所 */
+  function streetSpot(b) {
+    const R = b.xy, ws = (S.windows?.[b.id] || []), hit = (x, y) => S.buildings.some((o) => !o.deleted && o !== b && o.kind !== 'attach' && o.bbox[0] <= x && o.bbox[2] >= x && o.bbox[1] <= y && o.bbox[3] >= y && pointInRing(x, y, o.xy));
+    let best = null;
+    for (let i = 0; i < R.length; i++) {
+      const p = R[i], q = R[(i + 1) % R.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L < 2.5) continue;
+      const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2, ux = (q[0] - p[0]) / L, uy = (q[1] - p[1]) / L; let nx = uy, ny = -ux; if (pointInRing(mx + nx * 0.2, my + ny * 0.2, R)) { nx = -nx; ny = -ny; }
+      let d = 0; while (d < 11 && ![-1.2, 0, 1.2].some((s) => hit(mx + nx * (d + 0.6) + ux * s, my + ny * (d + 0.6) + uy * s))) d += 0.25;
+      const az = (Math.atan2(nx, ny) * 180 / Math.PI + 360) % 360, n = ws.filter((w) => Math.abs(((w.az - az + 540) % 360) - 180) < 30).length, sc = Math.min(d, 9) * 1.5 + Math.min(n, 6);
+      if (d >= 3 && (!best || sc > best.sc)) best = { sc, x: mx + nx * Math.min(d, 9), y: my + ny * Math.min(d, 9), az: (az + 180) % 360, pole: [mx + nx * 0.6 - ux * (L / 2 + 0.35), my + ny * 0.6 - uy * (L / 2 + 0.35)] };
+    }
+    return best;
+  }
+  function lookStreet(b) { const o = streetSpot(b); if (!o) return false; lookFrom(o.x, o.y, 1.5, o.az, '家の前の道', b.id, 0); if (LK) { LK.p = 97; setTimeout(() => { if (LK) lookApply(); }, 90); } return true; }
   function lookWindow(wid) {
     const bid = Object.keys(S.windows || {}).find((k) => (S.windows[k] || []).some((x) => x.id === wid)); if (!bid) return false;
     const b = S.byId.get(bid), w = S.windows[bid].find((x) => x.id === wid), g = b && windowGeom(b, w); if (!g) return false;
@@ -10120,7 +10134,7 @@ export function initFeatures(C) {
 
   return {
     saveScenarios: () => saveScen(),
-    compose, closePlanEd, roofBar, clearWin, onMapClick, renderBuildingExtra, winHost, openWindow, openAttach, pickWin, lookWindow, lookEnd, pickPart, isLooking: () => !!LK, ensureLoadHost, envInfo, garagesOf, viewWindows, viewLoad, setViewLoad, viewTypes: () => { const used = new Set(Object.values(viewWindows()).flat().map((w) => w.t)); return customTypes.filter((t) => used.has(t.id)); }, setViewTypes: (a) => { for (const t of Array.isArray(a) ? a : []) if (okWT(t)) addTypeDef(t); }, floorSet: (ids) => { const b = {}; for (const id of ids || []) if (FLS.b[id]) b[id] = FLS.b[id]; return { g: FLS.g, b }; }, setViewFloors: (v) => { const g = okFlv(v?.g) ? v.g : okFlv(v) ? v : FLV_DEF.slice(), b = {}; for (const [k, a] of Object.entries(v?.b || {})) if (okFlv(a)) b[k] = a; FLS = { g, b }; }, editBuilding, resetBuilding, paintExtra,
+    compose, closePlanEd, roofBar, clearWin, onMapClick, renderBuildingExtra, winHost, openWindow, openAttach, pickWin, lookWindow, lookEnd, streetSpot, lookStreet, floorAt: (b, k) => flAt(b, k), pickPart, isLooking: () => !!LK, ensureLoadHost, envInfo, garagesOf, viewWindows, viewLoad, setViewLoad, viewTypes: () => { const used = new Set(Object.values(viewWindows()).flat().map((w) => w.t)); return customTypes.filter((t) => used.has(t.id)); }, setViewTypes: (a) => { for (const t of Array.isArray(a) ? a : []) if (okWT(t)) addTypeDef(t); }, floorSet: (ids) => { const b = {}; for (const id of ids || []) if (FLS.b[id]) b[id] = FLS.b[id]; return { g: FLS.g, b }; }, setViewFloors: (v) => { const g = okFlv(v?.g) ? v.g : okFlv(v) ? v : FLV_DEF.slice(), b = {}; for (const [k, a] of Object.entries(v?.b || {})) if (okFlv(a)) b[k] = a; FLS = { g, b }; }, editBuilding, resetBuilding, paintExtra,
     lookNbr: (id) => { const v = nbrList().find((x) => x.id === id); if (v) nbrLook(v); return !!v; }, // 3Dで印を2回続けて押したとき
     viewNbr: () => nbrList().map(cleanNbr).filter(Boolean), setViewNbr: (a) => { nbrViewList = (Array.isArray(a) ? a : []).slice(0, 30).map(cleanNbr).filter(Boolean); },
     onRefresh() { rmFrom3d(); renderSite(); renderWindows(); renderAttach(); renderCompare(); renderScenList(); renderCauses(); renderElevation(); renderChanges(); renderNbr(); },
