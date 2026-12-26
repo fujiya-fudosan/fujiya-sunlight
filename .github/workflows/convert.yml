@@ -34,7 +34,9 @@ jobs:
 
       - name: 変換結果を data ブランチに保存
         run: |
-          cp app/index.html app/style.css app/app.js app/sun.js app/shadow.js app/features.js app/view3d.js app/a3report.js app/rooms.js out/
+          cp app/index.html app/style.css app/app.js app/sun.js app/shadow.js app/features.js app/view3d.js app/a3report.js app/rooms.js app/flood.js out/
+          # 浸水データ（flood-data ブランチ）
+          rm -rf out/fld && mkdir -p out/fld && git fetch --depth 1 origin flood-data && git archive FETCH_HEAD | tar x -C out/fld && gunzip out/fld/*.gz
           mkdir -p out/metpv && cp app/metpv/*.b64 out/metpv/
           mkdir -p out/media && cp app/media/* out/media/
           cd out
