@@ -11,10 +11,15 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - run: node flood/probe.mjs
+      - run: node --max-old-space-size=6144 flood/probe.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fld
+          path: fldout
+          retention-days: 3
