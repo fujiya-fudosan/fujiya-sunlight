@@ -1,5 +1,6 @@
 // 作業用：荒川本流のデータを探し、3区の範囲の浸水面を約5m四方の格子に直す
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { gzipSync } from 'node:zlib';
 import { get, listZip, readEntry } from './zip.mjs';
 import { halfMeshCode } from '../converter/parse.mjs';
 const wards = JSON.parse(await readFile(new URL('../converter/wards.json', import.meta.url), 'utf8'));
@@ -30,11 +31,11 @@ for (const w of wards) {
   for (const f of (await listZip(url)).filter((q) => /^udx\/fld\/.*_l2_op\.gml$/.test(q.name))) { const key = f.name.split('/')[3]; stat[key] = (stat[key] || 0) + parse(await readEntry(url, f), key); }
   console.log(w.name, 'ok');
 }
-for (const id of ['plateau-tokyo23ku-2022', 'plateau-tokyo23ku']) {
+for (const id of ['plateau-tokyo23ku']) {
   try {
     const rs = await open(id); console.log('##', id, rs.map((r) => r.name + ' ' + r.url).join('\n'));
     for (const r of rs) {
-      if (!/\.zip$/.test(r.url)) continue; const all = await listZip(r.url), fs = all.filter((f) => /\/?fld\/.*\.gml$/.test(f.name));
+      if (!/\.zip$/.test(r.url) || stat.arakawa) continue; const all = await listZip(r.url), fs = all.filter((f) => /\/?fld\/.*\.gml$/.test(f.name));
       const g = {}; for (const f of fs) { const k = f.name.split('/').slice(0, -1).join('/'); g[k] = (g[k] || 0) + 1; } console.log(all.length, JSON.stringify(g));
       const ar = fs.filter((f) => /natl\/arakawa_arakawa|natl\/[^/]*arakawa/i.test(f.name) && !/irumagawa/.test(f.name) && /_l2_/.test(f.name)); console.log(ar.map((f) => f.name.split('/').pop() + ' ' + Math.round(f.usize / 1e6) + 'MB').join(' '));
       let first = true; for (const f of ar) { if (!/(533954|533955|533944|533945)\d\d_|533964|533965/.test(f.name) || M.arDone) continue; const t = await readEntry(r.url, f); if (first) { console.log(t.slice(t.indexOf('<wtr:WaterBody'), t.indexOf('<wtr:WaterBody') + 900)); first = false; } stat.arakawa = (stat.arakawa || 0) + parse(t, 'arakawa'); }
@@ -45,4 +46,4 @@ for (const id of ['plateau-tokyo23ku-2022', 'plateau-tokyo23ku']) {
 }
 console.log(JSON.stringify(stat));
 const out = {}; for (const [k, g] of M) { const [code, key] = k.split('|'); (out[code] ||= {})[key] = { z: Buffer.from(g.z.buffer).toString('base64'), r: Buffer.from(g.r.buffer).toString('base64') }; }
-await mkdir('fldout', { recursive: true }); for (const [c, o] of Object.entries(out)) await writeFile(`fldout/${c}.json`, JSON.stringify(o)); console.log('区画', Object.keys(out).length);
+await mkdir('fldout', { recursive: true }); for (const [c, o] of Object.entries(out)) await writeFile(`fldout/${c}.json.gz`, gzipSync(JSON.stringify(o))); console.log('区画', Object.keys(out).length);

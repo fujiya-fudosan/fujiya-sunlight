@@ -6,7 +6,7 @@ on:
     paths: ['flood/**', '.github/workflows/flood.yml']
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   probe:
@@ -18,8 +18,11 @@ jobs:
         with:
           node-version: '20'
       - run: node --max-old-space-size=6144 flood/probe.mjs
-      - uses: actions/upload-artifact@v4
-        with:
-          name: fld
-          path: fldout
-          retention-days: 3
+      - name: 作業用の枝に保存
+        run: |
+          cd fldout
+          git init -q -b claude/flood-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -q -m "浸水面の格子（作業用）"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" claude/flood-data
