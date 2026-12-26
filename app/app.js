@@ -1,8 +1,8 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=560';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=560';
-import { initFeatures, noteSaved } from './features.js?v=560';
-import { createView3D, RADIUS_3D } from './view3d.js?v=560';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=561';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=561';
+import { initFeatures, noteSaved } from './features.js?v=561';
+import { createView3D, RADIUS_3D } from './view3d.js?v=561';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -1004,7 +1004,7 @@ $('view3d').addEventListener('click', () => {
   S.view3d = !S.view3d;
   $('view3d').setAttribute('aria-pressed', String(S.view3d));
   $('navView3d').setAttribute('aria-pressed', String(S.view3d)); // 見出しの「3D表示」も同じ状態にする
-  $('roadMeasure').hidden = S.view3d; // 道路の幅を測るのは2D表示のときだけ
+  $('roadMeasure').hidden = $('siteMeasure').hidden = S.view3d; // 道路の幅・敷地を測るのは2D表示のときだけ
   // 対象地点から半径300m以内は three.js の立体（建物どうしの影あり）、その外側は MapLibre の立体で表示する
   map.setLayoutProperty('bldg-3d', 'visibility', S.view3d ? 'visible' : 'none');
   map.setFilter('bldg-3d', S.view3d ? ['>', ['get', 'd'], RADIUS_3D] : null);
