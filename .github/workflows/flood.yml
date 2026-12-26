@@ -1,0 +1,20 @@
+name: 浸水データの変換
+
+on:
+  push:
+    branches: [claude/flood-3d]
+    paths: ['flood/**', '.github/workflows/flood.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: node flood/probe.mjs
