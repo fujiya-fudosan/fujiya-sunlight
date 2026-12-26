@@ -745,6 +745,21 @@ function convexHullRef(pts) {
   check('エアコンなしは外気温に近づく', Math.abs(fr.T[0][5000]) < 0.05 && Math.abs(fr.T[1][5000]) < 0.05, `${fr.T[0][5000].toFixed(2)}℃`);
   const small = RM.simulateRooms({ ...M, mode: 'op', ac: [{ r: 0, capH: 300, capC: 300, slots: () => true }] });
   check('能力が足りないと設定温度まで上がらない', small.T[0][5000] < 19, `${small.T[0][5000].toFixed(2)}℃`);
+  { // 空気と、熱をためる部分（外壁・家具など）を分ける計算。熱の逃げ（合計30W/K）と熱容量（合計2e6 J/K）は、まとめる計算と同じ
+    const nodes = () => [{ C: 1.2e6, Kin: 100, Kout: 1 / (1 / 20 - 1 / 100), sf: 0 }, { C: 0.7e6, Kin: 150, Kout: 0, sf: 0.6 }]; // 日射は、外に面していない部分に6割、空気に4割
+    const MM = { ...M, UA: [10, 10], Cair: [1e5, 1e5], mass: [nodes(), nodes()] };
+    const g = { gain: (i, r) => (r === 0 ? 500 : 0), mode: 'free', season: () => ({ heat: false, cool: false }) };
+    const s1 = RM.simulateRooms({ ...M, ...g }), s2 = RM.simulateRooms({ ...MM, ...g });
+    check('熱をためる部分を分けても、落ち着いた先の室温は同じ', Math.abs(s1.T[0][8000] - s2.T[0][8000]) < 0.05 && Math.abs(s1.T[1][8000] - s2.T[1][8000]) < 0.05 && s2.T[0][8000] > 5, `${s1.T[0][8000].toFixed(2)}・${s2.T[0][8000].toFixed(2)}℃`);
+    const on = { mode: 'op', ac: [{ r: 0, capH: 1500, capC: 1500, slots: (h) => h >= 6 && h < 9 }] };
+    const h1 = RM.simulateRooms({ ...M, ...on }), h2 = RM.simulateRooms({ ...MM, ...on }), d0 = 200 * 24, day = (o) => { let e = 0; for (let h = 0; h < 24; h++) e += o.Q[0][d0 + h]; return e; };
+    check('暖房をつけて1時間後：空気を分けた方が早く暖まる（つける前は同じくらい）', h2.T[0][d0 + 7] > h1.T[0][d0 + 7] + 1 && Math.abs(h2.T[0][d0 + 6] - h1.T[0][d0 + 6]) < 2, `つける前 ${h1.T[0][d0 + 6].toFixed(1)}・${h2.T[0][d0 + 6].toFixed(1)}℃ → 1時間後 ${h1.T[0][d0 + 7].toFixed(1)}・${h2.T[0][d0 + 7].toFixed(1)}℃`);
+    check('1日の暖房の量は、まとめる計算と大きく変わらない（2割以内）', Math.abs(day(h2) / day(h1) - 1) < 0.2, `${(day(h1) / 1000).toFixed(2)}・${(day(h2) / 1000).toFixed(2)}kWh`);
+    const sun = (i) => (i % 24 >= 10 && i % 24 < 14 ? 1200 : 0), fr = { mode: 'free', season: () => ({ heat: false, cool: false }), gain: () => 0 };
+    const p1 = RM.simulateRooms({ ...M, ...fr, gain: (i, r) => (r === 0 ? sun(i) : 0) }), p2 = RM.simulateRooms({ ...MM, ...fr, solM: (i, r) => (r === 0 ? sun(i) : 0) });
+    const mean = (o) => { let t = 0; for (let h = 0; h < 24; h++) t += o.T[0][d0 + h]; return t / 24; };
+    check('窓からの日射を家具に入れても、1日の平均室温は同じ（熱の出入りが合っている）', Math.abs(mean(p1) - mean(p2)) < 0.15, `${mean(p1).toFixed(2)}・${mean(p2).toFixed(2)}℃`);
+  }
   { // 冷房：能力のうち顕熱に使える割合（顕熱比）を掛ける。外気温35℃、Aだけ冷房27℃
     const hot = { ...M, temp: new Float32Array(8760).fill(35), season: () => ({ heat: false, cool: true }), tC: 27, mode: 'op', ac: [{ r: 0, capH: 300, capC: 300, slots: () => true }] };
     const c1 = RM.simulateRooms(hot).T[0][5000], c2 = RM.simulateRooms({ ...hot, shf: () => 0.5 }).T[0][5000], c3 = RM.simulateRooms({ ...hot, ac: [{ r: 0, capH: 300, capC: 150, slots: () => true }] }).T[0][5000];

@@ -432,6 +432,9 @@ export const U_PART = 2.2, U_DOOR = 2.5, U_FLOOR = 1.4, DOOR_H = 2.0; // 間仕�
  *   cut?[]（カーテン・シャッターを閉めている間に減る熱の逃げ W/K。部屋ごとに8760）,
  *   gain(i, r)（日射・人・家電など W）, links: [{ a, b, G（壁・床を伝わる W/K）, door?, hole? }],
  *   temp（外気温 8760）, ac: [{ r, capH, capC（W）, slots(i)→運転中か }], shf?(i)→冷房能力のうち顕熱に使える割合, mode: 'op'（間歇）| 'free'（エアコンなし）,
+ *   mass?[]（部屋ごとの、熱をためる部分の一覧 [{ C（熱容量 J/K）, Kin（室内の空気との間 W/K）, Kout（外気との間 W/K。なければ0）, sf（窓から入った日射のうち、ここに当たる割合） }]。
+ *     あるときは、部屋を「空気」と「熱をためる部分（外壁・天井・床・間仕切り・家具）」に分けて計算する。そのとき UA は熱をためない部分（窓・ドアなど）だけ、Cair[]（空気の熱容量 J/K）を使う）,
+ *   solM?(i, r)（窓から入った日射 W。mass があれば sf の割合で熱をためる部分に、残りは空気に入る。なければ全部 gain と同じ扱い）,
  *   season(i)→{ heat: bool, cool: bool }, tH, tC, tUp, fan?(ドアの番号, h, acOn)→ パイプファンが運ぶ熱 W/K（冷暖房の季節だけ）
  * }
  * 返り値：{ T: [Float32Array(8760)]（各時刻〈i時ちょうど〉の室温）, Q: [Float32Array(8760)]（エアコンの熱 W、＋暖房・−冷房） }
@@ -443,11 +446,16 @@ export function simulateRooms(M) {
   const acOf = new Map((M.ac || []).map((a) => [a.r, a]));
   const acOn = new Uint8Array(n), gains = new Float64Array(n), Gs = new Float64Array(M.links.length);
   const ua = new Float64Array(n), doors = M.doors || [], A = new Float64Array(n), B = new Float64Array(n), qSum = new Float64Array(n);
+  // 熱をためる部分（部屋ごとに並べて1本の配列にする）。空気の温度と同じ時刻の値で解く（後退差分）ので、きざみが粗くても発散しない
+  const mass = M.mass || null, Cr = mass ? M.Cair : M.C, m0 = new Int32Array(n + 1), sm = new Float64Array(n), sAir = new Float64Array(n).fill(1);
+  if (mass) for (let r = 0; r < n; r++) { m0[r + 1] = m0[r] + mass[r].length; sAir[r] = Math.max(0, 1 - mass[r].reduce((t, x) => t + (x.sf || 0), 0)); }
+  const nm = m0[n], Tw = new Float64Array(nm).fill(M.tStart ?? 18), mC = new Float64Array(nm), mKi = new Float64Array(nm), mKo = new Float64Array(nm), mSf = new Float64Array(nm), mD = new Float64Array(nm);
+  if (mass) for (let r = 0; r < n; r++) mass[r].forEach((x, j) => { const k = m0[r] + j; mC[k] = x.C / dt; mKi[k] = x.Kin; mKo[k] = x.Kout || 0; mSf[k] = x.sf || 0; mD[k] = mC[k] + mKi[k] + mKo[k]; });
   for (let pass = 0; pass < 2; pass++) {
     for (let i = 0; i < 8760; i++) {
       if (pass === 1) for (let r = 0; r < n; r++) outT[r][i] = T[r];
       const to = M.temp[i], ss = M.season(i), h = i % 24, kC = M.shf ? M.shf(i) : 1;
-      for (let r = 0; r < n; r++) { gains[r] = M.gain(i, r); acOn[r] = 0; ua[r] = M.UA[r] - (M.cut ? M.cut[r][i] : 0); }
+      for (let r = 0; r < n; r++) { sm[r] = M.solM ? M.solM(i, r) : 0; gains[r] = M.gain(i, r) + sm[r] * sAir[r]; acOn[r] = 0; ua[r] = M.UA[r] - (M.cut ? M.cut[r][i] : 0); }
       if (M.mode === 'op' && (ss.heat || ss.cool)) for (const a of M.ac || []) if (a.slots(h, ss.cool)) acOn[a.r] = 1;
       qSum.fill(0);
       const fg = M.fan && M.mode === 'op' && (ss.heat || ss.cool) ? M.links.map((L) => (L.door ? M.fan(L.door.id, h, acOn) : 0)) : null; // パイプファン
@@ -466,8 +474,10 @@ export function simulateRooms(M) {
         for (let r = 0; r < n; r++) {
           if (split) { // 外気：給気（居室）とすき間風。排気の部屋には居室を通った空気（居室の平均温度）が入る
             const ho = M.ventM * M.vfM[r] + HL * M.vfL[r], hx = M.ventT * M.vfX[r];
-            A[r] = M.C[r] / dt + ua[r] + ho + hx; B[r] = (M.C[r] / dt) * T[r] + (ua[r] + ho) * to + hx * Tsup + gains[r];
-          } else { const hv = Hv * M.vf[r]; A[r] = M.C[r] / dt + ua[r] + hv; B[r] = (M.C[r] / dt) * T[r] + (ua[r] + hv) * to + gains[r]; }
+            A[r] = Cr[r] / dt + ua[r] + ho + hx; B[r] = (Cr[r] / dt) * T[r] + (ua[r] + ho) * to + hx * Tsup + gains[r];
+          } else { const hv = Hv * M.vf[r]; A[r] = Cr[r] / dt + ua[r] + hv; B[r] = (Cr[r] / dt) * T[r] + (ua[r] + hv) * to + gains[r]; }
+          // 熱をためる部分：次の時刻の温度 Tw' ＝（前の温度の分＋外気＋日射＋Kin×空気の温度）÷ mD。これを空気の式に入れる
+          for (let k = m0[r]; k < m0[r + 1]; k++) { const f = mKi[k] / mD[k]; A[r] += mKi[k] * (1 - f); B[r] += f * (mC[k] * Tw[k] + mKo[k] * to + mSf[k] * sm[r]); }
         }
         M.links.forEach((L, k) => { const g = Gs[k]; A[L.a] += g; A[L.b] += g; B[L.a] += g * T[L.b]; B[L.b] += g * T[L.a]; });
         for (let r = 0; r < n; r++) {
@@ -480,6 +490,7 @@ export function simulateRooms(M) {
             else if (!ss.cool) t = Math.min(t, Math.max(M.tC, to));
           }
           Tn[r] = t; qSum[r] += q / steps;
+          for (let k = m0[r]; k < m0[r + 1]; k++) Tw[k] = (mC[k] * Tw[k] + mKo[k] * to + mSf[k] * sm[r] + mKi[k] * t) / mD[k];
         }
         T.set(Tn);
       }
