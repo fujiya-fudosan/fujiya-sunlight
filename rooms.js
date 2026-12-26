@@ -391,6 +391,21 @@ export const acFor = (area) => AC_SIZES.find((s) => s[0] * TATAMI >= area - 1e-9
 
 // 運転する時間帯の初期値：どの部屋も同じ 6〜8時・17〜24時（プランどうしを同じ条件で比べるため）
 export const SCHED_DEF = { main: [[6, 8], [17, 24]], bed: [[6, 8], [17, 24]], kid: [[6, 8], [17, 24]] };
+// ---- 省エネ基準の暖冷房スケジュール（居室間歇運転・4人世帯） ----
+// 出典：建築研究所 heat_load_calc（schedule/ld.json・main_bed.json・child_1.json・child_2.json）の在室時間。冷暖房は「部屋に人がいる時間」に行う。
+// 平日・休日の2種類（省エネ基準の暖冷房スケジュールの区分）。h：暖房（就寝中＝0時〜起床は暖房しない）、c：冷房（就寝中も冷房する）。値は [平日, 休日] の24文字（1＝運転）
+const hmR = (...rs) => Array.from({ length: 24 }, (_, h) => (rs.some(([a, z]) => h >= a && h < z) ? '1' : '0')).join('');
+const stdLd = [hmR([6, 10], [12, 14], [16, 24]), hmR([8, 14], [16, 23])];
+export const STD_AC = {
+  main: { h: stdLd, c: stdLd },
+  bed: { h: [hmR([23, 24]), hmR([23, 24])], c: [hmR([0, 7], [23, 24]), hmR([0, 8], [23, 24])] },
+  kid: { h: [hmR([20, 21], [22, 24]), hmR([8, 12], [16, 19], [20, 24])], c: [hmR([0, 7], [20, 21], [22, 24]), hmR([0, 12], [16, 19], [20, 24])] },
+  kid2: { h: [hmR([18, 19], [21, 24]), hmR([9, 13], [20, 24])], c: [hmR([0, 7], [18, 19], [21, 24]), hmR([0, 8], [9, 13], [20, 24])] },
+};
+// 1年365日の平日（0）・休日（1）。出典：建築研究所 pyhees（省エネ基準の計算プログラム）data/schedule.csv の「暖冷房」の列（平日251日・休日114日。1月1日から）
+export const STD_HOL = '10000011000001100000110000011000001100000110000011000001100000110000011000001101000110000011000001100000110000011000001100111110000011000001100000110000011000001100000110000011000001100000110000011000101100000110000011000001100000110000011000001100000110000111000001100000110000011010001100000110000011000011100000110000011000101100000110000011000001100000110000011';
+/** 1年の i 時間目（0〜8759）が休日か */
+export const isHol = (i) => STD_HOL[Math.floor(i / 24) % 365] === '1';
 export const opOn = (slots, j) => (slots || []).some(([a, z]) => (a < z ? j >= a && j < z : a > z ? j >= a || j < z : false));
 
 /** ドアをその時間に閉めているか。st：'open'・'closed'・'auto'（部屋の種類で決める） */
@@ -431,7 +446,7 @@ export const U_PART = 2.2, U_DOOR = 2.5, U_FLOOR = 1.4, DOOR_H = 2.0; // 間仕�
  *   または分けるとき：ventM（機械換気の外気 W/K）・vfM[]（給気の部屋の割合）, ventT（排気の部屋へ流れる空気 W/K）・vfX[]（排気の部屋の割合）, leakH(i, Tmean)（すき間風 W/K）・vfL[]（すき間風の割合）,
  *   cut?[]（カーテン・シャッターを閉めている間に減る熱の逃げ W/K。部屋ごとに8760）,
  *   gain(i, r)（日射・人・家電など W）, links: [{ a, b, G（壁・床を伝わる W/K）, door?, hole? }],
- *   temp（外気温 8760）, ac: [{ r, capH, capC（W）, slots(i)→運転中か }], shf?(i)→冷房能力のうち顕熱に使える割合, mode: 'op'（間歇）| 'free'（エアコンなし）,
+ *   temp（外気温 8760）, ac: [{ r, capH, capC（W）, slots(時, 冷房か, 休日か)→運転中か }], shf?(i)→冷房能力のうち顕熱に使える割合, mode: 'op'（間歇）| 'free'（エアコンなし）,
  *   mass?[]（部屋ごとの、熱をためる部分の一覧 [{ C（熱容量 J/K）, Kin（室内の空気との間 W/K）, Kout（外気との間 W/K。なければ0）, sf（窓から入った日射のうち、ここに当たる割合） }]。
  *     あるときは、部屋を「空気」と「熱をためる部分（外壁・天井・床・間仕切り・家具）」に分けて計算する。そのとき UA は熱をためない部分（窓・ドアなど）だけ、Cair[]（空気の熱容量 J/K）を使う）,
  *     体感の温度用に、aw（室内に面した面積 ㎡。家具は0）と ks（表面の温度＝空気＋ks×（熱をためる部分−空気））を付けられる。winS?[]（部屋ごとの窓・玄関ドア { A（面積 ㎡）, ua（W/K） }）,
@@ -466,7 +481,7 @@ export function simulateRooms(M) {
       if (pass === 1) for (let r = 0; r < n; r++) { outT[r][i] = T[r]; if (outOp) outOp[r][i] = opTemp(r, i, M.temp[i]); }
       const to = M.temp[i], ss = M.season(i), h = i % 24, kC = M.shf ? M.shf(i) : 1;
       for (let r = 0; r < n; r++) { sm[r] = M.solM ? M.solM(i, r) : 0; gains[r] = M.gain(i, r) + sm[r] * sAir[r]; acOn[r] = 0; ua[r] = M.UA[r] - (M.cut ? M.cut[r][i] : 0); }
-      if (M.mode === 'op' && (ss.heat || ss.cool)) for (const a of M.ac || []) if (a.slots(h, ss.cool)) acOn[a.r] = 1;
+      if (M.mode === 'op' && (ss.heat || ss.cool)) for (const a of M.ac || []) if (a.slots(h, ss.cool, isHol(i))) acOn[a.r] = 1;
       qSum.fill(0);
       const fg = M.fan && M.mode === 'op' && (ss.heat || ss.cool) ? M.links.map((L) => (L.door ? M.fan(L.door.id, h, acOn) : 0)) : null; // パイプファン
       for (let s = 0; s < steps; s++) {
