@@ -968,3 +968,9 @@ body.viewer .rm-free .mini { display: inline-block !important; }
 .flood-body .hint { margin: 0; }
 body.looking .flood-box { bottom: 108px; width: min(270px, calc(100% - 24px)); } /* 眺めている間は小さく・「元の視点に戻る」に重ねない */
 body.looking .flood-read small, body.looking .flood-body .hint { display: none; }
+/* 部屋ごとの室温を大きく見るとき（iPad・パソコン）：時刻・スライダーの行を見出しのすぐ下に固定し、スクロールしても隠れないようにする */
+@media (min-width: 900px) {
+  .rm-full .rm-fullhead { height: 52px; box-sizing: border-box; margin-bottom: 0; z-index: 3; }
+  .rm-full .rm-tbar { position: sticky; top: calc(44px - env(safe-area-inset-top)); z-index: 2; background: #fbf8f1; margin: 0 -12px; padding: 6px 12px; border-bottom: 1px solid #e3d9c6; box-shadow: 0 3px 6px rgba(0, 0, 0, .08); }
+  .rm-full .rm-tbar input[type=range] { flex: 1 1 260px; width: auto; min-width: 200px; min-height: 40px; margin: 0; }
+}
