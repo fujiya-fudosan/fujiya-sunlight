@@ -1,9 +1,9 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=572';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=572';
-import { initFeatures, noteSaved } from './features.js?v=572';
-import { initFlood } from './flood.js?v=572';
-import { createView3D, RADIUS_3D } from './view3d.js?v=572';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=573';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=573';
+import { initFeatures, noteSaved } from './features.js?v=573';
+import { initFlood } from './flood.js?v=573';
+import { createView3D, RADIUS_3D } from './view3d.js?v=573';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -579,7 +579,7 @@ function paintOverlay() {
   octx.beginPath();
   for (const bd of S.buildings) {
     if (bd.deleted || bd.kind === 'attach' || !hit(bd.bbox, view)) continue; // バルコニー・庇の下は影をくり抜かない
-    octx.moveTo(bd.xy[0][0], bd.xy[0][1]); for (let i = 1; i < bd.xy.length; i++) octx.lineTo(bd.xy[i][0], bd.xy[i][1]); octx.lineTo(bd.xy[0][0], bd.xy[0][1]);
+    const R = bd.xyOuter || bd.xy; octx.moveTo(R[0][0], R[0][1]); for (let i = 1; i < R.length; i++) octx.lineTo(R[i][0], R[i][1]); octx.lineTo(R[0][0], R[0][1]);
   }
   octx.fill('nonzero');
   octx.lineWidth = 1.5 / Math.hypot(a, b);
@@ -1057,7 +1057,7 @@ const TABS = [
   { id: 'plan', name: '1 物件', secs: ['targetSection', 'scenSection'], subs: [['対象物件', 'targetSection'], ['検討プラン', 'scenSection']] },
   { id: 'bldg', name: '2 敷地・建物', secs: ['siteSection', 'addSection', 'bldgHome', 'chgSection'], subs: [['敷地', 'siteSection'], ['選択した建物', 'bldgSection'], ['階ごとの形', 'levelBox'], ['屋根', 'roofBox'], ['北側斜線', 'slopeBox'], ['ガレージ・ポーチ', 'garageBox'], ['下屋・パラペット', 'annexBox'], ['建物の追加', 'addSection'], ['変更の一覧', 'chgSection', 1]] },
   { id: 'room', name: '3 間取り', secs: ['roomSection'], subs: [['間仕切り・ドア', 'wallBox'], ['部屋の名前', 'roomBox'], ['吹き抜け', 'voidBox'], ['デッドスペース', 'deadBox']] },
-  { id: 'win', name: '4 窓', secs: ['winSection'], subs: [['窓', 'winDetails', 1], ['バルコニー・庇・下屋', 'attDetails', 1]] },
+  { id: 'win', name: '4 窓', secs: ['winSection'], subs: [['マンションのバルコニー・窓', 'mbDetails', 1], ['窓', 'winDetails', 1], ['バルコニー・庇・下屋', 'attDetails', 1]] },
   { id: 'sun', name: '5 日当たり', secs: ['timeSection', 'elevSection', 'nbrSection', 'heightSection', 'dispSection', 'timelineSection'], subs: [['日付・時刻・再生', 'timeSection'], ['面ごとの日照', 'elevSection'], ['周辺からの見え方', 'nbrSection'], ['測定する高さ', 'heightSection'], ['表示', 'dispSection']] },
   { id: 'ins', name: '6 断熱性能', secs: ['insSection'], subs: [['仕様・断熱等級', 'insPre'], ['窓・玄関ドア', 'insWin'], ['気密（C値）', 'insAir']] },
   { id: 'cost', name: '7 電気代・修繕', secs: ['loadSection'], subs: [['冷暖房負荷・室温', '#navLoad'], ['修繕・A3資料', '#navRepair']] },
@@ -1108,7 +1108,7 @@ function initTabs() {
   const insNone = el('p', 'hint', '窓を付けた建物を選ぶと、仕様・熱抵抗・気密（C値）まで設定できます。窓がまだないときは、検討プランの断熱等級・窓・玄関ドアを選べます。'); insNone.id = 'insNone'; const insWrap = el('div'); insWrap.id = 'insWrap'; copy(); new MutationObserver(copy).observe(wh, { childList: true, characterData: true, subtree: true });
   const share = document.querySelector('#scenSection .share-box');
   const D = $('details'), notes = D.querySelector('.notes').closest('section');
-  for (const s of [sec('roomSection', '間取り（間仕切り・ドア・部屋の名前・吹き抜け）', none, body), sec('winSection', '窓・バルコニー・庇', host, $('winPlanBox'), $('winDetails'), $('attDetails')), sec('insSection', '断熱性能（仕様・断熱等級・窓・玄関ドア・気密）', host2, insNone, ph, insWrap), sec('loadSection', '冷暖房負荷・室温・電気代／修繕', lnone, $('loadWrap'), $('repairWrap')), sec('shareSection', 'お客様用のURL', share)]) D.insertBefore(s, notes);
+  for (const s of [sec('roomSection', '間取り（間仕切り・ドア・部屋の名前・吹き抜け）', none, body), sec('winSection', '窓・バルコニー・庇', host, $('winPlanBox'), $('mbDetails'), $('winDetails'), $('attDetails')), sec('insSection', '断熱性能（仕様・断熱等級・窓・玄関ドア・気密）', host2, insNone, ph, insWrap), sec('loadSection', '冷暖房負荷・室温・電気代／修繕', lnone, $('loadWrap'), $('repairWrap')), sec('shareSection', 'お客様用のURL', share)]) D.insertBefore(s, notes);
   for (const t of TABS) for (const id of t.secs) if ($(id)) D.insertBefore($(id), notes); // 欄を作業の順番に並べ替える
   $('navTabs').replaceChildren(...TABS.map((t) => { const b = el('button', null, t.name); b.type = 'button'; b.dataset.tab = t.id; b.setAttribute('role', 'tab'); b.addEventListener('click', () => { tabAll = false; setTab(t.id); }); return b; }));
   $('navAll').addEventListener('click', () => { tabAll = !tabAll; drawTabs(); });

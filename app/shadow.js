@@ -748,6 +748,71 @@ export function attachPieces(ringXY, edge, pos, w, d, kind, z, rail = 0, wing = 
   return out;
 }
 
+// ---------- 既存マンションのバルコニー（外周の壁を、奥行の分だけ内側へへこませる） ----------
+/** 辺 edge とまっすぐ続く辺（向きの差が10°以内の隣どうし）の番号。1枚の壁が途中の点で分かれているとき、まとめて扱う */
+export function wallRun(ringXY, edge) {
+  const n = ringXY.length; if (!(edge >= 0 && edge < n)) return [];
+  const az = ringXY.map((p, i) => { const q = ringXY[(i + 1) % n]; return (Math.atan2(q[0] - p[0], q[1] - p[1]) * 180) / Math.PI; });
+  const run = [edge];
+  for (let i = (edge + 1) % n; i !== edge && azDiff(az[i], az[edge]) <= 10; i = (i + 1) % n) run.push(i);
+  for (let i = (edge - 1 + n) % n; !run.includes(i) && azDiff(az[i], az[edge]) <= 10; i = (i - 1 + n) % n) run.unshift(i);
+  return run;
+}
+/**
+ * 外周の壁をへこませる。items：[{ edge（辺の番号）, d（奥行 m） }]
+ * 返り値：{ xy（へこませた外周。点の数と辺の番号は元のまま）, strips：[{ k（items の番号）, edge, quad（床の形）, front, sides（手すりを立てる所） }] }
+ * 建物の厚みが足りず形が作れなければ null
+ */
+export function recessRing(ringXY, items) {
+  const n = ringXY.length, off = new Array(n).fill(0), own = new Array(n).fill(-1), sg = ringArea(ringXY) > 0 ? 1 : -1;
+  items.forEach((it, k) => { if (it.d > 0) for (const i of wallRun(ringXY, it.edge)) { off[i] = it.d; own[i] = k; } });
+  const E = ringXY.map((p, i) => { const q = ringXY[(i + 1) % n], ex = q[0] - p[0], ey = q[1] - p[1], L = Math.hypot(ex, ey) || 1e-9; return { L, ux: ex / L, uy: ey / L, nx: (sg * ey) / L, ny: (-sg * ex) / L }; });
+  const xy = ringXY.map((p, i) => {
+    const h = (i - 1 + n) % n, a = E[h], b = E[i]; if (!off[h] && !off[i]) return p;
+    const A = [p[0] - a.nx * off[h], p[1] - a.ny * off[h]], B = [p[0] - b.nx * off[i], p[1] - b.ny * off[i]], den = a.ux * b.uy - a.uy * b.ux;
+    if (Math.abs(den) < 0.2) return off[i] ? B : A; // ほぼ一直線
+    const t = ((B[0] - A[0]) * b.uy - (B[1] - A[1]) * b.ux) / den; return [A[0] + a.ux * t, A[1] + a.uy * t];
+  });
+  const A0 = Math.abs(ringArea(ringXY)), A1 = ringArea(xy) * sg;
+  // へこませた壁は向きと長さが残ること。となりの短い段の壁は、段より深くへこませると向きが逆（段の側面）になってよい。外周が自分と交わらないこと
+  const crs = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]), e0 = 1e-6;
+  const cross = (i, j) => { const a = xy[i], b = xy[(i + 1) % n], c = xy[j], d = xy[(j + 1) % n]; return crs(a, b, c) * crs(a, b, d) < -e0 && crs(c, d, a) * crs(c, d, b) < -e0; };
+  if (!(A1 > A0 * 0.35) || !E.every((e, i) => { const p = xy[i], q = xy[(i + 1) % n]; return own[i] < 0 || e.L < 0.3 || (q[0] - p[0]) * e.ux + (q[1] - p[1]) * e.uy > 0.05; })) return null;
+  for (let i = 0; i < n; i++) if (own[i] >= 0 || own[(i + 1) % n] >= 0 || own[(i - 1 + n) % n] >= 0) for (let j = 0; j < n; j++) if (j !== i && j !== (i + 1) % n && i !== (j + 1) % n && cross(i, j)) return null;
+  const strips = [], T = 0.1, box = (p, q, nx, ny) => [p, q, [q[0] - nx * T, q[1] - ny * T], [p[0] - nx * T, p[1] - ny * T]];
+  for (let i = 0; i < n; i++) {
+    if (own[i] < 0) continue;
+    const j = (i + 1) % n, h = (i - 1 + n) % n, sides = [];
+    // 建物の出っ張った角（隣の壁をへこませない所）は、横にも手すり。入り隅は建物の壁が続くので付けない
+    if (own[h] < 0 && (E[h].ux * E[i].uy - E[h].uy * E[i].ux) * sg > 0.2) sides.push(box(xy[i], ringXY[i], E[h].nx, E[h].ny));
+    if (own[j] < 0 && (E[i].ux * E[j].uy - E[i].uy * E[j].ux) * sg > 0.2) sides.push(box(ringXY[j], xy[j], E[j].nx, E[j].ny));
+    strips.push({ k: own[i], edge: i, quad: [ringXY[i], ringXY[j], xy[j], xy[i]], front: box(ringXY[i], ringXY[j], E[i].nx, E[i].ny), sides });
+  }
+  return { xy, strips };
+}
+
+/**
+ * バルコニーの隣の住戸との仕切り板（厚さ5cm）の位置。xy：へこませた外周、run：バルコニーのある辺の番号（つながる順）、
+ * edge・pos：住戸の真ん中のある辺と位置（外から見て左端0〜右端1）、unit：住戸の幅、d：奥行、front：手すりの分だけ短くする長さ
+ * 住戸の左右の境と、そこから unit ごとに壁の端まで（端から0.3m以内は建物の端なので付けない）。返り値：[{ edge, quad }]
+ */
+export function recessPartitions(xy, run, edge, pos, unit, d, front = 0.1) {
+  const n = xy.length, sg = ringArea(xy) > 0 ? 1 : -1, segs = []; let tot = 0, c = null;
+  if (!(unit > 0.5) || !(d > front)) return [];
+  for (const i of run) {
+    const p = xy[i], q = xy[(i + 1) % n], ex = q[0] - p[0], ey = q[1] - p[1], L = Math.hypot(ex, ey); if (L < 1e-3) continue;
+    if (i === edge) c = tot + (sg > 0 ? pos : 1 - pos) * L;
+    segs.push({ i, p, L, s: tot, ux: ex / L, uy: ey / L, nx: (sg * ey) / L, ny: (-sg * ex) / L }); tot += L;
+  }
+  if (c == null) return [];
+  const out = [], T = 0.025, k0 = Math.ceil((0.3 - (c - unit / 2)) / unit);
+  for (let s = c - unit / 2 + k0 * unit; s <= tot - 0.3; s += unit) {
+    const g = segs.find((x) => s <= x.s + x.L) || segs[segs.length - 1], t = s - g.s, at = (u, o) => [g.p[0] + g.ux * u + g.nx * o, g.p[1] + g.uy * u + g.ny * o];
+    out.push({ edge: g.i, quad: [at(t - T, 0), at(t + T, 0), at(t + T, d - front), at(t - T, d - front)] });
+  }
+  return out;
+}
+
 /**
  * 下屋：外周の辺 edge の壁に接して外へ出る長方形（平面座標）。pos：壁の上の位置（外から見て左端0〜右端1、中心の位置）、w：幅、d：奥行（壁から外へ）
  * 返り値：{ xy, p, q }（p・q は壁側の辺の両端。片流れの高い側の辺）

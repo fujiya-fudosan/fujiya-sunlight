@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=572" rel="stylesheet">
+<link href="style.css?v=573" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -509,6 +509,38 @@
         </div>
         <div id="elevBox"></div>
         <div id="winPlanBox" hidden><button id="winPlan" type="button" class="pe-open">⛶ 平面図で窓を追加・修正する</button><p class="hint">上から見た図の外壁を押して窓を足し、引っぱって位置と幅を直せます。間仕切り・ドア・エアコンも同じ画面で直せます。</p></div>
+        <details id="mbDetails" class="sub att-details">
+          <summary>既存マンションのバルコニー・窓</summary>
+          <p id="mbNo" class="hint" hidden></p>
+          <div id="mbForm">
+            <label class="inline">バルコニー<select id="mbType" class="full"><option value="1">あり（奥行を入れると、奥の壁に窓が付く）</option><option value="0">なし（ダイレクトウインドウ：外壁の面に窓）</option></select></label>
+            <label class="inline" id="mbDRow">バルコニーの奥行<input id="mbD" class="rail-h" type="number" min="0.5" max="5" step="0.05" value="1.8">m</label>
+            <label class="inline">窓を付ける壁<select id="mbWall" class="full"></select></label>
+            <span class="hint">窓を付ける階</span>
+            <div class="chips" id="mbFloors"></div>
+            <label class="inline">お部屋の位置（外から見て左端0〜右端100）<input id="mbPos" type="range" min="0" max="100" value="50"></label>
+            <div id="mbBal">
+            <div class="row wrap">
+              <label class="inline">手すり
+                <select id="mbRail">
+                  <option value="1">壁・パネル（影を作る）</option>
+                  <option value="0">格子・ガラスなど（影を作らない）</option>
+                </select>
+              </label>
+              <label class="inline">高さ<input id="mbRailH" class="rail-h" type="number" min="0.3" max="2" step="0.05" value="1.1">m</label>
+            </div>
+            <div class="row wrap">
+              <label class="inline">住戸の幅<input id="mbU" class="rail-h" type="number" min="2" max="30" step="0.1" placeholder="なし">m</label>
+              <label class="inline" id="mbUHRow" hidden>仕切り板の高さ<input id="mbUH" class="rail-h" type="number" min="0.5" max="4" step="0.05" value="2">m</label>
+            </div>
+            <p class="hint">住戸の幅（バルコニー側の間口）を入れると、「お部屋の位置」を真ん中にして、隣の住戸との仕切り板も付きます。空欄なら付けません。</p>
+            </div>
+            <button id="mbAdd" type="button" class="primary full" style="margin-top:12px">バルコニーと奥の窓を付ける</button>
+            <ul id="mbList" class="att-list"></ul>
+            <p class="hint">バルコニーなし（ダイレクトウインドウ）では、建物の形は変えずに、外壁の面に窓（最初は幅2.4m×高さ1.8m、窓上は床から2.0m）を付けます。大きさは、窓の一覧の「変更」で実際の窓に合わせてください。</p>
+            <p class="hint">バルコニーありでは、地図の建物の外周をバルコニーの先端とみなし、選んだ壁の全部の階を、奥行の分だけ内側へへこませます。各階の床・手すり・上の階のバルコニーの影を計算に入れ、選んだ階の奥の壁に掃き出し窓（幅1.69m×高さ2.03m）を付けます。同じ壁にもう1か所付けるときは、階と位置を変えてもう一度押してください。仕切り板は、同じ幅の住戸が並んでいるとみなして全部の階に立てます。梁・室外機の影は入りません。バルコニーが外周に含まれていない建物では、下の「バルコニー・庇・下屋・パラペットを付ける」で外へ足してください。</p>
+          </div>
+        </details>
         <details id="winDetails" class="sub win-details">
           <summary>窓を個別に設定する（3D表示で窓が光ります）</summary>
         <p id="flvNote" class="hint" hidden>各階の床の高さは「2 敷地・建物」の「階ごとの形」で変えます。</p>
@@ -764,6 +796,6 @@
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=572"></script>
+<script type="module" src="app.js?v=573"></script>
 </body>
 </html>

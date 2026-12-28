@@ -809,5 +809,21 @@ function convexHullRef(pts) {
   check('浸水：区画コードが建物データと同じ', [[139.7103478, 35.7580282], [139.679, 35.7845], [139.73653, 35.74386], [139.7012, 35.7391]].every(([x, y]) => meshCode(x, y) === halfMeshCode(x, y)));
 }
 
+{ // 既存マンションのバルコニー：外周をへこませる
+  const { recessRing, ringArea } = await import('./shadow.js');
+  const R = [[0, 0], [12, 0], [24, 0], [24, 10], [0, 10]], r = recessRing(R, [{ edge: 1, d: 1.8 }]), rv = recessRing(R.slice().reverse(), [{ edge: 2, d: 1.8 }]);
+  check('マンションのバルコニー：途中に点のある壁もまとめて奥行の分だけ下がる', near(Math.abs(ringArea(r.xy)), 24 * 8.2, 1e-9) && near(Math.abs(ringArea(rv.xy)), 24 * 8.2, 1e-9) && r.strips.length === 2 && r.strips.reduce((t, s) => t + s.sides.length, 0) === 2 && near(r.strips.reduce((t, s) => t + Math.abs(ringArea(s.quad)), 0), 24 * 1.8, 1e-9));
+  const Lr = recessRing([[0, 0], [10, 0], [10, 5], [20, 5], [20, 15], [0, 15]], [{ edge: 2, d: 2 }]);
+  check('マンションのバルコニー：入り隅は手すりなし・出隅は手すりあり', Lr.strips[0].sides.length === 1 && near(Math.abs(ringArea(Lr.xy)), 250 - 20, 1e-9), `${Lr.strips[0].sides.length}か所`);
+  check('マンションのバルコニー：角の2面', near(Math.abs(ringArea(recessRing([[0, 0], [20, 0], [20, 10], [0, 10]], [{ edge: 0, d: 2 }, { edge: 1, d: 1 }]).xy)), 19 * 8, 1e-9));
+  const sr = recessRing([[0, 0], [10, 0], [10, 1], [20, 1], [20, 12], [0, 12]], [{ edge: 0, d: 1.8 }]);
+  check('マンションのバルコニー：となりの段より深くへこませられる', near(Math.abs(ringArea(sr.xy)), 230 - 18, 1e-9));
+  { const { recessPartitions } = await import('./shadow.js'), xs = (R, run, e, pos) => recessPartitions(R, run, e, pos, 6, 1.8).map((q) => +((q.quad[0][0] + q.quad[1][0]) / 2).toFixed(6)).sort((a, b) => a - b).join();
+    const Q = [[0, 0], [24, 0], [24, 10], [0, 10]], a = recessPartitions(Q, [0], 0, 0.5, 6, 1.8), S2 = [[0, 0], [12, 0], [24, 0], [24, 10], [0, 10]];
+    check('マンションの仕切り板：住戸の左右と、同じ間隔で端まで', xs(Q, [0], 0, 0.5) === '3,9,15,21' && xs(Q, [0], 0, 0.125) === '6,12,18' && Math.min(...a[0].quad.map((p) => p[1])) === -1.7, xs(Q, [0], 0, 0.5));
+    check('マンションの仕切り板：外周が逆回り・壁が途中で分かれていても同じ位置', xs(Q.slice().reverse(), [2], 2, 0.25) === xs(Q, [0], 0, 0.25) && xs(S2, [0, 1], 1, 0.5) === xs(Q, [0], 0, 0.75)); }
+  check('マンションのバルコニー：建物より深い奥行は作らない', recessRing([[0, 0], [20, 0], [20, 6], [0, 6]], [{ edge: 0, d: 5 }]) === null);
+}
+
 console.log(`\n結果: OK ${ok} / NG ${ng}`);
 process.exit(ng ? 1 : 0);

@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=572';
-import { BRI_PEOPLE, BRI_COOK_VAPOR, BRI_APP, BRI_LIGHT, briRow, briRooms, briHouseGain, psnS, psnL, PSN_TOTAL, DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, STD_AC, isHol, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=572';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=572';
-import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, roadWidth, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, clearRate, SUNSHINE_W, ringDistance, windowSunlit, rectRing, wallList, azDiff, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=572';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=573';
+import { BRI_PEOPLE, BRI_COOK_VAPOR, BRI_APP, BRI_LIGHT, briRow, briRooms, briHouseGain, psnS, psnL, PSN_TOTAL, DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, STD_AC, isHol, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=573';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=573';
+import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, roadWidth, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, clearRate, SUNSHINE_W, ringDistance, windowSunlit, rectRing, wallList, azDiff, wallRun, recessRing, recessPartitions, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=573';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -136,11 +136,11 @@ export function undoText(units, plan, ctx = {}) {
     if (other(a, b, kn)) f.push(['カーテン・シャッターなどの設定']); return f.length ? f : [['設定']];
   };
   const attF = (a, b) => {
-    const f = []; for (const [k, l] of [['w', '幅'], ['d', '出幅'], ['h', '高さ'], ['z', '取り付け高さ']]) if (a[k] !== b[k]) f.push([l, M(a[k]), M(b[k])]);
+    const f = []; for (const [k, l] of [['w', '幅'], ['d', b.kind === 'recess' ? '奥行' : '出幅'], ['h', '高さ'], ['z', '取り付け高さ']]) if (a[k] !== b[k]) f.push([l, M(a[k]), M(b[k])]);
     if (a.sun !== b.sun) f.push(['勾配', `${num(a.sun)}寸`, `${num(b.sun)}寸`]); if (!eq(a.ring, b.ring)) f.push(['形・範囲']); else if (a.edge !== b.edge || a.az !== b.az || a.pos !== b.pos) f.push(['位置']); if (a.dir !== b.dir) f.push(['向き']);
     if (!f.length || other(a, b, ['w', 'd', 'h', 'z', 'sun', 'ring', 'edge', 'az', 'pos', 'dir', 'zfix', 'auto'])) f.push(['設定']); return f;
   };
-  const attN = (a, bid) => { const n = { eave: '庇', wing: '袖壁', parapet: 'パラペット', shedroof: '下屋' }[a.kind] || (a.kind === 'lroof' ? (a.type === 'parapet' ? 'パラペット' : '下屋') : 'バルコニー'), k = ctx.floor?.(a, bid); return `${of(ctx.bname?.(bid))}${k ? `${k}階の` : ''}${n}`; };
+  const attN = (a, bid) => { const n = { eave: '庇', wing: '袖壁', parapet: 'パラペット', shedroof: '下屋', recess: 'マンションのバルコニー' }[a.kind] || (a.kind === 'lroof' ? (a.type === 'parapet' ? 'パラペット' : '下屋') : 'バルコニー'), k = ctx.floor?.(a, bid); return `${of(ctx.bname?.(bid))}${k ? `${k}階の` : ''}${n}`; };
   const fieldsOf = (a, b, LAB, VAL) => { const r = []; for (const [k, l0] of Object.entries(LAB)) { if (eq(a[k], b[k]) || a[k] === undefined && !(k in b)) continue; if (a[k] === undefined) { if (b[k] === true) r.push(`${l0.split('|')[0]}をオン`); continue; } const [l, u = ''] = l0.split('|'); if (typeof b[k] === 'boolean') { r.push(`${l}を${b[k] ? 'オン' : 'オフ'}`); continue; } const v = (x) => (VAL[k] ? VAL[k][x] ?? num(x) : typeof x === 'number' ? `${x.toLocaleString()}${u}` : num(x)); r.push(arrow(l, v(a[k]), v(b[k]))); } return r; };
   // ---- 検討プランそのもの（削除・ほかのプランだけの変更） ----
   const G = {}; for (const [k, u] of units) { const [kind, own, id] = k.split(UK); (G[kind] ||= []).push({ own, id, b: P(u.b), a: P(u.a), k }); }
@@ -393,6 +393,7 @@ export function initFeatures(C) {
     if (sl) nb.slope = sl; // 陸屋根・手すり壁だけの設定も残す
     if (!cuts?.length && !useSlope && !roof && !lod2) return nb;
     let pieces = lod2 ? lod2.map((p) => ({ xy: p.xy, h: p.h })) : [{ xy: nb.xy, h: nb.H }];
+    if (lod2) for (const s of nb.recess?.strips || []) pieces = pieces.flatMap((p) => splitByConvex(p.xy, s.quad).outside.map((xy) => ({ xy, h: p.h }))); // 既存マンションのバルコニーの分を除く
     for (const c of cuts || []) {
       const cxy = c.ring.map(([lng, lat]) => S.proj.toXY(lng, lat));
       const next = [];
@@ -546,9 +547,49 @@ export function initFeatures(C) {
     }
     return n ? k / n : 0;
   }
+  // ---------- 既存マンションのバルコニー（S.attach の kind: 'recess'。{ edge, az, d：奥行, rail：手すりの高さ〈0＝格子・ガラス〉, unit：住戸の幅〈なければ仕切り板なし〉, uh：仕切り板の高さ, at：住戸の真ん中の位置〈0〜100〉 }） ----------
+  const recessOf = (id) => (S.attach?.[id] || []).filter((a) => a.kind === 'recess' && a.d > 0);
+  const canRecess = (b) => !!b && b.kind !== 'plan' && b.kind !== 'attach' && !b.levelParts && !(b.userItem?.levels?.length > 1) && b.xy?.length >= 3;
+  /** 付いている壁の辺の番号（元の外周で。外周が変わって向きが合わなくなったら、向きの近い壁） */
+  function recessEdge(ring, a) {
+    const w = wallList(ring).find((x) => x.i === a.edge); if (w && (!Number.isFinite(a.az) || azDiff(w.az, a.az) <= 30)) return a.edge;
+    return placeWindow(ring, a.az ?? 180, 0.5, null)?.edge ?? -1;
+  }
+  /** バルコニーの奥行の分だけ壁をへこませた建物を返す（設定がなければそのまま）。元の外周は xyOuter に残す */
+  function recessed(b) {
+    const items = recessOf(b.id); if (!items.length || b.deleted || !canRecess(b)) return b;
+    const r = recessRing(b.xy, items.map((a) => ({ edge: recessEdge(b.xy, a), d: a.d }))); if (!r) return b;
+    return { ...b, xy: r.xy, xyOuter: b.xy, recess: { strips: r.strips, ids: items.map((a) => a.id) } };
+  }
+  /** へこませた所の、各階のバルコニーの床（厚さ20cm）・手すりと、いちばん上の屋根。1つの壁の分を1つの付属物にまとめる */
+  function recessBuilding(host, a) {
+    const k = host.recess?.ids.indexOf(a.id) ?? -1, st = k < 0 ? [] : host.recess.strips.filter((s) => s.k === k); if (!st.length) return null;
+    const bb = (xy) => { let p = Infinity, q = Infinity, u = -Infinity, t = -Infinity; for (const [x, y] of xy) { p = Math.min(p, x); q = Math.min(q, y); u = Math.max(u, x); t = Math.max(t, y); } return [p, q, u, t]; };
+    const parts = [], add = (xy, z0, z1) => { if (z1 - z0 > 0.02) parts.push({ xy, base: host.base + z0, top: host.base + z1, bbox: bb(xy) }); }, T = 0.2, n = nFloors(host);
+    const e0 = recessEdge(host.xyOuter, a), pt = a.unit > 0 ? recessPartitions(host.xy, wallRun(host.xyOuter, e0), e0, (a.at ?? 50) / 100, a.unit, a.d, a.rail > 0 ? 0.1 : 0) : []; // 隣の住戸との仕切り板
+    for (const s of st) {
+      const p = s.quad[2], q = s.quad[3], az = wallList(host.xy).find((w) => w.i === s.edge)?.az ?? a.az ?? 180, t = (az * Math.PI) / 180;
+      const H = Math.min(host.top - host.base, nbrTopAt(host, (p[0] + q[0]) / 2 + Math.sin(t) * 0.3, (p[1] + q[1]) / 2 + Math.cos(t) * 0.3, az)); // その壁の所の建物の高さ
+      for (let f = 0; f < n; f++) {
+        const z = flAt(host, f); if (z + 1.8 > H) break;
+        add(s.quad, Math.max(0, z - T), z);
+        if (a.rail > 0) for (const r of [s.front, ...s.sides]) add(r, z, Math.min(H - T, z + a.rail));
+        const zc = Math.min(H, f + 1 < n ? flAt(host, f + 1) : H) - T; // 上の階のバルコニーの床の下まで
+        for (const q of pt) if (q.edge === s.edge) add(q.quad, z, Math.min(zc, z + (a.uh ?? 2)));
+      }
+      add(s.quad, H - T, H);
+    }
+    if (!parts.length) return null;
+    const xy = st[0].quad, b0 = Math.min(...parts.map((p) => p.base)), t0 = Math.max(...parts.map((p) => p.top));
+    const nb = mkBuilding(`${host.id}#${a.id}#0`, { g: [ringLL(xy)], b: b0, t: t0, h: t0 - b0, s: null, u: 'attach' }, { kind: 'attach', host: host.id, item: a, ground: host.base });
+    nb.xy = xy; nb.H = t0 - b0; nb.top = t0; nb.lod1H = nb.H; nb.estimated = false; nb.deleted = false; nb.state = 'attach'; nb.parts = parts;
+    nb.bbox = [Math.min(...parts.map((p) => p.bbox[0])), Math.min(...parts.map((p) => p.bbox[1])), Math.max(...parts.map((p) => p.bbox[2])), Math.max(...parts.map((p) => p.bbox[3]))];
+    return nb;
+  }
   function composeList(scen) {
     const out = [];
-    for (const b of (S.baseList || []).concat(extraBuildings())) {
+    for (const b0 of (S.baseList || []).concat(extraBuildings())) {
+      const b = scen?.changes?.[b0.id] ? b0 : recessed(b0);
       const ch = scen?.changes?.[b.id];
       const cuts0 = b.userItem ? b.userItem.cuts : b.cuts;
       const slope0 = b.userItem ? b.userItem.slope : b.slopeEdit;
@@ -559,6 +600,7 @@ export function initFeatures(C) {
       nb.useLod2 = !!b.useLod2 && !Number.isFinite(ch.H) && !ch.ring; // 高さや外周を変えたら、LOD2の形は使わない
       nb.top = nb.base + nb.H; nb.lod1H = b.lod1H; nb.estimated = b.estimated;
       nb.deleted = !!ch.deleted || b.deleted; nb.state = 'scen'; nb.scenChanged = true;
+      Object.assign(nb, recessed(nb));
       // 建て替え（外周の変更）では元の部分の高さ・屋根の斜線は使わない
       // 検討プランで変えた一部の高さ・斜線はそのプランの値を使う（0 は「斜線なし」）。建て替え（外周の変更）では元の部分の高さ・屋根の斜線は使わない
       const cutsE = 'cuts' in ch ? ch.cuts : (ch.ring ? null : cuts0);
@@ -866,6 +908,7 @@ export function initFeatures(C) {
       fixAttachZ(host, items);
       for (const a of items) {
         if (a.kind === 'lroof') { out.push(...lroofBuildings(host, a)); continue; }
+        if (a.kind === 'recess') { const nb = recessBuilding(host, a); if (nb) out.push(nb); continue; } // 既存マンションのバルコニー
         if (a.kind === 'shedroof') { const nb = shedRoofBuilding(host, a); if (nb) out.push(nb); continue; }
         if (!['balcony', 'eave', 'wing', 'parapet'].includes(a.kind)) continue; // 以前の形式（壁から出す下屋など）は使わない
         (balRing(a) ? balPolyPieces(host, a) : attachPieces(ringAt(host, a.z), attachEdge(host, a), (a.pos ?? 50) / 100, a.w, a.d, a.kind, a.z, a.kind === 'balcony' ? (a.rail ?? 1.1) : a.kind === 'parapet' ? (a.h ?? 0.6) : 0, a.kind === 'wing' ? { h: a.h } : a.kind === 'balcony' ? a.wing || null : null)).forEach((pc, k) => {
@@ -884,7 +927,7 @@ export function initFeatures(C) {
     S.buildings = composeList(S.scenario);
     S.byId = new Map(S.buildings.map((b) => [b.id, b]));
     S.baseBuildings = S.compare && S.scenario ? composeList(null) : null;
-    S.targetBldg = S.buildings.find((b) => !b.deleted && b.kind !== 'attach' && b.bbox[0] <= 0 && b.bbox[2] >= 0 && b.bbox[1] <= 0 && b.bbox[3] >= 0 && pointInRing(0, 0, b.xy)) || null;
+    S.targetBldg = S.buildings.find((b) => !b.deleted && b.kind !== 'attach' && b.bbox[0] <= 0 && b.bbox[2] >= 0 && b.bbox[1] <= 0 && b.bbox[3] >= 0 && pointInRing(0, 0, b.xyOuter || b.xy)) || null;
     if (S.selected) S.selected = S.byId.get(S.selected.id) || null;
   }
 
@@ -4300,7 +4343,7 @@ export function initFeatures(C) {
   const winHost = () => S.selected || (S.viewOnly ? viewHost() : S.targetBldg);
   // 窓の種類と大きさ（サッシの規格寸法。掃き出し窓16520、腰窓16511）。1階の中心の高さは地面から
   const SHUTTER_MIN_W = 1.2; // シャッターを付けられる窓の幅（m）
-  const WIN_TYPES = { haki: { name: '掃き出し窓', w: 1.69, h: 2.03, z1: 1.5, slide: true }, koshi: { name: '腰窓', w: 1.69, h: 1.17, z1: 2.0, slide: true }, tate: { name: '縦すべり出し窓', w: 0.405, h: 1.17, z1: 2.0 }, tdoor: { name: 'テラスドア', w: 0.78, h: 2.03, z1: 1.5 }, door: { name: '玄関ドア', w: 0.92, h: 2.33, z1: 1.67, door: true } }; // 引き違いはサッシの規格寸法（16520・16511）、縦すべり出しはLIXILの03611程度、玄関ドアはLIXILジエスタ2の片開き（幅924×高さ2330）程度
+  const WIN_TYPES = { haki: { name: '掃き出し窓', w: 1.69, h: 2.03, z1: 1.5, slide: true }, koshi: { name: '腰窓', w: 1.69, h: 1.17, z1: 2.0, slide: true }, tate: { name: '縦すべり出し窓', w: 0.405, h: 1.17, z1: 2.0 }, tdoor: { name: 'テラスドア', w: 0.78, h: 2.03, z1: 1.5 }, direct: { name: 'ダイレクトウインドウ', w: 2.4, h: 1.8, z1: 1.55 }, door: { name: '玄関ドア', w: 0.92, h: 2.33, z1: 1.67, door: true } }; // 引き違いはサッシの規格寸法（16520・16511）、縦すべり出しはLIXILの03611程度、玄関ドアはLIXILジエスタ2の片開き（幅924×高さ2330）程度
   // テラスドア：ガラス入りの開き戸（サッシの規格07420）。窓と同じ扱い（日差し・日射熱が入る。U値は検討プランの窓の設定。メーカーの資料でも窓のシリーズの一品種）。引き違いではないのでシャッターは付かない
   // 自分で追加した窓の種類（このブラウザに保存）：{ id, name, w, h, k: 'slide'（引き違い）|'win'（引き違い以外）|'door' }
   const WT_KEY = 'fujiya-sunlight-wintypes';
@@ -4565,7 +4608,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=572`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=573`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4578,7 +4621,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=572`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=573`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760), clock = new Float32Array(8760), h24 = new Float32Array(8760); let v = 0;
@@ -5432,6 +5475,7 @@ export function initFeatures(C) {
   }
   /** 窓から眺める：室内の窓際（窓ガラスのすぐ内側。壁の面から0.2m）・その階の床から1.5mの目の高さ。その建物の窓はガラスを描かず、窓の形に外が見える */
   function lookWin(b, w, g) {
+    if (!S.viewOnly) { winHlOn = mbHlOn = false; showWallHl(); } // 壁の青い表示が、眺めをおおわないように
     const g0 = S.groundZ ?? 0, a = (g.normalAz * Math.PI) / 180, rel = g.z - b.base; // 窓の中心の高さ（建物の地面から）
     const floor = flAt(b, floorIdxOf(b, rel)); // その階の床（建物の地面から）
     const z = b.base - g0 + floor + 1.5, IN = 0.2; // 室内の窓際：窓ガラスのすぐ内側（壁の面から0.2m）・その階の床から1.5m。部屋の中へは「後ろへ」で下がる
@@ -5625,12 +5669,17 @@ export function initFeatures(C) {
   // 窓を付ける予定の壁（プルダウンで選んだ壁、「自動」なら自動で選ばれる壁）を地図と3D表示で青く光らせる
   const winDetails = $('winAdd').closest('details');
   let hlFrom = 'win'; // 窓とバルコニーの欄を両方開いているときは、あとから操作したほうの壁を光らせる
+  let mbHlOn = false; // マンションのバルコニーを付ける壁を光らせるのは、壁を選んでいる間だけ
   let winHlOn = false; // 窓を付ける壁を光らせるのは、窓の向き・壁・高さなどを操作している間だけ。窓を追加したら消す
   function showWallHl() {
     const src = map.getSource('wall-hl');
     const b = winHost();
     let seg = null;
     const attOpen = $('attDetails')?.open;
+    if (canRecess(b) && !S.viewOnly && hlFrom === 'mb' && mbHlOn && $('mbDetails')?.open) { // 既存マンションのバルコニーを付ける壁（元の外周）
+      const ring = b.xyOuter || b.xy, i = Number($('mbWall').value), wl = $('mbWall').value !== '' && wallList(ring).find((x) => x.i === i);
+      if (wl) { const a = (wl.az * Math.PI) / 180; seg = { p: ring[i], q: ring[(i + 1) % ring.length], nx: Math.sin(a), ny: Math.cos(a), z0: b.base, z1: b.top }; }
+    } else
     if (b && !S.viewOnly && attOpen && hlFrom === 'att' && b.xy?.length >= 3) { // バルコニー・庇を付ける壁（バルコニーの欄を操作したときだけ）
       const z = Number($('attZ').value) || 0;
       const ring = ringAt(b, z), v = $('attWall').value;
@@ -5846,7 +5895,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=572`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=573`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -7115,6 +7164,89 @@ export function initFeatures(C) {
     C.applyHeights(); C.refreshAll();
     toast(`${attName(a)}（${attFloor(a)}階）を追加しました`);
   });
+  // ---------- 既存マンションのバルコニー：奥行を入れると、壁がへこんで奥の壁に窓が付く ----------
+  let mbHost = null, mbFloor = 1;
+  /** 選んだ壁にもうバルコニーがあれば、その設定を入力欄に入れる（続けて窓を付けたとき、手すり・仕切り板が変わらないように） */
+  function recessForm(b) {
+    const ring = b.xyOuter || b.xy, run = wallRun(ring, Number($('mbWall').value)), a = recessOf(b.id).find((x) => run.includes(recessEdge(ring, x))); if (!a) return;
+    $('mbD').value = String(a.d); $('mbRail').value = a.rail > 0 ? '1' : '0'; if (a.rail > 0) $('mbRailH').value = String(a.rail); $('mbRailH').disabled = !(a.rail > 0);
+    $('mbU').value = a.unit > 0 ? String(a.unit) : ''; if (a.uh) $('mbUH').value = String(a.uh); $('mbUHRow').hidden = !(a.unit > 0);
+  }
+  function renderRecess() {
+    if (S.viewOnly) return;
+    const b = winHost(), ok = canRecess(b), sel = $('mbWall'), prev = sel.value;
+    $('mbForm').hidden = !ok;
+    $('mbNo').hidden = ok; $('mbNo').textContent = b ? '計画建物や階ごとに形を描いた建物では使えません。下の「バルコニー・庇・下屋・パラペットを付ける」を使ってください。' : 'マンションの建物をクリックして選んでください。';
+    const ul = $('mbList'); ul.replaceChildren(); if (!ok) return;
+    const ring = b.xyOuter || b.xy, walls = wallList(ring).filter((w) => w.len >= 2).sort((p, q) => q.len - p.len), items = recessOf(b.id);
+    sel.replaceChildren(...walls.map((w) => { const o = el('option', null, `${dirName(w.az)}向きの壁（${w.az.toFixed(0)}°・長さ${w.len.toFixed(1)}m）`); o.value = String(w.i); return o; }));
+    const n = nFloors(b);
+    if (mbHost !== b.id) { // 建物を選び直したとき：南に近い、いちばん長い壁
+      mbHost = b.id; mbFloor = Math.min(1, n - 1);
+      const s = walls.filter((w) => azDiff(w.az, 180) <= 45)[0] || walls[0]; sel.value = s ? String(s.i) : '';
+      if (items.length && !items.some((a) => wallRun(ring, Number(sel.value)).includes(recessEdge(ring, a)))) sel.value = String(recessEdge(ring, items[0]));
+    } else if ([...sel.options].some((o) => o.value === prev)) sel.value = prev;
+    mbFloor = Math.min(mbFloor, n - 1);
+    $('mbFloors').replaceChildren(...Array.from({ length: n }, (_, f) => { const bt = el('button', f === mbFloor ? 'on' : null, `${f + 1}階`); bt.type = 'button'; bt.addEventListener('click', () => { mbFloor = f; [...$('mbFloors').children].forEach((x, i) => x.classList.toggle('on', i === f)); }); return bt; }));
+    if (sel.value !== '') recessForm(b);
+    for (const a of items) {
+      const w = wallList(ring).find((x) => x.i === recessEdge(ring, a)), li = el('li', a.id === selAtt ? 'sel' : null); li.dataset.aid = a.id;
+      const d = el('input', 'rail-h'); d.type = 'number'; d.min = '0.5'; d.max = '5'; d.step = '0.05'; d.value = String(a.d);
+      const r = el('select'); for (const [v, t] of [['1', '手すり：壁・パネル'], ['0', '手すり：格子・ガラス']]) { const o = el('option', null, t); o.value = v; r.append(o); } r.value = a.rail > 0 ? '1' : '0';
+      const del = el('button', 'mini', '削除'); del.type = 'button';
+      d.addEventListener('change', () => { if (!recessSet(b, a.edge, { d: Number(d.value) })) d.value = String(a.d); });
+      r.addEventListener('change', () => recessSet(b, a.edge, { rail: r.value === '1' ? 1.1 : 0 }));
+      del.addEventListener('click', () => { recessChange(b, () => { S.attach[b.id] = S.attach[b.id].filter((x) => x.id !== a.id); if (!S.attach[b.id].length) delete S.attach[b.id]; }); toast('バルコニーを削除しました。窓は残り、元の外壁の面に戻ります（「1つ戻す」で戻せます）'); });
+      const l = el('label', 'inline', '奥行'); l.append(d, 'm');
+      const num = (t, v, min, max, step, ph) => { const i = el('input', 'rail-h'), q = el('label', 'inline', t); i.type = 'number'; i.min = min; i.max = max; i.step = step; i.value = v; if (ph) i.placeholder = ph; q.append(i, 'm'); return [i, q]; };
+      const [u, ul1] = num('住戸の幅', a.unit > 0 ? String(a.unit) : '', '2', '30', '0.1', 'なし'), [uh, ul2] = num('仕切り板の高さ', String(a.uh ?? 2), '0.5', '4', '0.05');
+      u.addEventListener('change', () => { if (!recessSet(b, a.edge, { unit: u.value === '' ? 0 : Number(u.value) })) u.value = a.unit > 0 ? String(a.unit) : ''; });
+      uh.addEventListener('change', () => { if (!recessSet(b, a.edge, { uh: Number(uh.value) })) uh.value = String(a.uh ?? 2); });
+      const at = el('input'), atL = el('label', 'inline', '仕切り板の位置（住戸の真ん中。左端0〜右端100）'); at.type = 'range'; at.min = '0'; at.max = '100'; at.step = '0.5'; at.value = String(a.at ?? 50); atL.append(at);
+      at.addEventListener('change', () => recessSet(b, a.edge, { at: Number(at.value) }));
+      li.append(el('b', null, w ? `${dirName(w.az)}向きの壁` : '壁'), ' ', l, ' ', r, ' ', ul1, ...(a.unit > 0 ? [' ', ul2, ' ', atL] : []), ' ', del); ul.append(li);
+    }
+  }
+  /** へこませ方を変える。となりの壁は長さが変わるので、そこの窓・付属物は地図の上の場所を保つ */
+  function recessChange(b, fn) {
+    const ring = b.xyOuter || b.xy, runs = () => new Set(recessOf(b.id).flatMap((a) => wallRun(ring, recessEdge(ring, a)))), before = runs(), snap = snapPlacements(b.id);
+    fn(); const mv = new Set([...before, ...runs()]);
+    if (snap) snap.rec = snap.rec.filter((r) => r.o.kind !== 'recess' && !mv.has(placeWindow(ring, r.az, 0.5, Number.isInteger(r.o.edge) ? r.o.edge : null)?.edge));
+    C.applyHeights(); restorePlacements(snap); saveAtt(); saveWin(); C.applyHeights(); C.refreshAll();
+  }
+  /** 壁 edge のバルコニーの奥行・手すり・仕切り板を決める（なければ足す。v にない項目は今のまま）。形が作れなければ false */
+  function recessSet(b, edge, v) {
+    const ring = b.xyOuter || b.xy, run = wallRun(ring, edge), items = recessOf(b.id), old = items.find((a) => run.includes(recessEdge(ring, a))), { d, rail = 0, unit = 0, uh = 2, at = 50 } = { ...old, ...v };
+    if (!(d >= 0.5 && d <= 5)) { toast('バルコニーの奥行は0.5〜5mで入力してください'); return false; }
+    if (unit !== 0 && !(unit >= 2 && unit <= 30)) { toast('住戸の幅は2〜30mで入力してください（仕切り板を付けないときは空欄）'); return false; }
+    if (unit && !(uh >= 0.5 && uh <= 4)) { toast('仕切り板の高さは0.5〜4mで入力してください'); return false; }
+    const set = (o) => { o.d = d; o.rail = rail; if (unit) Object.assign(o, { unit, uh, at }); else { delete o.unit; delete o.uh; delete o.at; } return o; };
+    if (!recessRing(ring, items.filter((a) => a !== old).map((a) => ({ edge: recessEdge(ring, a), d: a.d })).concat([{ edge, d }]))) { toast('建物の厚みに対して奥行が大きすぎるか、壁の形が細かいため、この壁にはバルコニーを作れません'); return false; }
+    recessChange(b, () => { if (old) set(old); else (S.attach[b.id] ||= []).push(set({ id: uid('at'), kind: 'recess', edge, az: Math.round(wallList(ring).find((w) => w.i === edge).az * 10) / 10, zfix: 1 })); });
+    return true;
+  }
+  $('mbAdd').addEventListener('click', () => {
+    const b = winHost(); if (!canRecess(b)) { toast('マンションの建物をクリックして選んでください'); return; }
+    if ($('mbWall').value === '') { toast('バルコニーのある壁を選んでください'); return; }
+    const edge = Number($('mbWall').value), rh = Number($('mbRailH').value), wallRail = $('mbRail').value === '1', f = mbFloor;
+    if ($('mbType').value === '1' && wallRail && !(rh >= 0.3 && rh <= 2)) { toast('手すりの高さは0.3〜2mで入力してください'); return; }
+    const R0 = b.xyOuter || b.xy, run = wallRun(R0, edge), old = recessOf(b.id).find((a) => run.includes(recessEdge(R0, a))), unit = $('mbU').value === '' ? 0 : Number($('mbU').value);
+    // 同じ壁に2か所目の窓を付けるとき、仕切り板の間隔が同じなら、板の位置は最初のまま（ずらすのは下の一覧で）
+    const dw = $('mbType').value === '0'; // バルコニーなし（ダイレクトウインドウ）
+    if (dw && old) { toast('この壁にはバルコニーが付いています。ダイレクトウインドウにするときは、先に下の一覧でバルコニーを削除してください'); return; }
+    if (!dw && !recessSet(b, edge, { d: Number($('mbD').value), rail: wallRail ? rh : 0, unit, uh: Number($('mbUH').value), ...(old?.unit === unit && unit ? {} : { at: Number($('mbPos').value) }) })) return;
+    const nb = S.byId.get(b.id), wt = dw ? 'direct' : 'haki', T = WIN_TYPES[wt], w = wallList(nb.xy).find((x) => x.i === edge), list = (S.windows[b.id] ||= []);
+    if (list.some((x) => x.edge === edge && floorIdxOf(nb, x.h) === f && Math.abs(x.pos - Number($('mbPos').value)) < 0.5)) { mbHlOn = false; showWallHl(); toast(`${dw ? '' : 'バルコニーの設定を反映しました。'}同じ階・同じ位置にもう窓があるので、窓は増やしていません`); return; }
+    const nw = { id: uid('w'), name: `${dirName(w.az)}${dw ? 'の窓' : 'バルコニーの窓'}${list.length + 1}`, t: wt, h: Math.round((flAt(nb, f) + topDefault(wt) - T.h / 2) * 1000) / 1000, az: Math.round(w.az * 10) / 10, pos: Number($('mbPos').value), edge, ww: T.w, wh: T.h, flv: 2 };
+    list.push(nw); saveWin(); selWin = nw.id; mbHlOn = false; C.refreshAll(); C.scheduleDraw();
+    toast(`${f + 1}階の${dw ? '外壁の面（ダイレクトウインドウ）' : 'バルコニーの奥'}に窓を付けました。大きさ・位置は窓の一覧の「変更」で直せます`);
+  });
+  $('mbRail').addEventListener('change', () => { $('mbRailH').disabled = $('mbRail').value !== '1'; });
+  const mbKind = () => { const on = $('mbType').value === '1'; $('mbDRow').hidden = $('mbBal').hidden = !on; $('mbAdd').textContent = on ? 'バルコニーと奥の窓を付ける' : '窓を付ける（ダイレクトウインドウ）'; };
+  $('mbType').addEventListener('change', mbKind);
+  $('mbU').addEventListener('input', () => { $('mbUHRow').hidden = $('mbU').value === ''; });
+  $('mbWall').addEventListener('change', () => { const b = winHost(); if (canRecess(b)) recessForm(b); hlFrom = 'mb'; mbHlOn = true; showWallHl(); });
+  $('mbDetails').addEventListener('toggle', () => { hlFrom = $('mbDetails').open ? 'mb' : 'win'; mbHlOn = $('mbDetails').open; if ($('mbDetails').open) renderRecess(); showWallHl(); });
   let selAtt = null; // 3Dでダブルクリックしたバルコニー・庇
   /** 3Dでダブルクリックしたバルコニー・庇：付いている建物を選び、その変更欄を開く */
   function openAttach(hostId, aid) {
@@ -7128,6 +7260,7 @@ export function initFeatures(C) {
     selAtt = aid;
     if (winHost()?.id !== hostId) C.selectBuilding(hostId); else renderAttach();
     C.openSheet?.(true);
+    if (list.find((x) => x.id === aid).kind === 'recess') { const m = $('mbDetails'); m.open = true; C.reveal(m); renderRecess(); requestAnimationFrame(() => m.scrollIntoView({ block: 'start', behavior: 'smooth' })); return true; }
     const d = $('attDetails'); if (d) d.open = true; C.reveal(d);
     requestAnimationFrame(() => {
       const li = document.querySelector(`#attList li[data-aid="${aid}"]`); if (!li) return;
@@ -7138,7 +7271,7 @@ export function initFeatures(C) {
     return true;
   }
   function renderAttach() {
-    fillAttWall();
+    fillAttWall(); renderRecess();
     const ul = $('attList'); ul.replaceChildren();
     const b = winHost();
     const nW = b?.kind === 'plan' ? (S.attach[b.id] || []).filter((x) => x.kind === 'wing').length : 0; if (nW) ul.append(el('li', 'hint', `袖壁${nW}枚は「3 間取り」の平面図で直せます`));
@@ -7332,7 +7465,7 @@ export function initFeatures(C) {
     const grid = cols.map((w) => {
       const poss = w.len >= 6 ? [0.2, 0.5, 0.8] : [0.5];
       return Array.from({ length: floors }, (_, f) => {
-        const h = lv ? lv[f].base - b.base + 1.5 : f * 3 + 1.5;
+        const h = lv ? lv[f].base - b.base + 1.5 : b.recess ? flAt(b, f) + 1.05 : f * 3 + 1.5; // バルコニーを付けたマンションは、その階の床から掃き出し窓の中心まで
         if (h >= b.top - b.base) return null;
         // 階ごとの建物：その階の外周で、この面と同じ向き（±30°）のいちばん長い壁
         let ring = b.xy, wi = w.i;
@@ -7368,7 +7501,7 @@ export function initFeatures(C) {
       tbl.append(tr);
     }
     const name = b.userItem ? b.userItem.name : b === S.targetBldg ? '対象建物' : C.describe(b);
-    box.append(el('div', 'elev-title', `${name}：面ごと・階ごとの直射日光の時間（${S.ymd.slice(5).replace('-', '月')}日、窓の高さは掃き出し窓の中心として${lv ? '各階の床から1.5m' : '地面から1階1.5m・2階4.5m・3階7.5m…'}）`));
+    box.append(el('div', 'elev-title', `${name}：面ごと・階ごとの直射日光の時間（${S.ymd.slice(5).replace('-', '月')}日、窓の高さは掃き出し窓の中心として${lv ? '各階の床から1.5m' : b.recess ? '各階の床から1.05m' : '地面から1階1.5m・2階4.5m・3階7.5m…'}）`));
     const wrap = el('div', 'scroll'); wrap.append(tbl); box.append(wrap);
     const lg = el('div', 'legend elev-legend');
     [['0分', 0], ['1時間未満', 1], ['1〜2時間', 2], ['2〜3時間', 3], ['3〜4時間', 4], ['4時間以上', 5]].forEach(([t, i]) => { const sp = el('span'); const ic = el('i'); ic.style.background = ELEV_CLASSES[i].color; sp.append(ic, document.createTextNode(t)); lg.append(sp); });
