@@ -1,0 +1,16 @@
+name: 点群の確認（1か所）
+on:
+  push:
+    branches: [spot-run]
+permissions:
+  contents: write
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -q numpy scipy pyproj shapely mapbox-vector-tile
+      - run: |
+          python -u roof/spot.py $(cat roof/spot.txt) /tmp/o && cd /tmp/o && git init -q -b spot-data && git config user.name bot && git config user.email "41898282+github-actions[bot]@users.noreply.github.com" && git add -A && git commit -qm "点群の確認" && git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" spot-data
