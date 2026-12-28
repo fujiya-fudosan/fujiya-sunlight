@@ -1,21 +1,51 @@
-name: 屋根の試作データの取り出し（作業用）
+name: 屋根データの作成（点群とLOD2）
 on:
   push:
-    branches: [roof-build]
+    branches: [roof-build-run]
 permissions:
   contents: write
 jobs:
-  points:
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    outputs:
+      m: ${{ steps.a.outputs.m }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: a
+        run: |
+          git fetch -q --depth 1 origin data
+          if [ -s roof/only.txt ]; then L=$(cat roof/only.txt); else L=$(git ls-tree --name-only FETCH_HEAD bldg/ | sed 's#bldg/##' | cut -c1-8 | sort -u); fi
+          echo "m=$(echo "$L" | python3 -c 'import sys,json;print(json.dumps(sys.stdin.read().split()))')" >> "$GITHUB_OUTPUT"
+  build:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        code: ${{ fromJson(needs.plan.outputs.m) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
-      - run: pip install numpy pyproj shapely mapbox-vector-tile
-      - run: python roof/fetch.py out
+      - run: pip install -q numpy scipy pyproj shapely mapbox-vector-tile
       - run: |
-          cd out && git init -q -b roof-points
-          git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A && git commit -q -m "仲宿15の周辺200mの点群とLOD2"
-          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" roof-points
+          git fetch -q --depth 1 origin data && mkdir -p /tmp/site && git archive FETCH_HEAD bldg | tar x -C /tmp/site
+          python -u roof/build.py ${{ matrix.code }} /tmp/site/bldg /tmp/out
+      - uses: actions/upload-artifact@v4
+        with: { name: 'r-${{ matrix.code }}', path: /tmp/out, if-no-files-found: ignore }
+  save:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
+      - run: |
+          cd out && ls stat-*.json | wc -l && du -sh roof
+          python3 -c "import json,glob,collections;c=collections.Counter();[c.update(json.load(open(f))['why']) for f in glob.glob('stat-*.json')];print('合計',dict(c))"
+          mkdir -p stat && mv stat-*.json stat/ ; gzip -9n roof/*.json
+          git init -q -b roof-data && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -q -m "屋根データ（東京都の点群 CC BY 4.0・PLATEAU LOD2 を加工）"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" roof-data
