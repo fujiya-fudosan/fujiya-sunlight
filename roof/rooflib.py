@@ -54,18 +54,21 @@ def back(r,poly,c,top):
     if abs(c[1])+abs(c[2])>1e-6:
         z=c[0]+c[1]*(u[0,0]-r['x0'])+c[2]*(u[0,1]-r['y0']);b=r['R']@np.array([c[1],c[2]]);o['z']=(float(z),float(b[0]),float(b[1]))
     return o
+def slack(c,k=.13):
+    """ますの中の高さの幅の分（勾配×12.5cmほど）"""
+    return k*np.hypot(c[1],c[2])
 def from_points(r,z0):
     Z,IN,xx,yy,H,W=(r[k] for k in ('Z','IN','xx','yy','H','W'));use=IN&(Z-z0>1.);lab=np.zeros((H,W),int);n=0;pl=[]
     if use.sum()<40:return None
     for w,rmax,tol,amin in ((5,.12,.15,1.2),(3,.2,.28,1.6)):
-        mx,my,mz,bx,by,rs=plane_fit(xx,yy,Z,w);order=np.argsort(np.where(use,rs,9).ravel(),kind='stable')
+        mx,my,mz,bx,by,rs=plane_fit(xx,yy,Z,w);rs=np.maximum(rs-.08*np.hypot(bx,by),0);order=np.argsort(np.where(use,rs,9).ravel(),kind='stable')
         for s in order:
             i,j=divmod(int(s),W)
             if rs[i,j]>rmax:break
             if lab[i,j] or not use[i,j]:continue
             c=np.array([mz[i,j]-bx[i,j]*mx[i,j]-by[i,j]*my[i,j],bx[i,j],by[i,j]]);good=False;free=use&(lab==0)
             for it in range(4):
-                fit=free&(abs(Z-(c[0]+c[1]*xx+c[2]*yy))<tol);fit=nd.binary_opening(fit,np.ones((3,3) if w==3 else (2,2)));fit[i,j]=True
+                fit=free&(abs(Z-(c[0]+c[1]*xx+c[2]*yy))<tol+slack(c));fit=nd.binary_opening(fit,np.ones((3,3) if w==3 else (2,2)));fit[i,j]=True
                 L,_=nd.label(fit);R=L==L[i,j]
                 if R.sum()<8:break
                 c=np.linalg.lstsq(np.c_[np.ones(R.sum()),xx[R],yy[R]],Z[R],rcond=None)[0];good=True
@@ -77,7 +80,7 @@ def from_points(r,z0):
         R=lab==k+1
         if R.sum()==0:continue
         t=deg(pl[k])
-        if t>60 or (t>=5 and nd.binary_erosion(R,np.ones((4,4))).sum()<.12*R.sum()):lab[R]=0
+        if t>65 or (t>=5 and nd.binary_erosion(R,np.ones((4,4))).sum()<.12*R.sum()):lab[R]=0
         else:keep.append(k)
     if not keep:return None
     l2=np.zeros_like(lab)
@@ -90,7 +93,7 @@ def from_points(r,z0):
         for b in range(n):
             if b==a or mp[b]!=b or mp[a]!=a or ar[b]>ar[a]:continue
             R=lab==b+1
-            if R.any() and np.abs(pl[a][0]+pl[a][1]*xx[R]+pl[a][2]*yy[R]-Z[R]).mean()<.22:lab[R]=a+1;mp[b]=a
+            if R.any() and np.abs(pl[a][0]+pl[a][1]*xx[R]+pl[a][2]*yy[R]-Z[R]).mean()<.22+.5*slack(pl[a]):lab[R]=a+1;mp[b]=a
     low=IN&~use;rest=IN&(lab==0)&~low
     zz=np.stack([c[0]+c[1]*xx+c[2]*yy for c in pl])
     if rest.any():
@@ -108,15 +111,15 @@ def from_points(r,z0):
                 if (R&IN).sum()*G*G<(1.2 if k<=n else 1.5):
                     ring=nd.binary_dilation(R)&~R
                     if ring.any():lab[R]=np.bincount(lab[ring]).argmax()
-    ids=[k for k in np.unique(lab) if ((lab==k)&IN).any()];out=[];ref=np.zeros_like(Z);hit=np.zeros_like(IN)
+    ids=[k for k in np.unique(lab) if ((lab==k)&IN).any()];out=[];ref=np.zeros_like(Z);sl=np.zeros_like(Z);hit=np.zeros_like(IN)
     for k in ids:
-        if k<=n:R=(lab==k)&IN;ref[R]=zz[k-1][R];hit|=R
+        if k<=n:R=(lab==k)&IN;ref[R]=zz[k-1][R];sl[R]=slack(pl[k-1]);hit|=R
     for p,k in polys_of(lab,ids,r['F'],r['x0'],r['y0'],H,W,.6):
         if k>n:continue
         c=pl[k-1];u=np.array(p.exterior.coords);t=c[0]+c[1]*(u[:,0]-r['x0'])+c[2]*(u[:,1]-r['y0']);R=(lab==k)&IN
         out.append(back(r,p,c,min(t.max(),np.percentile(Z[R],99.5)+.1)))
     if not out:return None
-    res=abs(ref-Z)[hit]
+    res=np.maximum(abs(ref-Z)-sl,0)[hit]
     return dict(parts=out,ok=float((res<.3).mean()),med=float(np.median(res)),share=float(hit.sum()/IN.sum()))
 def from_lod2(r,roofs):
     """roofs：[[x,y,z]…] 屋根面。点群と合う割合も返す"""
@@ -144,6 +147,13 @@ def decide(q,P,b,t,h,roofs=None):
     if not D or D['share']<.6:return None,None,'測量時に建物がない'
     use=r['IN']&(r['Z']-b>1.);e=float((abs(r['Z'][use]-t)<.3).mean()) # 今までの箱が点群と合う割合
     if D['ok']<.35 or (D['ok']<.55 and D['ok']<e+.1):return None,None,'面に分けられない'
+    # 細い突起（面積3%未満で、ほかより6m以上高い所：アンテナ・工事用の設備など）は、まわりの屋根の高さまで下げる
+    o=sorted(D['parts'],key=lambda p:-p['top']);A0=sum(p['area'] for p in o);u=0;hm=o[0]['top']
+    for p in o:
+        u+=p['area'];hm=p['top']
+        if u>=.03*A0:break
+    for p in o:
+        if p['top']>hm+6:p['top']=hm;p.pop('z',None)
     A=sum(p['area'] for p in D['parts']);mean=sum(p['area']*p['top'] for p in D['parts'])/A-b;top=max(p['top'] for p in D['parts'])-b;bx=t-b
     if not(abs(mean-bx)<max(3,.25*bx) or (h and abs(top-h)<max(1.5,.12*h))):return None,None,'高さが大きく違う'
     if h and top>1.35*max(h,bx)+3:return None,None,'高さが大きく違う'

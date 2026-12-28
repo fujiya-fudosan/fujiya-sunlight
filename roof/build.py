@@ -42,9 +42,9 @@ def load(k,bb):
         b=np.asarray(m[a:a+3000000,:16]);b=b[(b[:,15]&31)!=3];v=b[:,:12].copy().view('<i4').reshape(-1,3)*s[:3]+s[3:]
         v=v[(v[:,0]>bb[0])&(v[:,0]<bb[2])&(v[:,1]>bb[1])&(v[:,1]<bb[3])];A.append(thin(v))
     del m;os.remove(las);return thin(np.concatenate(A))
-def thin(v): # 25cmのますごとに、いちばん高い点だけ残す
+def thin(v): # 12.5cmのますごとに、いちばん高い点だけ残す
     if not len(v):return v
-    k=np.floor(v[:,0]*4).astype(np.int64)*(1<<24)+np.floor(v[:,1]*4).astype(np.int64)+(1<<23);s=np.lexsort((-v[:,2],k));k=k[s];return v[s][np.r_[True,k[1:]!=k[:-1]]]
+    k=np.floor(v[:,0]*8).astype(np.int64)*(1<<24)+np.floor(v[:,1]*8).astype(np.int64)+(1<<23);s=np.lexsort((-v[:,2],k));k=k[s];return v[s][np.r_[True,k[1:]!=k[:-1]]]
 def lod2(code,bl):
     want={b['i'] for b in bl if b.get('l2')};out={}
     for w in sorted({b['w'] for b in bl if b.get('l2')}):
