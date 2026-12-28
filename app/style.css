@@ -1001,3 +1001,8 @@ body.looking .flood-read small, body.looking .flood-body .hint { display: none; 
 .home-kind button { flex: 1 1 100px; min-height: 44px; font-size: 16px; }
 /* マンションでは、一戸建てにしか使わない項目を隠す（データは消さない） */
 body.mansion :is(#siteSection, #levelBox, #roofBox, #slopeBox, #garageBox, #annexBox, #fprOpen, #fpOpen, #fpBox, #winPlanBox, #loadWrap, #insWrap, #repairWrap, #roomSection, #insSection, #loadSection) { display: none !important; }
+
+/* 図面を登録したマンションの一覧 */
+.mm-list { margin: 10px 0; }
+.mm-list button { display: block; width: 100%; min-height: 44px; margin-top: 6px; padding: 8px 12px; text-align: left; font-size: 16px; font-weight: 700; }
+.mm-list button small { display: block; font-size: 12px; font-weight: 400; }
