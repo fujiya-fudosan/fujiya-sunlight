@@ -62,110 +62,120 @@ def spill(r,R,z):
     """この部分が外周の外へ続いている割合（外周から0.75〜1m外の、すぐ隣のセル）。隣の家の屋根や木なら大きい"""
     IN=r['IN'];d2=nd.binary_dilation(IN,np.ones((3,3)),iterations=2);o=nd.binary_dilation(d2,np.ones((3,3)),iterations=2)&~d2&nd.binary_dilation(R,np.ones((3,3)),iterations=4)
     return float((abs(r['Z']-z)[o]<.7).mean()) if o.any() else 0.
+def grow(Z,xx,yy,free,w,rmax,tol,amin,lim):
+    """条件のよい所から面を広げて、面の候補（平面と範囲）を集める"""
+    H,W=Z.shape;mx,my,mz,bx,by,rs=plane_fit(xx,yy,Z,w);rs=np.maximum(rs-.08*np.hypot(bx,by),0);out=[];free=free.copy();bad=0
+    for s in np.argsort(np.where(free,rs,9).ravel(),kind='stable'):
+        i,j=divmod(int(s),W)
+        if rs[i,j]>rmax or bad>lim:break
+        if not free[i,j]:continue
+        c=np.array([mz[i,j]-bx[i,j]*mx[i,j]-by[i,j]*my[i,j],bx[i,j],by[i,j]]);good=False
+        for it in range(4):
+            fit=nd.binary_opening(free&(abs(Z-(c[0]+c[1]*xx+c[2]*yy))<tol+slack(c)),np.ones((2,2)));fit[i,j]=True;L,_=nd.label(fit);R=L==L[i,j]
+            if R.sum()<8:break
+            c=np.linalg.lstsq(np.c_[np.ones(R.sum()),xx[R],yy[R]],Z[R],rcond=None)[0];good=True
+        # 幅50cm以下のすじは、壁ぎわの点が混ざったもの。急な面でも幅75cm以上あれば屋根の面として残す
+        if not good or R.sum()*G*G<amin or deg(c)>66 or nd.binary_erosion(R,np.ones((3,3))).sum()<max(2,.1*R.sum()):free[i,j]=False;bad+=1;continue
+        free&=~R;out.append((c,R))
+    return out
 def from_points(r,z0):
-    Z,IN,xx,yy,H,W=(r[k] for k in ('Z','IN','xx','yy','H','W'));use=IN&(Z-z0>1.);lab=np.zeros((H,W),int);n=0;pl=[]
+    Z,IN,xx,yy,H,W=(r[k] for k in ('Z','IN','xx','yy','H','W'));use=IN&(Z-z0>1.)
     if use.sum()<40:return None
-    bad=0
-    for w,rmax,tol,amin in ((5,.12,.15,1.2),(3,.2,.28,1.6)):
-        mx,my,mz,bx,by,rs=plane_fit(xx,yy,Z,w);rs=np.maximum(rs-.08*np.hypot(bx,by),0);order=np.argsort(np.where(use,rs,9).ravel(),kind='stable')
-        for s in order:
-            i,j=divmod(int(s),W)
-            if rs[i,j]>rmax:break
-            if lab[i,j] or not use[i,j]:continue
-            c=np.array([mz[i,j]-bx[i,j]*mx[i,j]-by[i,j]*my[i,j],bx[i,j],by[i,j]]);good=False;free=use&(lab==0)
-            for it in range(4):
-                fit=free&(abs(Z-(c[0]+c[1]*xx+c[2]*yy))<tol+slack(c));fit=nd.binary_opening(fit,np.ones((3,3) if w==3 else (2,2)));fit[i,j]=True
-                L,_=nd.label(fit);R=L==L[i,j]
-                if R.sum()<8:break
-                c=np.linalg.lstsq(np.c_[np.ones(R.sum()),xx[R],yy[R]],Z[R],rcond=None)[0];good=True
-            if not good or R.sum()*G*G<amin:
-                lab[i,j]=-1;bad+=1
-                if bad>1500:break # 雑な屋根でいつまでも探さない
-                continue
-            n+=1;lab[R]=n;pl.append(c)
-        lab[lab<0]=0
-    keep=[]
-    for k in range(n):
-        R=lab==k+1
-        if R.sum()==0:continue
-        t=deg(pl[k])
-        if t>65 or (t>=5 and nd.binary_erosion(R,np.ones((4,4))).sum()<.12*R.sum()):lab[R]=0
-        else:keep.append(k)
-    if not keep:return None
-    l2=np.zeros_like(lab)
-    for i,k in enumerate(keep):l2[lab==k+1]=i+1
-    lab=l2;pl=[pl[k] for k in keep];n=len(keep)
-    pl=[np.array([np.median(Z[lab==k+1]),0,0]) if deg(pl[k])<5 else pl[k] for k in range(n)]
-    # ほぼ同じ面は1つにする
-    ar=[(lab==k+1).sum() for k in range(n)];mp=list(range(n))
-    for a in sorted(range(n),key=lambda k:-ar[k]):
-        for b in range(n):
-            if b==a or mp[b]!=b or mp[a]!=a or ar[b]>ar[a]:continue
-            R=lab==b+1
-            if R.any() and np.abs(pl[a][0]+pl[a][1]*xx[R]+pl[a][2]*yy[R]-Z[R]).mean()<.22+.5*slack(pl[a]):lab[R]=a+1;mp[b]=a
-    low=IN&~use;rest=IN&(lab==0)&~low
-    zz=np.stack([c[0]+c[1]*xx+c[2]*yy for c in pl])
-    if rest.any():
-        ds=np.stack([nd.distance_transform_edt(lab!=k+1) if (lab==k+1).any() else np.full(Z.shape,99.) for k in range(n)]);lab[rest]=(ds*.35+abs(zz-Z)).argmin(0)[rest]+1
-    # 取りこぼした段差：どの面からも55cm以上離れた所を、高さのそろった部分ごとに平らな面として足す（1階の張り出し・ルーフバルコニー・塔屋）
-    zmain=max(np.median(Z[lab==k+1]) for k in range(n) if (lab==k+1).any())
-    edge=IN&~nd.binary_erosion(IN,np.ones((5,5)))
-    sla=np.array([0]+[slack(c) for c in pl]);near=np.where(lab>0,np.take_along_axis(zz,np.maximum(lab-1,0)[None],0)[0],Z)
-    # 寄棟の端など、小さい斜めの面：30cm以上ずれている所だけで、もう一度面をさがす
-    un=use&(lab>0)&(abs(Z-near)>.3+sla[np.maximum(lab,0)]);mx,my,mz,bx,by,rs=plane_fit(xx,yy,Z,3);rs=np.maximum(rs-.08*np.hypot(bx,by),0)
-    if un.sum()*G*G>1.5:
-        for s in np.argsort(np.where(un,rs,9).ravel(),kind='stable')[:un.sum()]:
-            i,j=divmod(int(s),W)
-            if rs[i,j]>.18:break
-            if not un[i,j]:continue
-            c=np.array([mz[i,j]-bx[i,j]*mx[i,j]-by[i,j]*my[i,j],bx[i,j],by[i,j]]);good=False
-            for it in range(3):
-                fit=nd.binary_opening(un&(abs(Z-(c[0]+c[1]*xx+c[2]*yy))<.2+slack(c)),np.ones((2,2)));fit[i,j]=True;V,_=nd.label(fit);R=V==V[i,j]
-                if R.sum()<16:break
-                c=np.linalg.lstsq(np.c_[np.ones(R.sum()),xx[R],yy[R]],Z[R],rcond=None)[0];good=True
-            if not good or R.sum()*G*G<1.6 or not 8<=deg(c)<=62 or nd.binary_erosion(R,np.ones((4,4))).sum()<.12*R.sum():un[i,j]=False;continue
-            z=c[0]+c[1]*xx+c[2]*yy
-            # この面の方がよく合う隣のセルも取り込む
-            R=nd.binary_dilation(R,iterations=2,mask=IN&(lab>0)&(abs(Z-z)<abs(Z-near)));n+=1;pl.append(c);zz=np.concatenate([zz,z[None]]);lab[R]=n;un&=~R;near=np.where(R,z,near)
-    sla=np.array([0]+[slack(c) for c in pl])
-    un=use&(lab>0)&(abs(Z-near)>.55+sla[np.maximum(lab,0)])
-    for it in range(14):
+    k1=.75 if G<.3 else 2.5
+    # 1) 面の候補
+    C=grow(Z,xx,yy,use,5,.1,.12,1.2*k1,400);got=np.zeros_like(IN)
+    for _,R in C:got|=R
+    C+=grow(Z,xx,yy,use&~got,3,.14,.16,1.*k1,500);got=np.zeros_like(IN)
+    for _,R in C:got|=R
+    C+=grow(Z,xx,yy,use&~got,3,.22,.28,1.5*k1,300)
+    if not C:return None
+    # 高さのそろった所（段差・塔屋・張り出し）も候補に入れる
+    got=np.zeros_like(IN)
+    for _,R in C:got|=R
+    un=use&~got
+    for it in range(10):
         U,m=nd.label(nd.binary_opening(un,np.ones((2,2))))
         if not m:break
-        sz=np.bincount(U.ravel());sz[0]=0;j=sz.argmax()
-        if sz[j]*G*G<1.2:break
-        R=U==j;h=np.histogram(Z[R],np.arange(Z[R].min()-.2,Z[R].max()+.6,.4));t=h[1][h[0].argmax()]+.2
-        for _ in range(3):
-            C=un&(abs(Z-t)<.45);t=np.median(Z[C&R]) if (C&R).any() else t
-        V,_=nd.label(nd.binary_opening(C,np.ones((2,2))));q=np.bincount(V[R].ravel(),minlength=V.max()+1);q[0]=0
-        if not q.any():un&=~R;continue
-        R2=V==q.argmax();un&=~R2
-        if R2.sum()*G*G<1.2:un&=~R;continue
-        if t>zmain+1.5 and (R2&edge).sum()>.3*R2.sum() and spill(r,R2,t)>.35:continue # 外周にかかる高い所：隣の家の屋根・木の重なり
-        n+=1;pl.append(np.array([t,0,0]));zz=np.concatenate([zz,np.full((1,)+Z.shape,t)]);lab[R2]=n
-    lab[low]=n+1
-    _,(a,c)=nd.distance_transform_edt(lab==0,return_indices=True);lab=lab[a,c]
-    # 境目のでこぼこをならす（多数決）
-    for it in range(2):
-        ks=np.unique(lab);v=np.stack([nd.uniform_filter((lab==k).astype(float),3) for k in ks]);lab=ks[v.argmax(0)]
-    for it in range(2):
+        sz=np.bincount(U.ravel());sz[0]=0;j=sz.argmax();R=U==j
+        if sz[j]*G*G<1.:break
+        h=np.histogram(Z[R],np.arange(Z[R].min()-.2,Z[R].max()+.6,.4));t=h[1][h[0].argmax()]+.2;t=np.median(Z[R&(abs(Z-t)<.45)]) if (R&(abs(Z-t)<.45)).any() else t;V,_=nd.label(R&(abs(Z-t)<.45));q=np.bincount(V.ravel());q[0]=0
+        if len(q)<2 or q.max()*G*G<1.:un&=~R;continue
+        R2=V==q.argmax();un&=~R2;C.append((np.array([t,0,0]),R2))
+    # 2) 各地点を、いちばん合う面に割り当てる（隣とそろう方を優先）。面は自分の範囲から1.25m以内だけ
+    C=[(np.array([np.median(Z[R]),0,0]) if deg(c)<2.5 else c,R) for c,R in C]
+    def dc(c,R):
+        far=nd.distance_transform_edt(~R)*G;e=np.minimum(abs(Z-(c[0]+c[1]*xx+c[2]*yy))/(.12+slack(c)),5.);return e+np.where(far>1.25,9.,.25*far)
+    K=np.ones((3,3));K[1,1]=0;BE=.35
+    D=np.stack([dc(c,R) for c,R in C]);low=IN&~use
+    def solve(D,L):
+        for it in range(8):
+            nb=np.stack([nd.convolve((L==k).astype(np.float32),K,mode='constant') for k in range(len(D))]);n2=(D-BE*nb).argmin(0)
+            if (n2!=L)[use].mean()<.002:L=n2;break
+            L=n2
+        return L
+    lab=solve(D,nd.uniform_filter(D,(0,3,3)).argmin(0));P=[c for c,_ in C]
+    for rnd in range(3):
+        # 面を引き直す
+        for k in range(len(P)):
+            R=use&(lab==k)&(abs(Z-(P[k][0]+P[k][1]*xx+P[k][2]*yy))<.3+2*slack(P[k]))
+            if R.sum()>=10:
+                c=np.linalg.lstsq(np.c_[np.ones(R.sum()),xx[R],yy[R]],Z[R],rcond=None)[0]
+                if deg(c)<2.5 or (P[k][1]==0 and P[k][2]==0 and deg(c)<5):c=np.array([np.median(Z[R]),0,0])
+                if deg(c)<=66:P[k]=c
+        D=np.stack([dc(P[k],(use&(lab==k)) if (use&(lab==k)).sum()>4 else C[k][1]) for k in range(len(P))])
+        # 要らない面を消す：消しても合い方がほとんど悪くならない面
+        act=[k for k in range(len(P)) if (use&(lab==k)).any()]
+        while len(act)>1:
+            S=np.sort(D[act],0);best=np.asarray(act)[D[act].argmin(0)];gain=[(np.minimum(S[1],5.)-np.minimum(S[0],5.))[use&(best==k)].sum()*G*G for k in act];g=int(np.argmin(gain))
+            if gain[g]>1.6*k1:break
+            act.pop(g)
+        P=[P[k] for k in act];C=[C[k] for k in act];D=D[act];lab=solve(D,nd.uniform_filter(D,(0,3,3)).argmin(0))
+    n=len(P);zz=np.stack([c[0]+c[1]*xx+c[2]*yy for c in P]);lab=lab+1;lab[low]=n+1
+    # 外周にかかる高い所：隣の家の屋根・木の重なり
+    zmain=max(np.median(Z[use&(lab==k+1)]) for k in range(n) if (use&(lab==k+1)).any());edge=IN&~nd.binary_erosion(IN,np.ones((5,5)))
+    for k in range(n):
+        R=use&(lab==k+1)
+        if R.any() and n>1:
+            t=np.median(Z[R])
+            if t>zmain-.01 and R.sum()<.25*use.sum():
+                z2=max([np.median(Z[use&(lab==m+1)]) for m in range(n) if m!=k and (use&(lab==m+1)).any()] or [t])
+                if t>z2+1.5 and (R&edge).sum()>.3*R.sum() and spill(r,R,t)>.35:
+                    q=D.copy();q[k]=99;lab[R]=(q.argmin(0)+1)[R]
+    lab[~IN]=0;_,(a,c)=nd.distance_transform_edt(lab==0,return_indices=True);lab=lab[a,c]
+    for it in range(3):
         for k in np.unique(lab):
             L,nn=nd.label(lab==k)
-            for t,sl in enumerate(nd.find_objects(L)):
-                R=L==t+1
-                if (R&IN).sum()*G*G<(1.2 if k<=n else 1.5):
+            for t in range(1,nn+1):
+                R=L==t
+                if (R&IN).sum()*G*G<(.9*k1 if k<=n else 1.5):
                     ring=nd.binary_dilation(R)&~R
                     if ring.any():lab[R]=np.bincount(lab[ring]).argmax()
     ids=[k for k in np.unique(lab) if ((lab==k)&IN).any()];out=[];ref=np.zeros_like(Z);sl=np.zeros_like(Z);hit=np.zeros_like(IN)
     for k in ids:
-        if k<=n:R=(lab==k)&IN;ref[R]=zz[k-1][R];sl[R]=slack(pl[k-1]);hit|=R
-    for p,k in polys_of(lab,ids,r['F'],r['x0'],r['y0'],H,W,.6):
+        if k<=n:R=(lab==k)&IN;ref[R]=zz[k-1][R];sl[R]=slack(P[k-1]);hit|=R
+    for p,k in polys_of(lab,ids,r['F'],r['x0'],r['y0'],H,W,.45):
         if k>n:continue
-        c=pl[k-1];u=np.array(p.exterior.coords);t=c[0]+c[1]*(u[:,0]-r['x0'])+c[2]*(u[:,1]-r['y0']);R=(lab==k)&IN
+        c=P[k-1];u=np.array(p.exterior.coords);t=c[0]+c[1]*(u[:,0]-r['x0'])+c[2]*(u[:,1]-r['y0']);R=(lab==k)&IN
         out.append(back(r,p,c,min(t.max(),np.percentile(Z[R],99.5)+.1)))
     if not out:return None
     res=np.maximum(abs(ref-Z)-sl,0)[hit]
     return dict(parts=out,ok=float((res<.3).mean()),med=float(np.median(res)),share=float(hit.sum()/IN.sum()))
+def align(q,P,z0):
+    """地図の外周と点群のずれ（1m以内）。屋根の範囲がいちばん外周に収まり、外が低くなる位置をさがす。返り値：点群を動かす量"""
+    a=q.min(0)-2.2;b=q.max(0)+2.2;g=.25;n=np.ceil((b-a)/g).astype(int)
+    if n.max()>400:return np.zeros(2)
+    m=((P[:,:2]>a)&(P[:,:2]<b)).all(1);p=P[m];ij=((p[:,:2]-a)/g).astype(int).clip(0,n-1);Z=np.full(n,np.nan);o=np.argsort(p[:,2]);Z[ij[o,0],ij[o,1]]=p[o,2]
+    F=Polygon(q).buffer(0);X,Y=np.meshgrid(a[0]+(np.arange(n[0])+.5)*g,a[1]+(np.arange(n[1])+.5)*g,indexing='ij');IN=shapely.contains_xy(F,X,Y)
+    if IN.sum()<60 or np.isnan(Z).mean()>.6:return np.zeros(2)
+    zr=np.nanmedian(Z[IN]);Zn=np.nan_to_num(Z,nan=z0);U=(Zn>max(z0+1.5,zr-2.5))&(Zn<zr+3.5);O=nd.binary_dilation(IN,np.ones((3,3)),iterations=3)&~IN;OI=IN&~nd.binary_erosion(IN,np.ones((3,3)),iterations=2);best=None;s0=0
+    for dx in range(-4,5):
+        for dy in range(-4,5):
+            if dx*dx+dy*dy>13:continue
+            V=np.roll(U,(-dx,-dy),(0,1));s=V[OI].mean()*1.2-V[O].mean()
+            if dx==dy==0:s0=s
+            s-=.012*math.hypot(dx,dy)
+            if best is None or s>best[0]:best=(s,dx,dy)
+    return np.array([-best[1],-best[2]])*g if best[0]>s0+.05 else np.zeros(2)
 def from_lod2(r,roofs):
     """roofs：[[x,y,z]…] 屋根面。点群と合う割合も返す"""
     Z,IN,xx,yy=(r[k] for k in ('Z','IN','xx','yy'));ref=np.full(Z.shape,-99.);out=[]
@@ -204,10 +214,14 @@ def decide_pc(r,b,t,h):
 def decide(q,P,b,t,h,roofs=None,want=False):
     """1棟：返り値（種類 'P'点群／'L' LOD2／None, 部分, 理由[, 実測との差]）。LOD2は点群と合うときだけ候補にし、実測に近い方を使う"""
     import quality as Q
+    sh=align(q,P,b);P=P+[sh[0],sh[1],0]
+    if roofs:roofs=[g+[sh[0],sh[1],0] for g in roofs]
     r=raster(q,P)
     if r is None or r['cov']<.35:return (None,None,'点が足りない')+((None,) if want else ())
     k,ps,w=decide_pc(r,b,t,h);sc=Q.score(r,ps if k else None,b,t);L=from_lod2(r,roofs) if roofs else None
     if L and L['ok']>=.8:
         s2=Q.score(r,L['parts'],b,t)
         if not k or s2[0]<=sc[0]+.03:k,ps,w,sc='L',L['parts'],'',s2
-    return (k,ps,w)+((sc,) if want else ())
+    import sys
+    fc=Q.facing(r,ps,b,sys.modules[__name__]) if want and k else None
+    return (k,ps,w)+(((*sc,fc),) if want else ())

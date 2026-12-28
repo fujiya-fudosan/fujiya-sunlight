@@ -15,3 +15,9 @@ def score(r,parts,b,t):
     IN=nd.binary_erosion(r['IN'],np.ones((3,3)));IN=IN if IN.sum()>20 else r['IN'];e0=np.abs(t-r['Z'])[IN]
     if not parts:return float(e0.mean()),float((e0<.5).mean()),float(e0.mean())
     e=np.abs(model(r,parts,b)-r['Z'])[IN];return float(e.mean()),float((e<.5).mean()),float(e0.mean())
+
+def facing(r,parts,b,L):
+    """屋根の面の向き：点群の向きと12度以内で合う割合（向きがはっきり測れる所だけ）と、対象の広さ"""
+    Z=r['Z'];_,_,_,gx,gy,rs=L.plane_fit(r['xx'],r['yy'],Z,5);ok=nd.binary_erosion(r['IN'],np.ones((3,3)))&(rs<.09+.06*np.hypot(gx,gy))&(Z-b>1.5)
+    if ok.sum()<20:return None
+    M=model(r,parts,b);_,_,_,mx,my,ms=L.plane_fit(r['xx'],r['yy'],M,3);n1=np.stack([-gx,-gy,np.ones_like(gx)]);n2=np.stack([-mx,-my,np.ones_like(gx)]);c=(n1*n2).sum(0)/np.sqrt((n1**2).sum(0)*(n2**2).sum(0));good=c>np.cos(np.radians(12));return float(good[ok].mean())

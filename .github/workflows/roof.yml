@@ -32,7 +32,7 @@ jobs:
       - run: pip install -q numpy scipy pyproj shapely mapbox-vector-tile
       - run: |
           git fetch -q --depth 1 origin data && mkdir -p /tmp/site && git archive FETCH_HEAD bldg | tar x -C /tmp/site
-          python -u roof/build.py ${{ matrix.code }} /tmp/site/bldg /tmp/out
+          OPENBLAS_NUM_THREADS=1 python -u roof/build.py ${{ matrix.code }} /tmp/site/bldg /tmp/out
       - uses: actions/upload-artifact@v4
         with: { name: 'r-${{ matrix.code }}', path: /tmp/out, if-no-files-found: ignore }
   save:

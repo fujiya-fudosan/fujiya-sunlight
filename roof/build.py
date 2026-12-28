@@ -70,7 +70,7 @@ def lod2(code,bl):
     print('LOD2 対象',len(want),'取得',len(out),flush=True);return out
 def one(j):
     b,q=j;X,cx,cy,idx=PT
-    a=q.min(0)-2;c=q.max(0)+2;I=[]
+    a=q.min(0)-3.5;c=q.max(0)+3.5;I=[]
     for i in range(int((a[0]-cx)//20),int((c[0]-cx)//20)+1):
         for k in range(int((a[1]-cy)//20),int((c[1]-cy)//20)+1):
             s=idx.get(i*1000+k)
@@ -91,7 +91,7 @@ def main(code,site,outd):
     for b in bl:seen.setdefault(b['i'],b)
     Q={i:np.array(T(*np.array(b['g'][0][:-1] if b['g'][0][0]==b['g'][0][-1] else b['g'][0]).T)).T for i,b in seen.items()}
     if len(seen)<3:print('建物がほとんどない区画');return
-    al=np.concatenate(list(Q.values()));bb=[*(al.min(0)-3),*(al.max(0)+3)];sh=sheets(box(*bb));print(code,'建物',len(seen),'図郭',len(sh),flush=True)
+    al=np.concatenate(list(Q.values()));bb=[*(al.min(0)-5),*(al.max(0)+5)];sh=sheets(box(*bb));print(code,'建物',len(seen),'図郭',len(sh),flush=True)
     A=[v for v in (load(k,bb) for k in sh) if v is not None]
     if not A:print('点群なし');return
     X=np.concatenate(A);del A;cx,cy=bb[0]-1,bb[1]-1;k=(((X[:,0]-cx)//20).astype(int)*1000+((X[:,1]-cy)//20).astype(int));s=np.argsort(k,kind='stable');X=X[s];k=k[s];e=np.flatnonzero(np.r_[True,k[1:]!=k[:-1],True]);idx={int(k[a]):(a,b) for a,b in zip(e,e[1:])}
@@ -99,7 +99,7 @@ def main(code,site,outd):
     with mp.get_context('fork').Pool(os.cpu_count()) as pool:
         for i,kd,o,w,sc in pool.imap_unordered(one,[(seen[i],Q[i]) for i in seen],chunksize=20):
             why[kd or w]+=1;b=seen[i];st=max([math.degrees(math.atan(math.hypot(p[3][1],p[3][2]))) for p in o if p[3]] or [0]) if kd else 0
-            if sc:qual.append([i,b['w'],b.get('k'),kd or w,*[round(v,2) for v in sc],round(st)])
+            if sc:qual.append([i,b['w'],b.get('k'),kd or w,*[round(v,2) for v in sc[:3]],round(st),None if sc[3] is None else round(sc[3],2)])
             if kd:res[i]=(kd,o)
     for f,v in files.items():
         o0=[round(v[0]['g'][0][0][0],3),round(v[0]['g'][0][0][1],3)] if v else [0,0];B={}
