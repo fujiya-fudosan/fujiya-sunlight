@@ -142,7 +142,8 @@ def decide(q,P,b,t,h,roofs=None):
     if L and L['ok']>=.8:return 'L',L['parts'],''
     D=from_points(r,b)
     if not D or D['share']<.6:return None,None,'測量時に建物がない'
-    if D['ok']<.55:return None,None,'面に分けられない'
+    use=r['IN']&(r['Z']-b>1.);e=float((abs(r['Z'][use]-t)<.3).mean()) # 今までの箱が点群と合う割合
+    if D['ok']<.35 or (D['ok']<.55 and D['ok']<e+.1):return None,None,'面に分けられない'
     A=sum(p['area'] for p in D['parts']);mean=sum(p['area']*p['top'] for p in D['parts'])/A-b;top=max(p['top'] for p in D['parts'])-b;bx=t-b
     if not(abs(mean-bx)<max(3,.25*bx) or (h and abs(top-h)<max(1.5,.12*h))):return None,None,'高さが大きく違う'
     if h and top>1.35*max(h,bx)+3:return None,None,'高さが大きく違う'
