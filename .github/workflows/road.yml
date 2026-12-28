@@ -1,7 +1,7 @@
 name: 首都高の高架データの作成（作業用）
 on:
   push:
-    branches: [road-build]
+    branches: [road-build-run]
 permissions:
   contents: write
 jobs:
