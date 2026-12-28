@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=578" rel="stylesheet">
+<link href="style.css?v=579" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -99,7 +99,6 @@
             <button type="submit">移動</button>
           </form>
         </details>
-        <div class="mm-list"><div class="sub-h">図面を登録したマンション</div><div id="mmList"></div></div>
         <div class="row"><button id="targetPick" type="button">地図で位置を指定し直す</button></div>
         <p class="hint">対象物件を指定したあとは、地図をクリックしても対象物件は変わりません（建物をクリックすると建物情報が開きます）。地図で位置を変えたいときは「地図で位置を指定し直す」を押してから、地図を1回クリックしてください。</p>
       </section>
@@ -113,6 +112,7 @@
         </div>
         <div id="homeKind" class="home-kind" role="group" aria-label="建物の種類"><span>建物の種類</span><button id="kindHouse" type="button" aria-pressed="true">一戸建て</button><button id="kindMansion" type="button" aria-pressed="false">マンション</button></div>
         <p id="kindNote" class="hint" hidden>マンション用の画面です。間取り・断熱性能・電気代・修繕・敷地・屋根・北側斜線など、一戸建て用の項目を隠しています。入力した内容は消えないので、「一戸建て」を押すと元に戻ります。</p>
+        <div class="mm-list" id="mmListBox"><div class="sub-h">図面を登録したマンション</div><div id="mmList"></div></div>
         <div hidden><!-- 新規作成するプランの断熱の初期値（等級5・窓 2.33・ドア 2.04）。画面には出さない。作ったあと「6 断熱性能」で変える -->
         <div class="row wrap scen-perf">
           <label class="inline">断熱等級<select id="scenGrade"></select></label>
@@ -801,6 +801,6 @@
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=578"></script>
+<script type="module" src="app.js?v=579"></script>
 </body>
 </html>

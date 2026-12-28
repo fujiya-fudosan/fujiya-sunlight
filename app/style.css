@@ -1006,3 +1006,4 @@ body.mansion :is(#siteSection, #levelBox, #roofBox, #slopeBox, #garageBox, #anne
 .mm-list { margin: 10px 0; }
 .mm-list button { display: block; width: 100%; min-height: 44px; margin-top: 6px; padding: 8px 12px; text-align: left; font-size: 16px; font-weight: 700; }
 .mm-list button small { display: block; font-size: 12px; font-weight: 400; }
+body:not(.mansion) #mmListBox { display: none; }
