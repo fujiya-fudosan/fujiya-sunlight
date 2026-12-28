@@ -782,13 +782,36 @@ export function recessRing(ringXY, items) {
   const strips = [], T = 0.1, box = (p, q, nx, ny) => [p, q, [q[0] - nx * T, q[1] - ny * T], [p[0] - nx * T, p[1] - ny * T]];
   for (let i = 0; i < n; i++) {
     if (own[i] < 0) continue;
-    const j = (i + 1) % n, h = (i - 1 + n) % n, sides = [];
+    const j = (i + 1) % n, h = (i - 1 + n) % n, sides = []; let sideP = null, sideQ = null;
     // 建物の出っ張った角（隣の壁をへこませない所）は、横にも手すり。入り隅は建物の壁が続くので付けない
-    if (own[h] < 0 && (E[h].ux * E[i].uy - E[h].uy * E[i].ux) * sg > 0.2) sides.push(box(xy[i], ringXY[i], E[h].nx, E[h].ny));
-    if (own[j] < 0 && (E[i].ux * E[j].uy - E[i].uy * E[j].ux) * sg > 0.2) sides.push(box(ringXY[j], xy[j], E[j].nx, E[j].ny));
-    strips.push({ k: own[i], edge: i, quad: [ringXY[i], ringXY[j], xy[j], xy[i]], front: box(ringXY[i], ringXY[j], E[i].nx, E[i].ny), sides });
+    if (own[h] < 0 && (E[h].ux * E[i].uy - E[h].uy * E[i].ux) * sg > 0.2) sides.push(sideP = box(xy[i], ringXY[i], E[h].nx, E[h].ny));
+    if (own[j] < 0 && (E[i].ux * E[j].uy - E[i].uy * E[j].ux) * sg > 0.2) sides.push(sideQ = box(ringXY[j], xy[j], E[j].nx, E[j].ny));
+    strips.push({ k: own[i], edge: i, quad: [ringXY[i], ringXY[j], xy[j], xy[i]], front: box(ringXY[i], ringXY[j], E[i].nx, E[i].ny), sides, sideP, sideQ, n: [E[i].nx, E[i].ny], d: off[i] });
   }
   return { xy, strips };
+}
+/**
+ * バルコニーの帯 strip を、壁に沿った建物の高さの違い（一部の高さを変えた所など）で区切る。
+ * topAt(x, y)：壁の線の上の点での、その建物の高さ。高さの差が tol 以内なら同じ高さとみなす
+ * 返り値：[{ quad（床の形）, front（前の手すり）, H, ends：[{ quad, over }] }]。ends：横の手すり（over：この高さより上の階だけに付ける）
+ */
+export function splitStrip(strip, topAt, tol = 0.3) {
+  const [O0, O1, I1, I0] = strip.quad, [nx, ny] = strip.n, d = strip.d, ex = I1[0] - I0[0], ey = I1[1] - I0[1], L = Math.hypot(ex, ey) || 1e-9, ux = ex / L, uy = ey / L, T = 0.1;
+  const I = (s) => [I0[0] + ux * s, I0[1] + uy * s], O = (s) => [I0[0] + ux * s + nx * d, I0[1] + uy * s + ny * d], hAt = (s) => topAt(...I(s));
+  const n = Math.max(1, Math.ceil(L / 0.25)), segs = []; let cur = null, ps = 0;
+  for (let k = 0; k < n; k++) {
+    const s = ((k + 0.5) / n) * L, h = hAt(s);
+    if (cur && Math.abs(h - cur.H) <= tol) cur.H = Math.min(cur.H, h);
+    else { let b = 0; if (cur) { let lo = ps, hi = s; for (let i = 0; i < 20; i++) { const m = (lo + hi) / 2; if (Math.abs(hAt(m) - cur.H) <= tol) lo = m; else hi = m; } b = cur.s1 = (lo + hi) / 2; } segs.push(cur = { s0: b, s1: L, H: h }); }
+    ps = s;
+  }
+  return segs.map((g, k) => {
+    const a = k === 0, z = k === segs.length - 1, oa = a ? O0 : O(g.s0), ob = z ? O1 : O(g.s1), ia = a ? I0 : I(g.s0), ib = z ? I1 : I(g.s1), ends = [];
+    const side = (i, o, dir) => [i, o, [o[0] + ux * T * dir, o[1] + uy * T * dir], [i[0] + ux * T * dir, i[1] + uy * T * dir]];
+    if (a) { if (strip.sideP) ends.push({ quad: strip.sideP, over: -1 }); } else if (segs[k - 1].H < g.H) ends.push({ quad: side(ia, oa, 1), over: segs[k - 1].H });
+    if (z) { if (strip.sideQ) ends.push({ quad: strip.sideQ, over: -1 }); } else if (segs[k + 1].H < g.H) ends.push({ quad: side(ib, ob, -1), over: segs[k + 1].H });
+    return { quad: [oa, ob, ib, ia], front: [oa, ob, [ob[0] - nx * T, ob[1] - ny * T], [oa[0] - nx * T, oa[1] - ny * T]], H: g.H, ends, s0: g.s0, s1: g.s1 };
+  });
 }
 
 /**

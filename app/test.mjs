@@ -822,6 +822,11 @@ function convexHullRef(pts) {
     const Q = [[0, 0], [24, 0], [24, 10], [0, 10]], a = recessPartitions(Q, [0], 0, 0.5, 6, 1.8), S2 = [[0, 0], [12, 0], [24, 0], [24, 10], [0, 10]];
     check('マンションの仕切り板：住戸の左右と、同じ間隔で端まで', xs(Q, [0], 0, 0.5) === '3,9,15,21' && xs(Q, [0], 0, 0.125) === '6,12,18' && Math.min(...a[0].quad.map((p) => p[1])) === -1.7, xs(Q, [0], 0, 0.5));
     check('マンションの仕切り板：外周が逆回り・壁が途中で分かれていても同じ位置', xs(Q.slice().reverse(), [2], 2, 0.25) === xs(Q, [0], 0, 0.25) && xs(S2, [0, 1], 1, 0.5) === xs(Q, [0], 0, 0.75)); }
+  for (const Q of [[[0, 0], [24, 0], [24, 10], [0, 10]], [[0, 10], [24, 10], [24, 0], [0, 0]]]) {
+    const { splitStrip } = await import('./shadow.js'), e = Q[0][1] === 0 ? 0 : 2, st = recessRing(Q, [{ edge: e, d: 1.8 }]).strips[0];
+    const g = splitStrip(st, (x) => (x > 9 && x < 15 ? 12 : 30)), one = splitStrip(st, () => 30), ar = (l) => l.reduce((t, s) => t + Math.abs(ringArea(s.quad)), 0);
+    check(`マンションのバルコニー：一部の高さを変えた所で区切る（${e ? '逆' : '順'}回り）`, g.map((s) => s.H).join() === '30,12,30' && near(Math.abs(g[1].s1 - g[1].s0), 6, 0.01) && near(ar(g), 24 * 1.8, 1e-6) && g[0].ends.length === 2 && g[0].ends.some((q) => q.over === 12) && g[1].ends.length === 0 && one.length === 1 && one[0].ends.length === 2 && near(ar(one), 24 * 1.8, 1e-9));
+  }
   check('マンションのバルコニー：建物より深い奥行は作らない', recessRing([[0, 0], [20, 0], [20, 6], [0, 6]], [{ edge: 0, d: 5 }]) === null);
 }
 

@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=574';
-import { BRI_PEOPLE, BRI_COOK_VAPOR, BRI_APP, BRI_LIGHT, briRow, briRooms, briHouseGain, psnS, psnL, PSN_TOTAL, DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, STD_AC, isHol, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=574';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=574';
-import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, roadWidth, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, clearRate, SUNSHINE_W, ringDistance, windowSunlit, rectRing, wallList, azDiff, wallRun, recessRing, recessPartitions, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=574';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=575';
+import { BRI_PEOPLE, BRI_COOK_VAPOR, BRI_APP, BRI_LIGHT, briRow, briRooms, briHouseGain, psnS, psnL, PSN_TOTAL, DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, STD_AC, isHol, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=575';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=575';
+import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, roadWidth, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, clearRate, SUNSHINE_W, ringDistance, windowSunlit, rectRing, wallList, azDiff, wallRun, recessRing, recessPartitions, splitStrip, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=575';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -568,16 +568,19 @@ export function initFeatures(C) {
     const parts = [], add = (xy, z0, z1) => { if (z1 - z0 > 0.02) parts.push({ xy, base: host.base + z0, top: host.base + z1, bbox: bb(xy) }); }, T = 0.2, n = nFloors(host);
     const e0 = recessEdge(host.xyOuter, a), pt = a.unit > 0 ? recessPartitions(host.xy, wallRun(host.xyOuter, e0), e0, (a.at ?? 50) / 100, a.unit, a.d, a.rail > 0 ? 0.1 : 0) : []; // 隣の住戸との仕切り板
     for (const s of st) {
-      const p = s.quad[2], q = s.quad[3], az = wallList(host.xy).find((w) => w.i === s.edge)?.az ?? a.az ?? 180, t = (az * Math.PI) / 180;
-      const H = Math.min(host.top - host.base, nbrTopAt(host, (p[0] + q[0]) / 2 + Math.sin(t) * 0.3, (p[1] + q[1]) / 2 + Math.cos(t) * 0.3, az)); // その壁の所の建物の高さ
-      for (let f = 0; f < n; f++) {
-        const z = flAt(host, f); if (z + 1.8 > H) break;
-        add(s.quad, Math.max(0, z - T), z);
-        if (a.rail > 0) for (const r of [s.front, ...s.sides]) add(r, z, Math.min(H - T, z + a.rail));
-        const zc = Math.min(H, f + 1 < n ? flAt(host, f + 1) : H) - T; // 上の階のバルコニーの床の下まで
-        for (const q of pt) if (q.edge === s.edge) add(q.quad, z, Math.min(zc, z + (a.uh ?? 2)));
-      }
-      add(s.quad, H - T, H);
+      const [nx, ny] = s.n, az = ((Math.atan2(nx, ny) * 180) / Math.PI + 360) % 360, HB = host.top - host.base, [ax, ay] = s.quad[3], [bx, by] = s.quad[2], WL = Math.hypot(bx - ax, by - ay) || 1e-9;
+      const gs = splitStrip(s, (x, y) => Math.min(HB, nbrTopAt(host, x + nx * 0.3, y + ny * 0.3, az))); // 一部の高さを変えた所は、その高さまで
+      gs.forEach((g, gi) => {
+        const H = g.H, pq = pt.filter((q) => { if (q.edge !== s.edge) return false; const t = (((q.quad[0][0] + q.quad[1][0]) / 2 - ax) * (bx - ax) + ((q.quad[0][1] + q.quad[1][1]) / 2 - ay) * (by - ay)) / WL; return t > g.s0 + (gi ? 0.15 : 0) && t <= g.s1 - (gi < gs.length - 1 ? 0.15 : 0); });
+        for (let f = 0; f < n; f++) {
+          const z = flAt(host, f); if (z + 1.8 > H) break;
+          add(g.quad, Math.max(0, z - T), z);
+          if (a.rail > 0) for (const r of [g.front, ...g.ends.filter((e) => z + 1 > e.over).map((e) => e.quad)]) add(r, z, Math.min(H - T, z + a.rail));
+          const zc = Math.min(H, f + 1 < n ? flAt(host, f + 1) : H) - T; // 上の階のバルコニーの床の下まで
+          for (const q of pq) add(q.quad, z, Math.min(zc, z + (a.uh ?? 2)));
+        }
+        add(g.quad, H - T, H);
+      });
     }
     if (!parts.length) return null;
     const xy = st[0].quad, b0 = Math.min(...parts.map((p) => p.base)), t0 = Math.max(...parts.map((p) => p.top));
@@ -4608,7 +4611,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=574`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=575`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4621,7 +4624,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=574`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=575`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760), clock = new Float32Array(8760), h24 = new Float32Array(8760); let v = 0;
@@ -5895,7 +5898,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=574`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=575`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
