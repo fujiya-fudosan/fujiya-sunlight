@@ -1,15 +1,15 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ, roofZ, seenFromInside, ringDistance } from './shadow.js?v=581';
-import { sunLight } from './sun.js?v=581';
+import { roofFacets, planeZ, roofZ, seenFromInside, ringDistance } from './shadow.js?v=582';
+import { sunLight } from './sun.js?v=582';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
-const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
+const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf', road: '#c3c6c9' };
 export const RADIUS_3D = 300; // 立体にする範囲（対象地点からの半径 m）
 /** 立体（three.js）で描く建物か：300m以内と、それより遠くても、選んでいる建物・窓やバルコニーを付けた建物（簡易の箱ではバルコニー・窓・壁の色が見えないため） */
 export function in3d(S, b) {
-  if (Math.hypot(b.cx, b.cy) <= RADIUS_3D) return true;
+  if (Math.hypot(b.cx, b.cy) <= (b.road ? 800 : RADIUS_3D)) return true; // 首都高の高架は、遠くまで続けて描く
   const id = b.host || b.id; return S.selected?.id === id || !!S.windows?.[id]?.length || !!S.attach?.[id]?.length;
 }
 

@@ -1,9 +1,9 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=581';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=581';
-import { initFeatures, noteSaved } from './features.js?v=581';
-import { initFlood } from './flood.js?v=581';
-import { createView3D, RADIUS_3D, in3d } from './view3d.js?v=581';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=582';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect, ringArea } from './shadow.js?v=582';
+import { initFeatures, noteSaved } from './features.js?v=582';
+import { initFlood } from './flood.js?v=582';
+import { createView3D, RADIUS_3D, in3d } from './view3d.js?v=582';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -221,6 +221,7 @@ function pick3d(e) {
   F.clearWin?.(); // 窓でない所を押したら、窓の青い選択を外す
   const face = V.pickFace(e.point), bid = face?.id;
   const ab = bid && S.byId.get(bid);
+  if (ab?.road) { toast(describe(ab)); return; } // 首都高の高架は、選んで直すものではない
   const toRoof = () => { const box = $('roofBox'); if (box && !box.hidden) reveal(box); if (!box || box.hidden || !box.offsetParent) return false; requestAnimationFrame(() => box.scrollIntoView({ block: 'start', behavior: 'smooth' })); return true; }; // 「屋根」の欄が出ていれば、そこまで送る
   if (ab?.kind === 'attach') { // バルコニー・庇・袖壁・パラペット・下屋：青く表示して、その変更欄を開く。ルーフバルコニーの手すり壁は付いている建物の「屋根」の欄（手すり壁の設定）を開く
     if (ab.item && F.openAttach(ab.host, ab.item.id)) { setSel3d({ host: ab.host, aid: ab.item.id }); return; }
@@ -341,8 +342,13 @@ function meshDistance(m) { // 対象地点から区画の外接矩形までの�
   return Math.hypot(dx, dy);
 }
 
+/** 首都高の高架（media/shutoko.json）：路面の板と側壁。東京都の点群から作ったもの。読めなくても、ほかの計算は続ける */
+let roadWait = null;
+const loadRoad = () => (roadWait ||= fetch('./media/shutoko.json?v=582').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => { S.road = d; }).catch((e) => { roadWait = null; console.error(e); toast('首都高の高架のデータを読み込めませんでした。高架の影は入っていません。通信の状態を確かめて、読み込み直してください'); }));
+
 async function loadBuildings() {
   if (!S.index) return;
+  const road = loadRoad();
   // 表示範囲（700m）に加え、背の高い建物は太陽高度6°の影が届く距離まで取得する
   const need = S.index.meshes.filter((m) => { const d = meshDistance(m); return d <= HALF || d <= Math.min(2500, m.maxH / Math.tan(MIN_ALT_FOR_RANGE * Math.PI / 180)); });
   const missing = need.filter((m) => !S.meshCache.has(m.m));
@@ -377,6 +383,7 @@ async function loadBuildings() {
     if (Array.isArray(r.p) && r.p.length) b.lod2 = r.p.map((p) => ({ xy: p.g.map(([lng, lat]) => S.proj.toXY(lng, lat)), h: Math.round((p.t - r.b) * 100) / 100 }));
     S.baseList.push(b);
   }
+  await road;
   applyHeights();
   S.meshesUsed = need.length;
 }
@@ -398,6 +405,7 @@ function applyHeights() {
     b.cuts = ed?.cuts?.length ? ed.cuts : null; // 一部の高さの変更（ポーチ・下屋など）
     b.slopeEdit = ed?.slope || null; // 屋根の斜線（現況のデータ修正）
     if ((b.cuts || b.slopeEdit) && b.state !== 'edit') b.state = 'edit';
+    { const z = S.road?.up?.[b.id]; b.parts = z != null && z < b.top - 0.5 && b.state !== 'edit' ? [{ xy: b.xy, base: z, top: b.top, bbox: b.bbox }] : undefined; } // 高架の上に建つ建物：地図のデータでは地面まで伸びた箱なので、路面から上だけにする
   }
   F.compose(); // 検討プラン・新築建物を反映した一覧（S.buildings）を作る
   updateBuildingLayer();
@@ -585,6 +593,11 @@ function paintOverlay() {
   octx.lineWidth = 1.5 / Math.hypot(a, b);
   octx.stroke();
   octx.globalCompositeOperation = 'source-over';
+  { // 首都高の高架：影と見分けがつくように、路面を明るい灰色で上に重ねる
+    octx.beginPath();
+    for (const bd of S.buildings) if (bd.road && hit(bd.bbox, view)) for (const p of bd.parts) { if (p.top - p.base < 1.9 || p.top - p.base > 2.1) continue; const R = ringArea(p.xy) > 0 ? p.xy : p.xy.slice().reverse(); octx.moveTo(R[0][0], R[0][1]); for (let i = 1; i < R.length; i++) octx.lineTo(R[i][0], R[i][1]); }
+    octx.fillStyle = '#c3c6c9'; octx.fill('nonzero');
+  }
   F.paintExtra(T);
 }
 map.on('render', paintOverlay);
@@ -683,6 +696,7 @@ function syncInputs() {
 // ---------- 建物情報・編集 ----------
 // 建物の短い説明（影の原因の一覧などで使う）
 function describe(b) {
+  if (b.road) return `首都高速道路の高架（路面の高さ ${b.H.toFixed(0)}m前後）`;
   if (b.kind === 'attach') { const h = S.byId?.get(b.host); return `${!b.item ? 'ルーフバルコニーの手すり壁' : b.item.kind === 'lroof' ? (b.item.type === 'parapet' ? 'パラペット' : '下屋') : b.item.kind === 'shedroof' ? '下屋' : b.item.kind === 'parapet' ? 'パラペット' : b.item.kind === 'wing' ? '袖壁' : b.item.kind === 'eave' ? '庇' : 'バルコニー'}（${h ? describe(h) : '建物'}）`; } // 手すり壁（ルーフバルコニー）は item がない
   if (b.kind === 'extra') return `地図にない既存建物「${b.userItem.name}」（${b.H.toFixed(1)}m）`;
   if (b.kind === 'plan') return S.viewOnly ? `建て替え後の建物（${b.H.toFixed(1)}m）` : `計画建物「${b.userItem.name}」（${b.H.toFixed(1)}m）`;
@@ -1166,7 +1180,8 @@ function renderDataInfo() {
   if (S.buildings.length) {
     const years = {}; for (const b of S.buildings) if (b.r.y && b.r.y !== '0001') years[b.r.y] = (years[b.r.y] || 0) + 1;
     const top = Object.entries(years).sort((a, b) => b[1] - a[1])[0];
-    row('計算対象の建物', `${S.buildings.length.toLocaleString()}棟（${S.meshesUsed}区画）`);
+    row('計算対象の建物', `${S.buildings.filter((b) => !b.road).length.toLocaleString()}棟（${S.meshesUsed}区画）`);
+    { const n = S.buildings.filter((b) => b.road).length; if (n) row('首都高の高架', '入れて計算しています（東京都の点群データから作成）'); }
     if (top) row('主な調査年', `${top[0]}年`);
     row('高さ未取得', `${S.buildings.filter((b) => b.estimated).length}棟`);
     row('手動修正', `${Object.keys(S.edits).filter((id) => S.byId.has(id)).length}棟`);

@@ -863,5 +863,24 @@ function convexHullRef(pts) {
   check('グローリオ板橋本町：高さは立面図の41.9m（低い側の地面から）', near(d.levels.reduce((t, l) => t + l.h, 0), 41.91, 0.01) && d.levels.length === 13);
 }
 
+{ // 図面から作ったマンション：屋上の庇・ひさしの上端は、最上階の床から見て屋上（パラペットの上端）を越えず、窓の上端より上にある
+  const fs = await import('node:fs');
+  for (const n of ['sunline-itabashi-honcho', 'glorio-itabashi-honcho']) {
+    const d = JSON.parse(fs.readFileSync(new URL(`./media/${n}.json`, import.meta.url))), N = d.levels.length, h = d.levels[N - 1].h, up = d.levels[1].h, e = d.items.filter((i) => i.f[0] === N + 1);
+    check(`${d.name}：最上階の庇が正しい高さにある`, e.length > 0 && e.every((i) => up + i.b <= h + 0.01 && up + i.a > d.winTop + 0.4), e.map((i) => (up + i.a).toFixed(2)).join());
+  }
+}
+
+{ // 首都高の高架：浮いた板の下は光が抜け、路面・側壁は光を止める
+  const d = JSON.parse((await import('node:fs')).readFileSync(new URL('./media/shutoko.json', import.meta.url))), { sunBlocker, ringArea } = await import('./shadow.js');
+  const all = d.r.flatMap((r) => r.p.map((p) => ({ r, g: p[0], b: p[1], t: p[2] })));
+  check('首都高：すべての部品が、下端より上端が高く、形がある', all.every((p) => p.g.length >= 3 && p.t > p.b && p.g.flat().every(Number.isFinite)), `${all.length}部品`);
+  check('首都高：路面の高さが、地面から4〜40mの間', d.r.every((r) => { const h = r.p[0][2] - r.b; return h > 4 && h < 40; }));
+  const nr = (la, lo) => { let m = 1e9, z = null; for (const r of d.r) { const g = r.p[0][0], h = Math.hypot((g[0][0] - lo) * 90200, (g[0][1] - la) * 111000); if (h < m) { m = h; z = r; } } return { m, h: z.p[0][2] - z.b }; };
+  check('首都高：サンライン・グローリオ・ハイタウンの80m以内にある', [[35.758958, 139.706995], [35.757528, 139.707532], [35.752533, 139.709431]].every(([a, o]) => nr(a, o).m < 80));
+  const q = [[-60, -100], [-45, -100], [-45, 100], [-60, 100]], part = (b, t) => ({ xy: q, base: b, top: t, bbox: [-60, -100, -45, 100] }), R = [{ id: 'road', base: 13, top: 18, parts: [part(13, 15), part(14.8, 18)] }], at = (alt) => sunBlocker(0, 0, 1.5, { altitude: alt, azimuth: 270 }, R);
+  check('首都高：下を抜ける低い光は通し、路面・側壁の高さの光は止め、上の光は通す', at(8) === null && at(15)?.id === 'road' && at(25) === null);
+}
+
 console.log(`\n結果: OK ${ok} / NG ${ng}`);
 process.exit(ng ? 1 : 0);

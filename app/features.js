@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=581';
-import { BRI_PEOPLE, BRI_COOK_VAPOR, BRI_APP, BRI_LIGHT, briRow, briRooms, briHouseGain, psnS, psnL, PSN_TOTAL, DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, STD_AC, isHol, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=581';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=581';
-import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, roadWidth, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, clearRate, SUNSHINE_W, ringDistance, windowSunlit, rectRing, wallList, azDiff, wallRun, recessRing, recessPartitions, splitStrip, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=581';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=582';
+import { BRI_PEOPLE, BRI_COOK_VAPOR, BRI_APP, BRI_LIGHT, briRow, briRooms, briHouseGain, psnS, psnL, PSN_TOTAL, DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, STD_AC, isHol, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=582';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=582';
+import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, roadWidth, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, clearRate, SUNSHINE_W, ringDistance, windowSunlit, rectRing, wallList, azDiff, wallRun, recessRing, recessPartitions, splitStrip, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=582';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -603,7 +603,7 @@ export function initFeatures(C) {
   function mmLoad(name) {
     if (name in mmData || !Object.values(MANSIONS).includes(name)) return;
     mmData[name] = null;
-    fetch(`./media/${name}.json?v=581`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => { mmData[name] = d; if (S.target) { C.applyHeights(); C.refreshAll(); } }).catch((e) => { delete mmData[name]; console.error(e); toast('マンションの図面のデータを読み込めませんでした。通信の状態を確かめて、読み込み直してください'); });
+    fetch(`./media/${name}.json?v=582`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => { mmData[name] = d; if (S.target) { C.applyHeights(); C.refreshAll(); } }).catch((e) => { delete mmData[name]; console.error(e); toast('マンションの図面のデータを読み込めませんでした。通信の状態を確かめて、読み込み直してください'); });
   }
   /** 図面の座標（u, v）を平面座標にする関数 */
   const mmXY = (d) => { const o = S.proj.toXY(d.place.lng, d.place.lat), t = (d.place.az * Math.PI) / 180, s = Math.sin(t), c = Math.cos(t); return ([u, v]) => [o[0] + u * s + v * c, o[1] + u * c - v * s]; };
@@ -945,8 +945,24 @@ export function initFeatures(C) {
     return pc ? ringLL(pc.xy) : null;
   }
   /** 建物に付けたバルコニー・庇を、計算用の宙に浮いた部分（下端・上端の標高つき）にする */
+  let roadMemo = null;
+  /** 首都高の高架：対象地点から約900m以内の区間。路面の板・側壁は地面から浮いた部分として持つので、下を抜ける光も計算に入る */
+  function roadBuildings() {
+    if (!S.road || !S.proj) return [];
+    if (roadMemo?.p === S.proj && roadMemo.r === S.road) return roadMemo.out;
+    const out = [], bb = (xy) => { let p = Infinity, q = Infinity, u = -Infinity, t = -Infinity; for (const [x, y] of xy) { p = Math.min(p, x); q = Math.min(q, y); u = Math.max(u, x); t = Math.max(t, y); } return [p, q, u, t]; };
+    for (const r of S.road.r) {
+      const [fx, fy] = S.proj.toXY(...r.p[0][0][0]); if (Math.hypot(fx, fy) > 1000) continue;
+      const parts = r.p.map(([g, b, t]) => { const xy = g.map(([lng, lat]) => S.proj.toXY(lng, lat)); return { xy, base: b, top: t, bbox: bb(xy) }; });
+      const box = [0, 1, 2, 3].map((n) => (n < 2 ? Math.min : Math.max)(...parts.map((p) => p.bbox[n]))), top = Math.max(...parts.map((p) => p.top));
+      const nb = mkBuilding(r.i, { g: [r.p[0][0]], b: r.b, t: top, h: top - r.b, s: null, u: 'attach' }, { kind: 'attach', road: true, host: null, ground: r.b });
+      nb.xy = parts[0].xy; nb.parts = parts; nb.bbox = box; nb.cx = (box[0] + box[2]) / 2; nb.cy = (box[1] + box[3]) / 2; nb.base = Math.min(...parts.map((p) => p.base)); nb.top = top; nb.H = r.p[0][2] - r.b; nb.lod1H = nb.H; nb.estimated = false; nb.deleted = false; nb.state = 'road';
+      out.push(nb);
+    }
+    roadMemo = { p: S.proj, r: S.road, out }; return out;
+  }
   function attachBuildings(list) {
-    const out = [];
+    const out = roadBuildings().slice();
     for (const host of list) {
       const items = S.attach?.[host.id];
       if (!items?.length || host.deleted || host.kind === 'attach') continue;
@@ -4673,7 +4689,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=581`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=582`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4686,7 +4702,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=581`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=582`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760), clock = new Float32Array(8760), h24 = new Float32Array(8760); let v = 0;
@@ -5960,7 +5976,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=581`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=582`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -7712,7 +7728,7 @@ export function initFeatures(C) {
       };
       cctx.fillStyle = '#d9480f'; pathOf(S.buildings); cctx.fill('nonzero');
       cctx.globalCompositeOperation = 'destination-out'; pathOf(S.baseBuildings); cctx.fill('nonzero');
-      cctx.beginPath(); for (const b of S.buildings) { if (b.deleted) continue; cctx.moveTo(b.xy[0][0], b.xy[0][1]); for (let i = 1; i < b.xy.length; i++) cctx.lineTo(b.xy[i][0], b.xy[i][1]); } cctx.fill('nonzero');
+      cctx.beginPath(); for (const b of S.buildings) { if (b.deleted || b.road) continue; cctx.moveTo(b.xy[0][0], b.xy[0][1]); for (let i = 1; i < b.xy.length; i++) cctx.lineTo(b.xy[i][0], b.xy[i][1]); } cctx.fill('nonzero');
       cctx.globalCompositeOperation = 'source-over';
     }
     // 選んだ建物が落とす影を黄色で強調（どの建物の影かを説明するため）
@@ -7727,7 +7743,7 @@ export function initFeatures(C) {
         }
         cctx.fill('nonzero');
         cctx.globalCompositeOperation = 'destination-out';
-        cctx.beginPath(); for (const b of S.buildings) { if (b.deleted || Math.hypot(b.cx - sb.cx, b.cy - sb.cy) > 300) continue; cctx.moveTo(b.xy[0][0], b.xy[0][1]); for (let i = 1; i < b.xy.length; i++) cctx.lineTo(b.xy[i][0], b.xy[i][1]); } cctx.fill('nonzero');
+        cctx.beginPath(); for (const b of S.buildings) { if (b.deleted || b.road || Math.hypot(b.cx - sb.cx, b.cy - sb.cy) > 300) continue; cctx.moveTo(b.xy[0][0], b.xy[0][1]); for (let i = 1; i < b.xy.length; i++) cctx.lineTo(b.xy[i][0], b.xy[i][1]); } cctx.fill('nonzero');
         cctx.globalCompositeOperation = 'source-over';
       }
     }
@@ -7836,7 +7852,7 @@ export function initFeatures(C) {
       '建物はPLATEAUのLOD1（箱型）で計算しています。勾配屋根・庇・バルコニー・屋上設備・樹木の影、データ整備後の新築・解体は反映されていません。',
     ];
     if (S.scenario) notes.push(`「${S.scenario.name}」は設定した仮定に基づくシミュレーションで、法令上建築可能な建物であることを保証するものではありません。`);
-    const srcLine = `出典：国土交通省 Project PLATEAU 3D都市モデル（加工して作成）・国土地理院 地理院タイル　建物データ：${dataYears()}`;
+    const srcLine = `出典：国土交通省 Project PLATEAU 3D都市モデル（加工して作成）・国土地理院 地理院タイル　首都高の高架：東京都 区部点群データ（CC BY 4.0、加工して作成）　建物データ：${dataYears()}`;
     const lines = [srcLine, ...notes].flatMap((t) => wrapText(tmp, t, W - 32 * scale));
     const footH = Math.round((16 + lines.length * 18) * scale);
     out.width = W; out.height = headH + labH + ph + footH;
