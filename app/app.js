@@ -1,9 +1,9 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=575';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=575';
-import { initFeatures, noteSaved } from './features.js?v=575';
-import { initFlood } from './flood.js?v=575';
-import { createView3D, RADIUS_3D, in3d } from './view3d.js?v=575';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=576';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=576';
+import { initFeatures, noteSaved } from './features.js?v=576';
+import { initFlood } from './flood.js?v=576';
+import { createView3D, RADIUS_3D, in3d } from './view3d.js?v=576';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -1056,27 +1056,30 @@ setNavH(); window.addEventListener('resize', setNavH); new ResizeObserver(setNav
 // secs：そのタブに出す欄（この順に並べる）。subs：[ボタンの名前, 移動先のid, 開く details か]
 const TABS = [
   { id: 'plan', name: '1 物件', secs: ['targetSection', 'scenSection'], subs: [['対象物件', 'targetSection'], ['検討プラン', 'scenSection']] },
-  { id: 'bldg', name: '2 敷地・建物', secs: ['siteSection', 'addSection', 'bldgHome', 'chgSection'], subs: [['敷地', 'siteSection'], ['選択した建物', 'bldgSection'], ['階ごとの形', 'levelBox'], ['屋根', 'roofBox'], ['北側斜線', 'slopeBox'], ['ガレージ・ポーチ', 'garageBox'], ['下屋・パラペット', 'annexBox'], ['建物の追加', 'addSection'], ['変更の一覧', 'chgSection', 1]] },
-  { id: 'room', name: '3 間取り', secs: ['roomSection'], subs: [['間仕切り・ドア', 'wallBox'], ['部屋の名前', 'roomBox'], ['吹き抜け', 'voidBox'], ['デッドスペース', 'deadBox']] },
+  { id: 'bldg', name: '2 敷地・建物', mName: '建物', secs: ['siteSection', 'addSection', 'bldgHome', 'chgSection'], subs: [['敷地', 'siteSection'], ['選択した建物', 'bldgSection'], ['階ごとの形', 'levelBox'], ['屋根', 'roofBox'], ['北側斜線', 'slopeBox'], ['ガレージ・ポーチ', 'garageBox'], ['下屋・パラペット', 'annexBox'], ['建物の追加', 'addSection'], ['変更の一覧', 'chgSection', 1]] },
+  { id: 'room', house: 1, name: '3 間取り', secs: ['roomSection'], subs: [['間仕切り・ドア', 'wallBox'], ['部屋の名前', 'roomBox'], ['吹き抜け', 'voidBox'], ['デッドスペース', 'deadBox']] },
   { id: 'win', name: '4 窓', secs: ['winSection'], subs: [['マンションのバルコニー・窓', 'mbDetails', 1], ['窓', 'winDetails', 1], ['バルコニー・庇・下屋', 'attDetails', 1]] },
   { id: 'sun', name: '5 日当たり', secs: ['timeSection', 'elevSection', 'nbrSection', 'heightSection', 'dispSection', 'timelineSection'], subs: [['日付・時刻・再生', 'timeSection'], ['面ごとの日照', 'elevSection'], ['周辺からの見え方', 'nbrSection'], ['測定する高さ', 'heightSection'], ['表示', 'dispSection']] },
-  { id: 'ins', name: '6 断熱性能', secs: ['insSection'], subs: [['仕様・断熱等級', 'insPre'], ['窓・玄関ドア', 'insWin'], ['気密（C値）', 'insAir']] },
-  { id: 'cost', name: '7 電気代・修繕', secs: ['loadSection'], subs: [['冷暖房負荷・室温', '#navLoad'], ['修繕・A3資料', '#navRepair']] },
+  { id: 'ins', house: 1, name: '6 断熱性能', secs: ['insSection'], subs: [['仕様・断熱等級', 'insPre'], ['窓・玄関ドア', 'insWin'], ['気密（C値）', 'insAir']] },
+  { id: 'cost', house: 1, name: '7 電気代・修繕', secs: ['loadSection'], subs: [['冷暖房負荷・室温', '#navLoad'], ['修繕・A3資料', '#navRepair']] },
   { id: 'out', name: '8 お客様用・保存', secs: ['shareSection', 'imgSection', 'dataSection'], subs: [['お客様用のURL', 'shareSection'], ['画像の保存', 'imgSection'], ['データ', 'dataSection']] },
 ];
 let tabNow = 'plan', tabAll = false, tabsOn = false;
+const tabUse = (t) => !(t.house && F.isMansion()); // マンションでは、一戸建て用のタブを出さない
 const tabOfEl = (n) => { if (n?.closest?.('#bldgSection')) return 'bldg'; return TABS.find((t) => t.secs.some((id) => $(id)?.contains(n)))?.id; };
 /** 冷暖房負荷を使うタブ（6 断熱性能・7 電気代・修繕）を見ているか */
 const loadShown = () => tabsOn && !tabAll && !S.viewOnly && (tabNow === 'ins' || tabNow === 'cost');
 function drawTabs() {
   if (!tabsOn) return;
+  if (!TABS.some((t) => t.id === tabNow && tabUse(t))) tabNow = 'plan';
+  { const m = F.isMansion(); let n = 0; for (const b of $('navTabs').children) { const t = TABS.find((x) => x.id === b.dataset.tab), use = tabUse(t); b.hidden = !use; if (use) n++; const s = m ? `${n} ${t.mName || t.name.replace(/^\d+ /, '')}` : t.name; if (use && b.textContent !== s) b.textContent = s; } }
   for (const t of TABS) for (const id of t.secs) $(id)?.classList.toggle('tab-off', !tabAll && t.id !== tabNow);
   $('bldgSection').classList.toggle('tab-off', !tabAll && tabNow !== 'bldg');
   const plan = S.selected?.kind === 'plan'; $('roomNone').hidden = plan; $('roomBody').hidden = !plan;
   $('loadNone').hidden = $('insNone').hidden = $('perfHome').hidden = !!$('loadWrap').children.length; // 冷暖房負荷の欄がないとき（窓がまだないとき）だけ、断熱の欄をここに出す
   for (const b of $('navTabs').children) { const on = b.dataset.tab === tabNow && !tabAll; b.setAttribute('aria-selected', String(on)); }
   $('navAll').setAttribute('aria-pressed', String(tabAll));
-  $('navSubs').replaceChildren(...TABS.filter((t) => tabAll || t.id === tabNow).flatMap((t) => t.subs).filter(([, id]) => id[0] === '#' || $(id)?.offsetParent).map(([n, id, open]) => {
+  $('navSubs').replaceChildren(...TABS.filter((t) => tabUse(t) && (tabAll || t.id === tabNow)).flatMap((t) => t.subs).filter(([, id]) => id[0] === '#' || $(id)?.offsetParent).map(([n, id, open]) => {
     const b = el('button', id[0] === '#' ? 'nav-load' : null, n); b.type = 'button';
     b.addEventListener('click', () => { if (id[0] === '#') { $(id.slice(1)).click(); return; } openSheet(true); const t = $(id); if (open) (t.tagName === 'DETAILS' ? t : t.querySelector('details'))?.setAttribute('open', ''); setNavH(); requestAnimationFrame(() => t.scrollIntoView({ block: 'start', behavior: 'smooth' })); });
     return b;
@@ -1114,6 +1117,7 @@ function initTabs() {
   $('navTabs').replaceChildren(...TABS.map((t) => { const b = el('button', null, t.name); b.type = 'button'; b.dataset.tab = t.id; b.setAttribute('role', 'tab'); b.addEventListener('click', () => { tabAll = false; setTab(t.id); }); return b; }));
   $('navAll').addEventListener('click', () => { tabAll = !tabAll; drawTabs(); });
   tabsOn = true; placeBuildingSection(); drawTabs();
+  document.addEventListener('fs-kind', () => drawTabs());
   let tm = 0; new ResizeObserver(() => { clearTimeout(tm); tm = setTimeout(drawTabs, 120); }).observe(D); // 建物を選ぶ・欄が増えるなどで、出せる項目が変わったとき
 }
 
@@ -1231,7 +1235,8 @@ $('makeViewUrl').addEventListener('click', async () => {
   const payload = {
     v: 1, t: { la: +S.target.lat.toFixed(7), ln: +S.target.lng.toFixed(7), n: S.target.name || '', a: S.target.address || '' },
     d: S.ymd, m: Math.round(S.minutes), h: S.hm, b: S.basis, v3: S.view3d ? 1 : 0,
-    sc, e: pick(S.edits), x: (S.extra || []).filter((a) => near(a.id)), w: F.viewWindows(), at: pick(S.attach), ld: F.viewLoad(), ct: F.viewTypes(), fl: F.floorSet([...Object.keys(F.viewWindows()), S.targetBldg?.id].filter(Boolean)),
+    sc, e: pick(S.edits), x: (S.extra || []).filter((a) => near(a.id)), w: F.viewWindows(), at: Object.fromEntries(Object.entries(pick(S.attach)).map(([k, l]) => [k, Array.isArray(l) ? l.map(({ prev, ...a }) => a) : l])), // prev：図面の形に置き換える前の控え（お客様用には入れない）
+    ...(F.isMansion() ? { mn: 1 } : { ld: F.viewLoad() }), ct: F.viewTypes(), fl: F.floorSet([...Object.keys(F.viewWindows()), S.targetBldg?.id].filter(Boolean)),
     nv: F.viewNbr(), // 周辺の家に置いた窓の位置（周辺の家からの見え方）
     ...(cu ? { cu } : {}),
   };
@@ -1353,6 +1358,7 @@ async function openViewer(token) {
   F.setViewFloors(Array.isArray(p.fl) ? p.fl.map(Number) : isObj(p.fl) ? p.fl : null); // 床の高さ（URLを作った端末の建物ごとの設定）
   S.attach = isObj(p.at) ? p.at : {};
   F.setViewNbr(p.nv); // 周辺の家に置いた窓の位置（値は features.js で確かめる）
+  F.setViewKind(p.mn === 1); // マンション：電気代・室温は出さない
   F.setViewLoad(isObj(p.ld) ? p.ld : null); // 冷暖房負荷の設定（お客様用の画面は結果だけ表示）
   S.scenarios = isObj(p.sc) ? [{ id: 'view', name: str(p.sc.n, 40) || '想定', target: { lat: p.t.la, lng: p.t.ln }, changes: isObj(p.sc.c) ? p.sc.c : {}, added: Array.isArray(p.sc.a) ? p.sc.a : [] }] : [];
   S.scenario = S.scenarios[0] || null;

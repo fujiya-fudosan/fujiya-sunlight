@@ -830,5 +830,14 @@ function convexHullRef(pts) {
   check('マンションのバルコニー：建物より深い奥行は作らない', recessRing([[0, 0], [20, 0], [20, 6], [0, 6]], [{ edge: 0, d: 5 }]) === null);
 }
 
+{ // 図面から作ったマンションの形（板橋ハイタウン）
+  const d = JSON.parse((await import('node:fs')).readFileSync(new URL('./media/itabashi-hightown.json', import.meta.url))), { wallAt, ringArea } = await import('./shadow.js');
+  const rooms = d.units.reduce((t, u) => t + u.f[1] - u.f[0] + 1, 0);
+  check('マンションの図面：住戸の数は概要の130戸と同じ', rooms === 130, `${rooms}戸`);
+  const bad = d.units.flatMap((u) => [u.f[0], u.f[1]].flatMap((k) => u.win.map((w) => ({ u: u.type, k, w, g: wallAt(d.levels[k - 1].ring, w.p) })).filter((x) => !x.g || x.g.dist > 0.05)));
+  check('マンションの図面：すべての窓が外壁の上にある', bad.length === 0, bad.map((x) => `${x.u}${x.k}F${x.w.name}`).join());
+  check('マンションの図面：高さは立面図の34.4m', near(d.levels.reduce((t, l) => t + l.h, 0), 34.37, 0.01) && d.levels.length === 12);
+}
+
 console.log(`\n結果: OK ${ok} / NG ${ng}`);
 process.exit(ng ? 1 : 0);

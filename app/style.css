@@ -994,3 +994,10 @@ body.looking .flood-read small, body.looking .flood-body .hint { display: none; 
   .panel-nav #navView3d { order: -2; min-height: 40px; }
   .panel-nav #navFlood { order: -1; min-height: 40px; }
 }
+
+/* 建物の種類（一戸建て・マンション） */
+.home-kind { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.home-kind > span { font-weight: 700; font-size: 14px; }
+.home-kind button { flex: 1 1 100px; min-height: 44px; font-size: 16px; }
+/* マンションでは、一戸建てにしか使わない項目を隠す（データは消さない） */
+body.mansion :is(#siteSection, #levelBox, #roofBox, #slopeBox, #garageBox, #annexBox, #fprOpen, #fpOpen, #fpBox, #winPlanBox, #loadWrap, #insWrap, #repairWrap, #roomSection, #insSection, #loadSection) { display: none !important; }
