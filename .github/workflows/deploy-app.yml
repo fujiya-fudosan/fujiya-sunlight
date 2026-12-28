@@ -35,6 +35,8 @@ jobs:
           cp app/index.html app/style.css app/app.js app/sun.js app/shadow.js app/features.js app/view3d.js app/a3report.js app/rooms.js app/flood.js site/
           # 浸水データ（flood-data ブランチ）
           rm -rf site/fld && mkdir -p site/fld && git fetch --depth 1 origin flood-data && git archive FETCH_HEAD | tar x -C site/fld && gunzip site/fld/*.gz
+          # 周りの建物の屋根（roof-data ブランチ。東京都の点群と PLATEAU LOD2 から作成）
+          rm -rf site/roof && git fetch --depth 1 origin roof-data && git archive FETCH_HEAD roof | tar x -C site && gunzip site/roof/*.gz
           mkdir -p site/metpv && cp app/metpv/*.b64 site/metpv/
           mkdir -p site/media && cp app/media/* site/media/
           cd site

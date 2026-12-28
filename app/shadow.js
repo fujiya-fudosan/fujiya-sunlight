@@ -1316,3 +1316,13 @@ export function fitSite(xy0, lens = [], area = null) {
   }
   return { xy: Array.from({ length: n }, (_, i) => [x[2 * i], x[2 * i + 1]]), lens: Array.from({ length: n }, (_, i) => len(x, i)), area: Math.abs(sArea(x)) };
 }
+
+/** 屋根のデータを部分ごとの形に戻す。返り値 [{ xy, h（地盤からの高さ m）, pl：勾配のある面 [{a,bx,by}] または null }] */
+export function decodeRoof(o, rec, toXY) {
+  return rec[1].map(([top, z, d]) => {
+    const xy = []; let x = 0, y = 0;
+    for (let i = 0; i + 1 < d.length; i += 2) { x += d[i]; y += d[i + 1]; xy.push(toXY(o[0] + x / 1e6, o[1] + y / 1e6)); }
+    const h = top / 100; if (!z) return { xy, h, pl: null };
+    const bx = z[1] / 1000, by = z[2] / 1000; return { xy, h, pl: [{ a: z[0] / 100 - bx * xy[0][0] - by * xy[0][1], bx, by }] };
+  }).filter((p) => p.xy.length >= 3 && p.h > 0.3);
+}

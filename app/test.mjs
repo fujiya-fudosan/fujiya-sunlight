@@ -882,5 +882,17 @@ function convexHullRef(pts) {
   check('首都高：下を抜ける低い光は通し、路面・側壁の高さの光は止め、上の光は通す', at(8) === null && at(15)?.id === 'road' && at(25) === null);
 }
 
+{ // 点群・LOD2の屋根：データの復元と、屋根の面どおりの日影
+  const { decodeRoof } = await import('./shadow.js'), xy = (x, y) => [(x - 139.71) * 1e5, (y - 35.758) * 1e5];
+  // 南北に10m・東西に10mの部分。1つ目は平らで6m、2つ目は北へ上がる勾配（3m→8m）
+  const R = decodeRoof([139.71, 35.758], [0, [[600, 0, [0, 0, 100, 0, 0, 100, -100, 0]], [800, [300, 0, 500], [100, 0, 100, 0, 0, 100, -100, 0]], [10, 0, [0, 0, 10, 0, 0, 10]]]], xy);
+  check('屋根データ：部分の外周と高さを戻す（ごく低い部分は捨てる）', R.length === 2 && R[0].h === 6 && R[0].pl === null && near(R[0].xy[2][0], 10, 1e-6) && near(R[0].xy[2][1], 10, 1e-6));
+  check('屋根データ：勾配のある面の高さ', near(planeZ(R[1].pl[0], 15, 0), 3, 1e-6) && near(planeZ(R[1].pl[0], 15, 10), 8, 1e-6));
+  const L = slopeLayers(R[1].xy, R[1].h, R[1].pl), b = { id: 'r', base: 0, top: 8, parts: L.map((l) => ({ xy: l.xy, top: l.h, bbox: [10, 0, 20, 10] })) };
+  // 北へ5m離れた地面の点に、南からの光：棟（8m）の下は影、上は日なた
+  const at = (alt) => isSunlit(15, 15, 0, { altitude: alt, azimuth: 180 }, [b]);
+  check('屋根データ：勾配屋根のいちばん高い所で日影が決まる', !at(55) && at(60));
+}
+
 console.log(`\n結果: OK ${ok} / NG ${ng}`);
 process.exit(ng ? 1 : 0);

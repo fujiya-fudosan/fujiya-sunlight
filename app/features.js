@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=582';
-import { BRI_PEOPLE, BRI_COOK_VAPOR, BRI_APP, BRI_LIGHT, briRow, briRooms, briHouseGain, psnS, psnL, PSN_TOTAL, DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, STD_AC, isHol, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=582';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=582';
-import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, roadWidth, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, clearRate, SUNSHINE_W, ringDistance, windowSunlit, rectRing, wallList, azDiff, wallRun, recessRing, recessPartitions, splitStrip, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=582';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=583';
+import { BRI_PEOPLE, BRI_COOK_VAPOR, BRI_APP, BRI_LIGHT, briRow, briRooms, briHouseGain, psnS, psnL, PSN_TOTAL, DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, STD_AC, isHol, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=583';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=583';
+import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, roadWidth, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, clearRate, SUNSHINE_W, ringDistance, windowSunlit, rectRing, wallList, azDiff, wallRun, recessRing, recessPartitions, splitStrip, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=583';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -390,17 +390,17 @@ export function initFeatures(C) {
   function applyShape(nb, cuts, sl) {
     const useSlope = sl && [1, 2, 3].includes(sl.kind);
     const roof = sl?.roof && ['gable', 'shed', 'hip'].includes(sl.roof.type) && sl.roof.ridge > sl.roof.eave ? sl.roof : null; // 屋根の形（切妻・片流れ）
-    const lod2 = nb.useLod2 && nb.lod2?.length ? nb.lod2 : null; // LOD2の屋根面から取り出した部分
+    const lod2 = nb.usePc ? nb.pc : nb.useLod2 && nb.lod2?.length ? nb.lod2 : null; // 点群・LOD2の屋根面から取り出した部分
     if (sl) nb.slope = sl; // 陸屋根・手すり壁だけの設定も残す
     if (!cuts?.length && !useSlope && !roof && !lod2) return nb;
-    let pieces = lod2 ? lod2.map((p) => ({ xy: p.xy, h: p.h })) : [{ xy: nb.xy, h: nb.H }];
-    if (lod2) for (const s of nb.recess?.strips || []) pieces = pieces.flatMap((p) => splitByConvex(p.xy, s.quad).outside.map((xy) => ({ xy, h: p.h }))); // 既存マンションのバルコニーの分を除く
+    let pieces = lod2 ? lod2.map((p) => ({ xy: p.xy, h: p.h, pl: p.pl })) : [{ xy: nb.xy, h: nb.H }];
+    if (lod2) for (const s of nb.recess?.strips || []) pieces = pieces.flatMap((p) => splitByConvex(p.xy, s.quad).outside.filter((xy) => !nb.usePc || !thinRing(xy)).map((xy) => ({ xy, h: p.h, pl: p.pl }))); // 既存マンションのバルコニーの分を除く
     for (const c of cuts || []) {
       const cxy = c.ring.map(([lng, lat]) => S.proj.toXY(lng, lat));
       const next = [];
       for (const p of pieces) {
         const { inside, outside } = splitByConvex(p.xy, cxy);
-        for (const o of outside) next.push({ xy: o, h: p.h });
+        for (const o of outside) next.push({ xy: o, h: p.h, pl: p.pl });
         if (inside) next.push({ xy: inside, h: c.h });
       }
       pieces = next;
@@ -428,6 +428,10 @@ export function initFeatures(C) {
         }).filter((w) => w.eave < nb.H - 0.005);
       }
       pieces = pieces.flatMap((p) => slopeLayers(p.xy, p.h, planes));
+    }
+    else if (nb.usePc && !rPlanes.length) { // 点群・LOD2の屋根：勾配のある面は、面どおりの屋根で描き、日影は薄い層に分けて計算する
+      nb.roofPieces = pieces.filter((p) => p.h > 0).map((p) => ({ xy: p.xy, h: p.h, planes: p.pl || [] }));
+      pieces = pieces.flatMap((p) => (p.pl ? slopeLayers(p.xy, p.h, p.pl) : [p]));
     }
     const parts = pieces.filter((p) => p.h > 0).map((p) => {
       let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
@@ -603,7 +607,7 @@ export function initFeatures(C) {
   function mmLoad(name) {
     if (name in mmData || !Object.values(MANSIONS).includes(name)) return;
     mmData[name] = null;
-    fetch(`./media/${name}.json?v=582`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => { mmData[name] = d; if (S.target) { C.applyHeights(); C.refreshAll(); } }).catch((e) => { delete mmData[name]; console.error(e); toast('マンションの図面のデータを読み込めませんでした。通信の状態を確かめて、読み込み直してください'); });
+    fetch(`./media/${name}.json?v=583`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => { mmData[name] = d; if (S.target) { C.applyHeights(); C.refreshAll(); } }).catch((e) => { delete mmData[name]; console.error(e); toast('マンションの図面のデータを読み込めませんでした。通信の状態を確かめて、読み込み直してください'); });
   }
   /** 図面の座標（u, v）を平面座標にする関数 */
   const mmXY = (d) => { const o = S.proj.toXY(d.place.lng, d.place.lat), t = (d.place.az * Math.PI) / 180, s = Math.sin(t), c = Math.cos(t); return ([u, v]) => [o[0] + u * s + v * c, o[1] + u * c - v * s]; };
@@ -628,6 +632,24 @@ export function initFeatures(C) {
       nb.bbox = [0, 1, 2, 3].map((n) => (n < 2 ? Math.min : Math.max)(...parts.map((p) => p.bbox[n]))); return nb;
     });
   }
+  /** 点群・LOD2の屋根を使うか。手で直した建物（高さ・外周・一部の高さ・斜線や屋根の形）は手直しを優先する。shape：'pc'＝手直しと合わせて使う／'box'＝使わない */
+  const hasManual = (cuts, sl) => !!(cuts?.length || (sl && (sl.kind || sl.roof || sl.abs)));
+  function wantPc(b, ch, cuts, sl) {
+    const ed = S.edits?.[b.id], sh = ch?.shape ?? ed?.shape;
+    if (!b.pc?.length || b.userItem || sh === 'box' || Number.isFinite(ed?.H) || Number.isFinite(ch?.H) || ch?.ring || S.road?.up?.[b.id] != null) return false;
+    return !hasManual(cuts, sl) || (sh === 'pc' && !hasManual(null, sl));
+  }
+  /** 細い切れ端か（平均の幅が30cm未満）。屋根の外周と建物の外周の数cm〜10cmのずれで、バルコニーの前に壁が残らないように捨てる */
+  const thinRing = (xy) => { let p = 0; xy.forEach((q, i) => { const r = xy[(i + 1) % xy.length]; p += Math.hypot(r[0] - q[0], r[1] - q[1]); }); return Math.abs(ringArea(xy)) * 2 < 0.3 * p; };
+  /**
+   * 点群の屋根を使う印を付ける。flH：階の高さの割り出しに使う高さ（屋上の塔屋などで階の位置が変わらないように、これまでの高さのまま）。
+   * ただし、おもな屋根（高い方から面積の1/4が入る高さ）がこれまでの高さと2m以上違う建物は、おもな屋根の高さにする
+   */
+  function usePcOf(b) {
+    const ps = b.pc.map((p) => ({ h: p.h, a: Math.abs(ringArea(p.xy)) })).sort((x, y) => y.h - x.h), A = ps.reduce((t, p) => t + p.a, 0);
+    let s = 0, m = ps[0].h; for (const p of ps) { m = p.h; s += p.a; if (s >= A / 4) break; }
+    return { usePc: true, flH: Math.abs(m - b.H) >= 2 ? Math.round(m * 100) / 100 : b.H, H: Math.round(ps[0].h * 100) / 100 };
+  }
   function composeList(scen) {
     const out = [];
     for (const b0 of (S.baseList || []).concat(extraBuildings())) {
@@ -636,6 +658,7 @@ export function initFeatures(C) {
       const cuts0 = b.userItem ? b.userItem.cuts : b.cuts;
       const slope0 = b.userItem ? b.userItem.slope : b.slopeEdit;
       if (b.mmodel) { out.push(b); continue; }
+      if (!ch && wantPc(b, null, cuts0, slope0)) { out.push(applyShape({ ...b, ...usePcOf(b) }, cuts0, slope0)); continue; }
       if (!ch) { out.push(cuts0?.length || slope0 || b.useLod2 ? applyShape({ ...b }, cuts0, slope0) : b); continue; }
       const r = ch.ring ? { ...b.r, g: [ch.ring] } : b.r;
       const nb = ch.ring ? mkBuilding(b.id, r, b.userItem ? { userItem: b.userItem, kind: b.kind } : {}) : { ...b };
@@ -648,6 +671,7 @@ export function initFeatures(C) {
       // 検討プランで変えた一部の高さ・斜線はそのプランの値を使う（0 は「斜線なし」）。建て替え（外周の変更）では元の部分の高さ・屋根の斜線は使わない
       const cutsE = 'cuts' in ch ? ch.cuts : (ch.ring ? null : cuts0);
       const slopeE = 'slope' in ch ? (ch.slope || null) : (ch.ring ? null : slope0);
+      if (!nb.deleted && wantPc(b, ch, cutsE, slopeE)) Object.assign(nb, usePcOf(b));
       out.push(applyShape(nb, cutsE, slopeE));
     }
     for (const a of scen?.added || []) {
@@ -3726,6 +3750,7 @@ export function initFeatures(C) {
   function renderBuildingExtra0(b) {
     $('shapeTools').hidden = false;
     $('planTools').hidden = !b.userItem;
+    $('bldgShape').hidden = !pcCan(b); $('bldgShape').textContent = b.usePc ? '点群の屋根をやめて箱の形にする' : '点群で測った屋根の形にする';
     $('bldgDelete').hidden = $('bldgHRow').hidden = !!b.userItem; // 計画建物などの高さは「階ごとの形」か、上の「高さ（m）」で変える
     $('planRemove').textContent = b.kind === 'extra' ? 'この建物を削除' : '計画建物を削除';
     $('planApply').textContent = b.kind === 'extra' ? 'この建物を更新' : '計画建物を更新';
@@ -3993,9 +4018,21 @@ export function initFeatures(C) {
   }
   /** 一部の高さの保存先：検討プラン中はそのプランだけ、現況なら現況のデータ修正（全検討プランに反映） */
   function setCutsOf(b, cuts) {
-    if (S.scenario) { editBuilding(b, { cuts }); return; }
-    C.setCuts(b.id, cuts);
+    const shape = b.usePc && cuts.length ? 'pc' : undefined; // 点群の屋根の一部だけを直したときは、残りの部分は点群のまま
+    if (S.scenario) { editBuilding(b, { cuts, ...(shape ? { shape } : {}) }); return; }
+    C.setCuts(b.id, cuts, shape);
   }
+  /** 点群の屋根に切り替える（手直しは外す）／箱の形に戻す。検討プラン中はそのプランだけに保存 */
+  const pcCan = (b) => !!b && !b.deleted && !b.userItem && !b.mmodel && b.pc?.length > 0 && !Number.isFinite(S.edits?.[b.id]?.H) && !Number.isFinite(S.scenario?.changes?.[b.id]?.H) && !S.scenario?.changes?.[b.id]?.ring && S.road?.up?.[b.id] == null;
+  function setShapeOf(b, shape) {
+    if (!S.scenario) { C.setShape(b.id, shape); return; }
+    const ed = S.edits?.[b.id] || {}, own = !!(ed.cuts?.length || ed.slope || ed.shape === 'box');
+    editBuilding(b, shape === 'pc' ? { shape: own ? 'pc' : null, cuts: ed.cuts?.length ? [] : null, slope: ed.slope ? 0 : null } : { shape: 'box' });
+  }
+  $('bldgShape').addEventListener('click', () => {
+    const b = S.byId.get(S.selected?.id); if (!pcCan(b)) return; const on = !b.usePc; setShapeOf(b, on ? 'pc' : 'box');
+    toast(on ? '点群で測った屋根の形にしました（手で直した一部の高さ・屋根は外しました）' : '点群の屋根を使わず、箱の形にしました');
+  });
   function addCut(b, cut) {
     if (b.userItem) { (b.userItem.cuts ||= []).push(cut); persist(b); C.applyHeights(); C.refreshAll(); }
     else setCutsOf(b, [...cutsOf(b), cut]);
@@ -4319,6 +4356,7 @@ export function initFeatures(C) {
     if ([1, 2, 3].includes(ed.slope?.kind)) parts.push('斜線あり'); else if (ed.slope === 0) parts.push('斜線なし');
     if (ed.slope?.roof) parts.push(`${{ gable: '切妻', shed: '片流れ', hip: '寄棟' }[ed.slope.roof.type] || ''}の屋根`);
     if (Array.isArray(ed.cuts) && !ed.cuts.length) parts.push('一部の高さなし');
+    if (ed.shape) parts.push(ed.shape === 'box' ? '点群の屋根を使わない' : '点群の屋根');
     return parts.join('・') || '変更あり';
   }
   const baseName = (b) => (b ? C.describe(b).replace(/（[^）]*）$/, '') : '建物');
@@ -4334,7 +4372,7 @@ export function initFeatures(C) {
     let ul = el('ul', 'chg-list'); box.append(ul);
     for (const id of nearIds) {
       const b = S.byId.get(id); total++;
-      chgRow(ul, baseName(b), editText(S.edits[id], b), [['地図で見る', () => focusOn(b)], ['元に戻す', () => { C.revertEdit(id); toast('元のデータに戻しました'); }]]);
+      chgRow(ul, baseName(b), editText(S.edits[id], b), [['地図で見る', () => focusOn(b)], ...(!S.scenario && pcCan(b) && !b.usePc ? [['点群の形にする', () => setShapeOf(b, 'pc')]] : []), ['元に戻す', () => { C.revertEdit(id); toast('元のデータに戻しました'); }]]);
     }
     if (!nearIds.length) box.append(el('p', 'chg-empty', 'この物件の周りにはありません'));
     if (farN) box.append(el('p', 'chg-other', `ほかの物件の周りの修正：${farN}棟`));
@@ -4353,7 +4391,7 @@ export function initFeatures(C) {
       ul = el('ul', 'chg-list'); box.append(ul);
       for (const [id, ch] of Object.entries(S.scenario.changes)) {
         const b = S.byId.get(id); total++;
-        chgRow(ul, baseName(b), editText(ch, b), [['地図で見る', () => focusOn(b)], ['元に戻す', () => { delete S.scenario.changes[id]; saveScen(); C.applyHeights(); C.refreshAll(); toast('検討プランでの変更を元に戻しました'); }]]);
+        chgRow(ul, baseName(b), editText(ch, b), [['地図で見る', () => focusOn(b)], ...(pcCan(b) && !b.usePc ? [['点群の形にする', () => setShapeOf(b, 'pc')]] : []), ['元に戻す', () => { delete S.scenario.changes[id]; saveScen(); C.applyHeights(); C.refreshAll(); toast('検討プランでの変更を元に戻しました'); }]]);
       }
       for (const a of S.scenario.added) {
         const b = S.byId.get(a.id); total++;
@@ -4452,16 +4490,17 @@ export function initFeatures(C) {
    * マンションなど（地図の建物データに地上階数が入っている4階建て以上の建物）：床の高さを、建物の高さ÷階数の等間隔で割り出す（1階の床は地面から0.3m）。
    * 1階あたり2.2〜4.5mに収まらないとき・計画建物・階ごとの形の建物・3階建て以下は null（今までの決め方）
    */
+  const bodyH = (b) => b.flH ?? (b.top - b.base); // 階の高さの割り出しに使う建物の高さ
   const autoFloors = (b) => {
     const n = b?.r?.s; if (!b || b.userItem || b.levelParts?.length || b.kind === 'attach' || !Number.isInteger(n) || n < 4 || n > 60) return null;
-    const p = (b.top - b.base - 0.3) / n; if (!(p >= 2.2 && p <= 4.5)) return null;
+    const p = (bodyH(b) - 0.3) / n; if (!(p >= 2.2 && p <= 4.5)) return null;
     return [0.3, 0.3 + p, 0.3 + 2 * p].map((v) => Math.round(v * 1000) / 1000);
   };
   const lvOf = (b) => { const own = (b && FLS.b[b.id]) || (Number.isFinite(b?.userItem?.fl1) ? [b.userItem.fl1, ...FLS.g.slice(1)] : autoFloors(b) || FLS.g); return b?.levelParts?.length ? levelFloors(b, own[0]) : own; };
   const flvAt = (L, k) => { const m = L.length - 1; return k <= m ? L[k] : L[m] + (k - m) * (L[m] - L[m - 1]); };
   const flIdx = (L, hc) => { let k = 0; for (let i = 0; i < 60; i++) { if (hc >= flvAt(L, i) - 0.05) k = i; else break; } return k; };
   function floorLevels(b) {
-    const L = lvOf(b), st = L[L.length - 1] - L[L.length - 2], n = b?.levelParts?.length ? Math.max(3, b.levelParts.length) : Math.max(3, Math.min(60, Math.ceil(((b ? b.top - b.base : 9) - L[0]) / st) || 3));
+    const L = lvOf(b), st = L[L.length - 1] - L[L.length - 2], n = b?.levelParts?.length ? Math.max(3, b.levelParts.length) : Math.max(3, Math.min(60, Math.ceil(((b ? bodyH(b) : 9) - L[0]) / st) || 3));
     return Array.from({ length: n }, (_, i) => Math.round(flvAt(L, i) * 1000) / 1000);
   }
   /** 建物の床の高さを変える：その建物の窓（すべての検討プラン）を、階と窓上の高さ（床から）を変えずに付き直す。a が null なら初期値に戻す */
@@ -4528,7 +4567,7 @@ export function initFeatures(C) {
     if (b.levelParts?.length) return b.levelParts.length;
     const f = b.userItem?.floors; if (Number.isInteger(f) && f >= 1 && f <= 60) return f;
     if (!FLS.b[b.id] && autoFloors(b)) return b.r.s; // 地図の建物データの地上階数
-    const H = (b.roof ? b.roof.eave : b.top - b.base) || 9, L = lvOf(b); let n = 0;
+    const H = (b.roof ? b.roof.eave : bodyH(b)) || 9, L = lvOf(b); let n = 0;
     while (n < 60 && flvAt(L, n) + 2.0 <= H + 1e-6) n++;
     return Math.max(1, n);
   }
@@ -4689,7 +4728,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=582`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=583`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4702,7 +4741,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=582`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=583`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760), clock = new Float32Array(8760), h24 = new Float32Array(8760); let v = 0;
@@ -5976,7 +6015,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=582`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=583`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -7588,7 +7627,7 @@ export function initFeatures(C) {
     const hEdited = Number.isFinite(S.edits?.[b.id]?.H) || Number.isFinite(S.scenario?.changes?.[b.id]?.H); // 高さを手で直した建物は、データの地上階数を使わない
     const given = b.userItem ? b.userItem.floors : (hEdited ? null : b.r?.s);
     const eave = b.slope?.roof?.eave;
-    let n = Number.isInteger(given) && given > 0 ? given : Number.isFinite(eave) && eave > 0 ? Math.round(eave / 3) : Math.round(b.H / 3);
+    let n = Number.isInteger(given) && given > 0 ? given : Number.isFinite(eave) && eave > 0 ? Math.round(eave / 3) : Math.round((b.flH ?? b.H) / 3);
     for (const w of S.windows?.[b.id] || []) n = Math.max(n, floorNoOf(w));
     return Math.max(1, Math.min(20, n));
   }
@@ -7937,7 +7976,7 @@ export function initFeatures(C) {
   const nbrGoalName = (t) => (t.kind === 'plan' ? '建て替え後の建物' : '対象の建物');
   /** その建物の階数と、階ごとの窓の高さ（地面からの目の高さ）。戸建て（3階まで）は1階分3m、4階以上は建物の高さ÷階数（2.6〜3.6m）で、各階の床から1.5m */
   function nbrFloors(b) {
-    const H = b.top - b.base, s = Number(b.r?.s) || Number(b.userItem?.floors) || 0;
+    const H = bodyH(b), s = Number(b.r?.s) || Number(b.userItem?.floors) || 0;
     const n = Math.min(60, Math.max(1, Number.isInteger(s) && s >= 1 ? s : Math.round(H / 3)));
     const per = n >= 4 ? Math.min(3.6, Math.max(2.6, H / n)) : 3, list = [];
     for (let k = 1; k <= n; k++) { const h = Math.round(((k - 1) * per + 1.5) * 10) / 10; if (h <= H - 0.3 || k === 1) list.push({ fl: k, h: Math.min(h, Math.max(0.3, Math.round((H - 0.3) * 10) / 10)) }); }

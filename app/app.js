@@ -1,9 +1,9 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=582';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect, ringArea } from './shadow.js?v=582';
-import { initFeatures, noteSaved } from './features.js?v=582';
-import { initFlood } from './flood.js?v=582';
-import { createView3D, RADIUS_3D, in3d } from './view3d.js?v=582';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=583';
+import { decodeRoof, makeProjector, buildingShadow, isSunlit, dayTimeline, minRect, ringArea } from './shadow.js?v=583';
+import { initFeatures, noteSaved } from './features.js?v=583';
+import { initFlood } from './flood.js?v=583';
+import { createView3D, RADIUS_3D, in3d } from './view3d.js?v=583';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -23,7 +23,7 @@ const S = {
   index: null, target: null, proj: null, groundZ: null, groundSrc: '',
   ymd: toJst(new Date()).ymd, minutes: 720, hm: 1.5, step: 15,
   basis: 'lod1', includeTarget: false, base: 'pale', view3d: false,
-  meshCache: new Map(), buildings: [], byId: new Map(), targetBldg: null, selected: null,
+  meshCache: new Map(), roofCache: new Map(), buildings: [], byId: new Map(), targetBldg: null, selected: null,
   edits: loadEdits(), times: null, timeline: null,
 };
 
@@ -99,17 +99,23 @@ const F = initFeatures({ reveal: (n) => reveal(n), loadShown: () => loadShown(),
   // 現況のデータ修正を1棟だけ元に戻す（変更の一覧から）
   revertEdit: (id) => { delete S.edits[id]; saveEdits(); applyHeights(); refreshAll(); },
   // 既存建物の一部の高さの変更は、現況のデータ修正として保存する（すべての検討プランに反映）
-  setCuts: (id, cuts) => {
+  setCuts: (id, cuts, shape) => {
     const cur = { ...(S.edits[id] || {}) };
-    if (cuts.length) cur.cuts = cuts; else delete cur.cuts;
-    if (cur.H == null && !cur.deleted && !cur.cuts && !cur.slope) delete S.edits[id]; else S.edits[id] = cur;
+    if (cuts.length) { cur.cuts = cuts; if (shape) cur.shape = shape; } else { delete cur.cuts; if (cur.shape === 'pc') delete cur.shape; }
+    if (cur.H == null && !cur.deleted && !cur.cuts && !cur.slope && !cur.shape) delete S.edits[id]; else S.edits[id] = cur;
     saveEdits(); applyHeights(); refreshAll();
   },
   // 既存建物の屋根の斜線（箱型の建物を実際の屋根の形に近づける）も、現況のデータ修正として保存する
   setSlope: (id, slope) => {
     const cur = { ...(S.edits[id] || {}) };
     if (slope) cur.slope = slope; else delete cur.slope;
-    if (cur.H == null && !cur.deleted && !cur.cuts && !cur.slope) delete S.edits[id]; else S.edits[id] = cur;
+    if (cur.H == null && !cur.deleted && !cur.cuts && !cur.slope && !cur.shape) delete S.edits[id]; else S.edits[id] = cur;
+    saveEdits(); applyHeights(); refreshAll();
+  },
+  // 現況のデータ修正として、点群・LOD2の屋根を使うか（'pc'）・箱の形にするか（'box'）を決める
+  setShape: (id, shape) => {
+    const cur = { ...(S.edits[id] || {}) }; if (shape === 'pc') { delete cur.cuts; delete cur.slope; delete cur.shape; } else cur.shape = shape;
+    if (cur.H == null && !cur.deleted && !cur.cuts && !cur.slope && !cur.shape) delete S.edits[id]; else S.edits[id] = cur;
     saveEdits(); applyHeights(); refreshAll();
   },
   get V() { return V; },
@@ -344,8 +350,10 @@ function meshDistance(m) { // 対象地点から区画の外接矩形までの�
 
 /** 首都高の高架（media/shutoko.json）：路面の板と側壁。東京都の点群から作ったもの。読めなくても、ほかの計算は続ける */
 let roadWait = null;
-const loadRoad = () => (roadWait ||= fetch('./media/shutoko.json?v=582').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => { S.road = d; }).catch((e) => { roadWait = null; console.error(e); toast('首都高の高架のデータを読み込めませんでした。高架の影は入っていません。通信の状態を確かめて、読み込み直してください'); }));
+const loadRoad = () => (roadWait ||= fetch('./media/shutoko.json?v=583').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => { S.road = d; }).catch((e) => { roadWait = null; console.error(e); toast('首都高の高架のデータを読み込めませんでした。高架の影は入っていません。通信の状態を確かめて、読み込み直してください'); }));
 
+/** 点群とLOD2から作った屋根（roof/区画.json）を読む範囲：対象地点からこの距離まで */
+const ROOF_R = 400;
 async function loadBuildings() {
   if (!S.index) return;
   const road = loadRoad();
@@ -360,6 +368,10 @@ async function loadBuildings() {
     }));
     $('loading').hidden = true;
   }
+  // 近くの区画の屋根（点群・LOD2）。読めない区画は、今までの箱の形で計算する
+  await Promise.all(need.filter((m) => meshDistance(m) <= ROOF_R && !S.roofCache.has(m.m)).map(async (m) => {
+    try { const r = await fetch(`${DATA}roof/${m.m}.json?v=583`); S.roofCache.set(m.m, r.ok ? await r.json() : null); } catch { /* 次に読むときにやり直す */ }
+  }));
   S.baseList = []; const seen = new Set();
   // 手で修正した建物・検討プランで変えた建物・窓のある建物は、遠くても必ず残す
   const keepIds = new Set([...Object.keys(S.edits || {}), ...Object.keys(S.windows || {})]);
@@ -381,6 +393,7 @@ async function loadBuildings() {
     const b = { id: r.i, r, xy, bbox: [minx, miny, maxx, maxy], cx: cx / xy.length, cy: cy / xy.length, base: r.b };
     // LOD2の屋根面から取り出した高さの違う部分（実測高さとLOD1が大きく違う建物だけ）
     if (Array.isArray(r.p) && r.p.length) b.lod2 = r.p.map((p) => ({ xy: p.g.map(([lng, lat]) => S.proj.toXY(lng, lat)), h: Math.round((p.t - r.b) * 100) / 100 }));
+    { const R = S.roofCache.get(m.m), rec = R?.b?.[r.i]; if (rec && Math.hypot(b.cx, b.cy) <= ROOF_R) { const ps = decodeRoof(R.o, rec, S.proj.toXY); if (ps.length) { b.pc = ps; b.pcSrc = rec[0] ? 'lod2' : 'pc'; } } }
     S.baseList.push(b);
   }
   await road;
@@ -804,7 +817,8 @@ function renderBuilding() {
   row('計算に使う高さ', `${b.H.toFixed(1)} m`, b.state === 'est' ? ['est', '推定（一律3m）'] : src);
   row('LOD1の高さ', `${b.lod1H.toFixed(1)} m（屋根の中央値）`);
   row('実測高さ', r.h != null ? `${r.h.toFixed(1)} m（最も高い部分）` : '未取得');
-  if (b.useLod2) row('形', `LOD2から取り出した形（${b.lod2.length}部分、最も高い部分 ${Math.max(...b.lod2.map((p) => p.h)).toFixed(1)} m）`, ['src', 'PLATEAU LOD2']);
+  if (b.usePc) row('形', `${b.pcSrc === 'lod2' ? 'LOD2の屋根（点群と照合済み）' : '点群で測った屋根'}（${b.pc.length}部分、最も高い部分 ${(b.top - b.base).toFixed(1)} m）`, ['src', b.pcSrc === 'lod2' ? 'PLATEAU LOD2' : '東京都 点群 2023年']);
+  else if (b.useLod2) row('形', `LOD2から取り出した形（${b.lod2.length}部分、最も高い部分 ${Math.max(...b.lod2.map((p) => p.h)).toFixed(1)} m）`, ['src', 'PLATEAU LOD2']);
   else if (r.h != null && b.state !== 'edit' && r.h - b.H >= 20) row('要確認', `実測高さが計算に使う高さより${(r.h - b.H).toFixed(1)}m高いため、高い部分がある可能性があります。必要なら「一部の高さを変える」で直してください`, ['warn', '要確認']);
   row('地上階数', r.s != null ? `${r.s}階` : '未取得');
   sizeRows();
@@ -830,7 +844,7 @@ function editSelected(patch) {
   if (b.userItem) return;
   const cur = S.edits[b.id] || {};
   const next = { ...cur, ...patch };
-  if (next.H == null && !next.deleted && !next.cuts?.length && !next.slope) delete S.edits[b.id]; else S.edits[b.id] = next;
+  if (next.H == null && !next.deleted && !next.cuts?.length && !next.slope && !next.shape) delete S.edits[b.id]; else S.edits[b.id] = next;
   saveEdits(); applyHeights(); refreshAll();
   if (patch.deleted) toast('現況のデータ修正として除外しました（すべての検討プランに反映されます）');
 }

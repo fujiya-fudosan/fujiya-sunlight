@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ, roofZ, seenFromInside, ringDistance } from './shadow.js?v=582';
-import { sunLight } from './sun.js?v=582';
+import { roofFacets, planeZ, roofZ, seenFromInside, ringDistance } from './shadow.js?v=583';
+import { sunLight } from './sun.js?v=583';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf', road: '#c3c6c9' };
@@ -229,8 +229,10 @@ export function createView3D(C) {
       // 高さの違う部分ごとに立体にする。斜線をかけた建物は、上限の面どおりの斜めの屋根で描く
       let pieces;
       if (b.roofPieces) {
+        const flatTop = (rp) => (x, y) => b.base + Math.min(rp.h, ...rp.planes.map((pl) => planeZ(pl, x, y))); // 点群の屋根：となりの部分の屋根の高さ
         pieces = b.roofPieces.flatMap((rp) => roofFacets(rp.xy, rp.h, rp.planes).map((f) => ({
           ring: f.xy, holes: [], base: rp.base, th: rp.th, outer: rp.xy, // outer：屋根の面で分ける前の外周
+          nb: b.usePc ? b.roofPieces.filter((q) => q !== rp).map((q) => ({ xy: q.xy, z: flatTop(q) })) : null, // となりの部分
           z: f.pl ? (x, y) => b.base + Math.min(rp.h, planeZ(f.pl, x, y)) : () => b.base + rp.h,
           n: f.pl ? new THREE.Vector3(-f.pl.bx, -f.pl.by, 1).normalize() : new THREE.Vector3(0, 0, 1),
         })));
@@ -256,6 +258,8 @@ export function createView3D(C) {
           if (pc.outer && ringDistance(pc.outer, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]) > 0.02) continue;
           const nx = ey / len, ny = -ex / len;
           const zp = zt(p[0], p[1]), zq = zt(q[0], q[1]);
+          let zNb = null; // 点群の屋根：となりの部分に隠れる高さまでは壁を描かない（建物の中に壁が立たないように）
+          if (pc.nb) { const mx = (p[0] + q[0]) / 2 + nx * 0.12, my = (p[1] + q[1]) / 2 + ny * 0.12, o = pc.nb.find((k) => inPoly(mx, my, k.xy)); if (o) zNb = Math.min(o.z(p[0], p[1]), o.z(q[0], q[1])) - g0 - 0.05; if (zNb != null && zNb >= Math.max(zp, zq)) continue; }
           // この壁にある窓（室内から眺めている建物だけ）：壁の線の上にあり、向きが同じで、高さがこの壁の中に入るもの
           const hs = [];
           if (b.id === inId) for (const w of hw) {
@@ -266,7 +270,7 @@ export function createView3D(C) {
             hs.push({ s0, s1, zb: Math.max(z0, w.zc - w.hh), zt: Math.min(top - 0.02, w.zc + w.hh) }); inHoles.add(w.id);
           }
           if (!hs.length) {
-            const bp = zb(p[0], p[1]), bq = zb(q[0], q[1]);
+            const bp = zNb == null ? zb(p[0], p[1]) : Math.min(zp, Math.max(z0, zNb)), bq = zNb == null ? zb(q[0], q[1]) : Math.min(zq, Math.max(z0, zNb));
             push(p[0], p[1], bp, nx, ny, 0); push(q[0], q[1], bq, nx, ny, 0); push(q[0], q[1], zq, nx, ny, 0);
             push(p[0], p[1], bp, nx, ny, 0); push(q[0], q[1], zq, nx, ny, 0); push(p[0], p[1], zp, nx, ny, 0);
           } else { // 壁を縦の帯に分け、窓のある帯は窓の下と上だけを描く
