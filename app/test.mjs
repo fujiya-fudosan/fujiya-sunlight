@@ -851,5 +851,17 @@ function convexHullRef(pts) {
   check('サンライン板橋本町：高さは立面図の41.3m', near(d.levels.reduce((t, l) => t + l.h, 0), 41.3, 0.01) && d.levels.length === 14);
 }
 
+{ // 図面から作ったマンションの形（グローリオ板橋本町）
+  const d = JSON.parse((await import('node:fs')).readFileSync(new URL('./media/glorio-itabashi-honcho.json', import.meta.url))), { wallAt, ringArea } = await import('./shadow.js');
+  const rooms = d.units.reduce((t, u) => t + u.f[1] - u.f[0] + 1, 0), on = (k) => d.units.filter((u) => u.f[0] <= k && k <= u.f[1]).map((u) => u.no).sort((a, b) => a - b).join();
+  check('グローリオ板橋本町：住戸の数は概要の100戸と同じ', rooms === 100, `${rooms}戸`);
+  check('グローリオ板橋本町：各階の部屋番号は平面図と同じ', on(1) === '1,2,3,4' && [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].every((k) => on(k) === '1,2,3,4,5,6,7,8'));
+  const bad = d.units.flatMap((u) => { const o = []; for (let k = u.f[0]; k <= u.f[1]; k++) for (const w of u.win) { const R = d.levels[k - 1].ring, g = wallAt(R, w.p); if (!g || g.dist > 0.05) { o.push(`${k}F${u.no} ${w.name}`); continue; } const p = R[g.edge], q = R[(g.edge + 1) % R.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]), t = Math.hypot(w.p[0] - p[0], w.p[1] - p[1]), s = ringArea(R) > 0 ? 1 : -1, nx = (s * (q[1] - p[1])) / L, ny = (-s * (q[0] - p[0])) / L, dir = Math.abs(nx) > Math.abs(ny) ? (nx > 0 ? 'E' : 'W') : ny > 0 ? 'S' : 'N'; if (t < w.w / 2 - 0.02 || L - t < w.w / 2 - 0.02 || dir !== w.n) o.push(`${k}F${u.no} ${w.name} はみ出し・向き ${dir}`); } return o; });
+  check('グローリオ板橋本町：すべての窓が、外壁の幅の中にあり、向きも合う', bad.length === 0, bad.join());
+  const X = d.levels.flatMap((l, i) => { const R = l.ring, n = R.length, o = [], c = (a, b, p) => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]); for (let a = 0; a < n; a++) for (let b = a + 2; b < n; b++) { if (a === 0 && b === n - 1) continue; const p = R[a], q = R[a + 1], r = R[b], s = R[(b + 1) % n]; if (c(p, q, r) * c(p, q, s) < 0 && c(r, s, p) * c(r, s, q) < 0) o.push(`${i + 1}F`); } return o; });
+  check('グローリオ板橋本町：外周の線が交わらない', X.length === 0, X.join());
+  check('グローリオ板橋本町：高さは立面図の41.9m（低い側の地面から）', near(d.levels.reduce((t, l) => t + l.h, 0), 41.91, 0.01) && d.levels.length === 13);
+}
+
 console.log(`\n結果: OK ${ok} / NG ${ng}`);
 process.exit(ng ? 1 : 0);
