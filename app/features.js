@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=573';
-import { BRI_PEOPLE, BRI_COOK_VAPOR, BRI_APP, BRI_LIGHT, briRow, briRooms, briHouseGain, psnS, psnL, PSN_TOTAL, DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, STD_AC, isHol, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=573';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=573';
-import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, roadWidth, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, clearRate, SUNSHINE_W, ringDistance, windowSunlit, rectRing, wallList, azDiff, wallRun, recessRing, recessPartitions, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=573';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=574';
+import { BRI_PEOPLE, BRI_COOK_VAPOR, BRI_APP, BRI_LIGHT, briRow, briRooms, briHouseGain, psnS, psnL, PSN_TOTAL, DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, STD_AC, isHol, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=574';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=574';
+import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, roadWidth, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, clearRate, SUNSHINE_W, ringDistance, windowSunlit, rectRing, wallList, azDiff, wallRun, recessRing, recessPartitions, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=574';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -4608,7 +4608,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=573`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=574`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4621,7 +4621,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=573`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=574`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760), clock = new Float32Array(8760), h24 = new Float32Array(8760); let v = 0;
@@ -5895,7 +5895,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=573`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=574`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -7166,6 +7166,12 @@ export function initFeatures(C) {
   });
   // ---------- 既存マンションのバルコニー：奥行を入れると、壁がへこんで奥の壁に窓が付く ----------
   let mbHost = null, mbFloor = 1;
+  /** 3D表示で、選んだ壁が裏側・真横にあるときは、正面寄りに見える向きへ地図を回す */
+  function faceWall(b, i) {
+    const w = wallList(b.xyOuter || b.xy).find((x) => x.i === i); if (!w || !S.view3d || LK) return;
+    const want = (w.az + 180) % 360, diff = ((want - map.getBearing() + 540) % 360) - 180; if (Math.abs(diff) <= 50) return;
+    map.easeTo({ center: S.proj.toLL(b.cx, b.cy), bearing: want - Math.sign(diff) * 20, pitch: Math.max(45, Math.min(65, map.getPitch())), padding: C.mapPadding(), duration: 700 });
+  }
   /** 選んだ壁にもうバルコニーがあれば、その設定を入力欄に入れる（続けて窓を付けたとき、手すり・仕切り板が変わらないように） */
   function recessForm(b) {
     const ring = b.xyOuter || b.xy, run = wallRun(ring, Number($('mbWall').value)), a = recessOf(b.id).find((x) => run.includes(recessEdge(ring, x))); if (!a) return;
@@ -7177,6 +7183,8 @@ export function initFeatures(C) {
     const b = winHost(), ok = canRecess(b), sel = $('mbWall'), prev = sel.value;
     $('mbForm').hidden = !ok;
     $('mbNo').hidden = ok; $('mbNo').textContent = b ? '計画建物や階ごとに形を描いた建物では使えません。下の「バルコニー・庇・下屋・パラペットを付ける」を使ってください。' : 'マンションの建物をクリックして選んでください。';
+    const far = ok && b !== S.targetBldg ? Math.round(Math.hypot(b.cx, b.cy)) : 0;
+    $('mbFar').hidden = !(far > VIEW_WIN_RANGE); $('mbFar').textContent = `この建物は対象物件から約${far}m離れています。離れた建物の窓はお客様用URLに入りません。この建物をお客様に見せるときは、先に「1 物件」でこの建物の場所を対象物件に指定してください。`;
     const ul = $('mbList'); ul.replaceChildren(); if (!ok) return;
     const ring = b.xyOuter || b.xy, walls = wallList(ring).filter((w) => w.len >= 2).sort((p, q) => q.len - p.len), items = recessOf(b.id);
     sel.replaceChildren(...walls.map((w) => { const o = el('option', null, `${dirName(w.az)}向きの壁（${w.az.toFixed(0)}°・長さ${w.len.toFixed(1)}m）`); o.value = String(w.i); return o; }));
@@ -7245,7 +7253,7 @@ export function initFeatures(C) {
   const mbKind = () => { const on = $('mbType').value === '1'; $('mbDRow').hidden = $('mbBal').hidden = !on; $('mbAdd').textContent = on ? 'バルコニーと奥の窓を付ける' : '窓を付ける（ダイレクトウインドウ）'; };
   $('mbType').addEventListener('change', mbKind);
   $('mbU').addEventListener('input', () => { $('mbUHRow').hidden = $('mbU').value === ''; });
-  $('mbWall').addEventListener('change', () => { const b = winHost(); if (canRecess(b)) recessForm(b); hlFrom = 'mb'; mbHlOn = true; showWallHl(); });
+  $('mbWall').addEventListener('change', () => { const b = winHost(); if (canRecess(b)) recessForm(b); hlFrom = 'mb'; mbHlOn = true; showWallHl(); if (canRecess(b)) faceWall(b, Number($('mbWall').value)); });
   $('mbDetails').addEventListener('toggle', () => { hlFrom = $('mbDetails').open ? 'mb' : 'win'; mbHlOn = $('mbDetails').open; if ($('mbDetails').open) renderRecess(); showWallHl(); });
   let selAtt = null; // 3Dでダブルクリックしたバルコニー・庇
   /** 3Dでダブルクリックしたバルコニー・庇：付いている建物を選び、その変更欄を開く */

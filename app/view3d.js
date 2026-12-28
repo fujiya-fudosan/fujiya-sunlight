@@ -1,12 +1,17 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ, roofZ, seenFromInside, ringDistance } from './shadow.js?v=573';
-import { sunLight } from './sun.js?v=573';
+import { roofFacets, planeZ, roofZ, seenFromInside, ringDistance } from './shadow.js?v=574';
+import { sunLight } from './sun.js?v=574';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf' };
 export const RADIUS_3D = 300; // 立体にする範囲（対象地点からの半径 m）
+/** 立体（three.js）で描く建物か：300m以内と、それより遠くても、選んでいる建物・窓やバルコニーを付けた建物（簡易の箱ではバルコニー・窓・壁の色が見えないため） */
+export function in3d(S, b) {
+  if (Math.hypot(b.cx, b.cy) <= RADIUS_3D) return true;
+  const id = b.host || b.id; return S.selected?.id === id || !!S.windows?.[id]?.length || !!S.attach?.[id]?.length;
+}
 
 export function createView3D(C) {
   const { S, map } = C;
@@ -211,7 +216,7 @@ export function createView3D(C) {
     // 室内から眺めている建物の窓：壁のその場所に本当の穴をあける（画面で重なった奥の壁まで消さないように）。穴をあけられた窓は inHoles に入れ、窓の印・板は描かない
     const hw = holeWins(); inHoleSig = holeSig(hw); inHoles = new Set();
     for (const b of S.buildings) {
-      if (b.deleted || Math.hypot(b.cx, b.cy) > RADIUS_3D) continue;
+      if (b.deleted || !in3d(S, b)) continue;
       const t0 = pos.length / 9;
       try { build1(b); } finally { for (let k = t0; k < pos.length / 9; k++) owners[k] = b.id; if (b.id === inId) { inT0 = t0; inT1 = pos.length / 9; } } // バルコニー・庇も選べるように（ダブルクリックで変更欄を開く）
     }

@@ -1,9 +1,9 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=573';
-import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=573';
-import { initFeatures, noteSaved } from './features.js?v=573';
-import { initFlood } from './flood.js?v=573';
-import { createView3D, RADIUS_3D } from './view3d.js?v=573';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=574';
+import { makeProjector, buildingShadow, isSunlit, dayTimeline, minRect } from './shadow.js?v=574';
+import { initFeatures, noteSaved } from './features.js?v=574';
+import { initFlood } from './flood.js?v=574';
+import { createView3D, RADIUS_3D, in3d } from './view3d.js?v=574';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -406,7 +406,7 @@ function applyHeights() {
 function updateBuildingLayer() {
   const g0 = S.targetBldg ? S.targetBldg.base : 0;
   const fc = { type: 'FeatureCollection', features: S.buildings.filter((b) => !b.deleted && b.kind !== 'attach').map((b) => ({
-    type: 'Feature', properties: { id: b.id, H: b.H, B: Math.max(0, Math.round((b.base - (S.groundZ ?? g0)) * 10) / 10), st: b.state, d: Math.round(Math.hypot(b.cx, b.cy)) },
+    type: 'Feature', properties: { id: b.id, H: b.H, B: Math.max(0, Math.round((b.base - (S.groundZ ?? g0)) * 10) / 10), st: b.state, d: in3d(S, b) ? 0 : Math.max(RADIUS_3D + 1, Math.round(Math.hypot(b.cx, b.cy))) }, // d：0 は three.js の立体で描く建物
     geometry: { type: 'Polygon', coordinates: b.r.g.map((ring) => ring.concat([ring[0]])) },
   })) };
   if (!map.getLayer('bldg-target')) return;
@@ -500,7 +500,7 @@ function buildShadow(sun) {
       if (bbox[2] < -HALF || bbox[0] > HALF || bbox[3] < -HALF || bbox[1] > HALF) continue;
       groups.push({ bbox, polys });
       // 3D表示で立体にしない建物（対象地点から300mより外）は、影を地面に描く
-      if (d > RADIUS_3D) outer.push(polys);
+      if (d > RADIUS_3D && !(d <= RADIUS_3D * 1.1 && in3d(S, b))) outer.push(polys); // 立体で描く建物の影は、影を受ける地面（約390m四方まで）の中なら立体のほうで描く
     }
   }
   S.shadowGroups = groups;
@@ -693,7 +693,8 @@ let mapDownAt = 0; // 地図・3Dを最後に押した時刻
 $('mapWrap').addEventListener('pointerdown', () => { mapDownAt = Date.now(); }, true);
 function selectBuilding(id) {
   { const ab = id ? S.byId.get(id) : null; if (ab?.kind === 'attach' && ab.item?.kind === 'lroof' && S.byId.get(ab.host)) id = ab.host; } // 下屋・パラペットを押したら付いている建物を選ぶ
-  S.selected = id ? S.byId.get(id) : null;
+  const was = S.selected; S.selected = id ? S.byId.get(id) : null;
+  if (was?.id !== S.selected?.id && [was, S.selected].some((b) => b && Math.hypot(b.cx, b.cy) > RADIUS_3D)) updateBuildingLayer(); // 300mより遠い建物：選んでいる間は立体で描く
   if (S.sel3d && S.sel3d.host !== id) setSel3d(null); // 別の建物を選んだら、バルコニー・庇・屋根の青い表示は消す
   disarmBldgTarget();
   map.setFilter('bldg-sel', ['==', ['get', 'id'], id || '']);
