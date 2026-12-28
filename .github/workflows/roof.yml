@@ -1,0 +1,21 @@
+name: 屋根の試作データの取り出し（作業用）
+on:
+  push:
+    branches: [roof-build]
+permissions:
+  contents: write
+jobs:
+  points:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install numpy pyproj shapely mapbox-vector-tile
+      - run: python roof/fetch.py out
+      - run: |
+          cd out && git init -q -b roof-points
+          git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -q -m "仲宿15の周辺200mの点群とLOD2"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" roof-points
