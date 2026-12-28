@@ -19,10 +19,10 @@ jobs:
   build:
     needs: plan
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 150
     strategy:
       fail-fast: false
-      max-parallel: 16
+      max-parallel: 20
       matrix:
         code: ${{ fromJson(needs.plan.outputs.m) }}
     steps:
@@ -46,6 +46,6 @@ jobs:
           cd out && ls stat-*.json | wc -l && du -sh roof
           python3 -c "import json,glob,collections;c=collections.Counter();[c.update(json.load(open(f))['why']) for f in glob.glob('stat-*.json')];print('合計',dict(c))"
           mkdir -p stat && mv stat-*.json stat/ ; gzip -9n roof/*.json
-          git init -q -b roof-data && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git init -q -b roof-data-new && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A && git commit -q -m "屋根データ（東京都の点群 CC BY 4.0・PLATEAU LOD2 を加工）"
-          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" roof-data
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" roof-data-new

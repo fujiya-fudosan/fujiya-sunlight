@@ -75,29 +75,31 @@ def one(j):
         for k in range(int((a[1]-cy)//20),int((c[1]-cy)//20)+1):
             s=idx.get(i*1000+k)
             if s:I.append(X[s[0]:s[1]])
-    if not I:return b['i'],None,None,'点群の範囲外'
+    if not I:return b['i'],None,None,'点群の範囲外',None
     P=np.concatenate(I);o=q.mean(0);P=P[((P[:,:2]>a)&(P[:,:2]<c)).all(1)]-[o[0],o[1],0]
     R=LD.get(b['i']);R=[g-[o[0],o[1],0] for g in R] if R else None
-    try:kd,ps,w=L.decide(q-o,P,b['b'],b['t'],b.get('h') or 0,R)
-    except Exception as e:return b['i'],None,None,'エラー '+type(e).__name__+str(e)[:60]
-    if not kd:return b['i'],None,None,w
+    try:kd,ps,w,sc=L.decide(q-o,P,b['b'],b['t'],b.get('h') or 0,R,True)
+    except Exception as e:return b['i'],None,None,'エラー '+type(e).__name__+str(e)[:60],None
+    if not kd:return b['i'],None,None,w,sc
     out=[]
     for d in ps:
         x,y=TI(d['xy'][:,0]+o[0],d['xy'][:,1]+o[1]);out.append((x,y,d['top'],d.get('z')))
-    return b['i'],kd,out,''
+    return b['i'],kd,out,'',sc
 def main(code,site,outd):
     global PT,LD;os.makedirs(outd+'/roof',exist_ok=True);fs=[f for f in sorted(os.listdir(site)) if f.startswith(code)];files={f:json.load(open(f'{site}/{f}')) for f in fs};bl=[b for v in files.values() for b in v]
     seen={};
     for b in bl:seen.setdefault(b['i'],b)
     Q={i:np.array(T(*np.array(b['g'][0][:-1] if b['g'][0][0]==b['g'][0][-1] else b['g'][0]).T)).T for i,b in seen.items()}
+    if len(seen)<3:print('建物がほとんどない区画');return
     al=np.concatenate(list(Q.values()));bb=[*(al.min(0)-3),*(al.max(0)+3)];sh=sheets(box(*bb));print(code,'建物',len(seen),'図郭',len(sh),flush=True)
     A=[v for v in (load(k,bb) for k in sh) if v is not None]
     if not A:print('点群なし');return
     X=np.concatenate(A);del A;cx,cy=bb[0]-1,bb[1]-1;k=(((X[:,0]-cx)//20).astype(int)*1000+((X[:,1]-cy)//20).astype(int));s=np.argsort(k,kind='stable');X=X[s];k=k[s];e=np.flatnonzero(np.r_[True,k[1:]!=k[:-1],True]);idx={int(k[a]):(a,b) for a,b in zip(e,e[1:])}
-    PT=(X,cx,cy,idx);LD=lod2(code,bl);print('点',len(X),flush=True);why=collections.Counter();res={}
+    PT=(X,cx,cy,idx);LD=lod2(code,bl);print('点',len(X),flush=True);why=collections.Counter();res={};qual=[]
     with mp.get_context('fork').Pool(os.cpu_count()) as pool:
-        for i,kd,o,w in pool.imap_unordered(one,[(seen[i],Q[i]) for i in seen],chunksize=20):
-            why[kd or w]+=1
+        for i,kd,o,w,sc in pool.imap_unordered(one,[(seen[i],Q[i]) for i in seen],chunksize=20):
+            why[kd or w]+=1;b=seen[i];st=max([math.degrees(math.atan(math.hypot(p[3][1],p[3][2]))) for p in o if p[3]] or [0]) if kd else 0
+            if sc:qual.append([i,b['w'],b.get('k'),kd or w,*[round(v,2) for v in sc],round(st)])
             if kd:res[i]=(kd,o)
     for f,v in files.items():
         o0=[round(v[0]['g'][0][0][0],3),round(v[0]['g'][0][0][1],3)] if v else [0,0];B={}
@@ -110,5 +112,5 @@ def main(code,site,outd):
                 P.append([round((top-b['b'])*100),[round((z[0]-b['b'])*100),round(z[1]*1000),round(z[2]*1000)] if z else 0,d])
             B[b['i']]=[1 if kd=='L' else 0,P]
         json.dump({'o':o0,'b':B},open(f'{outd}/roof/{f}','w'),separators=(',',':'))
-    json.dump({'code':code,'n':len(seen),'why':why,'sheets':sh},open(f'{outd}/stat-{code}.json','w'),ensure_ascii=False);print(code,dict(why))
+    json.dump({'code':code,'n':len(seen),'why':why,'sheets':sh,'q':qual},open(f'{outd}/stat-{code}.json','w'),ensure_ascii=False);print(code,dict(why))
 if __name__=='__main__':main(*sys.argv[1:4])

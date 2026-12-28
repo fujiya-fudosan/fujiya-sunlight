@@ -13,10 +13,11 @@ def axis(q):
     return math.atan2((L*L*np.sin(a)).sum(),(L*L*np.cos(a)).sum())/4
 def raster(q,P):
     """q：外周（m）、P：点（x,y,z）。建物の向きに合わせた格子の高さ"""
+    global G
     c0=q.mean(0);t=axis(q);R=np.array([[math.cos(t),-math.sin(t)],[math.sin(t),math.cos(t)]])
     u=(q-c0)@R;F=Polygon(u).buffer(0)
     if F.geom_type!='Polygon':F=max(F.geoms,key=lambda g:g.area)
-    p=(P[:,:2]-c0)@R;x0,y0,x1,y1=F.bounds;x0-=1;y0-=1;W=int((x1-x0+1)/G)+1;H=int((y1-y0+1)/G)+1
+    p=(P[:,:2]-c0)@R;x0,y0,x1,y1=F.bounds;G=.25 if F.area<1500 else .5 if F.area<8000 else 1.;x0-=1;y0-=1;W=int((x1-x0+1)/G)+1;H=int((y1-y0+1)/G)+1
     m=(p[:,0]>x0)&(p[:,0]<x0+W*G)&(p[:,1]>y0)&(p[:,1]<y0+H*G);p=p[m];z=P[m,2]
     if len(z)<20:return None
     ix=((p[:,0]-x0)/G).astype(int).clip(0,W-1);iy=((p[:,1]-y0)/G).astype(int).clip(0,H-1)
@@ -57,9 +58,14 @@ def back(r,poly,c,top):
 def slack(c,k=.13):
     """ますの中の高さの幅の分（勾配×12.5cmほど）"""
     return k*np.hypot(c[1],c[2])
+def spill(r,R,z):
+    """この部分が外周の外へ続いている割合（外周から0.75〜1m外の、すぐ隣のセル）。隣の家の屋根や木なら大きい"""
+    IN=r['IN'];d2=nd.binary_dilation(IN,np.ones((3,3)),iterations=2);o=nd.binary_dilation(d2,np.ones((3,3)),iterations=2)&~d2&nd.binary_dilation(R,np.ones((3,3)),iterations=4)
+    return float((abs(r['Z']-z)[o]<.7).mean()) if o.any() else 0.
 def from_points(r,z0):
     Z,IN,xx,yy,H,W=(r[k] for k in ('Z','IN','xx','yy','H','W'));use=IN&(Z-z0>1.);lab=np.zeros((H,W),int);n=0;pl=[]
     if use.sum()<40:return None
+    bad=0
     for w,rmax,tol,amin in ((5,.12,.15,1.2),(3,.2,.28,1.6)):
         mx,my,mz,bx,by,rs=plane_fit(xx,yy,Z,w);rs=np.maximum(rs-.08*np.hypot(bx,by),0);order=np.argsort(np.where(use,rs,9).ravel(),kind='stable')
         for s in order:
@@ -72,7 +78,10 @@ def from_points(r,z0):
                 L,_=nd.label(fit);R=L==L[i,j]
                 if R.sum()<8:break
                 c=np.linalg.lstsq(np.c_[np.ones(R.sum()),xx[R],yy[R]],Z[R],rcond=None)[0];good=True
-            if not good or R.sum()*G*G<amin:lab[i,j]=-1;continue
+            if not good or R.sum()*G*G<amin:
+                lab[i,j]=-1;bad+=1
+                if bad>1500:break # 雑な屋根でいつまでも探さない
+                continue
             n+=1;lab[R]=n;pl.append(c)
         lab[lab<0]=0
     keep=[]
@@ -98,11 +107,47 @@ def from_points(r,z0):
     zz=np.stack([c[0]+c[1]*xx+c[2]*yy for c in pl])
     if rest.any():
         ds=np.stack([nd.distance_transform_edt(lab!=k+1) if (lab==k+1).any() else np.full(Z.shape,99.) for k in range(n)]);lab[rest]=(ds*.35+abs(zz-Z)).argmin(0)[rest]+1
+    # 取りこぼした段差：どの面からも55cm以上離れた所を、高さのそろった部分ごとに平らな面として足す（1階の張り出し・ルーフバルコニー・塔屋）
+    zmain=max(np.median(Z[lab==k+1]) for k in range(n) if (lab==k+1).any())
+    edge=IN&~nd.binary_erosion(IN,np.ones((5,5)))
+    sla=np.array([0]+[slack(c) for c in pl]);near=np.where(lab>0,np.take_along_axis(zz,np.maximum(lab-1,0)[None],0)[0],Z)
+    # 寄棟の端など、小さい斜めの面：30cm以上ずれている所だけで、もう一度面をさがす
+    un=use&(lab>0)&(abs(Z-near)>.3+sla[np.maximum(lab,0)]);mx,my,mz,bx,by,rs=plane_fit(xx,yy,Z,3);rs=np.maximum(rs-.08*np.hypot(bx,by),0)
+    if un.sum()*G*G>1.5:
+        for s in np.argsort(np.where(un,rs,9).ravel(),kind='stable')[:un.sum()]:
+            i,j=divmod(int(s),W)
+            if rs[i,j]>.18:break
+            if not un[i,j]:continue
+            c=np.array([mz[i,j]-bx[i,j]*mx[i,j]-by[i,j]*my[i,j],bx[i,j],by[i,j]]);good=False
+            for it in range(3):
+                fit=nd.binary_opening(un&(abs(Z-(c[0]+c[1]*xx+c[2]*yy))<.2+slack(c)),np.ones((2,2)));fit[i,j]=True;V,_=nd.label(fit);R=V==V[i,j]
+                if R.sum()<16:break
+                c=np.linalg.lstsq(np.c_[np.ones(R.sum()),xx[R],yy[R]],Z[R],rcond=None)[0];good=True
+            if not good or R.sum()*G*G<1.6 or not 8<=deg(c)<=62 or nd.binary_erosion(R,np.ones((4,4))).sum()<.12*R.sum():un[i,j]=False;continue
+            z=c[0]+c[1]*xx+c[2]*yy
+            # この面の方がよく合う隣のセルも取り込む
+            R=nd.binary_dilation(R,iterations=2,mask=IN&(lab>0)&(abs(Z-z)<abs(Z-near)));n+=1;pl.append(c);zz=np.concatenate([zz,z[None]]);lab[R]=n;un&=~R;near=np.where(R,z,near)
+    sla=np.array([0]+[slack(c) for c in pl])
+    un=use&(lab>0)&(abs(Z-near)>.55+sla[np.maximum(lab,0)])
+    for it in range(14):
+        U,m=nd.label(nd.binary_opening(un,np.ones((2,2))))
+        if not m:break
+        sz=np.bincount(U.ravel());sz[0]=0;j=sz.argmax()
+        if sz[j]*G*G<1.2:break
+        R=U==j;h=np.histogram(Z[R],np.arange(Z[R].min()-.2,Z[R].max()+.6,.4));t=h[1][h[0].argmax()]+.2
+        for _ in range(3):
+            C=un&(abs(Z-t)<.45);t=np.median(Z[C&R]) if (C&R).any() else t
+        V,_=nd.label(nd.binary_opening(C,np.ones((2,2))));q=np.bincount(V[R].ravel(),minlength=V.max()+1);q[0]=0
+        if not q.any():un&=~R;continue
+        R2=V==q.argmax();un&=~R2
+        if R2.sum()*G*G<1.2:un&=~R;continue
+        if t>zmain+1.5 and (R2&edge).sum()>.3*R2.sum() and spill(r,R2,t)>.35:continue # 外周にかかる高い所：隣の家の屋根・木の重なり
+        n+=1;pl.append(np.array([t,0,0]));zz=np.concatenate([zz,np.full((1,)+Z.shape,t)]);lab[R2]=n
     lab[low]=n+1
     _,(a,c)=nd.distance_transform_edt(lab==0,return_indices=True);lab=lab[a,c]
     # 境目のでこぼこをならす（多数決）
     for it in range(2):
-        ks=np.unique(lab);v=np.stack([nd.uniform_filter((lab==k).astype(float),5) for k in ks]);lab=ks[v.argmax(0)]
+        ks=np.unique(lab);v=np.stack([nd.uniform_filter((lab==k).astype(float),3) for k in ks]);lab=ks[v.argmax(0)]
     for it in range(2):
         for k in np.unique(lab):
             L,nn=nd.label(lab==k)
@@ -137,12 +182,7 @@ def from_lod2(r,roofs):
     m=IN&(ref>-90)
     if m.sum()<.8*IN.sum():return None
     return dict(parts=out,ok=float((abs(ref-Z)[m]<.5).mean()))
-def decide(q,P,b,t,h,roofs=None):
-    """1棟：返り値（種類 'P'点群／'L' LOD2／None, 部分, 理由）"""
-    r=raster(q,P)
-    if r is None or r['cov']<.35:return None,None,'点が足りない'
-    L=from_lod2(r,roofs) if roofs else None
-    if L and L['ok']>=.8:return 'L',L['parts'],''
+def decide_pc(r,b,t,h):
     D=from_points(r,b)
     if not D or D['share']<.6:return None,None,'測量時に建物がない'
     use=r['IN']&(r['Z']-b>1.);e=float((abs(r['Z'][use]-t)<.3).mean()) # 今までの箱が点群と合う割合
@@ -155,6 +195,19 @@ def decide(q,P,b,t,h,roofs=None):
     for p in o:
         if p['top']>hm+6:p['top']=hm;p.pop('z',None)
     A=sum(p['area'] for p in D['parts']);mean=sum(p['area']*p['top'] for p in D['parts'])/A-b;top=max(p['top'] for p in D['parts'])-b;bx=t-b
-    if not(abs(mean-bx)<max(3,.25*bx) or (h and abs(top-h)<max(1.5,.12*h))):return None,None,'高さが大きく違う'
-    if h and top>1.35*max(h,bx)+3:return None,None,'高さが大きく違う'
+    # 点群は2023年、地図の建物は2021年調査：きれいな屋根が敷地の中に収まっていれば、建て替え後の形として使う
+    hs=np.average([p['top'] for p in D['parts']],weights=[p['area'] for p in D['parts']]);new=D['ok']>=.75 and D['share']>=.8 and mean>2.2 and r['F'].area>=20 and spill(r,r['IN'],hs)<.25
+    if not new and not(abs(mean-bx)<max(3,.25*bx) or (h and abs(top-h)<max(1.5,.12*h))):return None,None,'高さが大きく違う'
+    if h and not new and top>1.35*max(h,bx)+3:return None,None,'高さが大きく違う'
     return 'P',D['parts'],''
+
+def decide(q,P,b,t,h,roofs=None,want=False):
+    """1棟：返り値（種類 'P'点群／'L' LOD2／None, 部分, 理由[, 実測との差]）。LOD2は点群と合うときだけ候補にし、実測に近い方を使う"""
+    import quality as Q
+    r=raster(q,P)
+    if r is None or r['cov']<.35:return (None,None,'点が足りない')+((None,) if want else ())
+    k,ps,w=decide_pc(r,b,t,h);sc=Q.score(r,ps if k else None,b,t);L=from_lod2(r,roofs) if roofs else None
+    if L and L['ok']>=.8:
+        s2=Q.score(r,L['parts'],b,t)
+        if not k or s2[0]<=sc[0]+.03:k,ps,w,sc='L',L['parts'],'',s2
+    return (k,ps,w)+((sc,) if want else ())
