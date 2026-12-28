@@ -1,0 +1,573 @@
+// 部屋ごとの室温（目安）
+// 外周と間仕切りで囲まれた範囲を部屋として切り分け、部屋どうしのつながり（間仕切り・ドア・階段・吹き抜け）と
+// 部屋ごとのエアコン（間歇運転）で、1時間ごとの室温を計算する。
+// この機能をやめるときは、このファイルと、features.js の「部屋ごとの室温」の区画（rooms / doors / roomBox の付く行）、
+// a3report.js の roomPlans、view3d.js の setACs、index.html の roomBox を消す。
+
+export const ROOM_NAMES = ['LDK', '寝室1', '寝室2', '子供部屋', '浴室', '洗面室', 'トイレ', '廊下', '玄関', 'ホール', '階段', '収納', 'WIC'];
+
+/** デッドスペース（部屋にしない、囲われた範囲）の名前。名前の選択肢には出さず、地図で描いた範囲（floors の deads）だけに付ける */
+export const DEAD = 'デッドスペース';
+/** 吹き抜けの上の階の部分。名前がない部屋の半分以上が吹き抜けのときに、自動で付ける */
+export const VOID = '吹き抜け';
+/** 部屋の種類：dead デッドスペース・main 主たる居室（LDK）・bed その他の居室（寝室・子供部屋）・wet 浴室・洗面室・トイレ・store 収納・stair 階段・hall 廊下・ホール・玄関・'' 未設定 */
+const kindMemo = new Map(); // 1年分の計算で何度も呼ぶので、名前ごとの答えを覚えておく
+export function roomKind(name) { let k = kindMemo.get(name); if (k === undefined) { k = kindOf(name); kindMemo.set(name, k); } return k; }
+function kindOf(name) {
+  if (!name) return '';
+  if (name === 'LDK') return 'main';
+  if (/^寝室|^子供部屋/.test(name)) return 'bed';
+  if (name === '浴室' || name === '洗面室' || name === 'トイレ') return 'wet';
+  if (name === '収納' || name === 'WIC') return 'store';
+  if (name === '階段') return 'stair';
+  if (name === DEAD) return 'dead';
+  if (name === VOID) return 'void';
+  if (name === '廊下' || name === 'ホール' || name === '玄関') return 'hall';
+  return '';
+}
+/** 居室（省エネ基準の「主たる居室」「その他の居室」）か */
+export const isLiving = (name) => ['main', 'bed'].includes(roomKind(name));
+
+/** チラシの文字を部屋の名前に直す。寝室・洋室・和室は '洋室'（あとで広い順に寝室1・寝室2・子供部屋にする）。合わなければ null */
+export function nameFromLabel(t) {
+  const s = String(t || '').replace(/\s+/g, '').toUpperCase().replace(/[Ａ-Ｚ０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+  if (!s) return null;
+  if (/W\.?I\.?C|W\.?C\.?L|ウォークイン|ウオークイン|ＷＩＣ/.test(s)) return 'WIC';
+  if (/S\.?I\.?C|納戸|物入|収納|押入|クローゼット|^CL$|^C\.L|^SC$|シューズ|^PS$/.test(s)) return '収納';
+  if (/L\.?D\.?K|^LD$|^L\.D|リビング|^DK$/.test(s)) return 'LDK';
+  if (/主寝室|MBR|MASTER/.test(s)) return '寝室1';
+  if (/子供|子ども|こども|KIDS/.test(s)) return '子供部屋';
+  if (/洋室|寝室|和室|^BR$|ROOM/.test(s)) return '洋室';
+  if (/浴室|^UB$|^BATH|バス/.test(s)) return '浴室';
+  if (/洗面|脱衣|^WASH|サニタリー/.test(s)) return '洗面室';
+  if (/トイレ|^WC$|^W\.C|^TOILET/.test(s)) return 'トイレ';
+  if (/階段|^UP$|^DN$|^DOWN$/.test(s)) return '階段';
+  if (/ホール|玄関|^HALL|^ENT/.test(s)) return 'ホール';
+  if (/廊下/.test(s)) return '廊下';
+  return null;
+}
+
+// ---------- 幾何 ----------
+const pointInRing = (x, y, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, yi] = r[i], [xj, yj] = r[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; };
+const segDist = (x, y, p, q) => { const ex = q[0] - p[0], ey = q[1] - p[1], L2 = ex * ex + ey * ey; let t = L2 > 0 ? ((x - p[0]) * ex + (y - p[1]) * ey) / L2 : 0; t = Math.max(0, Math.min(1, t)); return Math.hypot(x - p[0] - ex * t, y - p[1] - ey * t); };
+/** 点 o から向き d（単位）へ進んで、線分 p-q に当たるまでの距離（当たらなければ Infinity） */
+function rayHit(o, d, p, q) {
+  const ex = q[0] - p[0], ey = q[1] - p[1], den = d[0] * ey - d[1] * ex;
+  if (Math.abs(den) < 0.01 * Math.hypot(ex, ey)) { // ほぼ平行（0.6°未満）：同じ線の上なら、近い方の端まで
+    const off = Math.abs((p[0] - o[0]) * d[1] - (p[1] - o[1]) * d[0]); if (off > 0.03) return Infinity;
+    const tp = (p[0] - o[0]) * d[0] + (p[1] - o[1]) * d[1], tq = (q[0] - o[0]) * d[0] + (q[1] - o[1]) * d[1];
+    const ts = [tp, tq].filter((t) => t > 1e-6); if (!ts.length || (tp > 1e-6) !== (tq > 1e-6)) return tp > 1e-6 !== tq > 1e-6 ? 0 : Infinity;
+    return Math.min(...ts);
+  }
+  const wx = p[0] - o[0], wy = p[1] - o[1], t = (wx * ey - wy * ex) / den, u = (wx * d[1] - wy * d[0]) / den;
+  return t > 1e-6 && u >= -1e-6 && u <= 1 + 1e-6 ? t : Infinity;
+}
+
+export const DOOR_MIN = 0.5, DOOR_MAX = 1.3; // 間仕切りの切れ目のうち、ドアの候補にする幅（m）。これより狭い切れ目は壁でふさぐ
+/** 手で描いたドアが同じもの（真ん中が15cm以内・幅の差が30cm以内）か */
+export const sameDoor = (m1, w1, m2, w2) => Math.hypot(m1[0] - m2[0], m1[1] - m2[1]) < 0.15 && Math.abs(w1 - w2) < 0.3;
+export const MDOOR_MIN = 0.3, MDOOR_MAX = 3.0; // 手で描くドアの幅（m）
+/**
+ * 間仕切りの端から、線の向きに延ばして次の壁（外周・ほかの間仕切り）まで：切れ目の線を返す
+ * 返り値：[{ a, b, w, kind: 'door'|'close' }]（door：ドアの候補、close：狭いのでふさぐ）
+ */
+export function findGaps(ring, parts) {
+  const edges = ring.map((p, i) => [p, ring[(i + 1) % ring.length]]), out = [];
+  parts.forEach(([p, q], si) => {
+    for (const [e, o] of [[q, p], [p, q]]) {
+      const L = Math.hypot(e[0] - o[0], e[1] - o[1]); if (L < 0.05) continue;
+      const d = [(e[0] - o[0]) / L, (e[1] - o[1]) / L];
+      let t = Infinity;
+      for (const [a, b] of edges) t = Math.min(t, rayHit(e, d, a, b));
+      parts.forEach(([a, b], k) => { if (k !== si) t = Math.min(t, rayHit(e, d, a, b)); });
+      // 端がすでにほかの壁に付いている（5cm以内）ときは切れ目なし
+      const touch = edges.some(([a, b]) => segDist(e[0], e[1], a, b) < 0.05) || parts.some(([a, b], k) => k !== si && segDist(e[0], e[1], a, b) < 0.05);
+      if (touch || !(t <= DOOR_MAX)) continue;
+      const b2 = [e[0] + d[0] * t, e[1] + d[1] * t], m = [(e[0] + b2[0]) / 2, (e[1] + b2[1]) / 2];
+      if (out.some((g) => Math.hypot(g.m[0] - m[0], g.m[1] - m[1]) < 0.2)) continue; // 向かい合う2本の端から同じ切れ目
+      out.push({ a: e, b: b2, m, w: t, kind: t >= DOOR_MIN ? 'door' : 'close' });
+    }
+  });
+  return out;
+}
+
+/**
+ * 部屋を切り分ける。
+ * floors：[{ k, xy（外周 平面座標）, parts: [[p, q], ...], h（階の高さ m）, holes: [吹き抜けの外周（この階の床の穴）], gars: [ガレージの外周], deads: [デッドスペースの外周（まわりの壁は parts に入れておく）] }]
+ * opt：{ cell（格子の大きさ m、初期 0.1）, names: [{ k, x, y, name }], doors: [{ k, x, y, t, st }], wins: [{ k, x, y, ax, ay（室内へ向く単位ベクトル）, area, id }] }
+ * 返り値：{ rooms: [...], doors: [...], links: [...], floors: [...] }
+ */
+export function detectRooms(floors, opt = {}) {
+  const c = opt.cell || 0.1;
+  let xa = Infinity, ya = Infinity, xb = -Infinity, yb = -Infinity;
+  for (const f of floors) for (const [x, y] of f.xy) { xa = Math.min(xa, x); ya = Math.min(ya, y); xb = Math.max(xb, x); yb = Math.max(yb, y); }
+  if (!Number.isFinite(xa)) return { rooms: [], doors: [], links: [], floors: [] };
+  xa -= 2 * c; ya -= 2 * c; const W = Math.ceil((xb - xa) / c) + 3, H = Math.ceil((yb - ya) / c) + 3;
+  const X = (i) => xa + (i + 0.5) * c, Y = (j) => ya + (j + 0.5) * c;
+  const cellOf = (x, y) => { const i = Math.floor((x - xa) / c), j = Math.floor((y - ya) / c); return i >= 0 && j >= 0 && i < W && j < H ? j * W + i : -1; };
+  const rooms = [], doors = [], FL = [], allDoors = [];
+  for (const f of floors) {
+    const N = W * H, inside = new Uint8Array(N), lab = new Int32Array(N).fill(-1); // lab：部屋の番号（-1 部屋でない、-2 壁）
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const x = X(i), y = Y(j); if (pointInRing(x, y, f.xy) && !(f.gars || []).some((g) => pointInRing(x, y, g))) inside[j * W + i] = 1; }
+    const gaps = findGaps(f.xy, f.parts || []);
+    const fdoors = [];
+    for (const g of gaps) {
+      if (g.kind !== 'door') continue;
+      const ov = (opt.doors || []).find((d) => d.k === f.k && Math.hypot(d.x - g.m[0], d.y - g.m[1]) < 0.4);
+      fdoors.push({ k: f.k, a: g.a, b: g.b, m: g.m, w: g.w, t: ov?.t || 'swing', st: ov?.st || 'auto', fan: okFan(ov?.fan) });
+    }
+    // 手で描いたドア（切れ目のない壁の途中や、1.3mより広い切れ目）。同じ所に自動で読んだ切れ目があれば、描いたほうを使う
+    for (const [a, b] of f.mdoors || []) {
+      const w = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!(w >= MDOOR_MIN && w <= MDOOR_MAX)) continue;
+      const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      if (fdoors.some((q) => q.man && sameDoor(q.m, q.w, m, w))) continue; // 同じ場所に二重に描いたドアは1つにまとめる
+      for (let i = fdoors.length - 1; i >= 0; i--) if (!fdoors[i].man && Math.hypot(fdoors[i].m[0] - m[0], fdoors[i].m[1] - m[1]) < 0.4) fdoors.splice(i, 1);
+      const ov = (opt.doors || []).find((d) => d.k === f.k && Math.hypot(d.x - m[0], d.y - m[1]) < 0.4);
+      fdoors.push({ k: f.k, a, b, m, w, t: ov?.t || 'swing', st: ov?.st || 'auto', fan: okFan(ov?.fan), man: true });
+    }
+    const walls = (f.parts || []).concat(gaps.filter((g) => g.kind === 'close').map((g) => [g.a, g.b]), fdoors.filter((d) => d.t !== 'none').map((d) => [d.a, d.b]));
+    const r0 = c * 0.75;
+    for (const [p, q] of walls) {
+      const i0 = Math.max(0, Math.floor((Math.min(p[0], q[0]) - r0 - xa) / c)), i1 = Math.min(W - 1, Math.ceil((Math.max(p[0], q[0]) + r0 - xa) / c));
+      const j0 = Math.max(0, Math.floor((Math.min(p[1], q[1]) - r0 - ya) / c)), j1 = Math.min(H - 1, Math.ceil((Math.max(p[1], q[1]) + r0 - ya) / c));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (inside[j * W + i] && segDist(X(i), Y(j), p, q) <= r0) lab[j * W + i] = -2;
+    }
+    // 手で描いた「仕切らない」のドア：切れ目のない壁の途中に描いた所も壁をあけて、両側を1つの部屋にする（交わるほかの壁はあけない）
+    for (const d of fdoors) {
+      if (!d.man || d.t !== 'none') continue;
+      const [p, q] = [d.a, d.b], L = Math.hypot(q[0] - p[0], q[1] - p[1]), ux = (q[0] - p[0]) / L, uy = (q[1] - p[1]) / L;
+      const along = (w) => { const l = Math.hypot(w[1][0] - w[0][0], w[1][1] - w[0][1]); return l > 0 && Math.abs(((w[1][0] - w[0][0]) * uy - (w[1][1] - w[0][1]) * ux) / l) < 0.05 && Math.abs((w[0][0] - p[0]) * uy - (w[0][1] - p[1]) * ux) < 0.1; };
+      const cross = walls.filter((w) => !along(w));
+      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const v = j * W + i; if (lab[v] !== -2) continue; const x = X(i), y = Y(j), t = (x - p[0]) * ux + (y - p[1]) * uy; if (t < r0 || t > L - r0) continue; /* ドアの幅の内側だけ（となりのドア・壁の端はあけない） */ if (segDist(x, y, p, q) <= r0 + 0.1 && !cross.some((w) => segDist(x, y, w[0], w[1]) <= r0)) lab[v] = -1; }
+    }
+    // 4方向につながる範囲を1つの部屋にする
+    const st = new Int32Array(N); const ids = [];
+    for (let s = 0; s < N; s++) {
+      if (!inside[s] || lab[s] !== -1) continue;
+      const id = rooms.length + ids.length; let n = 0, top = 0, sx = 0, sy = 0; st[top++] = s; lab[s] = id; const cells = [];
+      while (top) { const v = st[--top]; cells.push(v); n++; sx += v % W; sy += Math.floor(v / W); const i = v % W, j = (v - i) / W; for (const u of [i > 0 ? v - 1 : -1, i < W - 1 ? v + 1 : -1, j > 0 ? v - W : -1, j < H - 1 ? v + W : -1]) if (u >= 0 && inside[u] && lab[u] === -1) { lab[u] = id; st[top++] = u; } }
+      ids.push({ id, cells, n, sx, sy });
+    }
+    // 小さすぎる範囲（0.3㎡未満）は部屋にしない
+    const keep = [];
+    for (const r of ids) { if (r.n * c * c < 0.3) { for (const v of r.cells) lab[v] = -2; continue; } keep.push(r); }
+    const remap = new Map(); keep.forEach((r, k) => remap.set(r.id, rooms.length + k));
+    for (let s = 0; s < N; s++) if (lab[s] >= 0) lab[s] = remap.get(lab[s]) ?? -2;
+    // 壁のますも、壁の線（中心）で分けて両側の部屋に入れる（面積は壁の中心線まで）。ドアの両側・外壁の長さを調べる前の lab は raw に残す
+    const raw = lab.slice(), segX = (ax, ay, bx, by, p, q) => { const o = (x1, y1, x2, y2, x3, y3) => (x2 - x1) * (y3 - y1) - (y2 - y1) * (x3 - x1); return o(ax, ay, bx, by, p[0], p[1]) * o(ax, ay, bx, by, q[0], q[1]) < 0 && o(p[0], p[1], q[0], q[1], ax, ay) * o(p[0], p[1], q[0], q[1], bx, by) < 0; };
+    const near = []; for (let dj = -3; dj <= 3; dj++) for (let di = -3; di <= 3; di++) if (di || dj) near.push([di, dj, di * di + dj * dj]); near.sort((p, q) => p[2] - q[2]);
+    for (let s = 0; s < N; s++) {
+      if (!inside[s] || raw[s] >= 0) continue; const i = s % W, j = (s - i) / W, x = X(i), y = Y(j), ws = walls.filter((w) => segDist(x, y, w[0], w[1]) < 0.45);
+      for (const [di, dj] of near) { const i2 = i + di, j2 = j + dj; if (i2 < 0 || j2 < 0 || i2 >= W || j2 >= H) continue; const u = raw[j2 * W + i2]; if (u >= 0 && !ws.some((w) => segX(x, y, X(i2), Y(j2), w[0], w[1]))) { lab[s] = u; break; } }
+    }
+    for (let ch = true; ch;) { ch = false; const l0 = lab.slice(); for (let s = 0; s < N; s++) if (inside[s] && l0[s] < 0) for (const u of [s - 1, s + 1, s - W, s + W]) if (l0[u] >= 0) { lab[s] = l0[u]; ch = true; break; } } // 残り（小さすぎて部屋にしない範囲など）は、となりの部屋へ
+    for (const r of keep) r.all = []; { const by = new Map(keep.map((r) => [remap.get(r.id), r])); for (let s = 0; s < N; s++) if (inside[s] && lab[s] >= 0) by.get(lab[s])?.all.push(s); }
+    for (const r of keep) {
+      const id = remap.get(r.id), area = r.all.length * c * c;
+      // 名札の位置：重心にいちばん近い、その部屋のます
+      const gx = r.sx / r.n, gy = r.sy / r.n; let best = r.cells[0], bd = Infinity;
+      for (const v of r.cells) { const i = v % W, j = (v - i) / W, d = (i - gx) ** 2 + (j - gy) ** 2; if (d < bd) { bd = d; best = v; } }
+      let i0 = W, i1 = 0, j0 = H, j1 = 0; for (const v of r.all) { const i = v % W, j = (v - i) / W; i0 = Math.min(i0, i); i1 = Math.max(i1, i); j0 = Math.min(j0, j); j1 = Math.max(j1, j); }
+      rooms.push({ id, k: f.k, area, h: f.h, lx: X(best % W), ly: Y(Math.floor(best / W)), bbox: [xa + i0 * c, ya + j0 * c, xa + (i1 + 1) * c, ya + (j1 + 1) * c], outline: outlineOf(r.all, W, xa, ya, c), extLen: 0, roofA: 0, floorA: 0, ovhA: 0, wins: [], name: null, guessed: false });
+    }
+    // 外壁に面する長さ（隣のますが外周の外）
+    const R = (v) => rooms[lab[v]];
+    for (let s = 0; s < N; s++) {
+      if (lab[s] < 0) continue; const i = s % W, j = (s - i) / W;
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { let u = (j + dj) * W + i + di; if (!inside[u]) R(s).extLen += c; }
+    }
+    for (const d of fdoors) { // ドアの両側の部屋
+      const L = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]) || 1, nx = -(d.b[1] - d.a[1]) / L, ny = (d.b[0] - d.a[0]) / L;
+      const side = (s) => { for (const r2 of [0.25, 0.35, 0.5, 0.7]) { const v = cellOf(d.m[0] + nx * r2 * s, d.m[1] + ny * r2 * s); if (v >= 0 && raw[v] >= 0) return raw[v]; } return -1; };
+      d.r1 = side(1); d.r2 = side(-1);
+      d.n = (allDoors.filter((q) => q.k === f.k).length) + 1; allDoors.push(d);
+      if (d.t === 'none' || d.r1 < 0 || d.r2 < 0 || d.r1 === d.r2) continue;
+      d.id = doors.length; doors.push(d);
+    }
+    // 同じ壁の上で一部だけ重なっているドア（一覧で知らせる）
+    for (const d of fdoors) {
+      const ux = (d.b[0] - d.a[0]) / d.w, uy = (d.b[1] - d.a[1]) / d.w;
+      d.over = fdoors.filter((q) => { if (q === d) return false; const off = (p) => Math.abs((p[0] - d.a[0]) * uy - (p[1] - d.a[1]) * ux), t = (p) => (p[0] - d.a[0]) * ux + (p[1] - d.a[1]) * uy; return off(q.a) < 0.1 && off(q.b) < 0.1 && Math.min(d.w, Math.max(t(q.a), t(q.b))) - Math.max(0, Math.min(t(q.a), t(q.b))) > 0.1; }).map((q) => q.n);
+    }
+    FL.push({ k: f.k, lab, inside, holes: f.holes || [], h: f.h, xy: f.xy, z0: f.z0, z1: f.z1 });
+  }
+  // 間仕切りでとなり合う部屋
+  const links = new Map(), lk = (a, b) => { const key = a < b ? `${a}|${b}` : `${b}|${a}`; if (!links.has(key)) links.set(key, { a: Math.min(a, b), b: Math.max(a, b), wallL: 0, vA: 0, openA: 0 }); return links.get(key); };
+  for (const F of FL) {
+    const { lab } = F;
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const s = j * W + i; if (lab[s] < 0) continue;
+      for (const u of [i + 1 < W ? s + 1 : -1, j + 1 < H ? s + W : -1]) if (u >= 0 && lab[u] >= 0 && lab[u] !== lab[s]) lk(lab[s], lab[u]).wallL += c; // 右・下が別の部屋なら壁
+    }
+  }
+  // 上下の階：重なる面積（床・天井を伝わる熱）と、吹き抜け・階段で開いている面積
+  const byK = new Map(FL.map((F) => [F.k, F])), deadAt = (k, x, y) => !!floors.find((f) => f.k === k)?.deads?.some((q) => pointInRing(x, y, q)); // デッドスペースは吹き抜けでも上下につながない
+  for (const F of FL) {
+    const U = byK.get(F.k + 1);
+    for (let s = 0; s < W * H; s++) {
+      const r = F.lab[s]; if (r < 0) continue; const room = rooms[r];
+      const above = U ? U.lab[s] : -1, x = X(s % W), y = Y(Math.floor(s / W));
+      if (!U || !U.inside[s]) room.roofA += c * c; // 上に階がない部分（屋根・屋上の天井）
+      if (F.k === floors[0].k) room.floorA += c * c;
+      else { const D = byK.get(F.k - 1); if (!D || !D.inside[s]) room.ovhA += c * c; }
+      if (above >= 0) { const L = lk(r, above); L.vA += c * c; if (!deadAt(F.k, x, y) && !deadAt(U.k, x, y) && (U.holes || []).some((hr) => pointInRing(x, y, hr))) L.openA += c * c; L.vert = true; L.lo = r; L.hi = above; }
+    }
+  }
+  // 窓：室内へ少し入った点の部屋
+  for (const w of opt.wins || []) {
+    const F = byK.get(w.k); if (!F) continue;
+    let r = -1; for (const d of [0.7, 0.5, 0.9, 1.2]) { const v = cellOf(w.x + w.ax * d, w.y + w.ay * d); if (v >= 0 && F.lab[v] >= 0) { r = F.lab[v]; break; } }
+    if (r >= 0) rooms[r].wins.push(w);
+  }
+  // 名前：保存した名前（部屋の中の点）→ チラシの「洋室」は広い順に寝室1・寝室2・子供部屋 → 名前がなければ推定
+  const isMerged = (r) => allDoors.some((d) => d.t === 'none' && d.k === r.k && (d.r1 === r.id || d.r2 === r.id)); // 「仕切らない」で1つになった部屋か
+  for (const r of rooms) r.merged = isMerged(r);
+  { const D = new Map(floors.map((f) => [f.k, f.deads || []])); for (const r of rooms) if ((D.get(r.k) || []).some((q) => pointInRing(r.lx, r.ly, q))) { r.name = DEAD; r.named = r.dead = true; } } // 地図で描いたデッドスペース
+  for (const nm of opt.names || []) {
+    const F = byK.get(nm.k); if (!F) continue;
+    let r = -1; for (const d of [0, 0.2, 0.4]) { for (const [dx, dy] of [[0, 0], [d, 0], [-d, 0], [0, d], [0, -d]]) { const v = cellOf(nm.x + dx, nm.y + dy); if (v >= 0 && F.lab[v] >= 0) { r = F.lab[v]; break; } } if (r >= 0) break; }
+    if (r >= 0 && nm.name === '階段') { rooms[r].stair = true; (rooms[r].stairAt ||= []).push([nm.x, nm.y]); } // ホールなどと1つの部屋になっても、階段のある所を覚えておく
+    if (r >= 0 && nm.name && nm.name !== '洋室' && ROOM_NAMES.includes(nm.name) && (nm.name === '階段' || nm.name === 'ホール' || nm.name === '玄関' || isMerged(rooms[r]))) (rooms[r].marks ||= []).push({ name: nm.name, x: nm.x, y: nm.y }); // 「仕切らない」で1つになった部屋にも、間取り図に両方の名前を出すため
+    if (r >= 0 && !rooms[r].named) { rooms[r].name = nm.name || null; rooms[r].named = true; rooms[r].fromLabel = !!nm.label; }
+  }
+  // 吹き抜けの部分：名前がなく、床の半分以上が吹き抜けの部屋
+  for (const F of FL) {
+    const hs = F.holes || []; if (!hs.length) continue; const n = new Map(), v = new Map();
+    for (let s = 0; s < W * H; s++) { const r = F.lab[s]; if (r < 0) continue; n.set(r, (n.get(r) || 0) + 1); if (hs.some((q) => pointInRing(X(s % W), Y(Math.floor(s / W)), q))) v.set(r, (v.get(r) || 0) + 1); }
+    for (const [r, c1] of v) if (!rooms[r].name && c1 / n.get(r) >= 0.5) { rooms[r].name = VOID; rooms[r].void = true; }
+  }
+  // LDKと階段・ホールなどが「仕切らない」で1つになった部屋は、名前を入れた順によらずLDKとして扱う（人・家電の熱や給気の配分、エアコンの表示のため）
+  // name0：この決まりの前の名前（保存済みのエアコンの設定を引き継ぐため）
+  for (const r of rooms) if (r.name && !isLiving(r.name) && r.name !== '洋室' && (r.marks || []).some((m) => m.name === 'LDK')) { r.name0 = r.name; if (!r.marks.some((m) => m.name === r.name)) { const m0 = (opt.names || []).find((q) => q.k === r.k && q.name === r.name); if (m0) r.marks.push({ name: r.name, x: m0.x, y: m0.y }); } r.name = 'LDK'; }
+  const usedN = new Set(rooms.map((r) => r.name).filter(Boolean));
+  const beds = ['寝室1', '寝室2'].filter((n) => !usedN.has(n));
+  for (const r of rooms.filter((q) => q.name === '洋室').sort((p, q) => q.area - p.area)) r.name = beds.shift() || '子供部屋';
+  if (!(opt.names || []).length) guessNames(rooms.filter((r) => !r.dead && !r.void));
+  for (const r of rooms) if (r.name && r.name !== DEAD && r.name !== VOID && !ROOM_NAMES.includes(r.name)) r.name = null;
+  // 同じ名前（子供部屋が2つなど）は区別できるように番号を付けたキーにする
+  const cnt = {}, cnt0 = {};
+  for (const r of rooms) { const n = r.name0 || r.name || '未設定'; cnt0[n] = (cnt0[n] || 0) + 1; r.key0 = `${r.k}:${n}:${cnt0[n]}`; } // 前の版でのキー
+  for (const r of rooms) { const n = r.name || '未設定'; cnt[n] = (cnt[n] || 0) + 1; r.key = `${r.k}:${n}:${cnt[n]}`; r.label = r.name ? (rooms.filter((q) => q.name === r.name && q.k === r.k).length > 1 ? `${r.name}（${rooms.filter((q) => q.name === r.name && q.k === r.k && q.id <= r.id).length}）` : r.name) : `部屋${r.id + 1}`; }
+  for (const r of rooms) { const seen = new Set([r.name]); r.marks = (r.marks || []).filter((m) => !seen.has(m.name) && seen.add(m.name)); } // 部屋の名前と違うものだけ（1つずつ）
+  // 階段：下の階か上の階の階段と、その上・下の部屋の重なりを開いている面積にする（上限3.3㎡）
+  for (const L of links.values()) if (L.vert) {
+    const lo = rooms[L.lo], hi = rooms[L.hi];
+    // 階段がホールやLDKと1つの部屋になっているとき：階段のある所の真上・真下の部屋とだけつながる
+    const at = (r, o) => r.name !== '階段' && (r.stairAt || []).some(([x, y]) => { const v = cellOf(x, y); return v >= 0 && byK.get(o.k)?.lab[v] === o.id; });
+    if (lo.dead || hi.dead) continue;
+    if (lo.name === '階段' || hi.name === '階段' || at(lo, hi) || at(hi, lo)) L.openA = Math.max(L.openA, Math.min(3.3, L.vA)); // 下の階・上の階のどちらかが階段（2階のLDKの中の階段から3階の階段へ上がる場合も）
+  }
+  return { rooms, doors, allDoors, links: [...links.values()], floors: FL.map((F) => ({ k: F.k, xy: F.xy, h: F.h, z0: F.z0, z1: F.z1, lab: F.lab })), grid: { W, H, xa, ya, c } };
+}
+
+/** 保存済みのエアコンの設定（部屋のキーごと）を、部屋の名前の決まりが変わったあとのキーへ移す（1つの設定につき1回だけ） */
+export function moveAcKeys(rc, rooms) {
+  if (rc.kv === 2) return rc;
+  const mv = rooms.filter((r) => r.key0 && r.key0 !== r.key);
+  if (mv.length) {
+    const to = new Map(mv.map((r) => [r.key0, r.key]));
+    for (const g of ['ac', 'wkw', 'wpos', 'wop', 'whm', 'wopC', 'whmC', 'wsep']) { const o = rc[g]; if (!o || typeof o !== 'object') continue; const old = mv.map((r) => o[r.key0]); for (const r of mv) { delete o[r.key0]; } mv.forEach((r, i) => { if (old[i] !== undefined) o[r.key] = old[i]; else delete o[r.key]; }); }
+    if (Array.isArray(rc.whole)) rc.whole = [...new Set(rc.whole.map((q) => to.get(q) || q))];
+  }
+  rc.kv = 2; return rc;
+}
+/** 点（平面座標）がどの部屋か（部屋の番号。なければ -1）。少しずれていても近くの部屋を探す */
+/** ドアの上のパイプファン（ホールなどの空気を部屋へ送る）：q 風量 ㎥/h、w 消費電力 W、tm 動かす時間（ac：エアコンと同じ／all：24時間／hm：op の時間帯）、off：止めている（お客様用の画面の比較用） */
+export const FAN_DEF = { q: 100, w: 5, tm: 'ac', op: [17, 23] };
+export function okFan(f) {
+  if (!f || typeof f !== 'object') return null;
+  const num = (v, lo, hi, d) => (Number.isFinite(v) && v >= lo && v <= hi ? v : d), hr = (h) => Number.isInteger(h) && h >= 0 && h <= 24;
+  return { q: num(f.q, 10, 500, FAN_DEF.q), w: num(f.w, 0, 100, FAN_DEF.w), tm: ['ac', 'all', 'hm'].includes(f.tm) ? f.tm : 'ac', op: Array.isArray(f.op) && f.op.length === 2 && f.op.every(hr) ? f.op.slice() : FAN_DEF.op.slice(), ...(f.off ? { off: true } : {}) };
+}
+/** ファンが h 時に動いているか。acOn：「エアコンと同じ」のときに見るエアコンが動いているか */
+export const fanRuns = (f, h, acOn) => !!f && !f.off && (f.tm === 'all' ? true : f.tm === 'hm' ? (f.op[0] < f.op[1] ? h >= f.op[0] && h < f.op[1] : f.op[0] > f.op[1] ? h >= f.op[0] || h < f.op[1] : false) : !!acOn);
+/** ファンが運ぶ熱（W/K）：風量 × 空気の容積比熱。同じ量の空気がドア下のすき間などから戻るものとして、両側を同じだけ入れ替える */
+export const fanG = (f) => (RHO_CP * f.q) / 3600;
+/** 部屋の壁ぎわの線：[{ w: 'n'|'s'|'e'|'w'（部屋から見てどちら側の壁か）, c: 壁の位置, a, b: 壁に沿った範囲 }]。凹凸のある部屋でも実際の壁ごとに返す */
+export function roomEdges(r) {
+  const o = r.outline || [], out = [];
+  const inside = (x, y) => { let c = false; for (let i = 0, j = o.length - 1; i < o.length; j = i++) { const [a, b] = o[i], [d, e] = o[j]; if ((b > y) !== (e > y) && x < ((d - a) * (y - b)) / (e - b) + a) c = !c; } return c; };
+  for (let i = 0; i < o.length; i++) {
+    const [x1, y1] = o[i], [x2, y2] = o[(i + 1) % o.length], mx = (x1 + x2) / 2, my = (y1 + y2) / 2, e = 0.03;
+    if (Math.abs(x1 - x2) < 1e-6 && Math.abs(y1 - y2) > 1e-6) out.push({ w: inside(mx - e, my) ? 'e' : 'w', c: x1, a: Math.min(y1, y2), b: Math.max(y1, y2) });
+    else if (Math.abs(y1 - y2) < 1e-6 && Math.abs(x1 - x2) > 1e-6) out.push({ w: inside(mx, my - e) ? 'n' : 's', c: y1, a: Math.min(x1, x2), b: Math.max(x1, x2) });
+  }
+  const long = out.filter((q) => q.b - q.a >= 0.8); return long.length ? long : out; // エアコン（幅0.8m）が付く長さの壁
+}
+/** エアコンを付ける壁の線と、壁に沿った位置。wall：壁の側、v：壁に沿った位置、c：選んだ壁の位置（なければ、その位置でいちばん外側の壁） */
+export function acSpot(r, wall, v, c) {
+  let es = roomEdges(r).filter((q) => q.w === wall); if (!es.length) return null;
+  const off = (q) => Math.max(0, q.a - v, v - q.b), sg = wall === 'n' || wall === 'e' ? -1 : 1;
+  es = es.sort((p, q) => (c != null ? Math.abs(p.c - c) + off(p) - Math.abs(q.c - c) - off(q) : off(p) - off(q) || sg * (p.c - q.c)));
+  const q = es[0], h = 0.45; return { c: q.c, v: q.b - q.a <= 2 * h ? (q.a + q.b) / 2 : Math.max(q.a + h, Math.min(q.b - h, v)) };
+}
+/**
+ * 階段の範囲（室内を眺めるとき、天井と上の階の床をあける所）：壁と、すべてのドアの線（「仕切らない」も閉じたものとして）で囲まれた所の外周。
+ * f：その階（detectRooms に渡すものと同じ）、names：その階の名前。壁などで区切られていない広い所（10㎡超）は、範囲が分からないので返さない
+ */
+export function stairRings(f, names) {
+  const st = names.filter((n) => n.k === f.k && n.name === '階段'); if (!st.length) return [];
+  const R = detectRooms([{ ...f, holes: [] }], { names: [], doors: [], wins: [] }), out = new Map();
+  for (const n of st) { const id = roomAtPoint(R, f.k, n.x, n.y), r = R.rooms[id]; if (r && r.area <= 10) out.set(id, r.outline); }
+  return [...out.values()];
+}
+/**
+ * 壁からずれたドアを元の位置へ合わせ直す移動（建物だけを動かし、ドアが取り残されたとき用）。
+ * walls：{ 階: [[p,q]…] }（外周も含む）、doors：[{ k, a, b }]。座標は建物の向きに回したもの（壁は縦か横）。
+ * 傾きをそろえてから、ドアの端が壁の端に合う移動をすべて試し、全部のドアの端が壁に乗るものを選ぶ。
+ * 戻り値：{ off: [ずれているドアの番号], fn: 点を移す関数 }（ずれていなければ null、合う位置がなければ fn は null）
+ */
+export function fitDoors(walls, doors) {
+  const dw = (k, p) => { let d = 9; for (const [a, b] of walls[k] || []) d = Math.min(d, segDist(p[0], p[1], a, b)); return d; };
+  const off = doors.map((d, i) => (dw(d.k, d.a) > 0.1 || dw(d.k, d.b) > 0.1 ? i : -1)).filter((i) => i >= 0);
+  if (!off.length) return null;
+  const T = off.map((i) => doors[i]), ang = T.map((d) => { const t = Math.atan2(d.b[1] - d.a[1], d.b[0] - d.a[0]), q = Math.PI / 2; return t - Math.round(t / q) * q; }).sort((x, y) => x - y), th = -ang[ang.length >> 1];
+  const c = Math.cos(th), s = Math.sin(th), rot = ([x, y]) => [x * c - y * s, x * s + y * c], E = T.flatMap((d) => [{ k: d.k, p: rot(d.a) }, { k: d.k, p: rot(d.b) }]);
+  let best = null;
+  for (const e of E) for (const w of walls[e.k] || []) for (const z of w) {
+    const tx = z[0] - e.p[0], ty = z[1] - e.p[1]; let sum = 0; for (const q of E) { sum += Math.min(0.5, dw(q.k, [q.p[0] + tx, q.p[1] + ty])); if (best && sum > best.v + 0.02) break; }
+    // 同じくらい合うときは、動く距離の短いほう
+    const mv = Math.hypot(rot(T[0].a)[0] + tx - T[0].a[0], rot(T[0].a)[1] + ty - T[0].a[1]), v = sum + mv * 0.002;
+    if (!best || v < best.v) best = { v, sum, tx, ty };
+  }
+  const ok = best && T.length >= 2 && best.sum / E.length < 0.05;
+  return { off, th, fn: ok ? (p) => { const q = rot(p); return [q[0] + best.tx, q[1] + best.ty]; } : null };
+}
+export function roomAtPoint(R, k, x, y) {
+  const F = R?.floors?.find((f) => f.k === k); if (!F) return -1;
+  const { W, H, xa, ya, c } = R.grid;
+  for (const d of [0, 0.2, 0.4]) for (const [dx, dy] of [[0, 0], [d, 0], [-d, 0], [0, d], [0, -d]]) { const i = Math.floor((x + dx - xa) / c), j = Math.floor((y + dy - ya) / c); if (i >= 0 && j >= 0 && i < W && j < H && F.lab[j * W + i] >= 0) return F.lab[j * W + i]; }
+  return -1;
+}
+
+/** 名前がひとつも入っていないとき（地図で間仕切りを描いた検討プラン）：広さと窓で推定する（推定と分かるように guessed を付ける） */
+function guessNames(rooms) {
+  const big = rooms.slice().sort((p, q) => q.area - p.area);
+  const set = (r, n) => { r.name = n; r.guessed = true; };
+  if (big[0] && big[0].area >= 10) set(big[0], 'LDK');
+  const beds = ['寝室1', '寝室2', '子供部屋', '子供部屋'];
+  for (const r of big) {
+    if (r.name) continue;
+    const bw = r.bbox[2] - r.bbox[0], bh = r.bbox[3] - r.bbox[1];
+    if (r.area < 1.2) set(r, '収納');
+    else if (Math.min(bw, bh) < 1.3 && Math.max(bw, bh) > 2.4) set(r, '廊下');
+    else if (r.area >= 4.5 && r.wins.length && beds.length) set(r, beds.shift());
+  }
+}
+
+/** 部屋のますの外形を、ますの辺をつないだ多角形にする（いちばん長いひと回り） */
+function outlineOf(cells, W, xa, ya, c) {
+  const set = new Set(cells), out = new Map(); // out：点 → そこから出る辺の行き先（角どうしが点で接する所では2本ある）
+  const P = (i, j) => `${i},${j}`, add = (i, j, i2, j2) => { const k = P(i, j); if (!out.has(k)) out.set(k, []); out.get(k).push([i2, j2]); };
+  for (const v of cells) {
+    const i = v % W, j = (v - i) / W;
+    if (!set.has(v - W)) add(i, j, i + 1, j); // 上の辺（左→右）
+    if (!set.has(v + 1)) add(i + 1, j, i + 1, j + 1);
+    if (!set.has(v + W)) add(i + 1, j + 1, i, j + 1);
+    if (!set.has(v - 1)) add(i, j + 1, i, j);
+  }
+  let best = [];
+  for (const [s, list] of out) {
+    while (list.length) { // まだ通っていない辺から、もとの点に戻るまでひと回り
+      let [i, j] = s.split(',').map(Number), d = null; const loop = [];
+      for (let n = 0; n < 200000; n++) {
+        const o = out.get(P(i, j)); if (!o?.length) break;
+        // 2本あるときは、部屋の内側（進む向きの右）へ曲がるほうを選ぶ
+        let q = 0; if (o.length > 1 && d) { const r = o.findIndex(([a, b]) => a - i === -d[1] && b - j === d[0]); if (r >= 0) q = r; }
+        const [a, b] = o.splice(q, 1)[0]; loop.push(P(i, j)); d = [a - i, b - j]; i = a; j = b;
+      }
+      if (loop.length > best.length) best = loop;
+    }
+  }
+  const pts = best.map((k) => { const [i, j] = k.split(',').map(Number); return [xa + i * c, ya + j * c]; });
+  return pts.filter((p, i) => { const a = pts[(i - 1 + pts.length) % pts.length], b = pts[(i + 1) % pts.length]; return Math.abs((p[0] - a[0]) * (b[1] - p[1]) - (p[1] - a[1]) * (b[0] - p[0])) > 1e-9; });
+}
+
+// ---------- エアコン ----------
+// 能力の目安（「〇畳用」の呼び：冷房能力・暖房能力 kW）。日本冷凍空調工業会のガイドライン（JRA4002）の畳数の目安で表示される一般的な機種
+export const AC_SIZES = [[6, 2.2, 2.5], [8, 2.5, 2.8], [10, 2.8, 3.6], [12, 3.6, 4.2], [14, 4.0, 5.0], [18, 5.6, 6.7], [20, 6.3, 7.1], [23, 7.1, 8.5], [26, 8.0, 9.5], [29, 9.0, 10.6]];
+export const TATAMI = 1.62; // 1畳の面積（㎡）
+export const acFor = (area) => AC_SIZES.find((s) => s[0] * TATAMI >= area - 1e-9) || AC_SIZES[AC_SIZES.length - 1];
+
+// 運転する時間帯の初期値：どの部屋も同じ 6〜8時・17〜24時（プランどうしを同じ条件で比べるため）
+export const SCHED_DEF = { main: [[6, 8], [17, 24]], bed: [[6, 8], [17, 24]], kid: [[6, 8], [17, 24]] };
+// ---- 省エネ基準の暖冷房スケジュール（居室間歇運転・4人世帯） ----
+// 出典：建築研究所 heat_load_calc（schedule/ld.json・main_bed.json・child_1.json）の在室時間。子供部屋は、どの部屋も子供室1の時間割にそろえる（資料は子供室1・2で時間が違う）。冷暖房は「部屋に人がいる時間」に行う。
+// 平日・休日の2種類（省エネ基準の暖冷房スケジュールの区分）。h：暖房（就寝中＝0時〜起床は暖房しない）、c：冷房（就寝中も冷房する）。値は [平日, 休日] の24文字（1＝運転）
+const hmR = (...rs) => Array.from({ length: 24 }, (_, h) => (rs.some(([a, z]) => h >= a && h < z) ? '1' : '0')).join('');
+const stdLd = [hmR([6, 10], [12, 14], [16, 24]), hmR([8, 14], [16, 23])];
+// 寝室の暖房（平日・休日）と子供部屋の平日の暖房は、当社の設定で20〜24時（2026年12月27日。省エネ基準の在室時間では、寝室は23〜24時）。子供部屋は、省エネ基準の在室時間にある1時間だけの停止（平日21〜22時・休日19〜20時）をなくし、続けて運転する。冬の休日は16〜24時だけ
+export const STD_AC = {
+  main: { h: stdLd, c: stdLd },
+  bed: { h: [hmR([20, 24]), hmR([20, 24])], c: [hmR([0, 7], [23, 24]), hmR([0, 8], [23, 24])] },
+  kid: { h: [hmR([20, 24]), hmR([16, 24])], c: [hmR([0, 7], [20, 24]), hmR([0, 12], [16, 24])] },
+};
+// 1年365日の平日（0）・休日（1）。出典：建築研究所 pyhees（省エネ基準の計算プログラム）data/schedule.csv の「暖冷房」の列（平日251日・休日114日。1月1日から）
+export const STD_HOL = '10000011000001100000110000011000001100000110000011000001100000110000011000001101000110000011000001100000110000011000001100111110000011000001100000110000011000001100000110000011000001100000110000011000101100000110000011000001100000110000011000001100000110000111000001100000110000011010001100000110000011000011100000110000011000101100000110000011000001100000110000011';
+/** 1年の i 時間目（0〜8759）が休日か */
+export const isHol = (i) => STD_HOL[Math.floor(i / 24) % 365] === '1';
+export const opOn = (slots, j) => (slots || []).some(([a, z]) => (a < z ? j >= a && j < z : a > z ? j >= a || j < z : false));
+
+/** ドアをその時間に閉めているか。st：'open'・'closed'・'auto'（部屋の種類で決める） */
+export function doorClosed(d, rooms, acOn, whole = false) {
+  if (d.t === 'open') return false; // 開口（建具なし）
+  if (d.st === 'open') return false;
+  if (d.st === 'closed') return true;
+  const A = rooms[d.r1], B = rooms[d.r2], ka = roomKind(A?.name), kb = roomKind(B?.name);
+  if (A?.name === 'トイレ' || B?.name === 'トイレ' || ka === 'store' || kb === 'store' || ka === 'dead' || kb === 'dead') return true; // トイレ・収納：いつも閉める（浴室・洗面室は開けておく：カビにくく、暖かい空気も回る）
+  if (ka === 'wet' || kb === 'wet') return false; // 浴室・洗面室のドアは、LDK・寝室でエアコンを使っていても開けておく（暖かい空気が回るように）
+  if (whole) return false; // 1〜2台で家全体：ほかの部屋へ流れるように開けておく
+  for (const [r, k] of [[A, ka], [B, kb]]) if ((k === 'bed' || k === 'main') && acOn[r.id]) return true; // 寝室・子供部屋・LDK：エアコンを使っている時間は閉める
+  return false;
+}
+/** ドアの開け閉めの初期値の説明 */
+export function doorAutoText(d, rooms, whole = false) {
+  const ka = roomKind(rooms[d.r1]?.name), kb = roomKind(rooms[d.r2]?.name);
+  if (d.t === 'open') return '開口（いつも開いている）';
+  if (rooms[d.r1]?.name === 'トイレ' || rooms[d.r2]?.name === 'トイレ' || ka === 'store' || kb === 'store' || ka === 'dead' || kb === 'dead') return 'いつも閉める';
+  if (ka === 'wet' || kb === 'wet') return '開ける';
+  if (!whole && ([ka, kb].includes('bed') || [ka, kb].includes('main'))) return 'エアコンを使う時間は閉める';
+  return '開ける';
+}
+
+export const DOOR_OPEN_K = 0.5; // 開けている開き戸・引き戸：半開きや家具・洗面台などで流れがさえぎられる分を見込んで、全開の出入口の式の半分にする（開口〈建具なし〉は全開の式のまま）
+const G = 9.8, RHO_CP = 1200; // 重力加速度、空気の容積比熱 J/(㎥K)
+/** 開いた出入口を通る空気の入れ替わり（温度差による両方向の流れ）W/K。w：幅 m、h：高さ m */
+const doorAir = (w, h, dT, Tm) => RHO_CP * ((0.6 / 3) * w * Math.sqrt((G * h ** 3 * Math.abs(dT)) / (Tm + 273.15)) + 0.01 * w);
+/** 水平の開口（階段・吹き抜け）の入れ替わり W/K。下の方が暖かいときは大きく、上の方が暖かいときは小さい */
+const holeAir = (A, dT, Tm) => { const D = Math.sqrt(A), q = 0.055 * A * Math.sqrt((G * D * Math.abs(dT)) / (Tm + 273.15)); return RHO_CP * ((dT > 0 ? q : 0.1 * q) + 0.005 * A); };
+
+export const U_PART = 2.2, U_DOOR = 2.5, U_FLOOR = 1.4, DOOR_H = 2.0; // 間仕切り壁・室内ドア・上下の階の間の床のU値（W/㎡K）、ドアの高さ（m）
+
+/**
+ * 部屋ごとの室温を1年分（1時間ごと）計算する。
+ * M：{
+ *   n（部屋の数）, UA[]（外気への熱の逃げ W/K）, C[]（熱容量 J/K）, vf[]（換気を分ける割合）, ventH(i, Tmean)（家全体の換気・すき間風 W/K）,
+ *   または分けるとき：ventM（機械換気の外気 W/K）・vfM[]（給気の部屋の割合）, ventT（排気の部屋へ流れる空気 W/K）・vfX[]（排気の部屋の割合）, leakH(i, Tmean)（すき間風 W/K）・vfL[]（すき間風の割合）,
+ *   cut?[]（カーテン・シャッターを閉めている間に減る熱の逃げ W/K。部屋ごとに8760）,
+ *   gain(i, r)（日射・人・家電など W）, links: [{ a, b, G（壁・床を伝わる W/K）, door?, hole? }],
+ *   temp（外気温 8760）, ac: [{ r, capH, capC（W）, slots(時, 冷房か, 休日か)→運転中か }], shf?(i)→冷房能力のうち顕熱に使える割合, mode: 'op'（間歇）| 'free'（エアコンなし）,
+ *   mass?[]（部屋ごとの、熱をためる部分の一覧 [{ C（熱容量 J/K）, Kin（室内の空気との間 W/K）, Kout（外気との間 W/K。なければ0）, sf（窓から入った日射のうち、ここに当たる割合） }]。
+ *     あるときは、部屋を「空気」と「熱をためる部分（外壁・天井・床・間仕切り・家具）」に分けて計算する。そのとき UA は熱をためない部分（窓・ドアなど）だけ、Cair[]（空気の熱容量 J/K）を使う）,
+ *     体感の温度用に、aw（室内に面した面積 ㎡。家具は0）と ks（表面の温度＝空気＋ks×（熱をためる部分−空気））を付けられる。winS?[]（部屋ごとの窓・玄関ドア { A（面積 ㎡）, ua（W/K） }）,
+ *   solM?(i, r)（窓から入った日射 W。mass があれば sf の割合で熱をためる部分に、残りは空気に入る。なければ全部 gain と同じ扱い）,
+ *   season(i)→{ heat: bool, cool: bool }, tH, tC, tUp, fan?(ドアの番号, h, acOn)→ パイプファンが運ぶ熱 W/K（冷暖房の季節だけ）
+ * }
+ * 返り値：{ T: [Float32Array(8760)]（各時刻〈i時ちょうど〉の室温）, Q: [Float32Array(8760)]（エアコンの熱 W、＋暖房・−冷房）,
+ *   Top?: [Float32Array(8760)]（体感の温度＝作用温度：空気の温度と、壁・天井・床・窓の表面温度を面積で平均した値との中間。mass があるときだけ） }
+ */
+export function simulateRooms(M) {
+  const n = M.n, steps = 6, dt = 3600 / steps;
+  const T = new Float64Array(n).fill(M.tStart ?? 18), Tn = new Float64Array(n);
+  const outT = Array.from({ length: n }, () => new Float32Array(8760)), outQ = Array.from({ length: n }, () => new Float32Array(8760));
+  const acOf = new Map((M.ac || []).map((a) => [a.r, a]));
+  const acOn = new Uint8Array(n), gains = new Float64Array(n), Gs = new Float64Array(M.links.length);
+  const ua = new Float64Array(n), doors = M.doors || [], A = new Float64Array(n), B = new Float64Array(n), qSum = new Float64Array(n);
+  // 熱をためる部分（部屋ごとに並べて1本の配列にする）。空気の温度と同じ時刻の値で解く（後退差分）ので、きざみが粗くても発散しない
+  const mass = M.mass || null, Cr = mass ? M.Cair : M.C, m0 = new Int32Array(n + 1), sm = new Float64Array(n), sAir = new Float64Array(n).fill(1);
+  if (mass) for (let r = 0; r < n; r++) { m0[r + 1] = m0[r] + mass[r].length; sAir[r] = Math.max(0, 1 - mass[r].reduce((t, x) => t + (x.sf || 0), 0)); }
+  const nm = m0[n], Tw = new Float64Array(nm).fill(M.tStart ?? 18), mC = new Float64Array(nm), mKi = new Float64Array(nm), mKo = new Float64Array(nm), mSf = new Float64Array(nm), mD = new Float64Array(nm);
+  const mAw = new Float64Array(nm), mKs = new Float64Array(nm), outOp = mass ? Array.from({ length: n }, () => new Float32Array(8760)) : null;
+  const RS_WIN = 0.11; // 窓の室内側の表面熱伝達抵抗 ㎡K/W
+  const opTemp = (r, i, to) => { // 体感の温度（作用温度）
+    const ta = T[r]; let s = 0, a = 0;
+    for (let k = m0[r]; k < m0[r + 1]; k++) if (mAw[k] > 0) { s += mAw[k] * (ta + mKs[k] * (Tw[k] - ta)); a += mAw[k]; }
+    const w = M.winS && M.winS[r]; if (w && w.A > 0) { const u = Math.max(0, w.ua - (M.cut ? M.cut[r][i] : 0)) / w.A; s += w.A * (ta - Math.min(1, u * RS_WIN) * (ta - to)); a += w.A; }
+    return a > 0 ? (ta + s / a) / 2 : ta;
+  };
+  if (mass) for (let r = 0; r < n; r++) mass[r].forEach((x, j) => { const k = m0[r] + j; mAw[k] = x.aw || 0; mKs[k] = x.ks ?? 1; mC[k] = x.C / dt; mKi[k] = x.Kin; mKo[k] = x.Kout || 0; mSf[k] = x.sf || 0; mD[k] = mC[k] + mKi[k] + mKo[k]; });
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < 8760; i++) {
+      if (pass === 1) for (let r = 0; r < n; r++) { outT[r][i] = T[r]; if (outOp) outOp[r][i] = opTemp(r, i, M.temp[i]); }
+      const to = M.temp[i], ss = M.season(i), h = i % 24, kC = M.shf ? M.shf(i) : 1;
+      for (let r = 0; r < n; r++) { sm[r] = M.solM ? M.solM(i, r) : 0; gains[r] = M.gain(i, r) + sm[r] * sAir[r]; acOn[r] = 0; ua[r] = M.UA[r] - (M.cut ? M.cut[r][i] : 0); }
+      if (M.mode === 'op' && (ss.heat || ss.cool)) for (const a of M.ac || []) if (a.slots(h, ss.cool, isHol(i))) acOn[a.r] = 1;
+      qSum.fill(0);
+      const fg = M.fan && M.mode === 'op' && (ss.heat || ss.cool) ? M.links.map((L) => (L.door ? M.fan(L.door.id, h, acOn) : 0)) : null; // パイプファン
+      for (let s = 0; s < steps; s++) {
+        let Tm = 0, aw = 0; for (let r = 0; r < n; r++) { Tm += T[r] * M.vf[r]; aw += M.vf[r]; } Tm /= aw || 1;
+        const split = !!M.leakH; // 換気を「居室への給気」「排気の部屋へ流れる空気」「すき間風」に分けるか
+        const Hv = split ? 0 : M.ventH(i, Tm), HL = split ? M.leakH(i, Tm) : 0;
+        let Tsup = Tm; if (split) { let ts = 0, ws = 0; for (let r = 0; r < n; r++) if (M.vfM[r] > 0) { ts += T[r] * M.vfM[r]; ws += M.vfM[r]; } if (ws > 0) Tsup = ts / ws; }
+        M.links.forEach((L, k) => {
+          let g = L.G;
+          if (L.door) { const d = doors[L.door.id], dT = T[L.a] - T[L.b], tm = (T[L.a] + T[L.b]) / 2; g += doorClosed(d, M.rooms, acOn, M.whole) ? U_DOOR * L.door.w * DOOR_H + RHO_CP * 0.01 * L.door.w * 0.2 : doorAir(L.door.w, DOOR_H, dT, tm) * (d.t === 'open' ? 1 : DOOR_OPEN_K); }
+          if (L.hole) { const dT = T[L.lo] - T[L.hi], tm = (T[L.lo] + T[L.hi]) / 2; g += holeAir(L.hole, dT, tm); }
+          if (fg) g += fg[k];
+          Gs[k] = g;
+        });
+        for (let r = 0; r < n; r++) {
+          if (split) { // 外気：給気（居室）とすき間風。排気の部屋には居室を通った空気（居室の平均温度）が入る
+            const ho = M.ventM * M.vfM[r] + HL * M.vfL[r], hx = M.ventT * M.vfX[r];
+            A[r] = Cr[r] / dt + ua[r] + ho + hx; B[r] = (Cr[r] / dt) * T[r] + (ua[r] + ho) * to + hx * Tsup + gains[r];
+          } else { const hv = Hv * M.vf[r]; A[r] = Cr[r] / dt + ua[r] + hv; B[r] = (Cr[r] / dt) * T[r] + (ua[r] + hv) * to + gains[r]; }
+          // 熱をためる部分：次の時刻の温度 Tw' ＝（前の温度の分＋外気＋日射＋Kin×空気の温度）÷ mD。これを空気の式に入れる
+          for (let k = m0[r]; k < m0[r + 1]; k++) { const f = mKi[k] / mD[k]; A[r] += mKi[k] * (1 - f); B[r] += f * (mC[k] * Tw[k] + mKo[k] * to + mSf[k] * sm[r]); }
+        }
+        M.links.forEach((L, k) => { const g = Gs[k]; A[L.a] += g; A[L.b] += g; B[L.a] += g * T[L.b]; B[L.b] += g * T[L.a]; });
+        for (let r = 0; r < n; r++) {
+          let t = B[r] / A[r], q = 0;
+          const a = acOn[r] ? acOf.get(r) : null;
+          if (a && ss.heat && t < M.tH) { q = Math.min(a.capH, (M.tH - t) * A[r]); t += q / A[r]; }
+          else if (a && ss.cool && t > M.tC) { q = -Math.min(a.capC * kC, (t - M.tC) * A[r]); t += q / A[r]; }
+          if (M.mode === 'op') { // 冷暖房の計算と同じく、暑すぎる分は窓を開けて逃がす（暖房期は上限まで、冷暖房しない月は冷房の温度か外気温まで）
+            if (ss.heat) t = Math.min(t, Math.max(M.tH, M.tUp));
+            else if (!ss.cool) t = Math.min(t, Math.max(M.tC, to));
+          }
+          Tn[r] = t; qSum[r] += q / steps;
+          for (let k = m0[r]; k < m0[r + 1]; k++) Tw[k] = (mC[k] * Tw[k] + mKo[k] * to + mSf[k] * sm[r] + mKi[k] * t) / mD[k];
+        }
+        T.set(Tn);
+      }
+      if (pass === 1) for (let r = 0; r < n; r++) outQ[r][i] = qSum[r];
+    }
+  }
+  return outOp ? { T: outT, Q: outQ, Top: outOp } : { T: outT, Q: outQ };
+}
+
+// ---- 人と調理の発熱：建築研究所の暖冷房負荷計算プログラム heat_load_calc（github.com/BRI-EES-House/heat_load_calc）の標準の生活スケジュールと人体発熱の式 ----
+// 世帯人数1〜4人。主たる居室・その他の居室・非居室の合計を、平日251日・在宅の休日84日・外出の休日30日の割合で平均した、時刻ごと（0〜23時台）の値
+export const BRI_PEOPLE = { // 家にいる人数（人）
+  1: [1, 1, 1, 1, 1, 1, 1, 0.83, 0.31, 0.31, 0, 0, 0.23, 0.23, 0.23, 0.23, 0.23, 0.23, 0.23, 0.23, 0.66, 1, 1, 1],
+  2: [2, 2, 2, 2, 2, 2, 2, 1.48, 1.31, 1.23, 0.46, 0.46, 1.15, 0.8, 0, 0, 0.69, 1.03, 1.15, 1.32, 2, 2, 2, 2],
+  3: [3, 3, 3, 3, 3, 3, 3, 2.4, 1.71, 1.42, 0.86, 0.69, 1.23, 0.8, 0, 0, 1.03, 1.58, 2.07, 2.32, 3, 3, 3, 3],
+  4: [4, 4, 4, 4, 4, 4, 4, 3.31, 2.11, 1.61, 1.26, 0.92, 1.32, 0.8, 0, 0, 1.38, 2.12, 2.98, 3.33, 4, 4, 4, 4],
+};
+export const BRI_COOK_VAPOR = { // 調理で出る水蒸気（g/h）
+  1: [0, 0, 0, 0, 0, 0, 0, 5.9, 2.7, 0, 0, 0, 2.0, 0, 0, 0, 0, 0, 0, 9.6, 28.8, 0, 0, 0],
+  2: [0, 0, 0, 0, 0, 0, 8.5, 2.7, 0, 0, 0, 2.0, 6.1, 0, 0, 0, 0, 0, 9.6, 28.8, 0, 0, 0, 0],
+  3: [0, 0, 0, 0, 0, 0, 8.5, 0, 2.7, 0, 0, 8.1, 0, 0, 0, 0, 0, 0, 9.6, 28.8, 0, 0, 0, 0],
+  4: [0, 0, 0, 0, 0, 0, 8.5, 0, 2.7, 0, 0, 8.1, 0, 0, 0, 0, 0, 0, 9.6, 28.8, 0, 0, 0, 0],
+};
+/** 世帯人数 n の時刻ごとの値（24個）。5人以上は4人の値を人数の割合で増やす。0人は0 */
+export function briRow(T, n) { const k = Math.round(Number(n) || 0); if (k <= 0) return new Array(24).fill(0); return k <= 4 ? T[k].slice() : T[4].map((v) => (v * k) / 4); }
+// 家電・調理（顕熱）・照明の発熱（同じ資料）。[主たる居室, その他の居室, 非居室] の順。家電・調理は W（世帯人数ごと）、照明は W/㎡（床面積1㎡あたり）
+export const BRI_APP = { // 家電（主たる居室は調理の顕熱を含む）W
+  1: [[135, 26, 34, 34, 26, 34, 107, 93, 103, 181, 59, 67, 171, 26, 34, 34, 43, 128, 232, 106, 171, 86, 121, 135], [0, 0, 0, 0, 0, 0, 0, 0, 0, 58, 0, 0, 0, 0, 0, 0, 20, 0, 0, 0, 0, 0, 0, 0], [22, 22, 22, 22, 22, 22, 45, 79, 50, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 52, 29, 45]],
+  2: [[135, 26, 34, 34, 26, 34, 164, 119, 133, 214, 67, 82, 254, 26, 34, 34, 59, 187, 300, 209, 112, 122, 141, 135], [0, 0, 0, 0, 0, 0, 0, 0, 0, 58, 0, 0, 0, 0, 0, 0, 20, 0, 0, 0, 0, 0, 0, 0], [22, 22, 22, 22, 22, 22, 69, 127, 59, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 82, 36, 69]],
+  3: [[135, 26, 34, 34, 26, 34, 197, 145, 183, 246, 75, 118, 300, 26, 34, 34, 73, 246, 340, 264, 150, 157, 161, 135], [0, 0, 0, 0, 0, 0, 0, 0, 0, 62, 6, 5, 0, 0, 0, 0, 27, 8, 5, 3, 25, 10, 30, 4], [45, 45, 45, 45, 45, 45, 114, 197, 91, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 135, 65, 114]],
+  4: [[135, 26, 34, 34, 26, 34, 203, 145, 185, 246, 75, 124, 300, 26, 34, 34, 73, 246, 347, 285, 150, 157, 161, 135], [1, 1, 1, 1, 1, 1, 1, 1, 1, 63, 7, 6, 1, 1, 1, 1, 62, 43, 143, 3, 38, 20, 31, 5], [45, 45, 45, 45, 45, 45, 114, 197, 91, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 135, 65, 114]],
+};
+export const BRI_LIGHT = { // 照明 W/㎡
+  1: [[0, 0, 0, 0, 0, 0, 0, 1.99, 0.9, 1.74, 0, 0, 0.67, 1.36, 1.38, 1.38, 1.38, 1.38, 1.38, 1.3, 1.71, 6.3, 5.99, 4.12], [0.47, 0, 0, 0, 0, 0, 0, 0.47, 0.22, 0.22, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.22], [0.82, 0, 0, 0, 0, 0, 0, 0.78, 0.82, 0.48, 0.6, 0, 0.06, 0, 0, 0, 0, 0, 0, 0, 0.19, 0, 0, 0.37]],
+  2: [[0, 0, 0, 0, 0, 0, 0.72, 4.09, 5.53, 5.85, 1.26, 1.26, 3.35, 3.02, 0, 0, 1.88, 4.08, 5.5, 4.91, 5.65, 6.19, 5.47, 3.68], [0, 0, 0, 0, 0, 0, 0.87, 0.2, 0.63, 0.2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1.06], [0, 0, 0, 0, 0, 0, 1.37, 1.18, 1.6, 0.69, 0.74, 0, 0.15, 0.17, 0.15, 0, 0.15, 0.05, 0, 0, 0.16, 0, 1.02, 1.21]],
+  3: [[0, 0, 0, 0, 0, 0, 0.29, 3.62, 4.03, 5.88, 2.25, 1.06, 2.7, 3.32, 0.4, 0, 1.85, 3.61, 4.8, 5.29, 5.05, 5.18, 4.61, 3.5], [0.59, 0, 0, 0, 0, 0, 0.57, 0.55, 0.53, 1.36, 0.54, 0.54, 0.34, 0.07, 0, 0, 0.14, 0.27, 0.27, 0.8, 0.47, 1.31, 1.76, 2.4], [0.13, 0, 0, 0, 0, 0, 0.65, 0.93, 1.29, 0.91, 0.54, 0.06, 0.17, 0.15, 0.24, 0, 0.2, 0.16, 0.06, 0.08, 0.09, 0.42, 1.06, 1]],
+  4: [[0, 0, 0, 0, 0, 0, 0, 3.46, 3.19, 6.14, 3.12, 0.96, 2.37, 3.74, 0.72, 0, 1.92, 3.39, 4.5, 5.86, 4.91, 4.68, 4.18, 3.53], [1.06, 0, 0, 0, 0, 0, 0.37, 0.83, 0.48, 2.29, 0.97, 0.97, 0.6, 0.12, 0, 0, 0.24, 0.49, 0.49, 1.44, 0.85, 2.34, 3.14, 3.49], [0.21, 0, 0, 0, 0, 0, 0.23, 0.82, 1.14, 1.08, 0.44, 0.09, 0.2, 0.14, 0.31, 0, 0.24, 0.24, 0.09, 0.13, 0.05, 0.69, 1.13, 0.91]],
+};
+export const BRI_AREA = [29.81, 51.34, 38.93]; // 省エネ基準の標準住戸の床面積（主たる居室・その他の居室・非居室。合計120.08㎡）。部屋の区分が分からないときの割合に使う
+/** 世帯人数 n の家電・照明の表（[主たる居室, その他の居室, 非居室] それぞれ24個）。5人以上は4人の表、0人は0 */
+export function briRooms(T, n) { const k = Math.round(Number(n) || 0); return k <= 0 ? [0, 1, 2].map(() => new Array(24).fill(0)) : T[Math.min(k, 4)]; }
+/** 家全体の家電・調理・照明の発熱（W、時刻ごと24個）。fa：延床面積。照明は標準住戸の面積の割合で分ける */
+export function briHouseGain(n, fa) { const A = briRooms(BRI_APP, n), Lt = briRooms(BRI_LIGHT, n), s = BRI_AREA.reduce((t, v) => t + v, 0); return Array.from({ length: 24 }, (_, h) => [0, 1, 2].reduce((t, k) => t + A[k][h] + Lt[k][h] * fa * (BRI_AREA[k] / s), 0)); }
+export const PSN_TOTAL = 119; // 1人の発熱（顕熱＋潜熱）W
+/** 1人の顕熱（W）：室温24℃で63W、1℃上がるごとに4W減る（上限は合計の119W）。残りが潜熱 */
+export const psnS = (t) => Math.max(0, Math.min(63 - 4 * (t - 24), PSN_TOTAL));
+export const psnL = (t) => PSN_TOTAL - psnS(t);
+
+/** その月の代表的な1日：日平均気温が月平均にいちばん近い日（年の通し日 0〜364） */
+export function typicalDay(temp, month, DOY_MONTH) {
+  const days = []; for (let d = 0; d < 365; d++) if (DOY_MONTH[d] === month) days.push(d);
+  const mean = (d) => { let s = 0; for (let h = 0; h < 24; h++) s += temp[d * 24 + h]; return s / 24; };
+  const mm = days.reduce((t, d) => t + mean(d), 0) / days.length;
+  return days.reduce((a, b) => (Math.abs(mean(b) - mm) < Math.abs(mean(a) - mm) ? b : a));
+}
