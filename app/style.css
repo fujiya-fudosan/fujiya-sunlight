@@ -1007,3 +1007,17 @@ body.mansion :is(#siteSection, #levelBox, #roofBox, #slopeBox, #garageBox, #anne
 .mm-list button { display: block; width: 100%; min-height: 44px; margin-top: 6px; padding: 8px 12px; text-align: left; font-size: 16px; font-weight: 700; }
 .mm-list button small { display: block; font-size: 12px; font-weight: 400; }
 body:not(.mansion) #mmListBox { display: none; }
+
+/* スマホ：下のパネルを下げていて「5 日当たり」を選んでいるときの日時・再生 */
+.mini-play { display: none; }
+@media (max-width: 899px) {
+  body.tab-sun:not(.viewer) #panel:not(.open) .mini-play { display: grid; gap: 6px; margin-top: 8px; }
+  body.tab-sun:not(.viewer) #panel:not(.open) :is(.rename-target, .target-sub) { display: none; } /* 地図を広く見せる（パネルを広げると出る） */
+  .mp-row { display: flex; gap: 6px; }
+  .mp-row button { flex: none; min-height: 44px; padding: 4px 11px; font-size: 14px; white-space: nowrap; }
+  .mp-row .play { flex: 1; font-size: 16px; font-weight: 700; }
+  .mp-row .play.on { background: var(--sun); border-color: var(--sun); }
+  .mp-row input { flex: 1; min-width: 0; min-height: 44px; font-size: 16px; }
+  .mp-days button.on { background: var(--green); border-color: var(--green); color: #fff; }
+  #mpSlider { width: 100%; min-height: 32px; margin: 0; }
+}

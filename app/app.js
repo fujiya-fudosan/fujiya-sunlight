@@ -1,9 +1,9 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=591';
-import { decodeRoof, makeProjector, buildingShadow, isSunlit, dayTimeline, minRect, ringArea } from './shadow.js?v=591';
-import { initFeatures, noteSaved } from './features.js?v=591';
-import { initFlood } from './flood.js?v=591';
-import { createView3D, RADIUS_3D, in3d } from './view3d.js?v=591';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=592';
+import { decodeRoof, makeProjector, buildingShadow, isSunlit, dayTimeline, minRect, ringArea } from './shadow.js?v=592';
+import { initFeatures, noteSaved } from './features.js?v=592';
+import { initFlood } from './flood.js?v=592';
+import { createView3D, RADIUS_3D, in3d } from './view3d.js?v=592';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -350,7 +350,7 @@ function meshDistance(m) { // 対象地点から区画の外接矩形までの�
 
 /** 首都高の高架（media/shutoko.json）：路面の板と側壁。東京都の点群から作ったもの。読めなくても、ほかの計算は続ける */
 let roadWait = null;
-const loadRoad = () => (roadWait ||= fetch('./media/shutoko.json?v=591').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => { S.road = d; }).catch((e) => { roadWait = null; console.error(e); toast('首都高の高架のデータを読み込めませんでした。高架の影は入っていません。通信の状態を確かめて、読み込み直してください'); }));
+const loadRoad = () => (roadWait ||= fetch('./media/shutoko.json?v=592').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => { S.road = d; }).catch((e) => { roadWait = null; console.error(e); toast('首都高の高架のデータを読み込めませんでした。高架の影は入っていません。通信の状態を確かめて、読み込み直してください'); }));
 
 /** 点群とLOD2から作った屋根（roof/区画.json）を読む範囲：対象地点からこの距離まで */
 const ROOF_R = 400;
@@ -370,7 +370,7 @@ async function loadBuildings() {
   }
   // 近くの区画の屋根（点群・LOD2）。読めない区画は、今までの箱の形で計算する
   await Promise.all(need.filter((m) => meshDistance(m) <= ROOF_R && !S.roofCache.has(m.m)).map(async (m) => {
-    try { const r = await fetch(`${DATA}roof/${m.m}.json?v=591`); S.roofCache.set(m.m, r.ok ? await r.json() : null); } catch { /* 次に読むときにやり直す */ }
+    try { const r = await fetch(`${DATA}roof/${m.m}.json?v=592`); S.roofCache.set(m.m, r.ok ? await r.json() : null); } catch { /* 次に読むときにやり直す */ }
   }));
   S.baseList = []; const seen = new Set();
   // 手で修正した建物・検討プランで変えた建物・窓のある建物は、遠くても必ず残す
@@ -692,6 +692,7 @@ function syncInputs() {
   $('time').value = `${String(Math.floor(mm / 60)).padStart(2, '0')}:${String(mm % 60).padStart(2, '0')}`;
   $('slider').value = mm;
   $('vSlider').value = mm;
+  $('mpSlider').min = $('vSlider').min; $('mpSlider').max = $('vSlider').max; $('mpSlider').value = mm; $('mpDate').value = S.ymd;
   $('vDateInput').value = S.ymd;
   const spv = seasonalPoints(Number(S.ymd.slice(0, 4)));
   document.querySelectorAll('[data-vday]').forEach((b) => { const k = b.dataset.vday; b.classList.toggle('on', k === 'today' ? S.ymd === toJst(new Date()).ymd : spv[k]?.ymd === S.ymd); });
@@ -950,12 +951,14 @@ function playAnim() {
   if (S.minutes < rise || S.minutes >= set - 1) S.minutes = Math.ceil(rise);
   anim.on = true; anim.last = 0;
   $('animPlay').textContent = '❚❚ 一時停止'; $('animPlay').setAttribute('aria-label', '一時停止'); $('animPlay').classList.add('on');
+  $('mpPlay').textContent = '❚❚ 一時停止'; $('mpPlay').setAttribute('aria-label', '一時停止'); $('mpPlay').classList.add('on');
   $('vPlay').textContent = '❚❚ 一時停止'; $('vPlay').setAttribute('aria-label', '一時停止'); $('vPlay').classList.add('on');
   anim.id = requestAnimationFrame(animFrame);
 }
 function pauseAnim() {
   anim.on = false; cancelAnimationFrame(anim.id);
   $('animPlay').textContent = '▶ 再生'; $('animPlay').setAttribute('aria-label', '再生'); $('animPlay').classList.remove('on');
+  $('mpPlay').textContent = '▶ 再生'; $('mpPlay').setAttribute('aria-label', '再生'); $('mpPlay').classList.remove('on');
   $('vPlay').textContent = '▶ 再生'; $('vPlay').setAttribute('aria-label', '再生'); $('vPlay').classList.remove('on');
   S.minutes = Math.round(S.minutes); syncInputs(); scheduleDraw();
 }
@@ -980,6 +983,12 @@ $('animWinter').addEventListener('click', () => {
 ['slider', 'time', 'date'].forEach((id) => $(id).addEventListener('pointerdown', () => { clearTimeout(anim.backTimer); anim.backTimer = 0; if (anim.on) pauseAnim(); }));
 ['slider', 'time', 'date'].forEach((id) => $(id).addEventListener('input', () => { clearTimeout(anim.backTimer); anim.backTimer = 0; }));
 document.querySelectorAll('[data-vday], #animBack, #animFwd, #animStop').forEach((b) => b.addEventListener('click', () => { clearTimeout(anim.backTimer); anim.backTimer = 0; }));
+
+// スマホで下のパネルを下げているときの日時・再生（「5 日当たり」のタブと同じ動き）
+for (const [a, b] of [['mpPlay', 'animPlay'], ['mpBack', 'animBack'], ['mpFwd', 'animFwd']]) $(a).addEventListener('click', () => $(b).click());
+for (const id of ['mpSlider', 'mpDate']) $(id).addEventListener('pointerdown', () => { clearTimeout(anim.backTimer); anim.backTimer = 0; if (anim.on) pauseAnim(); });
+$('mpSlider').addEventListener('input', (e) => { clearTimeout(anim.backTimer); anim.backTimer = 0; setMinutes(Number(e.target.value)); });
+$('mpDate').addEventListener('change', (e) => { if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) { S.ymd = e.target.value; refreshAll(); } });
 
 // 地図上の日時表示（お客様に画面を見せるとき用）
 function renderClock(sun) {
@@ -1107,6 +1116,7 @@ function drawTabs() {
   $('loadNone').hidden = $('insNone').hidden = $('perfHome').hidden = !!$('loadWrap').children.length; // 冷暖房負荷の欄がないとき（窓がまだないとき）だけ、断熱の欄をここに出す
   for (const b of $('navTabs').children) { const on = b.dataset.tab === tabNow && !tabAll; b.setAttribute('aria-selected', String(on)); }
   $('navAll').setAttribute('aria-pressed', String(tabAll));
+  document.body.classList.toggle('tab-sun', tabNow === 'sun' && !tabAll);
   $('navSubs').replaceChildren(...TABS.filter((t) => tabUse(t) && (tabAll || t.id === tabNow)).flatMap((t) => t.subs).filter(([, id]) => id[0] === '#' || $(id)?.offsetParent).map(([n, id, open]) => {
     const b = el('button', id[0] === '#' ? 'nav-load' : null, n); b.type = 'button';
     b.addEventListener('click', () => { if (id[0] === '#') { $(id.slice(1)).click(); return; } openSheet(true); const t = $(id); if (open) (t.tagName === 'DETAILS' ? t : t.querySelector('details'))?.setAttribute('open', ''); setNavH(); requestAnimationFrame(() => t.scrollIntoView({ block: 'start', behavior: 'smooth' })); });
