@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=589';
-import { BRI_PEOPLE, BRI_COOK_VAPOR, BRI_APP, BRI_LIGHT, briRow, briRooms, briHouseGain, psnS, psnL, PSN_TOTAL, DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, STD_AC, isHol, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=589';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=589';
-import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, roadWidth, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, partsBox, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, clearRate, SUNSHINE_W, ringDistance, windowSunlit, rectRing, wallList, azDiff, wallRun, recessRing, recessPartitions, splitStrip, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=589';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=590';
+import { BRI_PEOPLE, BRI_COOK_VAPOR, BRI_APP, BRI_LIGHT, briRow, briRooms, briHouseGain, psnS, psnL, PSN_TOTAL, DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, STD_AC, isHol, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, typicalDay } from './rooms.js?v=590';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=590';
+import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, roadWidth, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, partsBox, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, clearRate, SUNSHINE_W, ringDistance, windowSunlit, rectRing, wallList, azDiff, wallRun, recessRing, recessPartitions, splitStrip, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=590';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -607,7 +607,7 @@ export function initFeatures(C) {
   function mmLoad(name) {
     if (name in mmData || !Object.values(MANSIONS).includes(name)) return;
     mmData[name] = null;
-    fetch(`./media/${name}.json?v=589`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => { mmData[name] = d; if (S.target) { C.applyHeights(); C.refreshAll(); } }).catch((e) => { delete mmData[name]; console.error(e); toast('マンションの図面のデータを読み込めませんでした。通信の状態を確かめて、読み込み直してください'); });
+    fetch(`./media/${name}.json?v=590`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => { mmData[name] = d; if (S.target) { C.applyHeights(); C.refreshAll(); } }).catch((e) => { delete mmData[name]; console.error(e); toast('マンションの図面のデータを読み込めませんでした。通信の状態を確かめて、読み込み直してください'); });
   }
   /** 図面の座標（u, v）を平面座標にする関数 */
   const mmXY = (d) => { const o = S.proj.toXY(d.place.lng, d.place.lat), t = (d.place.az * Math.PI) / 180, s = Math.sin(t), c = Math.cos(t); return ([u, v]) => [o[0] + u * s + v * c, o[1] + u * c - v * s]; };
@@ -4549,6 +4549,7 @@ export function initFeatures(C) {
     }
     for (const [bid, ws] of Object.entries(S.windows || {})) {
       const b = S.byId.get(bid); if (!b || !Array.isArray(ws)) continue;
+      if (b.mmodel && !S.viewOnly && !undoing) try { if (mmUpgrade(b, ws)) n++; } catch (e) { console.warn(e); }
       for (const w of ws) {
         if (w.flv === 2) continue;
         const L0 = oldFloorLevels(b); let k = 0; for (let i = 0; i < L0.length; i++) if (w.h >= L0[i] - 0.05) k = i;
@@ -4728,7 +4729,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=589`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=590`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4741,7 +4742,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=589`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=590`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760), clock = new Float32Array(8760), h24 = new Float32Array(8760); let v = 0;
@@ -6015,7 +6016,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=589`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=590`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -7311,15 +7312,38 @@ export function initFeatures(C) {
     selWin = null; saveAtt(); saveWin(); C.applyHeights(); C.refreshAll();
     toast(on ? '図面の形に置き換えました。先に付けていた窓・バルコニーは控えてあり、「元の形に戻す」で戻ります' : '元の形に戻しました');
   }
+  const mmNo2 = (k, un) => `${k}${String(un.no).padStart(2, '0')}`; // 階と部屋 → 部屋番号
+  /** 図面の窓・玄関ドア1つ分の保存の形（k：階）。外壁が見つからなければ null */
+  function mmWin(b, k, un, w, ring = b.levelParts[k - 1].xy) {
+    const d = b.mmodel, c = mmXY(d)(w.p), g = wallAt(ring, c); if (!g || g.dist > 0.3) return null;
+    const p = ring[g.edge], q = ring[(g.edge + 1) % ring.length], L2 = (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2, t = ((c[0] - p[0]) * (q[0] - p[0]) + (c[1] - p[1]) * (q[1] - p[1])) / L2, h = w.h ?? d.winH[w.t], no = mmNo2(k, un);
+    return { id: uid('w'), name: `${no} ${w.name}`.slice(0, 20), room: no, rv: MM_RV, t: w.t, h: Math.round((flAt(b, k - 1) + (un.dz || 0) + (w.top ?? d.winTop) - h / 2) * 1000) / 1000, az: Math.round(g.az * 10) / 10, pos: Math.round((polyArea(ring) > 0 ? t : 1 - t) * 10000) / 100, edge: g.edge, ww: Math.round(w.w * 100) / 100, wh: h, flv: 2 };
+  }
+  const MM_RV = 2; // 部屋の窓の版。2：玄関ドアと、抜けていた廊下側の窓を足した版
+  /**
+   * 前の版で付けた部屋の窓に、あとから図面のデータへ足した玄関ドア・窓を足す（「この部屋を見る」を押し直さなくてもよいように）。
+   * 足すのは部屋ごとに1回だけ（印 rv）。手で直した窓はそのまま、そのあと消したドアは戻さない。返り値：変わったか
+   */
+  function mmUpgrade(b, list) {
+    const old = new Set(list.filter((w) => w.room && w.rv !== MM_RV).map((w) => w.room)); if (!old.size) return false;
+    for (const un of b.mmodel.units) for (let k = un.f[0]; k <= un.f[1]; k++) {
+      const no = mmNo2(k, un); if (!old.has(no)) continue;
+      const mine = list.filter((w) => w.room === no); let at = list.lastIndexOf(mine[mine.length - 1]) + 1;
+      for (const w of un.win) {
+        const nw = mmWin(b, k, un, w); if (!nw) continue;
+        const has = mine.find((x) => x.name === nw.name);
+        if (!has) { if (w.add) list.splice(at++, 0, nw); continue; } // add：あとからデータに足したもの。前からある窓を消していたら、消したまま
+        const r0 = b.mmodel.levels[k - 1].was, o = (w.was || r0) && mmWin(b, k, un, { ...w, p: w.was || w.p }, r0 ? r0.map(mmXY(b.mmodel)) : undefined); // was：データを直す前の窓の位置・外周。動かしていない窓だけ、正しい位置へ移す
+        if (o && o.edge === has.edge && Math.abs(o.pos - has.pos) < 0.2) { has.pos = nw.pos; has.edge = nw.edge; has.az = nw.az; }
+      }
+    }
+    for (const w of list) if (old.has(w.room)) w.rv = MM_RV;
+    return true;
+  }
   /** 部屋の窓を付ける。only：ほかの部屋の窓は外す */
   function mmRoom(b, k, un, only) {
-    const d = b.mmodel, P = mmXY(d), no = `${k}${String(un.no).padStart(2, '0')}`, ring = b.levelParts[k - 1].xy, z = flAt(b, k - 1), list = only ? (S.windows[b.id] || []).filter((w) => !w.room) : (S.windows[b.id] || []).filter((w) => w.room !== no);
-    let miss = 0;
-    for (const w of un.win) {
-      const c = P(w.p), g = wallAt(ring, c); if (!g || g.dist > 0.3) { miss++; continue; }
-      const p = ring[g.edge], q = ring[(g.edge + 1) % ring.length], L2 = (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2, t = ((c[0] - p[0]) * (q[0] - p[0]) + (c[1] - p[1]) * (q[1] - p[1])) / L2, h = w.h ?? d.winH[w.t];
-      list.push({ id: uid('w'), name: `${no} ${w.name}`.slice(0, 20), room: no, t: w.t, h: Math.round((z + (un.dz || 0) + (w.top ?? d.winTop) - h / 2) * 1000) / 1000, az: Math.round(g.az * 10) / 10, pos: Math.round((polyArea(ring) > 0 ? t : 1 - t) * 10000) / 100, edge: g.edge, ww: Math.round(w.w * 100) / 100, wh: h, flv: 2 });
-    }
+    const no = mmNo2(k, un), list = only ? (S.windows[b.id] || []).filter((w) => !w.room) : (S.windows[b.id] || []).filter((w) => w.room !== no);
+    let miss = 0; for (const w of un.win) { const nw = mmWin(b, k, un, w); if (nw) list.push(nw); else miss++; }
     S.windows[b.id] = list; (FLS.last ||= {})[b.id] = lvOf(b).slice(); save(FLV_KEY, FLS); saveWin(); selWin = null; C.refreshAll(); C.scheduleDraw();
     toast(`${no}号室（${mmType(un)}）の窓${un.win.filter((w) => w.t !== 'door').length - miss}か所${un.win.some((w) => w.t === 'door') ? 'と玄関ドア' : ''}を付けました${un.door ? '（玄関ドアは建物の中の廊下側にあるため、室内の表示だけです）' : ''}${miss ? `（${miss}か所は壁が見つからず付けていません）` : ''}`);
   }
