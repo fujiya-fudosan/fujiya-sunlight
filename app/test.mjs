@@ -894,5 +894,32 @@ function convexHullRef(pts) {
   check('屋根データ：勾配屋根のいちばん高い所で日影が決まる', !at(55) && at(60));
 }
 
+{ // 図面から作ったマンション：住戸の範囲・戸境壁・玄関ドア
+  const { wallAt, ringArea, pointInRing } = await import('./shadow.js'), fs = (await import('node:fs')).default;
+  for (const [id, n, tol] of [['itabashi-hightown', 130, 0.03], ['sunline-itabashi-honcho', 94, 0.045], ['glorio-itabashi-honcho', 100, 0.045]]) {
+    const d = JSON.parse(fs.readFileSync(new URL(`./media/${id}.json`, import.meta.url))), bad = [], dr = [], ar = [], ov = [], op = [];
+    let rooms = 0;
+    for (const u of d.units) for (let k = u.f[0]; k <= u.f[1]; k++) {
+      rooms++; const R = d.levels[k - 1].ring, no = `${k}${String(u.no).padStart(2, '0')}`;
+      for (const w of u.win) { const g = wallAt(R, w.p); if (!g || g.dist > 0.05) { bad.push(`${no} ${w.name}`); continue; } const p = R[g.edge], q = R[(g.edge + 1) % R.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]), t = Math.hypot(w.p[0] - p[0], w.p[1] - p[1]); if (t < w.w / 2 - 0.02 || L - t < w.w / 2 - 0.02) bad.push(`${no} ${w.name} はみ出し`); if (!(wallAt(u.poly, w.p)?.dist < 0.06)) bad.push(`${no} ${w.name} 住戸の外`); }
+      for (const [i, w] of u.win.entries()) for (const x of u.win.slice(0, i)) { const D = Math.hypot(w.p[0] - x.p[0], w.p[1] - x.p[1]), same = wallAt(R, w.p)?.edge === wallAt(R, x.p)?.edge; if (same && D < (w.w + x.w) / 2 - 0.03) bad.push(`${no} ${w.name}と${x.name}が重なる`); }
+      const m = u.win.filter((w) => w.t === 'door').length + (u.door ? 1 : 0); if (m !== 1) dr.push(`${no} ${m}`);
+      if (u.area && Math.abs(Math.abs(ringArea(u.poly)) / u.area - 1) > tol + 0.03) ar.push(`${no} ${Math.abs(ringArea(u.poly)).toFixed(1)}/${u.area}`);
+    }
+    for (let k = 1; k <= d.levels.length; k++) {
+      const us = d.units.filter((u) => u.f[0] <= k && k <= u.f[1]), ps = d.party.filter((p) => p.f[0] <= k && k <= p.f[1]).flatMap((p) => p.s);
+      const cross = (a, b, s) => { const c = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]), p = [s[0], s[1]], q = [s[2], s[3]]; return c(a, b, p) * c(a, b, q) < 0 && c(p, q, a) * c(p, q, b) < 0; };
+      // 隣り合う住戸の中の点どうしを結ぶ線は、必ず戸境壁か外壁を横切る（すき間がない）
+      const R = d.levels[k - 1].ring, ed = R.map((p, i) => [...p, ...R[(i + 1) % R.length]]), dz = us.filter((u) => u.door).map((u) => u.door), c = (u) => { const X = u.poly.map((p) => p[0]), Y = u.poly.map((p) => p[1]); for (let i = 1; i < 12; i++) for (let j = 1; j < 12; j++) { const q = [Math.min(...X) + ((Math.max(...X) - Math.min(...X)) * i) / 12 + 0.013, Math.min(...Y) + ((Math.max(...Y) - Math.min(...Y)) * j) / 12 + 0.017]; if (pointInRing(q[0], q[1], u.poly)) (u.pt ||= []).push(q); } return u.pt; };
+      const P = us.map((u) => c({ poly: u.poly }));
+      for (let i = 0; i < us.length; i++) for (let j = 0; j < i; j++) { if (P[i].some((q) => pointInRing(q[0], q[1], us[j].poly))) ov.push(`${k}F ${us[i].no}/${us[j].no}`); if (P[i].some((a) => P[j].some((b) => !ps.concat(ed, dz).some((s) => cross(a, b, s))))) op.push(`${k}F ${us[i].no}/${us[j].no}`); }
+    }
+    check(`${d.name}：全${n}戸の窓・玄関ドアが、その住戸の外壁の上にある`, rooms === n && !bad.length, bad.slice(0, 6).join());
+    check(`${d.name}：玄関ドアは1戸に1つ`, !dr.length, dr.slice(0, 6).join());
+    check(`${d.name}：住戸の範囲の面積が図面集の専有面積に近い`, !ar.length, ar.slice(0, 6).join());
+    check(`${d.name}：住戸が重ならず、隣の住戸との間に戸境壁のすき間がない`, !ov.length && !op.length, ov.concat(op).slice(0, 8).join());
+  }
+}
+
 console.log(`\n結果: OK ${ok} / NG ${ng}`);
 process.exit(ng ? 1 : 0);

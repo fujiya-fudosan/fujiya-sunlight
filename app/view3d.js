@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ, roofZ, seenFromInside, ringDistance } from './shadow.js?v=588';
-import { sunLight } from './sun.js?v=588';
+import { roofFacets, planeZ, roofZ, seenFromInside, ringDistance } from './shadow.js?v=589';
+import { sunLight } from './sun.js?v=589';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf', road: '#c3c6c9' };
@@ -493,6 +493,7 @@ export function createView3D(C) {
     return stCache.get(mat);
   }
   /** 窓を壁に描く（日が当たっている窓は黄色、当たらない窓は灰色） */
+  const solidDoor = new THREE.MeshBasicMaterial({ color: 0x7a5230, side: THREE.DoubleSide });
   function setWindows(list) {
     if (!winGroup) return;
     lastWins = list;
@@ -502,12 +503,13 @@ export function createView3D(C) {
     for (const w of list) {
       if (inId && w.bid === inId && inHoles.has(w.id)) { // 壁に本当の穴をあけた窓：ガラスは描かない。外側から見える窓（いる部屋の壁にない窓）だけ、枠の線を描く
         const a = (w.normalAz * Math.PI) / 180, nx = Math.sin(a), ny = Math.cos(a), x = w.x - nx * 0.3, y = w.y - ny * 0.3, z = w.z - g0;
+        if (w.solid) { const m = new THREE.Mesh(winGeo, solidDoor); m.position.set(x, y, z); m.up.set(0, 0, 1); m.lookAt(x + nx, y + ny, z); m.scale.set(w.ww || 0.92, w.wh || 2, 1); inGroup.add(m); } // マンションの玄関ドア：外が見通せないように、閉まった板を描く
         if (inSeen(w)) continue; // いる部屋の壁の窓は、枠も描かない（目のすぐ前に線が出ないように）
         const fr = new THREE.LineSegments(winEdge, winFrame); fr.position.set(x, y, z); fr.up.set(0, 0, 1); fr.lookAt(x + nx, y + ny, z); fr.scale.set(w.ww || 1.69, w.wh || 2.03, 1); inGroup.add(fr);
         continue;
       }
       if (inId && w.bid === inId && w.inner) continue; // 室内から眺めている建物の、ポーチの奥の窓・ドアは描かない。壁に穴をあけられなかった窓は、ふつうの窓として描く
-      if (!inId && peek.has(w.bid) && !w.inner && stencilOk()) { // 外から室内を見る建物の窓：窓の形に壁をくり抜いて、中（peekGroup）を見せる。窓枠の線だけ残す
+      if (!inId && peek.has(w.bid) && !w.inner && !w.solid && stencilOk()) { // 外から室内を見る建物の窓：窓の形に壁をくり抜いて、中（peekGroup）を見せる。窓枠の線だけ残す
         const a = (w.normalAz * Math.PI) / 180, nx = Math.sin(a), ny = Math.cos(a), x = w.x - nx * 0.26, y = w.y - ny * 0.26, z = w.z - g0, W = w.ww || 1.69, H = w.wh || 2.03;
         const plate = (obj, ord) => { obj.position.set(x, y, z); obj.up.set(0, 0, 1); obj.lookAt(x + nx, y + ny, z); obj.scale.set(W, H, 1); obj.renderOrder = ord; winGroup.add(obj); return obj; };
         plate(new THREE.Mesh(garGeo, garMask), 20); // 1. 窓の見えている部分に印を付ける
