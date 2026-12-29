@@ -871,6 +871,18 @@ function convexHullRef(pts) {
   }
 }
 
+{ // 図面から作ったマンションの形（グランアルト加賀：2棟）
+  const fs = await import('node:fs'), rd = (n) => JSON.parse(fs.readFileSync(new URL(`./media/${n}.json`, import.meta.url))), A = rd('grandalto-kaga'), B = rd('grandalto-kaga-river');
+  const on = (d, k) => d.units.filter((u) => u.f[0] <= k && k <= u.f[1]).map((u) => u.no).sort((a, b) => a - b), seq = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i).join(), type = (d, k, no) => d.units.find((u) => u.no === no && u.f[0] <= k && k <= u.f[1])?.type;
+  const N = [16, 23, 25, 25, 24, 23, 23, 22, 21, 20, 20, 18, 16, 14, 13], M = [0, 5, 6, 6, 6, 6, 6, 5, 5, 4, 3];
+  check('グランアルト加賀：各階の部屋番号は平面図と同じ', N.every((n, i) => on(A, i + 1).join() === seq(1, n)) && M.every((n, i) => on(B, i + 1).join() === (n ? seq(N[i] + 1, N[i] + n) : '')));
+  check('グランアルト加賀：部屋番号とタイプの組み合わせが図面と同じ', type(A, 14, 11) === 'F-Db' && type(A, 5, 1) === 'S-J' && type(A, 8, 14) === 'C-E' && type(A, 12, 18) === 'F-H' && type(A, 15, 13) === 'F-J' && type(A, 1, 16) === 'F-Dc' && type(B, 2, 26) === "R-D'ℓ" && type(B, 5, 30) === 'R-Eℓ' && type(B, 10, 24) === 'R-Ds' && type(B, 11, 23) === 'R-Df');
+  for (const [d, h] of [[A, 44.41], [B, 36.37]]) {
+    const X = d.levels.flatMap((l, i) => { const R = l.ring, n = R.length, o = [], c = (a, b, p) => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]); for (let a = 0; a < n; a++) for (let b = a + 2; b < n; b++) { if (a === 0 && b === n - 1) continue; const p = R[a], q = R[a + 1], r = R[b], s = R[(b + 1) % n]; if (c(p, q, r) * c(p, q, s) < 0 && c(r, s, p) * c(r, s, q) < 0) o.push(`${i + 1}F`); } return o; });
+    check(`${d.name}：外周の線が交わらない`, X.length === 0, X.join()); check(`${d.name}：高さは立面図から測った${h}m`, near(d.levels.reduce((t, l) => t + l.h, 0), h, 0.01));
+  }
+}
+
 { // 首都高の高架：浮いた板の下は光が抜け、路面・側壁は光を止める
   const d = JSON.parse((await import('node:fs')).readFileSync(new URL('./media/shutoko.json', import.meta.url))), { sunBlocker, ringArea } = await import('./shadow.js');
   const all = d.r.flatMap((r) => r.p.map((p) => ({ r, g: p[0], b: p[1], t: p[2] })));
@@ -896,7 +908,7 @@ function convexHullRef(pts) {
 
 { // 図面から作ったマンション：住戸の範囲・戸境壁・玄関ドア
   const { wallAt, ringArea, pointInRing } = await import('./shadow.js'), fs = (await import('node:fs')).default;
-  for (const [id, n, tol] of [['itabashi-hightown', 130, 0.03], ['sunline-itabashi-honcho', 94, 0.045], ['glorio-itabashi-honcho', 100, 0.045]]) {
+  for (const [id, n, tol] of [['itabashi-hightown', 130, 0.03], ['sunline-itabashi-honcho', 94, 0.045], ['glorio-itabashi-honcho', 100, 0.045], ['grandalto-kaga', 303, 0.03], ['grandalto-kaga-river', 52, 0.03]]) {
     const d = JSON.parse(fs.readFileSync(new URL(`./media/${id}.json`, import.meta.url))), bad = [], dr = [], ar = [], ov = [], op = [];
     let rooms = 0;
     for (const u of d.units) for (let k = u.f[0]; k <= u.f[1]; k++) {
