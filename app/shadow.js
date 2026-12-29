@@ -131,6 +131,15 @@ export function isSunlit(x, y, z0, sun, buildings, excludeId) {
   return sunBlocker(x, y, z0, sun, buildings, excludeId) === null;
 }
 
+const boxMemo = new WeakMap();
+/** 部分に分かれた建物の全体の外接矩形と一番高いところ（影が届かない建物を、部分ごとに調べる前に除くため） */
+export function partsBox(parts) {
+  let m = boxMemo.get(parts); if (m && m.n === parts.length) return m;
+  const bb = [Infinity, Infinity, -Infinity, -Infinity]; let top = -Infinity;
+  for (const p of parts) { const q = p.bbox; if (q[0] < bb[0]) bb[0] = q[0]; if (q[1] < bb[1]) bb[1] = q[1]; if (q[2] > bb[2]) bb[2] = q[2]; if (q[3] > bb[3]) bb[3] = q[3]; if (p.top > top) top = p.top; }
+  m = { bbox: bb, top, n: parts.length }; boxMemo.set(parts, m); return m;
+}
+
 /** 点(x,y,z0)から太陽の方向を遮っている建物を返す（遮るものがなければ null）。太陽が出ていなければ undefined */
 export function sunBlocker(x, y, z0, sun, buildings, excludeId) {
   if (!sun || sun.altitude <= 0) return undefined;
@@ -138,6 +147,11 @@ export function sunBlocker(x, y, z0, sun, buildings, excludeId) {
   const dx = -Math.sin(sun.azimuth * RAD), dy = -Math.cos(sun.azimuth * RAD);
   for (const b of buildings) {
     if (b.id === excludeId || b.deleted || b.top <= z0) continue;
+    if (b.parts?.length > 1) {
+      const m = partsBox(b.parts); if (m.top <= z0) continue;
+      const s1 = Math.min((m.top - z0) / t, 5000), ex = x - dx * s1, ey = y - dy * s1, q = m.bbox;
+      if ((x > ex ? x : ex) < q[0] || (x < ex ? x : ex) > q[2] || (y > ey ? y : ey) < q[1] || (y < ey ? y : ey) > q[3]) continue;
+    }
     for (const p of b.parts || [b]) { // 斜線で切った建物は高さの違う部分ごとに判定
       if (p.top <= z0) continue;
       const s1 = Math.min((p.top - z0) / t, 5000);
