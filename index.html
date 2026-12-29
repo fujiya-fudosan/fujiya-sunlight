@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <script>window.ML_VER = /[?&]ml4=1/.test(location.search) ? '4.7.1' : '5.24.1'; /* 地図の部品。不具合があれば ?ml4=1 で前の版（4.7.1）に戻せる */ document.write('<link href="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.css" rel="stylesheet">');</script>
-<link href="style.css?v=591" rel="stylesheet">
+<link href="style.css?v=592" rel="stylesheet">
 </head>
 <body>
 <div id="app">
@@ -45,6 +45,21 @@
         </div>
       </div>
       <div id="statusNow" class="status-now" hidden></div>
+      <!-- スマホ：下のパネルを下げていて「5 日当たり」のタブを選んでいるときだけ出す、日時・再生の操作 -->
+      <div id="miniPlay" class="mini-play" role="group" aria-label="日当たりの日時・再生">
+        <div class="mp-row mp-days">
+          <input id="mpDate" type="date" aria-label="日付">
+          <button type="button" data-day="spring">春分</button>
+          <button type="button" data-day="summer">夏至</button>
+          <button type="button" data-day="winter">冬至</button>
+        </div>
+        <div class="mp-row">
+          <button id="mpBack" type="button" aria-label="30分戻す">−30分</button>
+          <button id="mpPlay" type="button" class="primary play" aria-label="再生">▶ 再生</button>
+          <button id="mpFwd" type="button" aria-label="30分進める">＋30分</button>
+        </div>
+        <input id="mpSlider" type="range" min="0" max="1439" step="5" aria-label="時刻スライダー">
+      </div>
 
     </section>
 
@@ -803,6 +818,6 @@
   </main>
 </div>
 <script>document.write('<script src="https://unpkg.com/maplibre-gl@' + ML_VER + '/dist/maplibre-gl.js"><\/script>');</script>
-<script type="module" src="app.js?v=591"></script>
+<script type="module" src="app.js?v=592"></script>
 </body>
 </html>
