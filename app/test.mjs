@@ -755,6 +755,10 @@ function convexHullRef(pts) {
     check('換気の通り道：つながりがなければ、居室から換気扇の部屋へじかに流す', RM.ventFlows(rooms, [], base.vfM, base.vfX).map((e) => `${e.a}>${e.b}`).join() === '0>2');
   }
   const tA = op.T[0][5000], tB = op.T[1][5000];
+  { // エアコンごとの設定温度：Aだけ23℃にすると、Aは23℃、設定なしなら全体の20℃のまま
+    const hi = RM.simulateRooms({ ...M, mode: 'op', ac: [{ ...M.ac[0], tH: 23 }] });
+    check('エアコンごとの設定温度：その部屋だけ23℃になる', near(hi.T[0][5000], 23, 0.05) && near(tA, 20, 0.05) && hi.T[1][5000] > tB, `A ${tA.toFixed(1)}→${hi.T[0][5000].toFixed(1)}℃・となり ${tB.toFixed(1)}→${hi.T[1][5000].toFixed(1)}℃`);
+  }
   check('エアコンのある部屋は設定温度', Math.abs(tA - 20) < 0.05, `${tA.toFixed(2)}℃`);
   check('エアコンのない部屋は、外気と暖かい部屋の間', tB > 0 && tB < 20 && Math.abs(tB - (20 * 30.4) / (30 + 5 + 30.4)) < 1.5, `${tB.toFixed(2)}℃`);
   check('エアコンなしは外気温に近づく', Math.abs(fr.T[0][5000]) < 0.05 && Math.abs(fr.T[1][5000]) < 0.05, `${fr.T[0][5000].toFixed(2)}℃`);

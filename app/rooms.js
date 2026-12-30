@@ -448,7 +448,7 @@ export const U_PART = 2.2, U_DOOR = 2.5, U_FLOOR = 1.4, DOOR_H = 2.0; // 間仕�
  *   flows?（ventFlows の返り値。あるときは、排気の部屋へ流れる空気を、居室の平均ではなくドアのつながりどおりに部屋から部屋へ流す）,
  *   cut?[]（カーテン・シャッターを閉めている間に減る熱の逃げ W/K。部屋ごとに8760）,
  *   gain(i, r)（日射・人・家電など W）, links: [{ a, b, G（壁・床を伝わる W/K）, door?, hole? }],
- *   temp（外気温 8760）, ac: [{ r, capH, capC（W）, slots(時, 冷房か, 休日か)→運転中か }], shf?(i)→冷房能力のうち顕熱に使える割合, mode: 'op'（間歇）| 'free'（エアコンなし）,
+ *   temp（外気温 8760）, ac: [{ r, capH, capC（W）, slots(時, 冷房か, 休日か)→運転中か, tH?・tC?（このエアコンだけの設定温度） }], shf?(i)→冷房能力のうち顕熱に使える割合, mode: 'op'（間歇）| 'free'（エアコンなし）,
  *   mass?[]（部屋ごとの、熱をためる部分の一覧 [{ C（熱容量 J/K）, Kin（室内の空気との間 W/K）, Kout（外気との間 W/K。なければ0）, sf（窓から入った日射のうち、ここに当たる割合） }]。
  *     あるときは、部屋を「空気」と「熱をためる部分（外壁・天井・床・間仕切り・家具）」に分けて計算する。そのとき UA は熱をためない部分（窓・ドアなど）だけ、Cair[]（空気の熱容量 J/K）を使う）,
  *     体感の温度用に、aw（室内に面した面積 ㎡。家具は0）と ks（表面の温度＝空気＋ks×（熱をためる部分−空気））を付けられる。winS?[]（部屋ごとの窓・玄関ドア { A（面積 ㎡）, ua（W/K） }）,
@@ -527,9 +527,10 @@ export function simulateRooms(M) {
           let t = B[r] / A[r], q = 0;
           const a = acOn[r] ? acOf.get(r) : null;
           const K = a && ss.cool ? M.acK : null; // 冷房：室温に応じて強まるエアコン（AC_K）。なければ、能力の範囲で設定温度ちょうどに保つ
-          if (K) { q = -acCool(t, A[r], M.tC, a.capC, a.capC * kC, K); t += q / A[r]; }
-          else if (a && ss.heat && t < M.tH) { q = Math.min(a.capH, (M.tH - t) * A[r]); t += q / A[r]; }
-          else if (a && ss.cool && t > M.tC) { q = -Math.min(a.capC * kC, (t - M.tC) * A[r]); t += q / A[r]; }
+          const sH = a?.tH ?? M.tH, sC = a?.tC ?? M.tC; // エアコンごとの設定温度（なければ全体の設定温度）
+          if (K) { q = -acCool(t, A[r], sC, a.capC, a.capC * kC, K); t += q / A[r]; }
+          else if (a && ss.heat && t < sH) { q = Math.min(a.capH, (sH - t) * A[r]); t += q / A[r]; }
+          else if (a && ss.cool && t > sC) { q = -Math.min(a.capC * kC, (t - sC) * A[r]); t += q / A[r]; }
           if (M.mode === 'op') { // 冷暖房の計算と同じく、暑すぎる分は窓を開けて逃がす（暖房期は上限まで、冷暖房しない月は冷房の温度か外気温まで）
             if (ss.heat) t = Math.min(t, Math.max(M.tH, M.tUp));
             else if (!ss.cool || ss.mild) t = Math.min(t, Math.max(M.tC, to));
