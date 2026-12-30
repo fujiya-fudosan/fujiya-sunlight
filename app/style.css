@@ -450,6 +450,7 @@ body.viewer #navLoad, body.viewer #navRepair, body.viewer #repairWrap { display:
 .scen-perf select { max-width: 100%; }
 .scen-perf.cur { background: #f3f7f5; border: 1px solid #cfdcd6; border-radius: 6px; padding: 6px 8px; }
 .scen-perf-h { flex-basis: 100%; font-weight: 700; font-size: 12.5px; color: #2f5d50; }
+.ci-to { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .save-table tr.grp td { font-weight: 700; background: #f0f4f8; text-align: left; }
 .save-table tr.cur td { background: #fff7e6; }
 .save-table td:first-child { white-space: normal; }
