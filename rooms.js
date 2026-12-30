@@ -444,6 +444,7 @@ export const U_PART = 2.2, U_DOOR = 2.5, U_FLOOR = 1.4, DOOR_H = 2.0; // 間仕�
  * M：{
  *   n（部屋の数）, UA[]（外気への熱の逃げ W/K）, C[]（熱容量 J/K）, vf[]（換気を分ける割合）, ventH(i, Tmean)（家全体の換気・すき間風 W/K）,
  *   または分けるとき：ventM（機械換気の外気 W/K）・vfM[]（給気の部屋の割合）, ventT（排気の部屋へ流れる空気 W/K）・vfX[]（排気の部屋の割合）, leakH(i, Tmean)（すき間風 W/K）・vfL[]（すき間風の割合）,
+ *   flows?（ventFlows の返り値。あるときは、排気の部屋へ流れる空気を、居室の平均ではなくドアのつながりどおりに部屋から部屋へ流す）,
  *   cut?[]（カーテン・シャッターを閉めている間に減る熱の逃げ W/K。部屋ごとに8760）,
  *   gain(i, r)（日射・人・家電など W）, links: [{ a, b, G（壁・床を伝わる W/K）, door?, hole? }],
  *   temp（外気温 8760）, ac: [{ r, capH, capC（W）, slots(時, 冷房か, 休日か)→運転中か }], shf?(i)→冷房能力のうち顕熱に使える割合, mode: 'op'（間歇）| 'free'（エアコンなし）,
@@ -511,12 +512,13 @@ export function simulateRooms(M) {
         });
         for (let r = 0; r < n; r++) {
           if (split) { // 外気：給気（居室）とすき間風。排気の部屋には居室を通った空気（居室の平均温度）が入る
-            const ho = M.ventM * M.vfM[r] + HL * M.vfL[r], hx = M.ventT * M.vfX[r];
+            const ho = M.ventM * M.vfM[r] + HL * M.vfL[r], hx = M.flows ? 0 : M.ventT * M.vfX[r];
             A[r] = Cr[r] / dt + ua[r] + ho + hx; B[r] = (Cr[r] / dt) * T[r] + (ua[r] + ho) * to + hx * Tsup + gains[r];
           } else { const hv = Hv * M.vf[r]; A[r] = Cr[r] / dt + ua[r] + hv; B[r] = (Cr[r] / dt) * T[r] + (ua[r] + hv) * to + gains[r]; }
           // 熱をためる部分：次の時刻の温度 Tw' ＝（前の温度の分＋外気＋日射＋Kin×空気の温度）÷ mD。これを空気の式に入れる
           for (let k = m0[r]; k < m0[r + 1]; k++) { const f = mKi[k] / mD[k]; A[r] += mKi[k] * (1 - f); B[r] += f * (mC[k] * Tw[k] + mKo[k] * to + mSf[k] * sm[r]); }
         }
+        if (split && M.flows) for (const F of M.flows) { const h = M.ventT * F.f; A[F.b] += h; B[F.b] += h * T[F.a]; } // 換気扇が引く空気：風上の部屋の温度で、風下の部屋へ入る
         M.links.forEach((L, k) => { const g = Gs[k]; A[L.a] += g; A[L.b] += g; B[L.a] += g * T[L.b]; B[L.b] += g * T[L.a]; });
         for (let r = 0; r < n; r++) {
           let t = B[r] / A[r], q = 0;
@@ -720,6 +722,16 @@ export function mmNbr(R, d, un, k) {
 /** 加湿器の方式。e：水1Lあたりの電気 kWh（気化式：ファンだけ。ハイブリッド：標準運転 161W・300mL/h。スチーム：沸かす分）。水1Lの蒸発には約0.68kWhの熱がいり、足りない分を部屋の空気から奪う */
 export const MM_HUM = { eva: { name: '気化式（ヒーターなし）', e: 0.1 }, hyb: { name: 'ハイブリッド式（標準）', e: 0.54 }, eco: { name: 'ハイブリッド式（エコ）', e: 0.07 }, stm: { name: 'スチーム式', e: 0.72 } };
 export const MM_VAP = 0.68;
+/**
+ * 換気扇が引く空気の通り道。居室（給気）から排気の部屋（浴室・洗面室・トイレ）まで、ドアのつながりでいちばん近い道を通す（閉めたドアも下のすき間を通る。収納は通らない）。
+ * 返り値：[{ a 風上の部屋, b 風下の部屋, f 全体の換気に対する割合 }]。道がない組み合わせは、居室から排気の部屋へじかに流す
+ */
+export function ventFlows(R, vfM, vfX) {
+  const n = R.rooms.length, E = new Map(), add = (a, b, f) => { const k = a * n + b; E.set(k, (E.get(k) || 0) + f); };
+  const path = (a, to) => { const q = [[a, [a]]], seen = new Set([a]); while (q.length) { const [r, p] = q.shift(); if (r === to) return p; for (const d of R.doors) { const m = d.r1 === r ? d.r2 : d.r2 === r ? d.r1 : -1; if (m < 0 || seen.has(m) || (m !== to && ['store', 'dead'].includes(roomKind(R.rooms[m].name)))) continue; seen.add(m); q.push([m, p.concat(m)]); } } return [a, to]; };
+  for (let s = 0; s < n; s++) if (vfM[s] > 0) for (let x = 0; x < n; x++) if (vfX[x] > 0 && x !== s) { const p = path(s, x); for (let i = 0; i + 1 < p.length; i++) add(p[i], p[i + 1], vfM[s] * vfX[x]); }
+  return [...E].map(([k, f]) => ({ a: Math.floor(k / n), b: k % n, f }));
+}
 /** サーキュレーター：置いた部屋 a から送り先の部屋 to まで、通るドアの番号の並び（いちばん少ない数で行ける道。トイレ・収納・浴室は通らない）。行けなければ null */
 export function airPath(R, a, to) {
   const q = [[a, []]], seen = new Set([a]);
