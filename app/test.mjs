@@ -748,6 +748,10 @@ function convexHullRef(pts) {
     const rooms = [{ id: 0, name: 'LDK' }, { id: 1, name: '廊下' }, { id: 2, name: '洗面室' }], base = { ...M, n: 3, rooms, doors: [], ac: [], UA: [30, 30, 30], C: [2e6, 2e6, 2e6], vf: [1 / 3, 1 / 3, 1 / 3], links: [], gain: (i, r) => (r === 0 ? 1500 : 0), mode: 'free', season: () => ({ heat: false, cool: false }), ventH: () => 40, ventM: 40, ventT: 40, vfM: [1, 0, 0], vfX: [0, 0, 1], vfL: [1 / 3, 1 / 3, 1 / 3], leakH: () => 0 };
     const F = RM.ventFlows(rooms, [{ a: 0, b: 1, door: {} }, { a: 1, b: 2, hole: 1 }], base.vfM, base.vfX), old = RM.simulateRooms(base), nw = RM.simulateRooms({ ...base, flows: F }), t = (y, r) => y.T[r][5000];
     check('換気の通り道：居室→廊下→洗面室の順に流れ、廊下も暖まる', F.length === 2 && near(old.T[1][5000], 0, 0.01) && t(nw, 1) > 5 && t(nw, 0) > t(nw, 1) && t(nw, 1) > t(nw, 2) && t(nw, 2) > 1 && near(t(nw, 0), t(old, 0), 1e-6), `居室 ${t(nw, 0).toFixed(1)}℃・廊下 ${t(old, 1).toFixed(1)}→${t(nw, 1).toFixed(1)}℃・洗面室 ${t(old, 2).toFixed(1)}→${t(nw, 2).toFixed(1)}℃`);
+    { // レンジフード：回す時間は外気が余分に入り、居室（給気）が冷える。コンロの部屋には居室の空気が流れてくる
+      const sr = rooms[1], hd = RM.hoodOf(rooms, [{ a: 0, b: 1, door: {} }, { a: 1, b: 2, hole: 1 }], sr, base.vfM, 4), hy = RM.simulateRooms({ ...base, flows: F, hood: hd }), at = (y, r, h) => y.T[r][5000 - (5000 % 24) + h];
+      check('レンジフード：4人の18時台は約56㎥/h（約19W/K）。回した後は、外気が入る給気の部屋の室温が下がる', near(hd.h[18], 18.99, 0.05) && hd.h[3] === 0 && hd.flows.map((e) => `${e.a}>${e.b}`).join() === '0>1' && at(hy, 0, 20) < at(nw, 0, 20) - 0.5 && RM.hoodOf(rooms, [], null, base.vfM, 4) === null && RM.briHood(0).every((v) => v === 0), `居室の20時 ${at(nw, 0, 20).toFixed(1)}→${at(hy, 0, 20).toFixed(1)}℃・廊下（コンロ） ${at(nw, 1, 20).toFixed(1)}→${at(hy, 1, 20).toFixed(1)}℃`);
+    }
     check('換気の通り道：つながりがなければ、居室から換気扇の部屋へじかに流す', RM.ventFlows(rooms, [], base.vfM, base.vfX).map((e) => `${e.a}>${e.b}`).join() === '0>2');
   }
   const tA = op.T[0][5000], tB = op.T[1][5000];

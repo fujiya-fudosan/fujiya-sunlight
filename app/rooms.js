@@ -444,6 +444,7 @@ export const U_PART = 2.2, U_DOOR = 2.5, U_FLOOR = 1.4, DOOR_H = 2.0; // 間仕�
  * M：{
  *   n（部屋の数）, UA[]（外気への熱の逃げ W/K）, C[]（熱容量 J/K）, vf[]（換気を分ける割合）, ventH(i, Tmean)（家全体の換気・すき間風 W/K）,
  *   または分けるとき：ventM（機械換気の外気 W/K）・vfM[]（給気の部屋の割合）, ventT（排気の部屋へ流れる空気 W/K）・vfX[]（排気の部屋の割合）, leakH(i, Tmean)（すき間風 W/K）・vfL[]（すき間風の割合）,
+ *   hood?（hoodOf の返り値。レンジフードを回す時間に、余分な外気が給気の部屋から入り、コンロの部屋へ流れる）,
  *   flows?（ventFlows の返り値。あるときは、排気の部屋へ流れる空気を、居室の平均ではなくドアのつながりどおりに部屋から部屋へ流す）,
  *   cut?[]（カーテン・シャッターを閉めている間に減る熱の逃げ W/K。部屋ごとに8760）,
  *   gain(i, r)（日射・人・家電など W）, links: [{ a, b, G（壁・床を伝わる W/K）, door?, hole? }],
@@ -510,14 +511,16 @@ export function simulateRooms(M) {
           if (fg) g += fg[k];
           Gs[k] = g;
         });
+        const hH = split && M.hood ? M.hood.h[i % 24] : 0;
         for (let r = 0; r < n; r++) {
           if (split) { // 外気：給気（居室）とすき間風。排気の部屋には居室を通った空気（居室の平均温度）が入る
-            const ho = M.ventM * M.vfM[r] + HL * M.vfL[r], hx = M.flows ? 0 : M.ventT * M.vfX[r];
+            const ho = (M.ventM + hH) * M.vfM[r] + HL * M.vfL[r], hx = M.flows ? 0 : M.ventT * M.vfX[r]; // hH：レンジフードで余分に入る外気
             A[r] = Cr[r] / dt + ua[r] + ho + hx; B[r] = (Cr[r] / dt) * T[r] + (ua[r] + ho) * to + hx * Tsup + gains[r];
           } else { const hv = Hv * M.vf[r]; A[r] = Cr[r] / dt + ua[r] + hv; B[r] = (Cr[r] / dt) * T[r] + (ua[r] + hv) * to + gains[r]; }
           // 熱をためる部分：次の時刻の温度 Tw' ＝（前の温度の分＋外気＋日射＋Kin×空気の温度）÷ mD。これを空気の式に入れる
           for (let k = m0[r]; k < m0[r + 1]; k++) { const f = mKi[k] / mD[k]; A[r] += mKi[k] * (1 - f); B[r] += f * (mC[k] * Tw[k] + mKo[k] * to + mSf[k] * sm[r]); }
         }
+        if (hH > 0) for (const F of M.hood.flows) { const h = hH * F.f; A[F.b] += h; B[F.b] += h * T[F.a]; } // レンジフード：給気の部屋からコンロの部屋へ
         if (split && M.flows) for (const F of M.flows) { const h = M.ventT * F.f; A[F.b] += h; B[F.b] += h * T[F.a]; } // 換気扇が引く空気：風上の部屋の温度で、風下の部屋へ入る
         M.links.forEach((L, k) => { const g = Gs[k]; A[L.a] += g; A[L.b] += g; B[L.a] += g * T[L.b]; B[L.b] += g * T[L.a]; });
         for (let r = 0; r < n; r++) {
@@ -577,6 +580,16 @@ export const BRI_COOK = { // 調理の顕熱 W（主たる居室の家電の表�
   3: [0, 0, 0, 0, 0, 0, 36.7, 0, 11.7, 0, 0, 35.1, 0, 0, 0, 0, 0, 0, 41.9, 125.2, 0, 0, 0, 0],
   4: [0, 0, 0, 0, 0, 0, 43, 0, 13.7, 0, 0, 41.1, 0, 0, 0, 0, 0, 0, 49, 146.5, 0, 0, 0, 0],
 };
+export const BRI_HOOD = { // レンジフードなどの局所換気 ㎥/h（主たる居室。同じ資料の local_vent_amount を同じ割合で平均した、1時間あたりにならした量）
+  1: [0, 0, 0, 0, 0, 0, 5.3, 0, 3, 0, 0, 0, 7, 0, 0, 0, 0, 3.5, 14.1, 10.6, 0, 0, 0, 0],
+  2: [0, 0, 0, 0, 0, 0, 10.6, 0, 6.1, 0, 0, 0, 14.1, 0, 0, 0, 0, 7.1, 28.2, 21.1, 0, 0, 0, 0],
+  3: [0, 0, 0, 0, 0, 0, 15.9, 0, 9.1, 0, 0, 0, 21.2, 0, 0, 0, 0, 10.6, 42.3, 31.7, 0, 0, 0, 0],
+  4: [0, 0, 0, 0, 0, 0, 21.1, 0, 12.1, 0, 0, 0, 28.2, 0, 0, 0, 0, 14.2, 56.4, 42.3, 0, 0, 0, 0],
+};
+/** 世帯人数 n のレンジフードの排気（㎥/h、24個）。5人以上は4人の値、0人は0 */
+export function briHood(n) { const k = Math.round(Number(n) || 0); return k <= 0 ? new Array(24).fill(0) : BRI_HOOD[Math.min(k, 4)]; }
+/** レンジフードの排気を部屋ごとの計算に渡す形にする。sr：コンロの部屋、supF：給気の割合。返り値：{ h（時刻ごとの W/K、24個）, flows（給気の部屋→コンロの部屋の通り道） }。コンロの部屋がなければ null */
+export function hoodOf(rooms, links, sr, supF, n) { return sr ? { h: briHood(n).map((q) => ((q / 0.83) * 1.006) / 3.6), flows: ventFlows(rooms, links, supF, rooms.map((r) => (r === sr ? 1 : 0))) } : null; }
 /** 世帯人数 n の調理の顕熱（24個）。家電の表（briRooms）と同じく、5人以上は4人の値、0人は0 */
 export function briCook(n) { const k = Math.round(Number(n) || 0); return k <= 0 ? new Array(24).fill(0) : BRI_COOK[Math.min(k, 4)]; }
 export const BRI_AREA = [29.81, 51.34, 38.93]; // 省エネ基準の標準住戸の床面積（主たる居室・その他の居室・非居室。合計120.08㎡）。部屋の区分が分からないときの割合に使う
