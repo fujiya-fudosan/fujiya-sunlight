@@ -684,3 +684,23 @@ export function mmExtLen(R, un, faces) {
   });
   return out;
 }
+
+/**
+ * 部屋ごとに、どの隣の住戸と接しているか。返り値：{ side: [{ u（住戸）, L: 部屋ごとの戸境壁の長さ m }], up: [{ u, A: 部屋ごとの床面積 ㎡ }], dn: 同じ（下の階）, cor: 部屋ごとの、廊下側（奥行きの真ん中より玄関側）か }
+ */
+export function mmNbr(R, d, un, k) {
+  const n = R.rooms.length, xy = R.floors[0].xy, k0 = R.floors[0].k, Q = un.poly, at = (q) => d.units.filter((u) => u !== un && u.f[0] <= q && q <= u.f[1]), sg = mmArea(Q) > 0 ? 1 : -1, nb = at(k), side = new Map(), get = (m, u, key) => { if (!m.has(u)) m.set(u, { u, [key]: new Array(n).fill(0) }); return m.get(u)[key]; };
+  Q.forEach((a, j) => {
+    const b = Q[(j + 1) % Q.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.01) return; const nx = (sg * (b[1] - a[1])) / L, ny = (-sg * (b[0] - a[0])) / L, p = xy[j], q = xy[(j + 1) % xy.length], ex = (q[0] - p[0]) / L, ey = (q[1] - p[1]) / L, m = Math.max(1, Math.round(L / 0.1));
+    for (let i = 0; i < m; i++) { const t = (i + 0.5) / m, u = nb.find((v) => mmIn(a[0] + (b[0] - a[0]) * t + nx * 0.2, a[1] + (b[1] - a[1]) * t + ny * 0.2, v.poly)); if (!u) continue; const x = p[0] + ex * L * t, y = p[1] + ey * L * t, s = mmIn(x - ey * 0.15, y + ex * 0.15, xy) ? 1 : -1, r = roomAtPoint(R, k0, x - ey * 0.15 * s, y + ex * 0.15 * s); if (r >= 0) get(side, u, 'L')[r] += L / m; }
+  });
+  // 上下：図面の座標の格子（0.2m）で、その点の部屋と、上・下の階の住戸を調べる
+  const p0 = Q[0], p1 = Q[1], q0 = xy[0], q1 = xy[1], du = [p1[0] - p0[0], p1[1] - p0[1]], dr = [q1[0] - q0[0], q1[1] - q0[1]], l2 = du[0] ** 2 + du[1] ** 2, i2 = Q.length - 1, w = [Q[i2][0] - p0[0], Q[i2][1] - p0[1]], wr = [xy[i2][0] - q0[0], xy[i2][1] - q0[1]], flip = Math.sign((du[0] * w[1] - du[1] * w[0]) * (dr[0] * wr[1] - dr[1] * wr[0])) || 1;
+  const toR = (x, y) => { const vx = x - p0[0], vy = y - p0[1], c = (vx * du[0] + vy * du[1]) / l2, e = ((du[0] * vy - du[1] * vx) / l2) * flip; return [q0[0] + dr[0] * c - dr[1] * e, q0[1] + dr[1] * c + dr[0] * e]; };
+  const up = new Map(), dn = new Map(), U = at(k + 1).concat(un.f[1] > k ? [un] : []), D = at(k - 1).concat(un.f[0] < k ? [un] : []), X = Q.map((v) => v[0]), Y = Q.map((v) => v[1]), c = 0.2;
+  for (let x = Math.min(...X) + c / 2; x < Math.max(...X); x += c) for (let y = Math.min(...Y) + c / 2; y < Math.max(...Y); y += c) { if (!mmIn(x, y, Q)) continue; const r = roomAtPoint(R, k0, ...toR(x, y)); if (r < 0) continue; const a = U.find((v) => mmIn(x, y, v.poly)), b = D.find((v) => mmIn(x, y, v.poly)); if (a) get(up, a, 'A')[r] += c * c; if (b) get(dn, b, 'A')[r] += c * c; }
+  const ys = xy.map((v) => v[1]), mid = (Math.min(...ys) + Math.max(...ys)) / 2; return { side: [...side.values()], up: [...up.values()], dn: [...dn.values()], cor: R.rooms.map((v) => v.ly > mid) };
+}
+/** 加湿器の方式。e：水1Lあたりの電気 kWh（気化式：ファンだけ。ハイブリッド：標準運転 161W・300mL/h。スチーム：沸かす分）。水1Lの蒸発には約0.68kWhの熱がいり、足りない分を部屋の空気から奪う */
+export const MM_HUM = { eva: { name: '気化式（ヒーターなし）', e: 0.1 }, hyb: { name: 'ハイブリッド式（標準）', e: 0.54 }, eco: { name: 'ハイブリッド式（エコ）', e: 0.07 }, stm: { name: 'スチーム式', e: 0.72 } };
+export const MM_VAP = 0.68;
