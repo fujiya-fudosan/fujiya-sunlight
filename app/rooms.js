@@ -656,3 +656,31 @@ export function mmYear(o) {
   }
   return { heat, coolS, coolL, mon };
 }
+
+// ---------- マンションの住戸の間取り（図面データの plans）と、部屋ごとの室温 ----------
+/** 住戸の間取りを部屋に切り分ける。d：図面のデータ、un：住戸、k：階（1から）、P：図面の座標→平面座標。間取りのデータがなければ null */
+export function mmPlanRooms(d, un, k, P, h) {
+  let pl = d.plans?.[un.type]; if (pl?.same) pl = d.plans[pl.same]; if (!pl) return null;
+  const p0 = P(un.poly[pl.o]), p1 = P(un.poly[pl.x]), L = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), ux = (p1[0] - p0[0]) / L, uy = (p1[1] - p0[1]) / L;
+  const toR = (x, y) => [x * ux + y * uy, -x * uy + y * ux], fromR = (x, y) => [x * ux - y * uy, x * uy + y * ux], o = toR(...p0), at = (x, y) => [o[0] + x, o[1] + y], seg = (q) => [at(q[0], q[1]), at(q[2], q[3])];
+  const xy = un.poly.map((q) => toR(...P(q))), k0 = k - 1, names = pl.names.map(([name, x, y, label]) => { const v = at(x, y); return { k: k0, x: v[0], y: v[1], name, label: label || name }; });
+  const wins = un.win.map((w, i) => { // 窓：いちばん近い外周の辺に付ける
+    const c = toR(...P(w.p)); let b = null; xy.forEach((q, j) => { const e = xy[(j + 1) % xy.length], ex = e[0] - q[0], ey = e[1] - q[1], l = Math.hypot(ex, ey), t = Math.max(0, Math.min(l, ((c[0] - q[0]) * ex + (c[1] - q[1]) * ey) / l)), D = Math.hypot(q[0] + (ex * t) / l - c[0], q[1] + (ey * t) / l - c[1]); if (!b || D < b.D) b = { D, ax: -ey / l, ay: ex / l }; });
+    const s = mmIn(c[0] + b.ax * (b.D + 0.3), c[1] + b.ay * (b.D + 0.3), xy) ? 1 : -1; return { id: `m${i}`, i, k: k0, x: c[0], y: c[1], ax: b.ax * s, ay: b.ay * s, door: w.t === 'door', wd: w.w };
+  });
+  const floors = [{ k: k0, xy, parts: pl.parts.map(seg), mdoors: pl.doors.map(seg), h, holes: [], gars: [], deads: [] }], R = detectRooms(floors, { names, doors: [], wins });
+  for (const r of R.rooms) { const n = names.find((q) => q.name === r.name && roomAtPoint(R, k0, q.x, q.y) === r.id); if (n) r.label = n.label; }
+  R.src = { floors, names }; R.toR = toR; R.fromR = fromR; R.plan = pl; return R;
+}
+/** 部屋ごとに、外気に面した外壁の長さ（m）。faces：mmSurf の外壁の面（図面の座標の外向きの向き） */
+export function mmExtLen(R, un, faces) {
+  const out = new Array(R.rooms.length).fill(0), Q = un.poly, xy = R.floors[0].xy, sg = mmArea(Q) > 0 ? 1 : -1;
+  const nOf = (j) => { const a = Q[j], b = Q[(j + 1) % Q.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(sg * (b[1] - a[1])) / L, (-sg * (b[0] - a[0])) / L, L]; }, edges = Q.map((_, j) => nOf(j));
+  Q.forEach((a, j) => {
+    const b = Q[(j + 1) % Q.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.01) return; const nx = (sg * (b[1] - a[1])) / L, ny = (-sg * (b[0] - a[0])) / L; const f = faces.find((v) => v.n[0] * nx + v.n[1] * ny > 0.97); if (!f) return;
+    const kf = Math.min(1, f.L / edges.filter((v) => v[0] * nx + v[1] * ny > 0.97).reduce((t, v) => t + v[2], 0)); // 一部だけ外に出ている壁（隣と奥行きが違う所など）は、その割合だけ
+    const p = xy[j], q = xy[(j + 1) % xy.length], ex = (q[0] - p[0]) / L, ey = (q[1] - p[1]) / L, m = Math.max(1, Math.round(L / 0.1));
+    for (let i = 0; i < m; i++) { const t = ((i + 0.5) * L) / m, x = p[0] + ex * t, y = p[1] + ey * t, s = mmIn(x - ey * 0.15, y + ex * 0.15, xy) ? 1 : -1, r = roomAtPoint(R, R.floors[0].k, x - ey * 0.15 * s, y + ex * 0.15 * s); if (r >= 0) out[r] += (L / m) * kf; }
+  });
+  return out;
+}

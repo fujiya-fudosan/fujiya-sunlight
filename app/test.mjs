@@ -907,6 +907,13 @@ function convexHullRef(pts) {
   const z = new Float32Array(8760), k0 = Array(24).fill(0), base = { H: 100, winH: 0, cutK: z, sol: z, opq: z, inS: [k0, k0, k0], inL: [k0, k0, k0], temp: z.map(() => 2), hum: z, V: 0, ach: 0, leak: () => 0, C: 8000, month: () => 1, tr: () => 22, cool: () => false, tH: 22, tC: 24, xC: 10, on: () => true, tUp: 25 };
   check('マンションの冷暖房：外が2℃で一定なら、暖房は 100W/K×20℃×8760時間', near(R.mmYear(base).heat, 17520, 5) && R.mmYear({ ...base, on: (i) => i % 24 >= 16 }).heat < 17520);
   const bad = [];
+  { // 603号室（Cタイプ）の間取り：部屋の広さが図面の畳数に近い・窓とドアの部屋・外壁の長さの合計
+    const d = rd('parkhomes-shimurasakaue'), t = (d.place.az * Math.PI) / 180, P = ([u, v]) => [u * Math.sin(t) + v * Math.cos(t), u * Math.cos(t) - v * Math.sin(t)], u = d.units.find((q) => q.type === 'C' && q.f[0] <= 6 && q.f[1] >= 6), sf = R.mmSurf(d, u, 6), M = R.mmPlanRooms(d, u, 6, P, 2.4), jo = (n) => M.rooms.find((r) => r.label === n).area / 1.62, sum = (a) => a.reduce((x, y) => x + y, 0);
+    check('マンションの間取り：部屋の広さが図面の畳数に近い', M.rooms.length === 11 && Math.abs(jo('洋室1') - 6) < 0.4 && Math.abs(jo('洋室2') - 5) < 0.4 && Math.abs(jo('洋室3') - 4.6) < 0.4 && Math.abs(jo('LDK') - 15.2) < 1.2);
+    check('マンションの間取り：ドア11か所と窓の部屋', M.doors.length === 11 && M.rooms.find((r) => r.label === 'LDK').wins.length === 1 && M.rooms.find((r) => r.label === '洋室1').wins.length === 1 && M.rooms.find((r) => r.label === '玄関・廊下').wins[0]?.door);
+    check('マンションの間取り：外壁の長さの合計が住戸の外壁と同じ', Math.abs(sum(R.mmExtLen(M, u, sf.faces)) - sum(sf.faces.map((f) => f.L))) < 0.1);
+    check('マンションの間取り：データのない部屋は null', R.mmPlanRooms(d, d.units.find((q) => q.type === 'A'), 6, P, 2.4) === null);
+  }
   for (const n of ['itabashi-hightown', 'sunline-itabashi-honcho', 'glorio-itabashi-honcho', 'grandalto-kaga', 'grandalto-kaga-river', 'parkhomes-shimurasakaue']) { const d = rd(n); for (const u of d.units) for (let k = u.f[0]; k <= u.f[1]; k++) { const s = R.mmSurf(d, u, k), aw = u.win.filter((w) => w.t !== 'door').reduce((t, w) => t + w.w * (w.h ?? d.winH[w.t]), 0); if (!(s.wall.ext > aw + 1) || Math.abs(s.up.ext + s.up.adj + s.up.com - s.A) > 0.01 || Math.abs(s.dn.ext + s.dn.adj + s.dn.com - s.A) > 0.01) bad.push(`${n} ${k}F${u.no}`); } }
   check('マンションの断熱：登録した全765戸で、外壁が窓より広く、天井・床の合計が床面積と合う', !bad.length, bad.slice(0, 6).join());
 }

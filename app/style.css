@@ -1006,7 +1006,10 @@ body.mansion :is(#siteSection, #levelBox, #roofBox, #slopeBox, #garageBox, #anne
 .mm-list { margin: 10px 0; }
 .mm-list button { display: block; width: 100%; min-height: 44px; margin-top: 6px; padding: 8px 12px; text-align: left; font-size: 16px; font-weight: 700; }
 .mm-list button small { display: block; font-size: 12px; font-weight: 400; }
-body:not(.mansion) #mmListBox { display: none; }
+body:not(.mansion) :is(#mmListBox, #mmInsSection, #mmCostSection), body.viewer :is(#mmInsSection, #mmCostSection) { display: none !important; }
+.mm-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 8px 0; }
+.mm-pick b { flex: 1 0 100%; }
+.mm-pick select { flex: 1 1 110px; width: auto; min-height: 44px; font-size: 16px; }
 /* マンションの部屋の断熱と電気代 */
 .mm-heat { margin: 12px 0; padding: 10px 12px; border: 1px solid #cfdcd6; border-radius: 8px; background: #f7faf8; }
 .mm-row { display: block; margin: 8px 0; font-size: 13px; font-weight: 700; }
