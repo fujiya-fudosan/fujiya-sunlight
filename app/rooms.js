@@ -571,3 +571,88 @@ export function typicalDay(temp, month, DOY_MONTH) {
   const mm = days.reduce((t, d) => t + mean(d), 0) / days.length;
   return days.reduce((a, b) => (Math.abs(mean(b) - mm) < Math.abs(mean(a) - mm) ? b : a));
 }
+
+// ---------- マンションの住戸の断熱と冷暖房（図面を登録したマンション。features.js の mmEnergy から使う） ----------
+// 部位のU値は、熱橋（柱・梁・床の端など）も含めた実態の平均の値。当社ブログ entry-690817「マンション Q値・UA値 計算ツール」の年代別の値と同じにする。
+// 窓は、新築共同住宅の複層ガラスの普及率（板硝子協会：1999年18%・2006年42%・2008年28%〈戸数〉・2010年54%）から、2009年までの建物は単板ガラスとみなす
+export const MM_ERA = [
+  { to: 1980, k: 'e70', name: '無断熱', wall: 2.80, roof: 2.30, base: 3.50, door: 6.51, win: 'single', cval: 2 },
+  { to: 1991, k: 'e80', name: '断熱材10〜15mm程度', wall: 1.90, roof: 1.20, base: 1.80, door: 6.51, win: 'single', cval: 2 },
+  { to: 2009, k: 'e90', name: '断熱材20mm程度', wall: 1.25, roof: 1.00, base: 1.00, door: 4.07, win: 'single', cval: 1 },
+  { to: 2019, k: 'e10', name: '断熱材25〜35mm程度・熱橋の補強あり', wall: 0.85, roof: 0.46, base: 0.60, door: 4.07, win: 'double', cval: 1 },
+  { to: 9999, k: 'e20', name: '断熱材25〜35mm程度・熱橋の補強あり', wall: 0.85, roof: 0.46, base: 0.60, door: 4.07, win: 'loweS', cval: 1 },
+];
+export const mmEra = (ym) => { const y = Number(String(ym || '').slice(0, 4)); return MM_ERA.find((e) => y <= e.to) || MM_ERA[2]; };
+// 窓（サッシ込み）のU値と日射熱取得率η。内窓は建築開口部協会「マンションの窓の断熱改修」の計算条件（樹脂内窓を足したあとの全体の値）
+export const MM_WIN = {
+  single: { name: 'アルミ＋単板ガラス', u: 6.51, eta: 0.70 },
+  double: { name: 'アルミ＋複層ガラス', u: 4.65, eta: 0.63 },
+  loweS: { name: 'アルミ＋Low-E複層・遮熱型', u: 4.07, eta: 0.32 },
+  loweG: { name: 'アルミ＋Low-E複層・断熱型', u: 4.07, eta: 0.51 },
+  in2: { name: '単板＋内窓（樹脂・複層）', u: 2.01, eta: 0.53 },
+  inS: { name: '単板＋内窓（樹脂・Low-E遮熱型）', u: 1.46, eta: 0.27 },
+};
+export const MM_UP = 4.12; // 隣の住戸との間の壁・床（断熱なしのコンクリート）のU値
+export const MM_ADJ = 0.15; // 隣が住戸のときの温度差係数（令和4年の改正前の値。4〜8地域）
+export const MM_COM = 0.7; // 外に開いていない共用部（屋内の廊下・ホール）・地面の側の温度差係数
+/** 隣の住戸との間の損失を0にできるか：外壁U値0.97以下（仕様基準の壁の水準）で、窓がU値4.7以下 */
+export const mmAdj0 = (sp) => sp.wall <= 0.97 && sp.winU <= 4.7;
+/** 建築研究所の計算方法の仮想居住人数：床面積30㎡までは1人、120㎡以上は4人、その間は面積÷30 */
+export const mmPeople = (a) => Math.max(1, Math.min(4, Math.round(a / 30)));
+const mmIn = (x, y, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, yi] = r[i], [xj, yj] = r[j]; if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; };
+const mmDist = (x, y, r) => { let m = Infinity; for (let i = 0; i < r.length; i++) { const [ax, ay] = r[i], [bx, by] = r[(i + 1) % r.length], dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1e-9, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2)); m = Math.min(m, Math.hypot(ax + dx * t - x, ay + dy * t - y)); } return m; };
+const mmArea = (r) => { let a = 0; for (let i = 0; i < r.length; i++) { const [x1, y1] = r[i], [x2, y2] = r[(i + 1) % r.length]; a += x1 * y2 - x2 * y1; } return a / 2; };
+/**
+ * 住戸のまわりの面を、外気・隣の住戸・屋内の共用部（床は地面も）に分ける。d：図面のデータ、un：住戸、k：階（1から）
+ * 返り値の faces は外壁の面（n：外向きの向き〔図面の座標〕、L：長さ、m：真ん中の点）。同じ向きはまとめ、点はいちばん長い辺のもの
+ */
+export function mmSurf(d, un, k) {
+  const lv = d.levels, P = un.poly, A = Math.abs(mmArea(P)), N = lv.length, at = (q) => d.units.filter((u) => u !== un && u.f[0] <= q && q <= u.f[1]), R = lv[k - 1].ring, nb = at(k);
+  const h = Math.min(3.8, k === N ? Math.min(lv[N - 1].h, lv[N - 2].h) : lv[k - 1].h - (k === un.f[0] ? un.dz || 0 : 0)), sg = mmArea(P) > 0 ? 1 : -1;
+  let ext = 0, adj = 0, com = 0; const F = [];
+  for (let i = 0; i < P.length; i++) {
+    const [ax, ay] = P[i], [bx, by] = P[(i + 1) % P.length], L = Math.hypot(bx - ax, by - ay); if (L < 0.01) continue;
+    const nx = (sg * (by - ay)) / L, ny = (-sg * (bx - ax)) / L, n = Math.max(1, Math.round(L / 0.1)); let e = 0;
+    for (let j = 0; j < n; j++) {
+      const t = (j + 0.5) / n, x = ax + (bx - ax) * t, y = ay + (by - ay) * t, ox = x + nx * 0.2, oy = y + ny * 0.2, s = L / n;
+      if (nb.some((u) => mmIn(ox, oy, u.poly))) adj += s; else if (mmIn(ox, oy, R)) com += s; else { ext += s; e += s; }
+    }
+    if (e > 0.05) { const f = F.find((q) => q.n[0] * nx + q.n[1] * ny > 0.97); if (f) { f.L += e; if (e > f.big) { f.big = e; f.m = [(ax + bx) / 2, (ay + by) / 2]; } } else F.push({ n: [nx, ny], L: e, big: e, m: [(ax + bx) / 2, (ay + by) / 2] }); }
+  }
+  // 天井・床：0.2mの格子で、上下の階の住戸・共用部・外に分ける
+  const X = P.map((p) => p[0]), Y = P.map((p) => p[1]), c = 0.2, up = { ext: 0, adj: 0, com: 0 }, dn = { ext: 0, adj: 0, com: 0 }, U = at(k + 1).concat(un.f[1] > k ? [un] : []), D = at(k - 1).concat(un.f[0] < k ? [un] : []); let cnt = 0;
+  for (let x = Math.min(...X) + c / 2; x < Math.max(...X); x += c) for (let y = Math.min(...Y) + c / 2; y < Math.max(...Y); y += c) {
+    if (!mmIn(x, y, P)) continue; cnt++;
+    up[k === N ? 'ext' : U.some((u) => mmIn(x, y, u.poly)) ? 'adj' : mmIn(x, y, lv[k].ring) ? 'com' : 'ext']++;
+    dn[k === 1 ? 'com' : D.some((u) => mmIn(x, y, u.poly)) ? 'adj' : mmIn(x, y, lv[k - 2].ring) ? 'com' : 'ext']++;
+  }
+  for (const o of [up, dn]) for (const q of Object.keys(o)) o[q] = (o[q] / Math.max(1, cnt)) * A;
+  return { A, h, wall: { ext: ext * h, adj: adj * h, com: com * h }, up, dn, faces: F.map((f) => ({ n: f.n, L: f.L, m: f.m })), total: (ext + adj + com) * h + 2 * A };
+}
+/** 熱損失 W/K とUA値。sp：{ wall, roof, base, door, winU }、adj：隣の住戸との温度差係数。aWin・aDoor：窓・玄関ドアの面積、doorIn：玄関が屋内の共用部の側 */
+export function mmLoss(sf, sp, adj, aWin, aDoor, doorIn) {
+  const p = {
+    win: aWin * sp.winU, door: aDoor * sp.door * (doorIn ? MM_COM : 1), wall: Math.max(0, sf.wall.ext - aWin - (doorIn ? 0 : aDoor)) * sp.wall,
+    roof: sf.up.ext * sp.roof, floor: sf.dn.ext * sp.base + sf.dn.com * sp.base * MM_COM, com: (Math.max(0, sf.wall.com - (doorIn ? aDoor : 0)) + sf.up.com) * sp.wall * MM_COM,
+    adj: (sf.wall.adj + sf.up.adj + sf.dn.adj) * MM_UP * adj,
+  };
+  const tot = Object.values(p).reduce((t, v) => t + v, 0); return { p, tot, ua: tot / sf.total };
+}
+/**
+ * 1年分の冷暖房を1時間ずつ計算する（一戸建ての冷暖房負荷と同じ式・同じ条件）。
+ * o：{ H（W/K）, winH（そのうち窓）, cutK（カーテンで減る割合）, sol・opq（W）, inS・inL（内部発熱 W。[暖房期,冷房期,その他][時]）, temp, hum, V（気積）, ach, leak(温度差,月)→kg/h, C（kJ/K）, month(i), tr(月), cool(月), tH, tC, xH, xC（室内の絶対湿度 g/kg）, on(i)（運転しているか）, tUp }
+ * 返り値：heat・coolS・coolL（kWh）、mon：月ごとの暖房 h・冷房 c（kWh）
+ */
+export function mmYear(o) {
+  const Cj = o.C * 1000, m = (o.ach * o.V) / 0.83; let T = o.tH, heat = 0, coolS = 0, coolL = 0; const mon = Array.from({ length: 12 }, () => ({ h: 0, c: 0 }));
+  for (let pass = 0; pass < 2; pass++) for (let i = 0; i < 8760; i++) {
+    const mo = o.month(i), tr = o.tr(mo), cool = tr != null && o.cool(mo), to = o.temp[i], s = tr == null ? 2 : cool ? 1 : 0, mv = m + o.leak(T - to, mo);
+    const Ht = o.H - o.winH * o.cutK[i] + (mv * 1.006) / 3.6, Teq = to + (o.sol[i] + o.opq[i] + o.inS[s][i % 24]) / Ht, Tf = Teq + (T - Teq) * Math.exp((-3600 * Ht) / Cj), on = o.on(i, cool);
+    let h = 0, cs = 0, cl = 0;
+    if (tr != null && !cool) { if (on && Tf < o.tH) { h = Math.max(0, Ht * (o.tH - Teq) + (Cj * (o.tH - T)) / 3600); T = o.tH; } else T = Math.min(Tf, Math.max(o.tH, o.tUp)); }
+    else if (cool) { if (on && Tf > o.tC) { cs = Math.max(0, Ht * (Teq - o.tC) + (Cj * (T - o.tC)) / 3600); T = o.tC; cl = Math.max(0, (mv * 2501 * (o.hum[i] - o.xC)) / 3600 + o.inL[s][i % 24]); } else T = Tf; }
+    else T = Math.min(Tf, Math.max(o.tC, to));
+    if (pass) { heat += h / 1000; coolS += cs / 1000; coolL += cl / 1000; mon[mo - 1].h += h / 1000; mon[mo - 1].c += (cs + cl) / 1000; }
+  }
+  return { heat, coolS, coolL, mon };
+}

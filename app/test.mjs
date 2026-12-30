@@ -895,6 +895,22 @@ function convexHullRef(pts) {
   check('パークホームズ志村坂上：高さは立面図から測った33.3m', near(d.levels.reduce((t, l) => t + l.h, 0), 33.33, 0.01) && d.levels.length === 11);
 }
 
+{ // マンションの住戸の断熱：面の分け方・UA値・隣との損失
+  const fs = await import('node:fs'), R = await import('./rooms.js'), rd = (n) => JSON.parse(fs.readFileSync(new URL(`./media/${n}.json`, import.meta.url)));
+  const box = (x) => [[x, 0], [x + 6, 0], [x + 6, 12], [x, 12]], L = { ring: [[0, 0], [18, 0], [18, 12], [0, 12]], h: 3 }, D = { levels: [L, L, L], units: [1, 2, 3].map((n) => ({ no: n, f: [1, 3], poly: box((n - 1) * 6), win: [] })) };
+  const m = R.mmSurf(D, D.units[1], 2), c = R.mmSurf(D, D.units[0], 3), g = R.mmSurf(D, D.units[1], 1);
+  check('マンションの断熱：中住戸は間口の2面だけが外気、上下左右は住戸', near(m.wall.ext, 36, 0.01) && near(m.wall.adj, 72, 0.01) && near(m.up.adj, 72, 0.01) && near(m.dn.adj, 72, 0.01) && m.up.ext + m.dn.ext + m.wall.com === 0 && m.faces.length === 2);
+  check('マンションの断熱：最上階の端は3面と屋上が外気、1階の床は地面の側', near(c.wall.ext, 72, 0.01) && near(c.up.ext, 72, 0.01) && near(g.dn.com, 72, 0.01) && c.faces.length === 3);
+  const sp = { wall: 1.25, roof: 1, base: 1, door: 4.07, winU: 4.65 }, a = R.mmLoss(m, sp, 0, 9, 1.8, false), b = R.mmLoss(m, sp, 0.15, 9, 1.8, false);
+  check('マンションの断熱：UA値の手計算（隣との損失0・0.15）', near(a.tot, 9 * 4.65 + 1.8 * 4.07 + 25.2 * 1.25, 1e-6) && near(b.tot - a.tot, 216 * 4.12 * 0.15, 1e-6) && near(b.ua, b.tot / 252, 1e-9), `${a.ua.toFixed(2)}・${b.ua.toFixed(2)}`);
+  check('マンションの断熱：築年からの想定と、隣との損失を0にできる条件', R.mmEra('1980-07').win === 'single' && R.mmEra('1980-07').wall === 2.8 && R.mmEra('1998-07').wall === 1.25 && R.mmEra('2006-02').win === 'single' && R.mmEra('2014-04').wall === 0.85 && R.mmAdj0({ wall: 0.85, winU: 4.07 }) && !R.mmAdj0({ wall: 1.25, winU: 4.07 }) && !R.mmAdj0({ wall: 0.85, winU: 6.51 }));
+  const z = new Float32Array(8760), k0 = Array(24).fill(0), base = { H: 100, winH: 0, cutK: z, sol: z, opq: z, inS: [k0, k0, k0], inL: [k0, k0, k0], temp: z.map(() => 2), hum: z, V: 0, ach: 0, leak: () => 0, C: 8000, month: () => 1, tr: () => 22, cool: () => false, tH: 22, tC: 24, xC: 10, on: () => true, tUp: 25 };
+  check('マンションの冷暖房：外が2℃で一定なら、暖房は 100W/K×20℃×8760時間', near(R.mmYear(base).heat, 17520, 5) && R.mmYear({ ...base, on: (i) => i % 24 >= 16 }).heat < 17520);
+  const bad = [];
+  for (const n of ['itabashi-hightown', 'sunline-itabashi-honcho', 'glorio-itabashi-honcho', 'grandalto-kaga', 'grandalto-kaga-river', 'parkhomes-shimurasakaue']) { const d = rd(n); for (const u of d.units) for (let k = u.f[0]; k <= u.f[1]; k++) { const s = R.mmSurf(d, u, k), aw = u.win.filter((w) => w.t !== 'door').reduce((t, w) => t + w.w * (w.h ?? d.winH[w.t]), 0); if (!(s.wall.ext > aw + 1) || Math.abs(s.up.ext + s.up.adj + s.up.com - s.A) > 0.01 || Math.abs(s.dn.ext + s.dn.adj + s.dn.com - s.A) > 0.01) bad.push(`${n} ${k}F${u.no}`); } }
+  check('マンションの断熱：登録した全765戸で、外壁が窓より広く、天井・床の合計が床面積と合う', !bad.length, bad.slice(0, 6).join());
+}
+
 { // 首都高の高架：浮いた板の下は光が抜け、路面・側壁は光を止める
   const d = JSON.parse((await import('node:fs')).readFileSync(new URL('./media/shutoko.json', import.meta.url))), { sunBlocker, ringArea } = await import('./shadow.js');
   const all = d.r.flatMap((r) => r.p.map((p) => ({ r, g: p[0], b: p[1], t: p[2] })));
