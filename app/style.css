@@ -759,6 +759,7 @@ body.viewer .rm-box .mini { display: inline-block !important; }
 .rm-full .rm-plans { justify-content: center; }
 .rm-out { display: none; }
 .rm-full .rm-out { display: flex; flex: 0 0 100%; justify-content: center; margin: 2px 0 4px; }
+.mm-rooms .rm-out { display: flex; flex: 0 0 100%; justify-content: center; margin: 2px 0 6px; }
 .rm-out-p { display: flex; align-items: baseline; gap: 10px; padding: 6px 18px; border: 2px solid; border-radius: 12px; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .1); }
 .rm-out .rm-out-l { font-size: 15px; font-weight: 700; }
 .rm-out b { font-size: 30px; line-height: 1.1; }
