@@ -743,6 +743,10 @@ function convexHullRef(pts) {
   check('エアコンのある部屋は設定温度', Math.abs(tA - 20) < 0.05, `${tA.toFixed(2)}℃`);
   check('エアコンのない部屋は、外気と暖かい部屋の間', tB > 0 && tB < 20 && Math.abs(tB - (20 * 30.4) / (30 + 5 + 30.4)) < 1.5, `${tB.toFixed(2)}℃`);
   check('エアコンなしは外気温に近づく', Math.abs(fr.T[0][5000]) < 0.05 && Math.abs(fr.T[1][5000]) < 0.05, `${fr.T[0][5000].toFixed(2)}℃`);
+  { // 強まり方を決めたエアコン（マンションの冷房）：日中に熱が増えると、つけていても室温が上がる。決めないときは設定温度のまま
+    const c = { ...M, mode: 'op', temp: new Float32Array(8760).fill(28), season: () => ({ heat: false, cool: true }), tC: 25, gain: (i, r) => (r === 0 && i % 24 >= 12 && i % 24 < 17 ? 900 : 100) }, a = RM.simulateRooms(c).T[0], b = RM.simulateRooms({ ...c, acK: RM.AC_K }).T[0], n = 200 * 24;
+    check('冷房：強まり方を決めると、日中は室温が上がる', Math.abs(a[n + 5] - 25) < 0.05 && Math.abs(a[n + 16] - 25) < 0.05 && b[n + 16] > b[n + 5] + 0.5 && b[n + 16] < 30, `朝 ${b[n + 5].toFixed(1)}→16時 ${b[n + 16].toFixed(1)}℃`);
+  }
   const small = RM.simulateRooms({ ...M, mode: 'op', ac: [{ r: 0, capH: 300, capC: 300, slots: () => true }] });
   check('能力が足りないと設定温度まで上がらない', small.T[0][5000] < 19, `${small.T[0][5000].toFixed(2)}℃`);
   { // 空気と、熱をためる部分（外壁・家具など）を分ける計算。熱の逃げ（合計30W/K）と熱容量（合計2e6 J/K）は、まとめる計算と同じ
