@@ -1031,3 +1031,5 @@ body:not(.mansion) :is(#mmListBox, #mmInsSection, #mmCostSection), body.viewer :
   .mp-days button.on { background: var(--green); border-color: var(--green); color: #fff; }
   #mpSlider { width: 100%; min-height: 32px; margin: 0; }
 }
+
+.mm-mon { margin: 12px 0; max-width: 640px; }
