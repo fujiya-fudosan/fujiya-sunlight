@@ -928,6 +928,15 @@ function convexHullRef(pts) {
     check('マンションの隣の住戸：602・604と、上下の住戸', N.side.map(nm).sort().join() === '2,4' && Math.abs(sum(N.up[0].A) - 69.4) < 1.5 && Math.abs(sum(N.dn[0].A) - 69.4) < 1.5 && N.side.find((v) => v.u.no === 4).L[M.rooms.find((r) => r.label === '洋室1').id] > 3 && N.cor[M.rooms.find((r) => r.label === '洋室1').id] && !N.cor[M.rooms.find((r) => r.label === 'LDK').id]);
     check('マンションの間取り：データのない部屋は null', R.mmPlanRooms(d, d.units.find((q) => q.type === 'A'), 6, P, 2.4) === null);
   }
+  { // 板橋ハイタウン1007号室（Gタイプ・10階だけ販売図面の間取り）：部屋の広さがチラシの畳数に近い・窓とドアの部屋・ほかの階は間取りなし
+    const d = rd('itabashi-hightown'), t = (d.place.az * Math.PI) / 180, P = ([u, v]) => [u * Math.sin(t) + v * Math.cos(t), u * Math.cos(t) - v * Math.sin(t)], at = (k) => d.units.filter((q) => q.no === 7 && q.f[0] <= k && q.f[1] >= k), u = at(10)[0], sf = R.mmSurf(d, u, 10), M = R.mmPlanRooms(d, u, 10, P, 2.4), rm = (n) => M.rooms.find((r) => r.label === n), jo = (n) => rm(n).area / 1.62, sum = (a) => a.reduce((x, y) => x + y, 0), wn = (n) => rm(n).wins.map((w) => u.win[w.i].name).join();
+    check('1007号室の間取り：部屋の広さがチラシの畳数に近い', M.rooms.length === 9 && Math.abs(jo('LDK') - 11.5) < 0.5 && Math.abs(jo('洋室') - 7) < 0.5 && Math.abs(jo('納戸') - 4) < 0.3 && Math.abs(sum(M.rooms.map((r) => r.area)) - 50.4) < 0.01, `LDK ${jo('LDK').toFixed(1)}畳・洋室 ${jo('洋室').toFixed(1)}畳・納戸 ${jo('納戸').toFixed(1)}畳`);
+    check('1007号室の間取り：ドア7か所と窓の部屋', M.doors.length === 7 && wn('LDK') === 'LDK' && wn('洋室') === '洋室' && wn('納戸') === '納戸' && rm('玄関・廊下').wins[0]?.door && !rm('浴室').wins.length);
+    check('1007号室の間取り：外壁の長さの合計が住戸の外壁と同じ', Math.abs(sum(R.mmExtLen(M, u, sf.faces)) - sum(sf.faces.map((f) => f.L))) < 0.1);
+    const N = R.mmNbr(M, d, u, 10);
+    check('1007号室の隣の住戸：1006・1008と、上下の住戸', N.side.map((v) => v.u.no).sort().join() === '6,8' && Math.abs(sum(N.up[0].A) - 50.4) < 1.5 && Math.abs(sum(N.dn[0].A) - 50.4) < 1.5);
+    check('1007号室の間取り：Gタイプのほかの階は間取りなし・どの階も1戸ずつ', [2, 9, 11, 12].every((k) => at(k).length === 1 && R.mmPlanRooms(d, at(k)[0], k, P, 2.4) === null) && at(10).length === 1);
+  }
   for (const n of ['itabashi-hightown', 'sunline-itabashi-honcho', 'glorio-itabashi-honcho', 'grandalto-kaga', 'grandalto-kaga-river', 'parkhomes-shimurasakaue']) { const d = rd(n); for (const u of d.units) for (let k = u.f[0]; k <= u.f[1]; k++) { const s = R.mmSurf(d, u, k), aw = u.win.filter((w) => w.t !== 'door').reduce((t, w) => t + w.w * (w.h ?? d.winH[w.t]), 0); if (!(s.wall.ext > aw + 1) || Math.abs(s.up.ext + s.up.adj + s.up.com - s.A) > 0.01 || Math.abs(s.dn.ext + s.dn.adj + s.dn.com - s.A) > 0.01) bad.push(`${n} ${k}F${u.no}`); } }
   check('マンションの断熱：登録した全765戸で、外壁が窓より広く、天井・床の合計が床面積と合う', !bad.length, bad.slice(0, 6).join());
 }
