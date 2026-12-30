@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=615';
-import { BRI_PEOPLE, BRI_COOK_VAPOR, BRI_APP, BRI_LIGHT, briRow, briRooms, briHouseGain, psnS, psnL, PSN_TOTAL, DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, STD_AC, isHol, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, AC_K, AC_KM, typicalDay, MM_ERA, mmEra, MM_WIN, MM_ADJ, mmAdj0, mmPeople, mmSurf, mmLoss, mmYear, mmPlanRooms, mmExtLen, mmNbr, MM_HUM, MM_VAP, airPath, airShare } from './rooms.js?v=615';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=615';
-import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, roadWidth, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, partsBox, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, clearRate, SUNSHINE_W, ringDistance, windowSunlit, rectRing, wallList, azDiff, wallRun, recessRing, recessPartitions, splitStrip, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=615';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=616';
+import { BRI_PEOPLE, BRI_COOK_VAPOR, BRI_APP, BRI_LIGHT, briRow, briRooms, briHouseGain, psnS, psnL, PSN_TOTAL, DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, STD_AC, isHol, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, AC_K, AC_KM, typicalDay, MM_ERA, mmEra, MM_WIN, MM_ADJ, mmAdj0, mmPeople, mmSurf, mmLoss, mmYear, mmPlanRooms, mmExtLen, mmNbr, MM_HUM, MM_VAP, airPath, airShare } from './rooms.js?v=616';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=616';
+import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, roadWidth, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, partsBox, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, clearRate, SUNSHINE_W, ringDistance, windowSunlit, rectRing, wallList, azDiff, wallRun, recessRing, recessPartitions, splitStrip, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=616';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -614,7 +614,7 @@ export function initFeatures(C) {
   function mmLoad(name) {
     if (name in mmData || !Object.values(MANSIONS).includes(name)) return;
     mmData[name] = null;
-    fetch(`./media/${name}.json?v=615`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => { mmData[name] = d; if (S.target) { C.applyHeights(); C.refreshAll(); } }).catch((e) => { delete mmData[name]; console.error(e); toast('マンションの図面のデータを読み込めませんでした。通信の状態を確かめて、読み込み直してください'); });
+    fetch(`./media/${name}.json?v=616`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => { mmData[name] = d; if (S.target) { C.applyHeights(); C.refreshAll(); } }).catch((e) => { delete mmData[name]; console.error(e); toast('マンションの図面のデータを読み込めませんでした。通信の状態を確かめて、読み込み直してください'); });
   }
   /** 図面の座標（u, v）を平面座標にする関数 */
   const mmXY = (d) => { const o = S.proj.toXY(d.place.lng, d.place.lat), t = (d.place.az * Math.PI) / 180, s = Math.sin(t), c = Math.cos(t); return ([u, v]) => [o[0] + u * s + v * c, o[1] + u * c - v * s]; };
@@ -4755,7 +4755,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=615`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=616`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4768,7 +4768,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=615`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=616`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760), clock = new Float32Array(8760), h24 = new Float32Array(8760); let v = 0;
@@ -6048,7 +6048,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=615`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=616`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -7628,7 +7628,7 @@ rw.append(btn('この部屋の電気代・室温へ', () => { C.reveal($('mmCost
     const links = R.links.map((v) => { const dw = R.doors.filter((x) => (x.r1 === v.a && x.r2 === v.b) || (x.r1 === v.b && x.r2 === v.a)).reduce((t, x) => t + x.w, 0); return { a: v.a, b: v.b, G: U_PART * Math.max(0, v.wallL - dw) * CEIL_H }; }).filter((v) => v.G > 0);
     const doors = R.doors.map((x) => ({ ...x, st: mrSt(R, o, x) })); doors.forEach((x) => links.push({ a: x.r1, b: x.r2, G: 0, door: { id: x.id, w: x.w } }));
     const V = A * CEIL_H, mv = (0.5 * V) / 0.83, vH = (mv * 1.006) / 3.6, vol = (f) => { const v = rooms.map((r) => (f(r) ? r.area : 0)), t = v.reduce((a, c) => a + c, 0); return t ? v.map((x) => x / t) : fA; }, leak = (dT, m) => (cv * A * Math.pow(0.0144 * LEAK_CP * LEAK_WIND[m - 1] ** 2 + 0.0049 * Math.abs(dT), 1 / 1.5)) / 0.83;
-    const units = rooms.map((r) => ({ r, a: mrAC(R, o, r) })).filter((v) => v.a.on), size = (r) => acFor(r.area);
+    const units = rooms.map((r) => ({ r, a: mrAC(R, o, r) })).filter((v) => v.a.on), size = (r) => AC_SIZES.find((z) => z[1] === Number(o.ac?.[r.key]?.sz)) || acFor(r.area); // sz：選んだ能力（冷房kW）。なければ部屋の広さからの目安
     // 熱をためる部分：コンクリートの躯体など（床・天井・壁の面から出入り）と家具。合計は床1㎡あたり MM_CAPR（603号室の室温の記録〈2025年1月〜〉と、夜から朝の下がり方が合う値）
     const mass = rooms.map((r) => { const cF = 12.6 * CEIL_H * 1000 * r.area, cS = MM_CAPR * 1000 * r.area - cF; return [{ C: cS, Kin: 12.5 * r.area, Kout: 0, sf: 0.5 }, { C: cF, Kin: 0.00022 * cF, Kout: 0, sf: 0.5 }]; });
     const cir = mrCir(R, o).map((c) => ({ ...c, noAc: !units.some((u) => u.r === c.r) })), dOf = new Map(doors.map((x) => [x.id, x])), fanQ = (id, h, acOn, cool, i) => { let g = 0; for (const c of cir) if (ciOn(c, h, acOn, cool, DOY_MONTH[Math.floor(i / 24)])) g += airShare(c.q, c.to.map((v) => v.p), (e) => doorClosed(dOf.get(e), rooms, acOn, false)).get(id) || 0; return (1200 * g) / 3600; };
@@ -7717,7 +7717,7 @@ rw.append(btn('この部屋の電気代・室温へ', () => { C.reveal($('mmCost
       for (const x of R.doors) { const li = el('li'); li.append(el('span', null, `${x.n}．${rooms[x.r1].label}⇔${rooms[x.r2].label} `), pick(Object.entries(DOOR_ST).map(([v, t]) => [v, v === 'auto' ? `自動（${doorAutoText(x, rooms, false)}）` : t]), mrSt(R, o, x), (v) => setDr(x, v), `${x.n}番のドアの開け閉め`)); ul.append(li); } set.append(dd); }
     const times = (r, a, cool) => { const g = cool ? 'c' : 'h', v = a[g], w = [pick([['std', '省エネ基準の時間割'], ['cus', '時間を決める'], ['all', '24時間'], ['off', '使わない']], v.m, (m) => setAC(r, { [g]: m === 'cus' ? { m, s: cool ? [[20, 9]] : [[6, 9], [16, 22]] } : { m } }), `${r.label}の${cool ? '冷房' : '暖房'}`)]; if (v.m === 'cus') for (const i of [0, 1]) { const s = v.s[i] || [0, 0], hr = (j) => pick(Array.from({ length: 25 }, (_, h) => [h, `${h}時`]), s[j], (h) => { const m = [v.s[0] || [0, 0], v.s[1] || [0, 0]].map((q) => q.slice()); m[i][j] = Number(h); setAC(r, { [g]: { m: 'cus', s: m } }); }, `${r.label}の${cool ? '冷房' : '暖房'}${i + 1}つ目の${j ? '終わり' : '始まり'}`), t = el('span', 'rm-vac-t'); t.append(hr(0), '〜', hr(1)); w.push(t); } return w; };
     const cMs = Array.from({ length: 12 }, (_, i) => i + 1).filter((m) => !inMonths(m, season.h1, season.h2)), acMon = (r, a) => { const m = a.cm || [season.c1, season.c2], t = el('span', 'rm-vac-t'), sv = (v) => setAC(r, { cm: v[0] === season.c1 && v[1] === season.c2 ? null : v }), L2 = cMs.map((v) => [v, `${v}月`]); t.append('使う月 ', pick(L2, m[0], (v) => sv([Number(v), Math.max(Number(v), m[1])]), `${r.label}の冷房を始める月`), '〜', pick(L2, m[1], (v) => sv([Math.min(m[0], Number(v)), Number(v)]), `${r.label}の冷房を終える月`)); return t; };
-    for (const r of rooms.filter((v) => isLiving(v.name) || op.units.some((u) => u.r.id === v.id))) { const a = mrAC(R, o, r); if (!a.on) { line(r.label, 'エアコンなし', btn('付ける', () => setAC(r, { on: true }))); continue; } line(`${r.label}（${op.size(r)[0]}畳用）`, '暖房', ...times(r, a, false), '冷房', ...times(r, a, true), ...(a.c.m === 'off' ? [] : [acMon(r, a)]), btn('外す', () => setAC(r, { on: false }))); }
+    for (const r of rooms.filter((v) => isLiving(v.name) || op.units.some((u) => u.r.id === v.id))) { const a = mrAC(R, o, r); if (!a.on) { line(r.label, 'エアコンなし', btn('付ける', () => setAC(r, { on: true }))); continue; } line(r.label, '能力', pick(AC_SIZES.map((z) => [z[1], `${z[0]}畳用（冷房${z[1]}・暖房${z[2]}kW）${z === acFor(r.area) ? '＝目安' : ''}`]), op.size(r)[1], (v) => setAC(r, { sz: Number(v) === acFor(r.area)[1] ? null : Number(v) }), `${r.label}のエアコンの能力`), '暖房', ...times(r, a, false), '冷房', ...times(r, a, true), ...(a.c.m === 'off' ? [] : [acMon(r, a)]), btn('外す', () => setAC(r, { on: false }))); }
     set.append(el('p', 'hint', `冷房は、部屋ごとに使う月を選べます（初めは${season.c1}〜${season.c2}月）。${season.c1}〜${season.c2}月の外の月（10月など）は、外が冷房の設定温度より暑い時間だけ冷房し、ほかは窓を開けて過ごすものとしています。`));
     if (MM_RK.some((v) => o[v] != null)) set.append(btn('↺ エアコン・ドア・温度・加湿器などを初期値に戻す', () => put(Object.fromEntries(MM_RK.map((v) => [v, null])))));
     const note = el('p', 'hint', `間取りは${R.plan.src}から写したものです。${un.type === 'C' || un.type === 'Cg' ? '洋室・LDKの広さは図面の畳数とほぼ合っています。' : ''}天井高は全室${CEIL_H}mとみなしています。隣・上下の住戸からは、冬は上で選んだ室温（冷房の月は${MM_NB.tC}℃）との差で熱が伝わるものとしています（戸境壁U ${MM_NB.wall.toFixed(1)}・床と天井U ${MM_NB.slab}の想定）。冷房は、室温が設定温度を上回るほど強く運転するものとしているため、日差しや外の暑さが強い時間は、つけていても設定温度より上がります（603号室のLDKの記録に合わせた値）。暖房は、能力の範囲で設定温度に保つものとしています。日差しは、ドアを閉めているものとして描いています。コンクリートなどの熱容量は床1㎡あたり${MM_CAPR}kJ/Kの想定です。人数は上の欄、断熱・窓は「断熱性能」のタブで選んだ値です。気象は${MM_YR[o.yr] ? `NEDO METPV-20「${X.st.name}」の気温を、${MM_YR[o.yr].name}の東京の月平均気温（気象庁）に合わせた値です（日射は平年のまま）` : `平年の値（NEDO METPV-20「${X.st.name}」）です`}。実際に測った室温と比べるときは、外の気温が近い日を選んでください。`);
