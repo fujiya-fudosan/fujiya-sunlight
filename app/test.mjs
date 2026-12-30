@@ -744,6 +744,12 @@ function convexHullRef(pts) {
     const a = RM.simulateRooms(base), b = RM.simulateRooms({ ...base, flows: [{ a: 0, b: 1, f: 1 }] });
     check('換気の通り道：居室→排気の部屋だけなら、今までの計算と同じ', near(a.T[1][5000], b.T[1][5000], 1e-6) && near(a.T[0][5000], b.T[0][5000], 1e-6));
   }
+  { // 換気の通り道：居室（発熱あり）→廊下→洗面室。廊下にも居室の空気が入り、洗面室は廊下を通って少し冷めた空気が入る。階段の開口（hole）も通り道になる
+    const rooms = [{ id: 0, name: 'LDK' }, { id: 1, name: '廊下' }, { id: 2, name: '洗面室' }], base = { ...M, n: 3, rooms, doors: [], ac: [], UA: [30, 30, 30], C: [2e6, 2e6, 2e6], vf: [1 / 3, 1 / 3, 1 / 3], links: [], gain: (i, r) => (r === 0 ? 1500 : 0), mode: 'free', season: () => ({ heat: false, cool: false }), ventH: () => 40, ventM: 40, ventT: 40, vfM: [1, 0, 0], vfX: [0, 0, 1], vfL: [1 / 3, 1 / 3, 1 / 3], leakH: () => 0 };
+    const F = RM.ventFlows(rooms, [{ a: 0, b: 1, door: {} }, { a: 1, b: 2, hole: 1 }], base.vfM, base.vfX), old = RM.simulateRooms(base), nw = RM.simulateRooms({ ...base, flows: F }), t = (y, r) => y.T[r][5000];
+    check('換気の通り道：居室→廊下→洗面室の順に流れ、廊下も暖まる', F.length === 2 && near(old.T[1][5000], 0, 0.01) && t(nw, 1) > 5 && t(nw, 0) > t(nw, 1) && t(nw, 1) > t(nw, 2) && t(nw, 2) > 1 && near(t(nw, 0), t(old, 0), 1e-6), `居室 ${t(nw, 0).toFixed(1)}℃・廊下 ${t(old, 1).toFixed(1)}→${t(nw, 1).toFixed(1)}℃・洗面室 ${t(old, 2).toFixed(1)}→${t(nw, 2).toFixed(1)}℃`);
+    check('換気の通り道：つながりがなければ、居室から換気扇の部屋へじかに流す', RM.ventFlows(rooms, [], base.vfM, base.vfX).map((e) => `${e.a}>${e.b}`).join() === '0>2');
+  }
   const tA = op.T[0][5000], tB = op.T[1][5000];
   check('エアコンのある部屋は設定温度', Math.abs(tA - 20) < 0.05, `${tA.toFixed(2)}℃`);
   check('エアコンのない部屋は、外気と暖かい部屋の間', tB > 0 && tB < 20 && Math.abs(tB - (20 * 30.4) / (30 + 5 + 30.4)) < 1.5, `${tB.toFixed(2)}℃`);
@@ -941,9 +947,10 @@ function convexHullRef(pts) {
     const N = R.mmNbr(M, d, u, 10);
     check('1007号室の隣の住戸：1006・1008と、上下の住戸', N.side.map((v) => v.u.no).sort().join() === '6,8' && Math.abs(sum(N.up[0].A) - 50.4) < 1.5 && Math.abs(sum(N.dn[0].A) - 50.4) < 1.5);
     { // 換気扇が引く空気の通り道：LDK・洋室・納戸 → 玄関・廊下 → 洗面室 → トイレ・浴室（洋室の空気はLDKを通る）
-      const A = (f) => { const v = M.rooms.map((r) => (f(r) ? r.area : 0)), t = sum(v); return v.map((x) => x / t); }, vM = A((r) => R.isLiving(r.name)), vX = A((r) => R.roomKind(r.name) === 'wet'), F = R.ventFlows(M, vM, vX), id = (n) => rm(n).id, fl = (p, q) => F.find((e) => e.a === id(p) && e.b === id(q))?.f || 0, into = (n) => sum(F.filter((e) => e.b === id(n)).map((e) => e.f)), out = (n) => sum(F.filter((e) => e.a === id(n)).map((e) => e.f));
+      const A = (f) => { const v = M.rooms.map((r) => (f(r) ? r.area : 0)), t = sum(v); return v.map((x) => x / t); }, vM = A((r) => R.isLiving(r.name)), vX = A((r) => R.roomKind(r.name) === 'wet'), F = R.ventFlows(M.rooms, M.doors.map((q) => ({ a: q.r1, b: q.r2, door: q })), vM, vX), id = (n) => rm(n).id, fl = (p, q) => F.find((e) => e.a === id(p) && e.b === id(q))?.f || 0, into = (n) => sum(F.filter((e) => e.b === id(n)).map((e) => e.f)), out = (n) => sum(F.filter((e) => e.a === id(n)).map((e) => e.f));
       check('1007号室の換気の通り道：居室→廊下→洗面室→トイレ・浴室', near(into('玄関・廊下'), 1, 1e-9) && near(fl('玄関・廊下', '洗面室'), 1, 1e-9) && near(fl('洗面室', 'トイレ'), vX[id('トイレ')], 1e-9) && near(fl('洗面室', '浴室'), vX[id('浴室')], 1e-9) && near(fl('洋室', 'LDK'), vM[id('洋室')], 1e-9) && near(fl('LDK', '玄関・廊下'), vM[id('洋室')] + vM[id('LDK')], 1e-9) && near(into('洗面室') - out('洗面室'), vX[id('洗面室')], 1e-9) && !F.some((e) => e.a === id('クローゼット') || e.b === id('クローゼット') || e.b === id('MB')));
     }
+    check('換気扇のある部屋：初期値は浴室・洗面室・トイレ。付け外しができ、収納・MBには付けられない', M.rooms.filter((r) => R.exhOn(null, r)).map((r) => r.label).sort().join() === 'トイレ,洗面室,浴室' && R.exhOn({ [rm('LDK').key]: true }, rm('LDK')) && !R.exhOn({ [rm('浴室').key]: false }, rm('浴室')) && !R.exhOk(rm('クローゼット')) && !R.exhOk(rm('MB')) && R.exhOk(rm('LDK')));
     check('1007号室の間取り：納戸は寝室2の扱い・どの階もGタイプは1戸ずつ', rm('納戸').name === '寝室2' && [2, 9, 10, 11, 12].every((k) => at(k).length === 1));
     for (const k of [2, 12]) { // ほかの階：図面集のGタイプ（分譲時）
       const v = at(k)[0], G = R.mmPlanRooms(d, v, k, P, 2.4), g = (n) => G.rooms.find((r) => r.label === n), j = (n) => g(n).area / 1.62, w = (n) => g(n).wins.map((q) => v.win[q.i].name).join(), sg = R.mmSurf(d, v, k);

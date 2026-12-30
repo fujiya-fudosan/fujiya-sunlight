@@ -722,13 +722,19 @@ export function mmNbr(R, d, un, k) {
 /** 加湿器の方式。e：水1Lあたりの電気 kWh（気化式：ファンだけ。ハイブリッド：標準運転 161W・300mL/h。スチーム：沸かす分）。水1Lの蒸発には約0.68kWhの熱がいり、足りない分を部屋の空気から奪う */
 export const MM_HUM = { eva: { name: '気化式（ヒーターなし）', e: 0.1 }, hyb: { name: 'ハイブリッド式（標準）', e: 0.54 }, eco: { name: 'ハイブリッド式（エコ）', e: 0.07 }, stm: { name: 'スチーム式', e: 0.72 } };
 export const MM_VAP = 0.68;
+/** 換気扇（排気）のある部屋か。vx：{ 部屋のキー: true|false }（手で付けた・外した部屋）。なければ浴室・洗面室・トイレ */
+export const exhOn = (vx, r) => (typeof vx?.[r.key] === 'boolean' ? vx[r.key] : roomKind(r.name) === 'wet');
+/** 換気扇を付けられる部屋（収納・デッドスペース・吹き抜けは除く） */
+export const exhOk = (r) => !r.dead && !['store', 'dead', 'void'].includes(roomKind(r.name));
 /**
- * 換気扇が引く空気の通り道。居室（給気）から排気の部屋（浴室・洗面室・トイレ）まで、ドアのつながりでいちばん近い道を通す（閉めたドアも下のすき間を通る。収納は通らない）。
- * 返り値：[{ a 風上の部屋, b 風下の部屋, f 全体の換気に対する割合 }]。道がない組み合わせは、居室から排気の部屋へじかに流す
+ * 換気扇が引く空気の通り道。居室（給気）から換気扇のある部屋まで、ドア・階段や吹き抜けの開口のつながりでいちばん近い道を通す（閉めたドアも下のすき間を通る。収納は通らない）。
+ * rooms：部屋の一覧、links：部屋どうしのつながり（door か hole のあるものを通る）、vfM・vfX：給気・排気の割合。
+ * 返り値：[{ a 風上の部屋, b 風下の部屋, f 全体の換気に対する割合 }]。道がない組み合わせは、居室から換気扇の部屋へじかに流す
  */
-export function ventFlows(R, vfM, vfX) {
-  const n = R.rooms.length, E = new Map(), add = (a, b, f) => { const k = a * n + b; E.set(k, (E.get(k) || 0) + f); };
-  const path = (a, to) => { const q = [[a, [a]]], seen = new Set([a]); while (q.length) { const [r, p] = q.shift(); if (r === to) return p; for (const d of R.doors) { const m = d.r1 === r ? d.r2 : d.r2 === r ? d.r1 : -1; if (m < 0 || seen.has(m) || (m !== to && ['store', 'dead'].includes(roomKind(R.rooms[m].name)))) continue; seen.add(m); q.push([m, p.concat(m)]); } } return [a, to]; };
+export function ventFlows(rooms, links, vfM, vfX) {
+  const n = rooms.length, E = new Map(), add = (a, b, f) => { const k = a * n + b; E.set(k, (E.get(k) || 0) + f); }, nb = rooms.map(() => []);
+  for (const L of links) if (L.door || L.hole) { nb[L.a].push(L.b); nb[L.b].push(L.a); }
+  const path = (a, to) => { const q = [[a, [a]]], seen = new Set([a]); while (q.length) { const [r, p] = q.shift(); if (r === to) return p; for (const m of nb[r]) { if (seen.has(m) || (m !== to && ['store', 'dead'].includes(roomKind(rooms[m].name)))) continue; seen.add(m); q.push([m, p.concat(m)]); } } return [a, to]; };
   for (let s = 0; s < n; s++) if (vfM[s] > 0) for (let x = 0; x < n; x++) if (vfX[x] > 0 && x !== s) { const p = path(s, x); for (let i = 0; i + 1 < p.length; i++) add(p[i], p[i + 1], vfM[s] * vfX[x]); }
   return [...E].map(([k, f]) => ({ a: Math.floor(k / n), b: k % n, f }));
 }
