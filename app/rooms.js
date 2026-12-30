@@ -571,6 +571,14 @@ export const BRI_LIGHT = { // 照明 W/㎡
   3: [[0, 0, 0, 0, 0, 0, 0.29, 3.62, 4.03, 5.88, 2.25, 1.06, 2.7, 3.32, 0.4, 0, 1.85, 3.61, 4.8, 5.29, 5.05, 5.18, 4.61, 3.5], [0.59, 0, 0, 0, 0, 0, 0.57, 0.55, 0.53, 1.36, 0.54, 0.54, 0.34, 0.07, 0, 0, 0.14, 0.27, 0.27, 0.8, 0.47, 1.31, 1.76, 2.4], [0.13, 0, 0, 0, 0, 0, 0.65, 0.93, 1.29, 0.91, 0.54, 0.06, 0.17, 0.15, 0.24, 0, 0.2, 0.16, 0.06, 0.08, 0.09, 0.42, 1.06, 1]],
   4: [[0, 0, 0, 0, 0, 0, 0, 3.46, 3.19, 6.14, 3.12, 0.96, 2.37, 3.74, 0.72, 0, 1.92, 3.39, 4.5, 5.86, 4.91, 4.68, 4.18, 3.53], [1.06, 0, 0, 0, 0, 0, 0.37, 0.83, 0.48, 2.29, 0.97, 0.97, 0.6, 0.12, 0, 0, 0.24, 0.49, 0.49, 1.44, 0.85, 2.34, 3.14, 3.49], [0.21, 0, 0, 0, 0, 0, 0.23, 0.82, 1.14, 1.08, 0.44, 0.09, 0.2, 0.14, 0.31, 0, 0.24, 0.24, 0.09, 0.13, 0.05, 0.69, 1.13, 0.91]],
 };
+export const BRI_COOK = { // 調理の顕熱 W（主たる居室の家電の表に含まれている分。同じ資料の heat_generation_cooking を同じ割合で平均）
+  1: [0, 0, 0, 0, 0, 0, 0, 20.4, 9.2, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 33.1, 99, 0, 0, 0],
+  2: [0, 0, 0, 0, 0, 0, 30.5, 9.7, 0, 0, 0, 7.3, 21.8, 0, 0, 0, 0, 0, 34.5, 103.2, 0, 0, 0, 0],
+  3: [0, 0, 0, 0, 0, 0, 36.7, 0, 11.7, 0, 0, 35.1, 0, 0, 0, 0, 0, 0, 41.9, 125.2, 0, 0, 0, 0],
+  4: [0, 0, 0, 0, 0, 0, 43, 0, 13.7, 0, 0, 41.1, 0, 0, 0, 0, 0, 0, 49, 146.5, 0, 0, 0, 0],
+};
+/** 世帯人数 n の調理の顕熱（24個）。家電の表（briRooms）と同じく、5人以上は4人の値、0人は0 */
+export function briCook(n) { const k = Math.round(Number(n) || 0); return k <= 0 ? new Array(24).fill(0) : BRI_COOK[Math.min(k, 4)]; }
 export const BRI_AREA = [29.81, 51.34, 38.93]; // 省エネ基準の標準住戸の床面積（主たる居室・その他の居室・非居室。合計120.08㎡）。部屋の区分が分からないときの割合に使う
 /** 世帯人数 n の家電・照明の表（[主たる居室, その他の居室, 非居室] それぞれ24個）。5人以上は4人の表、0人は0 */
 export function briRooms(T, n) { const k = Math.round(Number(n) || 0); return k <= 0 ? [0, 1, 2].map(() => new Array(24).fill(0)) : T[Math.min(k, 4)]; }
@@ -723,7 +731,38 @@ export function mmNbr(R, d, un, k) {
 export const MM_HUM = { eva: { name: '気化式（ヒーターなし）', e: 0.1 }, hyb: { name: 'ハイブリッド式（標準）', e: 0.54 }, eco: { name: 'ハイブリッド式（エコ）', e: 0.07 }, stm: { name: 'スチーム式', e: 0.72 } };
 export const MM_VAP = 0.68;
 /** 換気扇（排気）のある部屋か。vx：{ 部屋のキー: true|false }（手で付けた・外した部屋）。なければ浴室・洗面室・トイレ */
-export const exhOn = (vx, r) => (typeof vx?.[r.key] === 'boolean' ? vx[r.key] : roomKind(r.name) === 'wet');
+export const exhOn = (vx, r) => { const v = vx?.[r.key]; return v === false ? false : v ? true : roomKind(r.name) === 'wet'; };
+/** 給気口のある部屋か。vs：{ 部屋のキー: true | false | { x, y }（間取り図で置いた位置） }。なければ居室（LDK・寝室・子供部屋） */
+export const supOn = (vs, r) => { const v = vs?.[r.key]; return v === false ? false : v ? true : isLiving(r.name); };
+/** コンロのある部屋。ck：{ r 部屋のキー, x, y }。なければ、いちばん広いLDK。LDKがなければ null（調理の熱は今までどおり分ける） */
+export const stoveRoom = (rooms, ck) => rooms.find((r) => ck?.r && r.key === ck.r && !r.dead) || rooms.filter((r) => !r.dead && roomKind(r.name) === 'main').sort((a, b) => b.area - a.area)[0] || null;
+export const VENT_KIND = { exh: { name: '換気扇', map: 'vx', at: [[0.8, 0.2], [0.8, 0.8], [0.5, 0.5]] }, sup: { name: '給気口', map: 'vs', at: [[0.2, 0.8], [0.2, 0.2], [0.5, 0.75]] }, ckn: { name: 'コンロ', at: [[0.5, 0.2], [0.5, 0.5], [0.3, 0.3]] } };
+/** 間取り図に出す換気扇・給気口・コンロの印（k：階）。c：{ vx, vs, ck }。位置は置いた所（部屋の四角の中の割合）、なければ部屋の隅 */
+export function ventMarks(R, k, c) {
+  const out = [], at = (r, q, kind) => { const f = (a, b) => [r.bbox[0] + a * (r.bbox[2] - r.bbox[0]), r.bbox[1] + b * (r.bbox[3] - r.bbox[1])]; if (q && Number.isFinite(q.x) && Number.isFinite(q.y)) return f(q.x, q.y); for (const [a, b] of VENT_KIND[kind].at) { const p = f(a, b); if (roomAtPoint(R, k, ...p) === r.id) return p; } return [r.lx, r.ly]; };
+  const sr = stoveRoom(R.rooms, c?.ck);
+  for (const r of R.rooms) { if (r.k !== k) continue;
+    if (exhOn(c?.vx, r)) { const [x, y] = at(r, c?.vx?.[r.key], 'exh'); out.push({ id: `exh:${r.key}`, kind: 'exh', x, y, on: true }); }
+    if (supOn(c?.vs, r)) { const [x, y] = at(r, c?.vs?.[r.key], 'sup'); out.push({ id: `sup:${r.key}`, kind: 'sup', x, y, on: true }); }
+    if (r === sr) { const [x, y] = at(r, c?.ck?.r === r.key ? c.ck : null, 'ckn'); out.push({ id: `ckn:${r.key}`, kind: 'ckn', x, y, on: true }); }
+  }
+  return out;
+}
+const ventClean = (m, rooms, def) => { const o = {}; for (const [k, v] of Object.entries(m || {})) { const r = rooms.find((q) => q.key === k); if (r && !(typeof v === 'boolean' && v === def(r))) o[k] = v; } return Object.keys(o).length ? o : null; };
+/** 間取り図で置く・動かす。kind：'exh' | 'sup' | 'ckn'、r：置く部屋、x・y：押した所、from：動かす元の部屋のキー。返り値：保存する分 { vx } | { vs } | { ck } */
+export function ventPut(c, kind, r, x, y, from, rooms) {
+  const p = [(x - r.bbox[0]) / (r.bbox[2] - r.bbox[0] || 1), (y - r.bbox[1]) / (r.bbox[3] - r.bbox[1] || 1)].map((v) => Math.round(Math.max(0, Math.min(1, v)) * 1000) / 1000), pos = { x: p[0], y: p[1] };
+  if (kind === 'ckn') return { ck: { r: r.key, ...pos } };
+  const key = VENT_KIND[kind].map, def = kind === 'exh' ? (q) => exhOn(null, q) : (q) => supOn(null, q), m = { ...(c?.[key] || {}) };
+  if (from && from !== r.key) m[from] = false;
+  m[r.key] = pos; return { [key]: ventClean(m, rooms, def) };
+}
+/** 外す。コンロは初期値（いちばん広いLDK）に戻る */
+export function ventDel(c, kind, rkey, rooms) {
+  if (kind === 'ckn') return { ck: null };
+  const key = VENT_KIND[kind].map, def = kind === 'exh' ? (q) => exhOn(null, q) : (q) => supOn(null, q), m = { ...(c?.[key] || {}) };
+  m[rkey] = false; return { [key]: ventClean(m, rooms, def) };
+}
 /** 換気扇を付けられる部屋（収納・デッドスペース・吹き抜けは除く） */
 export const exhOk = (r) => !r.dead && !['store', 'dead', 'void'].includes(roomKind(r.name));
 /**

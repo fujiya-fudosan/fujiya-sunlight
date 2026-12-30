@@ -951,6 +951,13 @@ function convexHullRef(pts) {
       check('1007号室の換気の通り道：居室→廊下→洗面室→トイレ・浴室', near(into('玄関・廊下'), 1, 1e-9) && near(fl('玄関・廊下', '洗面室'), 1, 1e-9) && near(fl('洗面室', 'トイレ'), vX[id('トイレ')], 1e-9) && near(fl('洗面室', '浴室'), vX[id('浴室')], 1e-9) && near(fl('洋室', 'LDK'), vM[id('洋室')], 1e-9) && near(fl('LDK', '玄関・廊下'), vM[id('洋室')] + vM[id('LDK')], 1e-9) && near(into('洗面室') - out('洗面室'), vX[id('洗面室')], 1e-9) && !F.some((e) => e.a === id('クローゼット') || e.b === id('クローゼット') || e.b === id('MB')));
     }
     check('換気扇のある部屋：初期値は浴室・洗面室・トイレ。付け外しができ、収納・MBには付けられない', M.rooms.filter((r) => R.exhOn(null, r)).map((r) => r.label).sort().join() === 'トイレ,洗面室,浴室' && R.exhOn({ [rm('LDK').key]: true }, rm('LDK')) && !R.exhOn({ [rm('浴室').key]: false }, rm('浴室')) && !R.exhOk(rm('クローゼット')) && !R.exhOk(rm('MB')) && R.exhOk(rm('LDK')));
+    { // 給気口・換気扇・コンロを間取り図で置く
+      const L = rm('LDK'), Y = rm('洋室'), B = rm('浴室'), mk = (c) => R.ventMarks(M, 9, c).map((v) => v.id).sort().join(), all0 = mk(null), inR = R.ventMarks(M, 9, null).every((v) => R.roomAtPoint(M, 9, v.x, v.y) === rm(M.rooms.find((r) => r.key === v.id.slice(4)).label).id);
+      check('給気口・コンロの初期値：給気口は居室（LDK・洋室・納戸）、コンロはLDK。印は部屋の中', M.rooms.filter((r) => R.supOn(null, r)).map((r) => r.label).sort().join() === 'LDK,洋室,納戸' && R.stoveRoom(M.rooms, null) === L && R.ventMarks(M, 9, null).length === 7 && inR, all0);
+      const p1 = R.ventPut({}, 'exh', L, L.lx, L.ly, null, M.rooms), p2 = R.ventPut(p1, 'exh', Y, Y.lx, Y.ly, L.key, M.rooms), p3 = R.ventDel({}, 'exh', B.key, M.rooms), p4 = R.ventDel(p3, 'sup', Y.key, M.rooms), p5 = R.ventPut({}, 'ckn', Y, Y.lx, Y.ly, null, M.rooms);
+      check('間取り図で置く・動かす・外す：換気扇をLDKに置く→洋室へ動かす、浴室の換気扇と洋室の給気口を外す、コンロを洋室へ', R.exhOn(p1.vx, L) && Number.isFinite(p1.vx[L.key].x) && R.exhOn(p2.vx, Y) && !R.exhOn(p2.vx, L) && !(L.key in p2.vx) && !R.exhOn(p3.vx, B) && R.exhOn(p3.vx, rm('トイレ')) && !R.supOn(p4.vs, Y) && R.supOn(p4.vs, L) && R.stoveRoom(M.rooms, p5.ck) === Y && R.ventDel(p5, 'ckn', Y.key, M.rooms).ck === null && R.ventDel({ vx: { [L.key]: true } }, 'exh', L.key, M.rooms).vx === null);
+      check('調理の顕熱：家電の表（主たる居室）に含まれる分より小さく、4人の夕食どきは約147W', [1, 2, 3, 4].every((n) => R.briCook(n).every((v, h) => v <= R.briRooms(R.BRI_APP, n)[0][h] + 1e-9)) && R.briCook(4)[19] === 146.5 && R.briCook(6) === R.briCook(4) && sum(R.briCook(0)) === 0);
+    }
     check('1007号室の間取り：納戸は寝室2の扱い・どの階もGタイプは1戸ずつ', rm('納戸').name === '寝室2' && [2, 9, 10, 11, 12].every((k) => at(k).length === 1));
     for (const k of [2, 12]) { // ほかの階：図面集のGタイプ（分譲時）
       const v = at(k)[0], G = R.mmPlanRooms(d, v, k, P, 2.4), g = (n) => G.rooms.find((r) => r.label === n), j = (n) => g(n).area / 1.62, w = (n) => g(n).wins.map((q) => v.win[q.i].name).join(), sg = R.mmSurf(d, v, k);
