@@ -676,7 +676,7 @@ export function mmYear(o) {
 // ---------- マンションの住戸の間取り（図面データの plans）と、部屋ごとの室温 ----------
 /** 住戸の間取りを部屋に切り分ける。d：図面のデータ、un：住戸、k：階（1から）、P：図面の座標→平面座標。間取りのデータがなければ null */
 export function mmPlanRooms(d, un, k, P, h) {
-  let pl = d.plans?.[un.type]; if (pl?.same) pl = d.plans[pl.same]; if (!pl) return null;
+  let pl = d.plans?.[un.plan || un.type]; if (pl?.same) pl = d.plans[pl.same]; if (!pl) return null;
   const p0 = P(un.poly[pl.o]), p1 = P(un.poly[pl.x]), L = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), ux = (p1[0] - p0[0]) / L, uy = (p1[1] - p0[1]) / L;
   const toR = (x, y) => [x * ux + y * uy, -x * uy + y * ux], fromR = (x, y) => [x * ux - y * uy, x * uy + y * ux], o = toR(...p0), at = (x, y) => [o[0] + x, o[1] + y], seg = (q) => [at(q[0], q[1]), at(q[2], q[3])];
   const xy = un.poly.map((q) => toR(...P(q))), k0 = k - 1, names = pl.names.map(([name, x, y, label]) => { const v = at(x, y); return { k: k0, x: v[0], y: v[1], name, label: label || name }; });
