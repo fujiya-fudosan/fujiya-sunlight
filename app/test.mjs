@@ -912,6 +912,8 @@ function convexHullRef(pts) {
     check('マンションの間取り：部屋の広さが図面の畳数に近い', M.rooms.length === 11 && Math.abs(jo('洋室1') - 6) < 0.4 && Math.abs(jo('洋室2') - 5) < 0.4 && Math.abs(jo('洋室3') - 4.6) < 0.4 && Math.abs(jo('LDK') - 15.2) < 1.2);
     check('マンションの間取り：ドア11か所と窓の部屋', M.doors.length === 11 && M.rooms.find((r) => r.label === 'LDK').wins.length === 1 && M.rooms.find((r) => r.label === '洋室1').wins.length === 1 && M.rooms.find((r) => r.label === '玄関・廊下').wins[0]?.door);
     check('マンションの間取り：外壁の長さの合計が住戸の外壁と同じ', Math.abs(sum(R.mmExtLen(M, u, sf.faces)) - sum(sf.faces.map((f) => f.L))) < 0.1);
+    const N = R.mmNbr(M, d, u, 6), nm = (v) => d.units.indexOf(v.u) >= 0 && v.u.no;
+    check('マンションの隣の住戸：602・604と、上下の住戸', N.side.map(nm).sort().join() === '2,4' && Math.abs(sum(N.up[0].A) - 69.4) < 1.5 && Math.abs(sum(N.dn[0].A) - 69.4) < 1.5 && N.side.find((v) => v.u.no === 4).L[M.rooms.find((r) => r.label === '洋室1').id] > 3 && N.cor[M.rooms.find((r) => r.label === '洋室1').id] && !N.cor[M.rooms.find((r) => r.label === 'LDK').id]);
     check('マンションの間取り：データのない部屋は null', R.mmPlanRooms(d, d.units.find((q) => q.type === 'A'), 6, P, 2.4) === null);
   }
   for (const n of ['itabashi-hightown', 'sunline-itabashi-honcho', 'glorio-itabashi-honcho', 'grandalto-kaga', 'grandalto-kaga-river', 'parkhomes-shimurasakaue']) { const d = rd(n); for (const u of d.units) for (let k = u.f[0]; k <= u.f[1]; k++) { const s = R.mmSurf(d, u, k), aw = u.win.filter((w) => w.t !== 'door').reduce((t, w) => t + w.w * (w.h ?? d.winH[w.t]), 0); if (!(s.wall.ext > aw + 1) || Math.abs(s.up.ext + s.up.adj + s.up.com - s.A) > 0.01 || Math.abs(s.dn.ext + s.dn.adj + s.dn.com - s.A) > 0.01) bad.push(`${n} ${k}F${u.no}`); } }
