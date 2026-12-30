@@ -935,7 +935,11 @@ function convexHullRef(pts) {
     check('1007号室の間取り：外壁の長さの合計が住戸の外壁と同じ', Math.abs(sum(R.mmExtLen(M, u, sf.faces)) - sum(sf.faces.map((f) => f.L))) < 0.1);
     const N = R.mmNbr(M, d, u, 10);
     check('1007号室の隣の住戸：1006・1008と、上下の住戸', N.side.map((v) => v.u.no).sort().join() === '6,8' && Math.abs(sum(N.up[0].A) - 50.4) < 1.5 && Math.abs(sum(N.dn[0].A) - 50.4) < 1.5);
-    check('1007号室の間取り：Gタイプのほかの階は間取りなし・どの階も1戸ずつ', [2, 9, 11, 12].every((k) => at(k).length === 1 && R.mmPlanRooms(d, at(k)[0], k, P, 2.4) === null) && at(10).length === 1);
+    check('1007号室の間取り：納戸は寝室2の扱い・どの階もGタイプは1戸ずつ', rm('納戸').name === '寝室2' && [2, 9, 10, 11, 12].every((k) => at(k).length === 1));
+    for (const k of [2, 12]) { // ほかの階：図面集のGタイプ（分譲時）
+      const v = at(k)[0], G = R.mmPlanRooms(d, v, k, P, 2.4), g = (n) => G.rooms.find((r) => r.label === n), j = (n) => g(n).area / 1.62, w = (n) => g(n).wins.map((q) => v.win[q.i].name).join(), sg = R.mmSurf(d, v, k);
+      check(`Gタイプ（${k}階）の間取り：部屋の広さが図面の畳数に近い・ドア9か所・窓の部屋`, G.rooms.length === 10 && Math.abs(j('台所・食堂') - 6.7) < 0.5 && Math.abs(j('洋室') - 4.5) < 0.3 && Math.abs(j('納戸') - 4) < 0.3 && Math.abs(j('和室') - 6) < 0.6 && G.doors.length === 9 && w('洋室') === '洋室4.5畳' && w('和室') === '和室' && w('納戸') === '廊下側の納戸' && g('玄関・廊下').wins[0]?.door && Math.abs(sum(R.mmExtLen(G, v, sg.faces)) - sum(sg.faces.map((q) => q.L))) < 0.1, `台所・食堂 ${j('台所・食堂').toFixed(1)}畳・和室 ${j('和室').toFixed(1)}畳`);
+    }
   }
   for (const n of ['itabashi-hightown', 'sunline-itabashi-honcho', 'glorio-itabashi-honcho', 'grandalto-kaga', 'grandalto-kaga-river', 'parkhomes-shimurasakaue']) { const d = rd(n); for (const u of d.units) for (let k = u.f[0]; k <= u.f[1]; k++) { const s = R.mmSurf(d, u, k), aw = u.win.filter((w) => w.t !== 'door').reduce((t, w) => t + w.w * (w.h ?? d.winH[w.t]), 0); if (!(s.wall.ext > aw + 1) || Math.abs(s.up.ext + s.up.adj + s.up.com - s.A) > 0.01 || Math.abs(s.dn.ext + s.dn.adj + s.dn.com - s.A) > 0.01) bad.push(`${n} ${k}F${u.no}`); } }
   check('マンションの断熱：登録した全765戸で、外壁が窓より広く、天井・床の合計が床面積と合う', !bad.length, bad.slice(0, 6).join());
