@@ -667,6 +667,7 @@ export function mmYear(o) {
     if (tr != null && !cool) { if (on && Tf < o.tH) { h = Math.max(0, Ht * (o.tH - Teq) + (Cj * (o.tH - T)) / 3600); T = o.tH; } else T = Math.min(Tf, Math.max(o.tH, o.tUp)); }
     else if (cool) { if (on && Tf > o.tC) { cs = Math.max(0, Ht * (Teq - o.tC) + (Cj * (T - o.tC)) / 3600); T = o.tC; cl = Math.max(0, (mv * 2501 * (o.hum[i] - o.xC)) / 3600 + o.inL[s][i % 24]); } else T = Tf; }
     else T = Math.min(Tf, Math.max(o.tC, to));
+    if (pass && o.tin) o.tin[i] = T;
     if (pass) { heat += h / 1000; coolS += cs / 1000; coolL += cl / 1000; mon[mo - 1].h += h / 1000; mon[mo - 1].c += (cs + cl) / 1000; }
   }
   return { heat, coolS, coolL, mon };

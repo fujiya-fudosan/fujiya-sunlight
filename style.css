@@ -912,13 +912,9 @@ body.viewer .ins-box { display: none !important; }
   .rm-full .rm-ctl input[type=range] { height: 28px; min-height: 0; margin: 0; }
   .rm-full .rm-time { min-width: 3em; font-size: 17px; text-align: center; }
 }
-/* スマホ版（当社用・お客様用）：「大きく見る」を目立たせる */
-.rm-fb-sp { display: none; }
-@media (max-width: 899px) {
-  .rm-box .rm-fullbtn:not([hidden]) { display: block !important; width: 100%; min-height: 56px; margin: 8px 0 12px; padding: 10px 14px; font-size: 18px; font-weight: 700; color: #fff; background: #1e7bd6; border: 0; border-radius: 12px; box-shadow: 0 3px 8px rgba(30, 123, 214, .35); }
-  .rm-box .rm-fb-sp { display: inline; }
-  .rm-box .rm-fullbtn:active { background: #1763b0; }
-}
+/* 「間取り図を大きく見る」を目立たせる（当社用・お客様用、スマホ・パソコンとも） */
+.rm-box .rm-fullbtn:not([hidden]) { display: block !important; width: 100%; min-height: 56px; margin: 8px 0 12px; padding: 10px 14px; font-size: 18px; font-weight: 700; color: #fff; background: #1e7bd6; border: 0; border-radius: 12px; box-shadow: 0 3px 8px rgba(30, 123, 214, .35); }
+.rm-box .rm-fullbtn:active { background: #1763b0; }
 .pe-fan { font-size: 10px; font-weight: 700; fill: #0b6b8a; text-anchor: middle; stroke: #fff; stroke-width: 3; paint-order: stroke; }
 .fan-card { margin-top: 6px; padding-top: 6px; border-top: 1px dashed #b9cfe6; }
 .fan-card input[type=number] { width: 5em; }
@@ -1042,3 +1038,12 @@ body:not(.mansion) :is(#mmListBox, #mmInsSection, #mmCostSection), body.viewer :
 .va-mon { display: flex; align-items: center; gap: 6px; }
 .rm-full .va-box { max-width: 560px; }
 .rm-win-h .mini { flex: none; white-space: nowrap; }
+/* 部屋ごとのエアコンの時間：暖房と冷房を並べる */
+.rm-vac-hc > b { flex: 0 0 100%; }
+.rm-vac-g { flex: 0 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; padding: 5px 0 5px 8px; border-left: 3px solid #e8661c; }
+.rm-vac-g.c { border-left-color: #1e6fd0; }
+.rm-vac-n { font-weight: 700; color: #c4500f; }
+.rm-vac-g.c .rm-vac-n { color: #1e6fd0; }
+.rm-vac-g .heat-sub { flex: 0 0 100%; }
+.bal-table th { white-space: normal; }
+.bal-table th, .bal-table td { padding: 3px 4px; }
