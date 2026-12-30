@@ -739,6 +739,11 @@ function convexHullRef(pts) {
     const sp = RM.simulateRooms({ ...base, ventH: () => 40, ventM: 40, ventT: 40, vfM: [1, 0], vfX: [0, 1], vfL: [0.5, 0.5], leakH: () => 0 });
     check('換気の分け方：排気の部屋は居室を通った空気が入る', sp.T[1][5000] > old.T[1][5000] + 1 && sp.T[0][5000] < old.T[0][5000], `排気の部屋 ${old.T[1][5000].toFixed(1)}→${sp.T[1][5000].toFixed(1)}℃・居室 ${old.T[0][5000].toFixed(1)}→${sp.T[0][5000].toFixed(1)}℃`);
   }
+  { // 換気扇が引く空気をドアのつながりどおりに流す：2部屋で居室→排気の部屋だけなら、居室の平均で入れる計算と同じ結果
+    const base = { ...M, links: [], gain: (i, r) => (r === 0 ? 1500 : 0), mode: 'free', season: () => ({ heat: false, cool: false }), ventH: () => 40, ventM: 40, ventT: 40, vfM: [1, 0], vfX: [0, 1], vfL: [0.5, 0.5], leakH: () => 0 };
+    const a = RM.simulateRooms(base), b = RM.simulateRooms({ ...base, flows: [{ a: 0, b: 1, f: 1 }] });
+    check('換気の通り道：居室→排気の部屋だけなら、今までの計算と同じ', near(a.T[1][5000], b.T[1][5000], 1e-6) && near(a.T[0][5000], b.T[0][5000], 1e-6));
+  }
   const tA = op.T[0][5000], tB = op.T[1][5000];
   check('エアコンのある部屋は設定温度', Math.abs(tA - 20) < 0.05, `${tA.toFixed(2)}℃`);
   check('エアコンのない部屋は、外気と暖かい部屋の間', tB > 0 && tB < 20 && Math.abs(tB - (20 * 30.4) / (30 + 5 + 30.4)) < 1.5, `${tB.toFixed(2)}℃`);
@@ -935,6 +940,10 @@ function convexHullRef(pts) {
     check('1007号室の間取り：外壁の長さの合計が住戸の外壁と同じ', Math.abs(sum(R.mmExtLen(M, u, sf.faces)) - sum(sf.faces.map((f) => f.L))) < 0.1);
     const N = R.mmNbr(M, d, u, 10);
     check('1007号室の隣の住戸：1006・1008と、上下の住戸', N.side.map((v) => v.u.no).sort().join() === '6,8' && Math.abs(sum(N.up[0].A) - 50.4) < 1.5 && Math.abs(sum(N.dn[0].A) - 50.4) < 1.5);
+    { // 換気扇が引く空気の通り道：LDK・洋室・納戸 → 玄関・廊下 → 洗面室 → トイレ・浴室（洋室の空気はLDKを通る）
+      const A = (f) => { const v = M.rooms.map((r) => (f(r) ? r.area : 0)), t = sum(v); return v.map((x) => x / t); }, vM = A((r) => R.isLiving(r.name)), vX = A((r) => R.roomKind(r.name) === 'wet'), F = R.ventFlows(M, vM, vX), id = (n) => rm(n).id, fl = (p, q) => F.find((e) => e.a === id(p) && e.b === id(q))?.f || 0, into = (n) => sum(F.filter((e) => e.b === id(n)).map((e) => e.f)), out = (n) => sum(F.filter((e) => e.a === id(n)).map((e) => e.f));
+      check('1007号室の換気の通り道：居室→廊下→洗面室→トイレ・浴室', near(into('玄関・廊下'), 1, 1e-9) && near(fl('玄関・廊下', '洗面室'), 1, 1e-9) && near(fl('洗面室', 'トイレ'), vX[id('トイレ')], 1e-9) && near(fl('洗面室', '浴室'), vX[id('浴室')], 1e-9) && near(fl('洋室', 'LDK'), vM[id('洋室')], 1e-9) && near(fl('LDK', '玄関・廊下'), vM[id('洋室')] + vM[id('LDK')], 1e-9) && near(into('洗面室') - out('洗面室'), vX[id('洗面室')], 1e-9) && !F.some((e) => e.a === id('クローゼット') || e.b === id('クローゼット') || e.b === id('MB')));
+    }
     check('1007号室の間取り：納戸は寝室2の扱い・どの階もGタイプは1戸ずつ', rm('納戸').name === '寝室2' && [2, 9, 10, 11, 12].every((k) => at(k).length === 1));
     for (const k of [2, 12]) { // ほかの階：図面集のGタイプ（分譲時）
       const v = at(k)[0], G = R.mmPlanRooms(d, v, k, P, 2.4), g = (n) => G.rooms.find((r) => r.label === n), j = (n) => g(n).area / 1.62, w = (n) => g(n).wins.map((q) => v.win[q.i].name).join(), sg = R.mmSurf(d, v, k);
