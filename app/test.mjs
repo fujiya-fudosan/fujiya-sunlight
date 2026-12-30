@@ -751,6 +751,10 @@ function convexHullRef(pts) {
     const P = { rooms: ['LDK', 'ホール', '寝室1', '寝室2'].map((name, id) => ({ id, name })), doors: [{ id: 0, r1: 0, r2: 1 }, { id: 1, r1: 1, r2: 2 }, { id: 2, r1: 3, r2: 1 }] }, L = [2, 3].map((r) => RM.airPath(P, 0, r)), a = RM.airShare(200, L, () => false), b = RM.airShare(200, L, (id) => id === 2);
     check('サーキュレーター：廊下を通って寝室2つに等分', L.join('|') === '0,1|0,2' && a.get(0) === 200 && a.get(1) === 100 && a.get(2) === 100 && b.get(1) === 200 && !b.has(2));
   }
+  { // 季節の外の月の冷房（mild）：外が設定温度より暑い時間だけ冷房し、涼しい時間は窓を開ける
+    const run = (to) => RM.simulateRooms({ ...M, mode: 'op', temp: new Float32Array(8760).fill(to), season: () => ({ heat: false, cool: true, mild: true }), tC: 25, gain: () => 600 }), hot = run(29), cool = run(20);
+    check('季節の外の月：暑い時間だけ冷房', hot.Q[0][5000] < -100 && cool.Q[0][5000] === 0 && cool.T[0][5000] <= 25.01, `29℃ ${Math.round(hot.Q[0][5000])}W・20℃ ${Math.round(cool.Q[0][5000])}W`);
+  }
   const small = RM.simulateRooms({ ...M, mode: 'op', ac: [{ r: 0, capH: 300, capC: 300, slots: () => true }] });
   check('能力が足りないと設定温度まで上がらない', small.T[0][5000] < 19, `${small.T[0][5000].toFixed(2)}℃`);
   { // 空気と、熱をためる部分（外壁・家具など）を分ける計算。熱の逃げ（合計30W/K）と熱容量（合計2e6 J/K）は、まとめる計算と同じ

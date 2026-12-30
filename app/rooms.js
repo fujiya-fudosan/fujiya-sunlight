@@ -491,9 +491,10 @@ export function simulateRooms(M) {
       if (pass === 1) for (let r = 0; r < n; r++) { outT[r][i] = T[r]; if (outOp) outOp[r][i] = opTemp(r, i, M.temp[i]); }
       const to = M.temp[i], ss = M.season(i), h = i % 24, kC = M.shf ? M.shf(i) : 1;
       for (let r = 0; r < n; r++) { sm[r] = M.solM ? M.solM(i, r) : 0; gains[r] = M.gain(i, r) + sm[r] * sAir[r]; acOn[r] = 0; ua[r] = M.UA[r] - (M.cut ? M.cut[r][i] : 0); }
-      if (M.mode === 'op' && (ss.heat || ss.cool)) for (const a of M.ac || []) if (a.slots(h, ss.cool, isHol(i))) acOn[a.r] = 1;
+      if (M.mode === 'op' && (ss.heat || ss.cool) && !(ss.mild && to <= M.tC)) for (const a of M.ac || []) if (a.slots(h, ss.cool, isHol(i), i)) acOn[a.r] = 1;
+      // ↑ mild：冷房の季節の外で、暑い時間だけ冷房する月（外が設定温度より涼しい間は、窓を開けて冷房しない）
       qSum.fill(0);
-      const fg = M.fan && M.mode === 'op' && (ss.heat || ss.cool) ? M.links.map((L) => (L.door ? M.fan(L.door.id, h, acOn, ss.cool) : 0)) : null; // パイプファン
+      const fg = M.fan && M.mode === 'op' && (ss.heat || ss.cool) ? M.links.map((L) => (L.door ? M.fan(L.door.id, h, acOn, ss.cool, i) : 0)) : null; // パイプファン
       for (let s = 0; s < steps; s++) {
         let Tm = 0, aw = 0; for (let r = 0; r < n; r++) { Tm += T[r] * M.vf[r]; aw += M.vf[r]; } Tm /= aw || 1;
         const split = !!M.leakH; // 換気を「居室への給気」「排気の部屋へ流れる空気」「すき間風」に分けるか
@@ -524,7 +525,7 @@ export function simulateRooms(M) {
           else if (a && ss.cool && t > M.tC) { q = -Math.min(a.capC * kC, (t - M.tC) * A[r]); t += q / A[r]; }
           if (M.mode === 'op') { // 冷暖房の計算と同じく、暑すぎる分は窓を開けて逃がす（暖房期は上限まで、冷暖房しない月は冷房の温度か外気温まで）
             if (ss.heat) t = Math.min(t, Math.max(M.tH, M.tUp));
-            else if (!ss.cool) t = Math.min(t, Math.max(M.tC, to));
+            else if (!ss.cool || ss.mild) t = Math.min(t, Math.max(M.tC, to));
           }
           Tn[r] = t; qSum[r] += q / steps;
           for (let k = m0[r]; k < m0[r + 1]; k++) Tw[k] = (mC[k] * Tw[k] + mKo[k] * to + mSf[k] * sm[r] + mKi[k] * t) / mD[k];
