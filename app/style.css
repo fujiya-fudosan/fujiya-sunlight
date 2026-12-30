@@ -1033,5 +1033,6 @@ body:not(.mansion) :is(#mmListBox, #mmInsSection, #mmCostSection), body.viewer :
 }
 
 .mm-mon { margin: 12px 0; max-width: 640px; }
-.mm-pair { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
-.mm-pair select { min-width: 0; }
+.va-mon { display: flex; align-items: center; gap: 6px; }
+.rm-full .va-box { max-width: 560px; }
+.rm-win-h .mini { flex: none; white-space: nowrap; }
