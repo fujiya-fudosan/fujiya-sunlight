@@ -493,7 +493,7 @@ export function simulateRooms(M) {
       for (let r = 0; r < n; r++) { sm[r] = M.solM ? M.solM(i, r) : 0; gains[r] = M.gain(i, r) + sm[r] * sAir[r]; acOn[r] = 0; ua[r] = M.UA[r] - (M.cut ? M.cut[r][i] : 0); }
       if (M.mode === 'op' && (ss.heat || ss.cool)) for (const a of M.ac || []) if (a.slots(h, ss.cool, isHol(i))) acOn[a.r] = 1;
       qSum.fill(0);
-      const fg = M.fan && M.mode === 'op' && (ss.heat || ss.cool) ? M.links.map((L) => (L.door ? M.fan(L.door.id, h, acOn) : 0)) : null; // パイプファン
+      const fg = M.fan && M.mode === 'op' && (ss.heat || ss.cool) ? M.links.map((L) => (L.door ? M.fan(L.door.id, h, acOn, ss.cool) : 0)) : null; // パイプファン
       for (let s = 0; s < steps; s++) {
         let Tm = 0, aw = 0; for (let r = 0; r < n; r++) { Tm += T[r] * M.vf[r]; aw += M.vf[r]; } Tm /= aw || 1;
         const split = !!M.leakH; // 換気を「居室への給気」「排気の部屋へ流れる空気」「すき間風」に分けるか
@@ -716,3 +716,11 @@ export function mmNbr(R, d, un, k) {
 /** 加湿器の方式。e：水1Lあたりの電気 kWh（気化式：ファンだけ。ハイブリッド：標準運転 161W・300mL/h。スチーム：沸かす分）。水1Lの蒸発には約0.68kWhの熱がいり、足りない分を部屋の空気から奪う */
 export const MM_HUM = { eva: { name: '気化式（ヒーターなし）', e: 0.1 }, hyb: { name: 'ハイブリッド式（標準）', e: 0.54 }, eco: { name: 'ハイブリッド式（エコ）', e: 0.07 }, stm: { name: 'スチーム式', e: 0.72 } };
 export const MM_VAP = 0.68;
+/** サーキュレーター：置いた部屋 a から送り先の部屋 to まで、通るドアの番号の並び（いちばん少ない数で行ける道。トイレ・収納・浴室は通らない）。行けなければ null */
+export function airPath(R, a, to) {
+  const q = [[a, []]], seen = new Set([a]);
+  while (q.length) { const [r, p] = q.shift(); if (r === to) return p; for (const d of R.doors) { const n = d.r1 === r ? d.r2 : d.r2 === r ? d.r1 : -1; if (n < 0 || seen.has(n) || (n !== to && ['wet', 'store', 'dead'].includes(roomKind(R.rooms[n].name)))) continue; seen.add(n); q.push([n, p.concat(d.id)]); } }
+  return null;
+}
+/** サーキュレーターの風で、ドアごとに入れ替わる空気（㎥/h）。q：全体の量、legs：送り先ごとの道、shut(id)：そのドアが閉まっているか。通れる送り先に等分する */
+export function airShare(q, legs, shut) { const ok = legs.filter((p) => p.length && !p.some(shut)), m = new Map(); for (const p of ok) for (const id of p) m.set(id, (m.get(id) || 0) + q / ok.length); return m; }
