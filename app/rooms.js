@@ -386,6 +386,10 @@ function outlineOf(cells, W, xa, ya, c) {
 // ---------- エアコン ----------
 // 能力の目安（「〇畳用」の呼び：冷房能力・暖房能力 kW）。日本冷凍空調工業会のガイドライン（JRA4002）の畳数の目安で表示される一般的な機種
 export const AC_SIZES = [[6, 2.2, 2.5], [8, 2.5, 2.8], [10, 2.8, 3.6], [12, 3.6, 4.2], [14, 4.0, 5.0], [18, 5.6, 6.7], [20, 6.3, 7.1], [23, 7.1, 8.5], [26, 8.0, 9.5], [29, 9.0, 10.6]];
+// 能力の範囲（冷房の定格 kW → [冷房の最小, 冷房の最大, 暖房の最大] kW）。日立ルームエアコン Eシリーズ（2026年モデル）の仕様表の値。表にない8.0・9.0kWは定格のまま（最小は7.1kWと同じ）
+export const AC_RANGE = { 2.2: [0.3, 2.7, 4.2], 2.5: [0.3, 3.2, 4.5], 2.8: [0.3, 3.4, 5.2], 3.6: [0.3, 3.8, 5.7], 4.0: [0.4, 5.3, 9.5], 5.6: [0.5, 5.8, 9.6], 6.3: [0.6, 6.7, 9.7], 7.1: [0.6, 7.2, 9.9], 8.0: [0.6, 8.0, 9.5], 9.0: [0.6, 9.0, 10.6] };
+/** 計算に使うエアコンの能力（W）。s：AC_SIZES の1行。capC・capH：出せる上限（最大能力）、minC：冷房でこれより絞れない出力 */
+export const acCaps = (s) => { const g = AC_RANGE[s[1]] || [0.5, s[1], s[2]]; return { capC: g[1] * 1000, capH: g[2] * 1000, minC: g[0] * 1000 }; };
 export const TATAMI = 1.62; // 1畳の面積（㎡）
 export const acFor = (area) => AC_SIZES.find((s) => s[0] * TATAMI >= area - 1e-9) || AC_SIZES[AC_SIZES.length - 1];
 
@@ -448,7 +452,7 @@ export const U_PART = 2.2, U_DOOR = 2.5, U_FLOOR = 1.4, DOOR_H = 2.0; // 間仕�
  *   flows?（ventFlows の返り値。あるときは、排気の部屋へ流れる空気を、居室の平均ではなくドアのつながりどおりに部屋から部屋へ流す）,
  *   cut?[]（カーテン・シャッターを閉めている間に減る熱の逃げ W/K。部屋ごとに8760）,
  *   gain(i, r)（日射・人・家電など W）, links: [{ a, b, G（壁・床を伝わる W/K）, door?, hole? }],
- *   temp（外気温 8760）, ac: [{ r, capH, capC（W）, slots(時, 冷房か, 休日か)→運転中か, tH?・tC?（このエアコンだけの設定温度） }], shf?(i)→冷房能力のうち顕熱に使える割合, mode: 'op'（間歇）| 'free'（エアコンなし）,
+ *   temp（外気温 8760）, ac: [{ r, capH, capC（W）, slots(時, 冷房か, 休日か)→運転中か, minC?（冷房の最小の出力 W）, tH?・tC?（このエアコンだけの設定温度） }], shf?(i)→冷房能力のうち顕熱に使える割合, mode: 'op'（間歇）| 'free'（エアコンなし）,
  *   mass?[]（部屋ごとの、熱をためる部分の一覧 [{ C（熱容量 J/K）, Kin（室内の空気との間 W/K）, Kout（外気との間 W/K。なければ0）, sf（窓から入った日射のうち、ここに当たる割合） }]。
  *     あるときは、部屋を「空気」と「熱をためる部分（外壁・天井・床・間仕切り・家具）」に分けて計算する。そのとき UA は熱をためない部分（窓・ドアなど）だけ、Cair[]（空気の熱容量 J/K）を使う）,
  *     体感の温度用に、aw（室内に面した面積 ㎡。家具は0）と ks（表面の温度＝空気＋ks×（熱をためる部分−空気））を付けられる。winS?[]（部屋ごとの窓・玄関ドア { A（面積 ㎡）, ua（W/K） }）,
@@ -460,19 +464,19 @@ export const U_PART = 2.2, U_DOOR = 2.5, U_FLOOR = 1.4, DOOR_H = 2.0; // 間仕�
  */
 /** 冷房の動き（エアコンの仕組みどおり）：能力の範囲では設定温度を保つ。能力が足りない時間は室温が上がる。
  *  熱の入りが小さい時間は、最小の出力 min（W）より絞れないので冷えすぎ、設定温度より d（℃）下がったら止まり、設定温度に戻ったらまた動く。
- *  min：家庭用エアコンの最小冷房能力の目安（カタログの能力範囲の下限。機種で0.3〜0.9kWほど）。d：止まるまでの幅の想定 */
+ *  min：最小冷房能力が分からないときの目安（ふつうはエアコンごとの minC＝カタログの能力範囲の下限を使う）。d：止まるまでの幅の想定 */
 export const AC_K = { min: 500, d: 1 };
 /** マンション用（戸建てと同じ） */
 export const AC_KM = AC_K;
 /** 冷房で取る熱（W）。t：冷房しないときの室温、A：室温を1℃変えるのに要る熱（W/K）、mx：使える上限、run：いま動いているか。返り値：[取る熱, 動いているか] */
-export function acCool(t, A, tC, mx, K, run) {
+export function acCool(t, A, tC, mx, K, run, min = K.min) {
   if (!run && t > tC) run = true; // 設定温度を超えたら動き出す
   if (!run) return [0, false];
   const lo = tC - K.d; if (t <= lo) return [0, false]; // 冷えすぎたら止まる
   const need = (t - tC) * A; // 設定温度ちょうどにするのに取る熱
   if (need >= mx) return [mx, true];
-  if (need >= K.min) return [need, true];
-  const q = Math.min(K.min, mx, (t - lo) * A); return [q, t - q / A > lo + 1e-9];
+  if (need >= min) return [need, true];
+  const q = Math.min(min, mx, (t - lo) * A); return [q, t - q / A > lo + 1e-9];
 }
 export function simulateRooms(M) {
   const n = M.n, steps = 6, dt = 3600 / steps;
@@ -533,7 +537,7 @@ export function simulateRooms(M) {
           const K = a && ss.cool ? M.acK : null; // 冷房：最小の出力より絞れないエアコン（AC_K）。なければ、能力の範囲で設定温度ちょうどに保つ
           if (!K) acRun[r] = 0;
           const sH = a?.tH ?? M.tH, sC = a?.tC ?? M.tC; // エアコンごとの設定温度（なければ全体の設定温度）
-          if (K) { const [qc, on] = acCool(t, A[r], sC, a.capC * kC, K, !!acRun[r]); acRun[r] = on ? 1 : 0; q = -qc; t += q / A[r]; }
+          if (K) { const [qc, on] = acCool(t, A[r], sC, a.capC * kC, K, !!acRun[r], a.minC ?? K.min); acRun[r] = on ? 1 : 0; q = -qc; t += q / A[r]; }
           else if (a && ss.heat && t < sH) { q = Math.min(a.capH, (sH - t) * A[r]); t += q / A[r]; }
           else if (a && ss.cool && t > sC) { q = -Math.min(a.capC * kC, (t - sC) * A[r]); t += q / A[r]; }
           if (M.mode === 'op') { // 冷暖房の計算と同じく、暑すぎる分は窓を開けて逃がす（暖房期は上限まで、冷暖房しない月は冷房の温度か外気温まで）
