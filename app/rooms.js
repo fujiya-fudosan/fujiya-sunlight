@@ -458,21 +458,25 @@ export const U_PART = 2.2, U_DOOR = 2.5, U_FLOOR = 1.4, DOOR_H = 2.0; // 間仕�
  * 返り値：{ T: [Float32Array(8760)]（各時刻〈i時ちょうど〉の室温）, Q: [Float32Array(8760)]（エアコンの熱 W、＋暖房・−冷房）,
  *   Top?: [Float32Array(8760)]（体感の温度＝作用温度：空気の温度と、壁・天井・床・窓の表面温度を面積で平均した値との中間。mass があるときだけ） }
  */
-/** 冷房の強まり方：室温が「設定温度−b」を超えた分1℃ごとに能力の c 倍ずつ強まり、「設定温度＋hi」を超えると、さらに1℃ごとに c2 倍ずつ強まる（全力まで）。
- *  c・b は、マンション1戸のLDKの室温の記録（2025年7〜9月、設定25℃・24時間運転。朝25.3℃→午後26.2℃）と、平均・上がり方が合う値。hi・c2 は、日差しの強い部屋でも設定より3℃ほど上で全力になるように決めた想定 */
-export const AC_K = { c: 0.08, b: 0.5, hi: 1.5, c2: 0.5 };
-/** マンション用：同じ記録の、1日の最高室温（2025年7・8月の中央値26.6℃、暑い日27.3〜27.8℃）にも近づくように、ゆるく強まる値にしたもの */
-export const AC_KM = { c: 0.04, b: 1.8, hi: 2.5, c2: 0.5 };
-/** 冷房で取る熱（W）。t：冷房しないときの室温、A：室温を1℃変えるのに要る熱（W/K）、cap：能力、mx：使える上限 */
-export function acCool(t, A, tC, cap, mx, K) {
-  const t0 = tC - K.b, t1 = tC + K.hi, k = cap * K.c; if (t <= t0) return 0;
-  let q = (k * (t - t0) * A) / (A + k);
-  if (t - q / A > t1) { const k2 = cap * K.c2; q = t - (A * t + k * t0 + k2 * t1) / (A + k + k2); q *= A; }
-  return Math.min(mx, q);
+/** 冷房の動き（エアコンの仕組みどおり）：能力の範囲では設定温度を保つ。能力が足りない時間は室温が上がる。
+ *  熱の入りが小さい時間は、最小の出力 min（W）より絞れないので冷えすぎ、設定温度より d（℃）下がったら止まり、設定温度に戻ったらまた動く。
+ *  min：家庭用エアコンの最小冷房能力の目安（カタログの能力範囲の下限。機種で0.3〜0.9kWほど）。d：止まるまでの幅の想定 */
+export const AC_K = { min: 500, d: 1 };
+/** マンション用（戸建てと同じ） */
+export const AC_KM = AC_K;
+/** 冷房で取る熱（W）。t：冷房しないときの室温、A：室温を1℃変えるのに要る熱（W/K）、mx：使える上限、run：いま動いているか。返り値：[取る熱, 動いているか] */
+export function acCool(t, A, tC, mx, K, run) {
+  if (!run && t > tC) run = true; // 設定温度を超えたら動き出す
+  if (!run) return [0, false];
+  const lo = tC - K.d; if (t <= lo) return [0, false]; // 冷えすぎたら止まる
+  const need = (t - tC) * A; // 設定温度ちょうどにするのに取る熱
+  if (need >= mx) return [mx, true];
+  if (need >= K.min) return [need, true];
+  const q = Math.min(K.min, mx, (t - lo) * A); return [q, t - q / A > lo + 1e-9];
 }
 export function simulateRooms(M) {
   const n = M.n, steps = 6, dt = 3600 / steps;
-  const T = new Float64Array(n).fill(M.tStart ?? 18), Tn = new Float64Array(n);
+  const T = new Float64Array(n).fill(M.tStart ?? 18), Tn = new Float64Array(n), acRun = new Uint8Array(n); // acRun：冷房がいま動いているか（冷えすぎて止まっている間は0）
   const outT = Array.from({ length: n }, () => new Float32Array(8760)), outQ = Array.from({ length: n }, () => new Float32Array(8760));
   const acOf = new Map((M.ac || []).map((a) => [a.r, a]));
   const acOn = new Uint8Array(n), gains = new Float64Array(n), Gs = new Float64Array(M.links.length);
@@ -526,9 +530,10 @@ export function simulateRooms(M) {
         for (let r = 0; r < n; r++) {
           let t = B[r] / A[r], q = 0;
           const a = acOn[r] ? acOf.get(r) : null;
-          const K = a && ss.cool ? M.acK : null; // 冷房：室温に応じて強まるエアコン（AC_K）。なければ、能力の範囲で設定温度ちょうどに保つ
+          const K = a && ss.cool ? M.acK : null; // 冷房：最小の出力より絞れないエアコン（AC_K）。なければ、能力の範囲で設定温度ちょうどに保つ
+          if (!K) acRun[r] = 0;
           const sH = a?.tH ?? M.tH, sC = a?.tC ?? M.tC; // エアコンごとの設定温度（なければ全体の設定温度）
-          if (K) { q = -acCool(t, A[r], sC, a.capC, a.capC * kC, K); t += q / A[r]; }
+          if (K) { const [qc, on] = acCool(t, A[r], sC, a.capC * kC, K, !!acRun[r]); acRun[r] = on ? 1 : 0; q = -qc; t += q / A[r]; }
           else if (a && ss.heat && t < sH) { q = Math.min(a.capH, (sH - t) * A[r]); t += q / A[r]; }
           else if (a && ss.cool && t > sC) { q = -Math.min(a.capC * kC, (t - sC) * A[r]); t += q / A[r]; }
           if (M.mode === 'op') { // 冷暖房の計算と同じく、暑すぎる分は窓を開けて逃がす（暖房期は上限まで、冷暖房しない月は冷房の温度か外気温まで）

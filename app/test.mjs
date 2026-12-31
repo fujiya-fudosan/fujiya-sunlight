@@ -762,9 +762,12 @@ function convexHullRef(pts) {
   check('エアコンのある部屋は設定温度', Math.abs(tA - 20) < 0.05, `${tA.toFixed(2)}℃`);
   check('エアコンのない部屋は、外気と暖かい部屋の間', tB > 0 && tB < 20 && Math.abs(tB - (20 * 30.4) / (30 + 5 + 30.4)) < 1.5, `${tB.toFixed(2)}℃`);
   check('エアコンなしは外気温に近づく', Math.abs(fr.T[0][5000]) < 0.05 && Math.abs(fr.T[1][5000]) < 0.05, `${fr.T[0][5000].toFixed(2)}℃`);
-  { // 強まり方を決めたエアコン（マンションの冷房）：日中に熱が増えると、つけていても室温が上がる。決めないときは設定温度のまま
-    const c = { ...M, mode: 'op', temp: new Float32Array(8760).fill(28), season: () => ({ heat: false, cool: true }), tC: 25, gain: (i, r) => (r === 0 && i % 24 >= 12 && i % 24 < 17 ? 900 : 100) }, a = RM.simulateRooms(c).T[0], b = RM.simulateRooms({ ...c, acK: RM.AC_K }).T[0], n = 200 * 24;
-    check('冷房：強まり方を決めると、日中は室温が上がる', Math.abs(a[n + 5] - 25) < 0.05 && Math.abs(a[n + 16] - 25) < 0.05 && b[n + 16] > b[n + 5] + 0.5 && b[n + 16] < 30, `朝 ${b[n + 5].toFixed(1)}→16時 ${b[n + 16].toFixed(1)}℃`);
+  { // 冷房の動き：能力の範囲では設定温度。熱の入りが小さい朝は、最小の出力より絞れずに設定より下がる（1℃まで）。能力が足りないと上がる
+    const c = { ...M, mode: 'op', temp: new Float32Array(8760).fill(28), season: () => ({ heat: false, cool: true }), tC: 25, gain: (i, r) => (r === 0 && i % 24 >= 12 && i % 24 < 17 ? 900 : 100) }, a = RM.simulateRooms(c).T[0], b = RM.simulateRooms({ ...c, acK: RM.AC_K }).T[0], w = RM.simulateRooms({ ...c, acK: RM.AC_K, ac: [{ ...M.ac[0], capC: 800 }] }).T[0], n = 200 * 24, mn = (y, h0, h1) => { let v = 0; for (let h = h0; h < h1; h++) v += y[n + h]; return v / (h1 - h0); }, lo = Math.min(...Array.from({ length: 24 }, (_, h) => b[n + h]));
+    check('冷房：熱の入りが小さい朝は設定より少し下がり（1℃まで）、日中は設定温度', Math.abs(a[n + 5] - 25) < 0.05 && Math.abs(b[n + 15] - 25) < 0.05 && Math.abs(b[n + 16] - 25) < 0.05 && mn(b, 0, 10) < 24.9 && lo >= 24 - 1e-6, `朝の平均 ${mn(b, 0, 10).toFixed(2)}℃（最低 ${lo.toFixed(2)}℃）・16時 ${b[n + 16].toFixed(2)}℃`);
+    check('冷房：能力が足りないと、日中は設定温度より上がる', w[n + 16] > 25.5 && w[n + 16] < 28 && mn(w, 0, 10) < 25.05, `能力0.8kW：16時 ${w[n + 16].toFixed(1)}℃`);
+    const one = (t, run) => RM.acCool(t, 1000, 25, 4000, RM.AC_K, run);
+    check('冷房の出力：設定以下は止まったまま・少し上は最小の出力・上がると必要な分・足りないと上限・冷えすぎたら止まる', one(24.9, false)[0] === 0 && one(25.2, false)[0] === 500 && one(24.6, true)[0] === 500 && one(26, false)[0] === 1000 && one(31, false)[0] === 4000 && one(24.0, true)[1] === false && one(24.3, true)[1] === false && one(24.8, true)[1] === true);
   }
   { // サーキュレーターの道と空気の量：LDK→廊下→寝室1・2。閉まったドアの先には送らない
     const P = { rooms: ['LDK', 'ホール', '寝室1', '寝室2'].map((name, id) => ({ id, name })), doors: [{ id: 0, r1: 0, r2: 1 }, { id: 1, r1: 1, r2: 2 }, { id: 2, r1: 3, r2: 1 }] }, L = [2, 3].map((r) => RM.airPath(P, 0, r)), a = RM.airShare(200, L, () => false), b = RM.airShare(200, L, (id) => id === 2);
