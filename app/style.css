@@ -1050,3 +1050,8 @@ body:not(.mansion) :is(#mmListBox, #mmInsSection, #mmCostSection), body.viewer :
 .rm-vac-g .heat-sub { flex: 0 0 100%; }
 .bal-table th { white-space: normal; }
 .bal-table th, .bal-table td { padding: 3px 4px; }
+
+.lazy-box { margin: 10px 0; }
+.lazy-box > button { min-height: 40px; }
+.lazy-body[hidden] { display: none; }
+.lazy-body { margin-top: 6px; }
