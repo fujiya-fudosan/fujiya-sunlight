@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=629';
-import { ventFlows, exhOn, exhOk, supOn, stoveRoom, VENT_KIND, ventMarks, ventPut, ventDel, briCook, briHood, hoodOf, acCaps, BRI_PEOPLE, BRI_COOK_VAPOR, BRI_APP, BRI_LIGHT, briRow, briRooms, briHouseGain, psnS, psnL, PSN_TOTAL, DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, STD_AC, isHol, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, AC_K, AC_KM, typicalDay, MM_ERA, mmEra, MM_WIN, MM_ADJ, mmAdj0, mmPeople, mmSurf, mmLoss, mmYear, mmPlanRooms, mmExtLen, mmNbr, MM_HUM, MM_VAP, airPath, airShare } from './rooms.js?v=629';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=629';
-import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, roadWidth, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, partsBox, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, clearRate, SUNSHINE_W, ringDistance, windowSunlit, rectRing, wallList, azDiff, wallRun, recessRing, recessPartitions, splitStrip, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=629';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=630';
+import { ventFlows, exhOn, exhOk, supOn, stoveRoom, VENT_KIND, ventMarks, ventPut, ventDel, briCook, briHood, hoodOf, acCaps, BRI_PEOPLE, BRI_COOK_VAPOR, BRI_APP, BRI_LIGHT, briRow, briRooms, briHouseGain, psnS, psnL, PSN_TOTAL, DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, STD_AC, isHol, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, AC_K, AC_KM, typicalDay, MM_ERA, mmEra, MM_WIN, MM_ADJ, mmAdj0, mmPeople, mmSurf, mmLoss, mmYear, mmPlanRooms, mmExtLen, mmNbr, MM_HUM, MM_VAP, airPath, airShare } from './rooms.js?v=630';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=630';
+import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, roadWidth, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, partsBox, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, clearRate, SUNSHINE_W, ringDistance, windowSunlit, rectRing, wallList, azDiff, wallRun, recessRing, recessPartitions, splitStrip, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=630';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -614,7 +614,7 @@ export function initFeatures(C) {
   function mmLoad(name) {
     if (name in mmData || !Object.values(MANSIONS).includes(name)) return;
     mmData[name] = null;
-    fetch(`./media/${name}.json?v=629`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => { mmData[name] = d; if (S.target) { C.applyHeights(); C.refreshAll(); } }).catch((e) => { delete mmData[name]; console.error(e); toast('マンションの図面のデータを読み込めませんでした。通信の状態を確かめて、読み込み直してください'); });
+    fetch(`./media/${name}.json?v=630`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => { mmData[name] = d; if (S.target) { C.applyHeights(); C.refreshAll(); } }).catch((e) => { delete mmData[name]; console.error(e); toast('マンションの図面のデータを読み込めませんでした。通信の状態を確かめて、読み込み直してください'); });
   }
   /** 図面の座標（u, v）を平面座標にする関数 */
   const mmXY = (d) => { const o = S.proj.toXY(d.place.lng, d.place.lat), t = (d.place.az * Math.PI) / 180, s = Math.sin(t), c = Math.cos(t); return ([u, v]) => [o[0] + u * s + v * c, o[1] + u * c - v * s]; };
@@ -4755,7 +4755,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=629`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=630`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4768,7 +4768,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=629`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=630`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760), clock = new Float32Array(8760), h24 = new Float32Array(8760); let v = 0;
@@ -6048,7 +6048,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=629`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=630`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -10354,27 +10354,27 @@ rw.append(btn('この部屋の電気代・室温へ', () => { C.reveal($('mmCost
         w.append(row);
       }
       const hrs = Array.from({ length: 25 }, (_, h) => [h, `${h}時`]);
+      // エアコンごとの設定（マンションの部屋と同じ並び・同じ選び方）：能力／暖房／冷房。暖房・冷房は、先頭で使い方を選び、「時間を決める」のときだけ①②の時間を出す
+      const flN = (r) => (R.floors.length > 1 ? `${r.k + 1}階 ` : '');
       for (const u of units.slice().sort((p, q) => p.r.k - q.r.k)) {
-        const row = el('div', 'rm-vac-row rm-vac-hc'); row.append(el('b', null, `${R.floors.length > 1 ? `${u.r.k + 1}階 ` : ''}${u.r.label}`));
-        if (!ro) { const g0 = el('div', 'rm-vac-g n'); g0.append(el('span', 'rm-vac-n', '能力'), sel(`${u.r.label}のエアコンの能力`, AC_SIZES.map((z) => [z[1], `${z[0]}畳用（冷房${z[1]}・暖房${z[2]}kW）`]), u.s[1], (v) => { if (rc.mode === 'whole') rc.wkw = { ...(rc.wkw || {}), [u.r.key]: Number(v) }; else rc.ac[u.r.key] = { ...(rc.ac[u.r.key] || {}), on: true, kw: Number(v) }; keepSet(); })); row.append(g0); } // 能力（当社用。平面図・エアコンの一覧で選ぶ能力と同じ設定）
+        const row = el('div', 'rm-vac-row rm-vac-hc'); row.append(el('b', null, `${flN(u.r)}${u.r.label}`));
+        if (!ro) { const g0 = el('div', 'rm-vac-g n'); g0.append(el('span', 'rm-vac-n', '能力'), sel(`${u.r.label}のエアコンの能力`, AC_SIZES.map((z) => [z[1], `${z[0]}畳用（冷房${z[1]}・暖房${z[2]}kW）`]), u.s[1], (v) => { if (rc.mode === 'whole') rc.wkw = { ...(rc.wkw || {}), [u.r.key]: Number(v) }; else rc.ac[u.r.key] = { ...(rc.ac[u.r.key] || {}), on: true, kw: Number(v) }; keepSet(); }), bt('エアコンを外す', false, () => { acOff(b, cfg, R, u.r); keepSet(); })); row.append(g0); } // 能力（当社用。平面図・エアコンの一覧で選ぶ能力と同じ設定）
         for (const c of [false, true]) {
-          const nm = c ? '冷房' : '暖房', g = el('div', `rm-vac-g ${c ? 'c' : 'h'}`), hm = acRunOf(u, c).hm, runs = acSlots(u, cfg, c).filter(([a, z]) => a !== z).map((q) => q.slice()), op2 = [0, 1].map((k) => runs[k] || [0, 0]);
-          g.append(el('span', 'rm-vac-n', nm));
-          op2.forEach(([a, z], k) => { // 「なし」を選ぶと、その枠は使わない
-            const off = a === z, l = el('span', 'rm-vac-t'), ch = (p, q) => { op2[k] = [p, q]; setOp(u, c, op2.map((x) => x.slice())); };
-            l.append(sel(`${u.r.label} ${nm}をつける時刻${k + 1}`, [['x', 'なし'], ...hrs.slice(0, 24)], off ? 'x' : a, (v) => (v === 'x' ? ch(0, 0) : ch(Number(v), off || Number(v) === z ? Math.min(24, Number(v) + 3) : z))));
-            if (!off) l.append(el('span', null, '〜'), sel(`${u.r.label} ${nm}を消す時刻${k + 1}`, hrs.filter(([h]) => h !== a && h > 0), z, (v) => ch(a, Number(v))));
-            g.append(l);
-          });
-          g.append(bt('1日中', hm === '1'.repeat(24), () => setHm(u, c, '1'.repeat(24))), bt('使わない', hm === '0'.repeat(24), () => setHm(u, c, '0'.repeat(24))));
-          if (acIsStd(u, cfg, c)) g.append(el('span', 'heat-sub', `いまは初期設定（${acTxt(u, cfg, c)}）。時刻を選ぶと、毎日同じ2つの時間帯に置き換わります`));
-          else if (runs.length > 2) g.append(el('span', 'heat-sub', `いまは上の表のとおり ${opTxt(runs)}。時刻を選ぶと、2つの時間帯に置き換わります`));
-          { const k2 = c ? 'c' : 'h', base = c ? season.tC : season.tH, cur = rc.at?.[u.r.key]?.[k2], vs = []; for (let v = c ? 22 : 16; v <= (c ? 30 : 28); v += c ? 1 : 0.5) vs.push([v, `${v}℃`]);
+          const nm = c ? '冷房' : '暖房', g = el('div', `rm-vac-g ${c ? 'c' : 'h'}`), q0 = acRunOf(u, c), hm = q0.hm, runs = acSlots(u, cfg, c).filter(([a, z]) => a !== z).map((q) => q.slice()), op2 = [0, 1].map((k) => runs[k] || [0, 0]);
+          const md = hm === '1'.repeat(24) ? 'all' : hm === '0'.repeat(24) ? 'off' : acIsStd(u, cfg, c) ? 'std' : 'cus';
+          g.append(el('span', 'rm-vac-n', nm), sel(`${u.r.label}の${nm}`, [['std', q0.std ? '省エネ基準の時間割' : '初期設定の時間割'], ['cus', '時間を決める'], ['all', '24時間'], ['off', '使わない']], md, (v) => { if (v === 'std') { acSetRun(rc, u.r.key, c, {}); keepSet(); } else if (v === 'all') setHm(u, c, '1'.repeat(24)); else if (v === 'off') setHm(u, c, '0'.repeat(24)); else setOp(u, c, runs.length ? op2.map((x) => x.slice()) : [[6, 9], [17, 24]]); }));
+          if (md === 'cus') op2.forEach(([a, z], k) => { const l = el('span', 'rm-vac-t'), ch = (p, q) => { op2[k] = [p, q]; setOp(u, c, op2.map((x) => x.slice())); };
+            l.append(k ? '② ' : '① ', sel(`${u.r.label}の${nm}${k + 1}つ目の始まり`, hrs, a, (v) => ch(Number(v), z)), '〜', sel(`${u.r.label}の${nm}${k + 1}つ目の終わり`, hrs, z, (v) => ch(a, Number(v)))); g.append(l); });
+          if (md !== 'off') { const k2 = c ? 'c' : 'h', base = c ? season.tC : season.tH, cur = rc.at?.[u.r.key]?.[k2], vs = []; for (let v = c ? 22 : 16; v <= (c ? 30 : 28); v += c ? 1 : 0.5) vs.push([v, `${v}℃`]);
             const t = el('span', 'rm-vac-t'); t.append('設定温度 ', sel(`${u.r.label} ${nm}の設定温度`, [['', `全体と同じ（${base}℃）`], ...vs], Number.isFinite(cur) ? cur : '', (v) => { const a2 = { ...(rc.at || {}) }, q = { ...(a2[u.r.key] || {}) }; if (v === '') delete q[k2]; else q[k2] = Number(v); if (Object.keys(q).length) a2[u.r.key] = q; else delete a2[u.r.key]; if (Object.keys(a2).length) rc.at = a2; else delete rc.at; keepSet(); })); g.append(t); }
+          if (md === 'std') g.append(el('div', 'heat-sub', `いまの時間：${acTxt(u, cfg, c)}`));
+          else if (md === 'cus') g.append(el('div', 'heat-sub', `②を使わないときは、始まりと終わりを同じ時刻にします。日をまたぐ時間（22時〜6時など）も入れられます。${runs.length > 2 ? `いまは ${opTxt(runs)}。時刻を選ぶと、2つの時間帯に置き換わります。` : ''}`));
           row.append(g);
         }
         w.append(row);
       }
+      if (!ro && rc.mode !== 'whole') for (const r of rooms.filter((v) => isLiving(v.name) && !v.dead && !units.some((u) => u.r === v))) { // エアコンのない居室：「付ける」
+        const row = el('div', 'rm-vac-row rm-vac-hc'); row.append(el('b', null, `${flN(r)}${r.label}`), el('span', null, 'エアコンなし'), bt('付ける', false, () => { rc.ac[r.key] = { ...(rc.ac[r.key] || {}), on: true }; keepSet(); })); w.append(row); }
       if (fans.length) { // パイプファン：まとめて動かす・止める、動かす時間
         const row = el('div', 'rm-vac-row'), F0 = fans[0].f, all = (p) => { for (const q of b.userItem.doors || []) if (q.fan) q.fan = { ...okFan(q.fan), ...p }; toOp(); if (!ro) persist(b); X.recalc(); }, off = fans.every((x) => x.f.off);
         const nm = [...new Set(fans.map((x) => { const q = [x.d.r1, x.d.r2].find((i) => !x.src.includes(i) && !['hall', 'stair'].includes(roomKind(rooms[i].name))) ?? x.d.r2; return `${R.floors.length > 1 ? `${x.d.k + 1}階 ` : ''}${rooms[q].label}`; }))];
@@ -10472,8 +10472,9 @@ rw.append(btn('この部屋の電気代・室温へ', () => { C.reveal($('mmCost
       for (const x of vB) { x.classList.toggle('on', V.put === x._m); x.textContent = V.put === x._m ? '終える' : x._t; }
       vMsg.replaceChildren(); vMsg.hidden = !(V.put || V.it); vMsg.classList.toggle('on', !!V.it);
       if (!vMsg.hidden) { const [t, key] = V.it ? [V.it.slice(0, 3), V.it.slice(4)] : [], r = key ? rooms.find((q) => q.key === key) : null, K = VENT_KIND[V.put];
-        if (r && VENT_KIND[t]) { const dl = el('button', 'mini pe-del', t === 'ckn' ? '初期値に戻す' : '外す'), cl = el('button', 'mini', '閉じる'); dl.type = cl.type = 'button'; dl.addEventListener('click', () => { V.it = null; vSave(ventDel(rc, t, key, rooms)); }); cl.addEventListener('click', () => { V.it = null; V.put = null; draw(); });
-          vMsg.append(el('b', null, `${VENT_KIND[t].name}：${R.floors.length > 1 ? `${r.k + 1}階 ` : ''}${r.label}`), dl, cl, el('span', null, t === 'exh' ? '居室から入った空気が、ドア・階段のつながりどおりにここへ流れてきます。' : t === 'sup' ? 'ここから外の空気が入ります（給気口のある部屋で等分）。' : '調理の熱（家族人数ごとの標準の値）を、この部屋に入れて計算します。調理の時間はレンジフードが回り、その分の外気が給気口から入って、この部屋へ流れます。')); }
+        if (r && VENT_KIND[t]) { const dl = el('button', 'mini', t === 'ckn' ? '初期値に戻す' : '外す'), cl = el('button', 'mini', '閉じる'), hd = el('div', 'rm-win-h'), box = el('div'); dl.type = cl.type = 'button'; box.style.flex = '1 0 100%'; dl.addEventListener('click', () => { V.it = null; vSave(ventDel(rc, t, key, rooms)); }); cl.addEventListener('click', () => { V.it = null; V.put = null; draw(); });
+          hd.append(el('b', null, `${VENT_KIND[t].name}：${R.floors.length > 1 ? `${r.k + 1}階 ` : ''}${r.label}`), dl, cl);
+          box.append(hd, el('div', 'heat-sub', t === 'exh' ? '換気扇（排気）：居室から入った空気が、ドアのつながりどおりにここへ流れてきます。排気の量は、換気扇のある部屋で等分です。' : t === 'sup' ? '給気口：ここから外の空気が入ります。入る量は、給気口のある部屋で等分です。' : 'コンロ：調理の熱（家族人数ごとの標準の値）を、この部屋に入れて計算します。調理の時間はレンジフードが回り、その分の外気が給気口から入って、この部屋へ流れます。調理の水蒸気は、冷房の負荷に入っています。'), el('div', 'heat-sub', '「置く」のボタンを押したまま別の所を押すと、そこへ動きます。同じ部屋の中なら、どこに置いても計算は同じです。')); vMsg.append(box); }
         else if (K) vMsg.append(el('span', null, `${K.name}を置きたい部屋を押してください（印を押すと選べます。選んでから別の所を押すと、そこへ動きます）。終わったら「終える」を押します。`)); else vMsg.hidden = true; }
       if (V.acEdit) { // 図の上の案内と、選んでいるエアコン
         const su = units.find((q) => q.r.key === V.acSel); if (!su) V.acSel = null;
