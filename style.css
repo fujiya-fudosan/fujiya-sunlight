@@ -1042,6 +1042,9 @@ body:not(.mansion) :is(#mmListBox, #mmInsSection, #mmCostSection), body.viewer :
 .rm-vac-hc > b { flex: 0 0 100%; }
 .rm-vac-g { flex: 0 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; padding: 5px 0 5px 8px; border-left: 3px solid #e8661c; }
 .rm-vac-g.c { border-left-color: #1e6fd0; }
+.rm-vac-g.n { border-left-color: #b9b0a2; }
+.rm-vac-g.n .rm-vac-n { color: #5c5346; }
+.rm-vac-n { min-width: 2.6em; }
 .rm-vac-n { font-weight: 700; color: #c4500f; }
 .rm-vac-g.c .rm-vac-n { color: #1e6fd0; }
 .rm-vac-g .heat-sub { flex: 0 0 100%; }
