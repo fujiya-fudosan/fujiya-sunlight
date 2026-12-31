@@ -642,6 +642,7 @@ export const MM_WIN = {
 };
 export const MM_UP = 4.12; // 隣の住戸との間の壁・床（断熱なしのコンクリート）のU値
 export const MM_ADJ = 0.15; // 隣が住戸のときの温度差係数（令和4年の改正前の値。4〜8地域）
+export const MM_DOOR_U = [6.51, 4.07]; // 玄関ドアのU値の選択肢（MM_ERA の年代ごとの想定と同じ値。住戸の設定 door に入れる。なければ年代の想定）
 export const MM_COM = 0.7; // 外に開いていない共用部（屋内の廊下・ホール）・地面の側の温度差係数
 /** 隣の住戸との間の損失を0にできるか：外壁U値0.97以下（仕様基準の壁の水準）で、窓がU値4.7以下 */
 export const mmAdj0 = (sp) => sp.wall <= 0.97 && sp.winU <= 4.7;
