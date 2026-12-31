@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=638';
-import { ventFlows, exhOn, exhOk, supOn, stoveRoom, VENT_KIND, ventMarks, ventPut, ventDel, briCook, briHood, hoodOf, acCaps, BRI_PEOPLE, BRI_COOK_VAPOR, BRI_APP, BRI_LIGHT, briRow, briRooms, briHouseGain, psnS, psnL, PSN_TOTAL, DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, STD_AC, isHol, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, AC_K, AC_KM, typicalDay, MM_ERA, mmEra, MM_WIN, MM_ADJ, mmAdj0, mmPeople, mmSurf, mmLoss, mmYear, mmPlanRooms, mmExtLen, mmNbr, MM_HUM, MM_VAP, airPath, airShare } from './rooms.js?v=638';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=638';
-import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, roadWidth, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, partsBox, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, clearRate, SUNSHINE_W, ringDistance, windowSunlit, rectRing, wallList, azDiff, wallRun, recessRing, recessPartitions, splitStrip, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=638';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=639';
+import { ventFlows, exhOn, exhOk, supOn, stoveRoom, VENT_KIND, ventMarks, ventPut, ventDel, briCook, briHood, hoodOf, acCaps, BRI_PEOPLE, BRI_COOK_VAPOR, BRI_APP, BRI_LIGHT, briRow, briRooms, briHouseGain, psnS, psnL, PSN_TOTAL, DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, STD_AC, isHol, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, AC_K, AC_KM, typicalDay, MM_ERA, mmEra, MM_WIN, MM_ADJ, mmAdj0, mmPeople, mmSurf, mmLoss, mmYear, mmPlanRooms, mmExtLen, mmNbr, MM_HUM, MM_VAP, airPath, airShare } from './rooms.js?v=639';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=639';
+import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, roadWidth, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, partsBox, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, clearRate, SUNSHINE_W, ringDistance, windowSunlit, rectRing, wallList, azDiff, wallRun, recessRing, recessPartitions, splitStrip, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=639';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -614,7 +614,7 @@ export function initFeatures(C) {
   function mmLoad(name) {
     if (name in mmData || !Object.values(MANSIONS).includes(name)) return;
     mmData[name] = null;
-    fetch(`./media/${name}.json?v=638`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => { mmData[name] = d; if (S.target) { C.applyHeights(); C.refreshAll(); } }).catch((e) => { delete mmData[name]; console.error(e); toast('マンションの図面のデータを読み込めませんでした。通信の状態を確かめて、読み込み直してください'); });
+    fetch(`./media/${name}.json?v=639`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => { mmData[name] = d; if (S.target) { C.applyHeights(); C.refreshAll(); } }).catch((e) => { delete mmData[name]; console.error(e); toast('マンションの図面のデータを読み込めませんでした。通信の状態を確かめて、読み込み直してください'); });
   }
   /** 図面の座標（u, v）を平面座標にする関数 */
   const mmXY = (d) => { const o = S.proj.toXY(d.place.lng, d.place.lat), t = (d.place.az * Math.PI) / 180, s = Math.sin(t), c = Math.cos(t); return ([u, v]) => [o[0] + u * s + v * c, o[1] + u * c - v * s]; };
@@ -4755,7 +4755,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=638`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=639`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4768,7 +4768,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=638`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=639`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760), clock = new Float32Array(8760), h24 = new Float32Array(8760); let v = 0;
@@ -6048,7 +6048,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=638`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=639`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -6701,18 +6701,19 @@ export function initFeatures(C) {
         const tb = el('table', 'load-table'), hd = el('tr');
         for (const t of forView ? ['月', '冷暖房', '時間を決めて運転', '24時間つけっぱなし'] : ['月', '冷暖房', '負荷 kWh', '電気 kWh', '電気代', '1日あたり', '24時間 負荷 kWh', '24時間 電気代']) hd.append(el('th', null, t));
         tb.append(hd);
-        let sL = 0, sE = 0, sD = 0, sLI = 0, sEI = 0;
+        let sL = 0, sE = 0, sD = 0, sLI = 0, sEI = 0; const G = [[0, 0, 0, 0], [0, 0, 0, 0]]; // G：暖房・冷房ごとの合計 [負荷, 電気, 24時間の負荷, 24時間の電気]
         for (let mo = 1; mo <= 12; mo++) {
           const k = mo - 1, M = mon24[k], cool = isCoolM(mo);
           if (roomTemp(mo) == null) continue;
           const L = cool ? M.coolS + M.coolL : M.heat, E = (cool ? L / cfg.copC : L / cfg.copH) + (M.fan || 0), dm = DOY_MONTH.filter((x) => x === mo).length;
           const MI = monI[k], LI = cool ? MI.coolS + MI.coolL : MI.heat, EI = (cool ? LI / cfg.copC : LI / cfg.copH) + (MI.fan || 0);
-          sL += L; sE += E; sD += dm; sLI += LI; sEI += EI;
+          sL += L; sE += E; sD += dm; sLI += LI; sEI += EI; { const g = G[cool ? 1 : 0]; g[0] += LI; g[1] += EI; g[2] += L; g[3] += E; }
           const tr = el('tr', cool ? 'c' : 'h');
           const cells = forView ? [`${mo}月`, cool ? '冷房' : '暖房', yenT(EI * cfg.price), yenT(E * cfg.price)] : [`${mo}月`, cool ? '冷房' : '暖房', kwh(LI), kwh(EI), yenT(EI * cfg.price), yenT((EI / dm) * cfg.price), kwh(L), yenT(E * cfg.price)];
           for (const t of cells) tr.append(el('td', null, t));
           tb.append(tr);
         }
+        G.forEach((g, c) => { if (!(g[0] > 0 || g[2] > 0)) return; const tr = el('tr', `sum ${c ? 'c' : 'h'}`), nm = c ? '冷房の合計' : '暖房の合計'; for (const t of forView ? [nm, '', yenT(g[1] * cfg.price), yenT(g[3] * cfg.price)] : [nm, '', kwh(g[0]), kwh(g[1]), yenT(g[1] * cfg.price), '', kwh(g[2]), yenT(g[3] * cfg.price)]) tr.append(el('td', null, t)); tb.append(tr); });
         const ft = el('tr', 'sum');
         for (const t of forView ? ['合計', '', yenT(sEI * cfg.price), yenT(sE * cfg.price)] : ['合計', '', kwh(sLI), kwh(sEI), yenT(sEI * cfg.price), '', kwh(sL), yenT(sE * cfg.price)]) ft.append(el('td', null, t));
         tb.append(ft);
@@ -7601,8 +7602,9 @@ rw.append(btn('この部屋の電気代・室温へ', () => { C.reveal($('mmCost
     const w = el('div', 'mm-mon'), kw = (v) => Math.round(v).toLocaleString(), yen = (v) => `約${(Math.round((v * cp.price) / 10) * 10).toLocaleString()}円`, mx = Math.max(0.001, ...mon.map((M) => Math.max(M.h, M.cs + M.cl))), bar = el('div', 'heat-bars2 load-mon'), tb = el('table', 'load-table'), hd = el('tr');
     mon.forEach((M, k) => { const c = el('div', 'hb'), up = el('div', 'up'), dn = el('div', 'dn'), s1 = el('div', 'stk'), s2 = el('div', 'stk dstk'), b = (cl, v) => { const x = el('i', cl); x.style.height = `${(v / mx) * 100}%`; return x; }; s1.append(b('cl', M.cl), b('cs', M.cs)); s2.append(b('hh', M.h)); up.append(s1); dn.append(s2); c.append(up, dn, el('span', null, String(k + 1))); bar.append(c); });
     const yenA = (v) => `約${(Math.round((v * alt.cp.price) / 10) * 10).toLocaleString()}円`;
-    for (const t of ['月', '冷暖房', '負荷 kWh', '電気 kWh', '電気代', '1日あたり', ...(alt ? ['24時間 負荷 kWh', '24時間 電気代'] : [])]) hd.append(el('th', null, t)); tb.append(hd); let sL = 0, sE = 0, sLA = 0, sEA = 0;
-    mon.forEach((M, k) => { if (roomTemp(k + 1) == null && !(M.cs + M.cl > 0.05)) return; const cool = isCoolM(k + 1) || roomTemp(k + 1) == null, L = cool ? M.cs + M.cl : M.h, E = L / (cool ? cp.copC : cp.copH), dm = DOY_MONTH.filter((v) => v === k + 1).length, tr = el('tr', cool ? 'c' : 'h'); sL += L; sE += E; const A = alt?.mon[k], LA2 = A ? (cool ? A.cs + A.cl : A.h) : 0, EA = A ? LA2 / (cool ? alt.cp.copC : alt.cp.copH) : 0; sLA += LA2; sEA += EA; for (const t of [`${k + 1}月`, cool ? '冷房' : '暖房', kw(L), kw(E), yen(E), yen(E / dm), ...(alt ? [kw(LA2), yenA(EA)] : [])]) tr.append(el('td', null, t)); tb.append(tr); });
+    for (const t of ['月', '冷暖房', '負荷 kWh', '電気 kWh', '電気代', '1日あたり', ...(alt ? ['24時間 負荷 kWh', '24時間 電気代'] : [])]) hd.append(el('th', null, t)); tb.append(hd); let sL = 0, sE = 0, sLA = 0, sEA = 0; const G = [[0, 0, 0, 0], [0, 0, 0, 0]]; /* 暖房・冷房ごとの合計 */
+    mon.forEach((M, k) => { if (roomTemp(k + 1) == null && !(M.cs + M.cl > 0.05)) return; const cool = isCoolM(k + 1) || roomTemp(k + 1) == null, L = cool ? M.cs + M.cl : M.h, E = L / (cool ? cp.copC : cp.copH), dm = DOY_MONTH.filter((v) => v === k + 1).length, tr = el('tr', cool ? 'c' : 'h'); sL += L; sE += E; const A = alt?.mon[k], LA2 = A ? (cool ? A.cs + A.cl : A.h) : 0, EA = A ? LA2 / (cool ? alt.cp.copC : alt.cp.copH) : 0; sLA += LA2; sEA += EA; { const g = G[cool ? 1 : 0]; g[0] += L; g[1] += E; g[2] += LA2; g[3] += EA; } for (const t of [`${k + 1}月`, cool ? '冷房' : '暖房', kw(L), kw(E), yen(E), yen(E / dm), ...(alt ? [kw(LA2), yenA(EA)] : [])]) tr.append(el('td', null, t)); tb.append(tr); });
+    G.forEach((g, c) => { if (!(g[0] > 0 || g[2] > 0)) return; const tr = el('tr', `sum ${c ? 'c' : 'h'}`); for (const t of [c ? '冷房の合計' : '暖房の合計', '', kw(g[0]), kw(g[1]), yen(g[1]), '', ...(alt ? [kw(g[2]), yenA(g[3])] : [])]) tr.append(el('td', null, t)); tb.append(tr); });
     const ft = el('tr', 'sum'); for (const t of ['合計', '', kw(sL), kw(sE), yen(sE), '', ...(alt ? [kw(sLA), yenA(sEA)] : [])]) ft.append(el('td', null, t)); tb.append(ft); const tw = el('div', 'load-table-wrap'); tw.append(tb);
     w.append(el('div', 'sub-h', head), el('div', 'heat-sub', `${title}。棒は冷暖房の量（上＝冷房、下＝暖房）`), bar, tw, el('div', 'heat-sub', `負荷はエアコンが部屋に出し入れする熱、電気はそれをCOPで割った量です。${mon.map((_, k) => k + 1).filter((m) => roomTemp(m) == null && !(mon[m - 1].cs + mon[m - 1].cl > 0.05)).map((m) => `${m}月`).join('・')}は冷暖房しない月としています。${alt ? '右の2列の「24時間」は、今あるエアコンを24時間つけっぱなしにした場合です。' : ''}`)); if (sun) w.append(sunTab({ ...sun, cp, base: mon.map((M) => ({ h: M.h, c: M.cs })) })); return w;
   }
