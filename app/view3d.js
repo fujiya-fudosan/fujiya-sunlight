@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ, roofZ, seenFromInside, ringDistance } from './shadow.js?v=639';
-import { sunLight } from './sun.js?v=639';
+import { roofFacets, planeZ, roofZ, seenFromInside, ringDistance } from './shadow.js?v=640';
+import { sunLight } from './sun.js?v=640';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf', road: '#c3c6c9' };
@@ -530,8 +530,8 @@ export function createView3D(C) {
       if (w.sel) winGroup.add(place(new THREE.Mesh(winGeo, winSel), w.x - nx * 0.18, w.y - ny * 0.18, pz, W + 0.5, H + 0.5)); // 選んでいる窓：窓の後ろに青い板（窓のまわり25cmが青く見える）
       { // 外側の付属部材：シャッターは窓の上のシャッターボックス、すだれは窓の前の薄い面、外付けブラインドは窓の前の横縞
         const ox = w.x - nx * 0.1, oy = w.y - ny * 0.1; // 壁から20cm外
-        if (w.outK === 'shutter') { const bx = new THREE.Mesh(boxGeo, shBox); bx.position.set(w.x - nx * 0.16, w.y - ny * 0.16, pz + H / 2 + 0.14); bx.up.set(0, 0, 1); bx.lookAt(bx.position.x + nx, bx.position.y + ny, bx.position.z); bx.scale.set(W + 0.12, 0.26, 0.26); winGroup.add(bx); }
-        else if (w.outK === 'sudare') winGroup.add(place(new THREE.Mesh(winGeo, sudMat), ox, oy, pz, W + 0.1, H + 0.05));
+        if (w.shK || w.outK === 'shutter') { const bx = new THREE.Mesh(boxGeo, shBox); bx.position.set(w.x - nx * 0.16, w.y - ny * 0.16, pz + H / 2 + 0.14); bx.up.set(0, 0, 1); bx.lookAt(bx.position.x + nx, bx.position.y + ny, bx.position.z); bx.scale.set(W + 0.12, 0.26, 0.26); winGroup.add(bx); }
+        if (w.outK === 'sudare') winGroup.add(place(new THREE.Mesh(winGeo, sudMat), ox, oy, pz, W + 0.1, H + 0.05));
         else if (w.outK === 'eblind') { const n = Math.max(3, Math.round(H / 0.12)); for (let k = 0; k < n; k++) winGroup.add(place(new THREE.Mesh(winGeo, ebMat), ox, oy, pz - H / 2 + (k + 0.5) * (H / n), W + 0.06, (H / n) * 0.55)); }
       }
       { // 付属部材を個別に設定した窓：窓の上の縁に小さな四角（紫＝内側、緑＝外側）

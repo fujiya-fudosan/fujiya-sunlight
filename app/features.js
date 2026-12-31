@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=639';
-import { ventFlows, exhOn, exhOk, supOn, stoveRoom, VENT_KIND, ventMarks, ventPut, ventDel, briCook, briHood, hoodOf, acCaps, BRI_PEOPLE, BRI_COOK_VAPOR, BRI_APP, BRI_LIGHT, briRow, briRooms, briHouseGain, psnS, psnL, PSN_TOTAL, DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, STD_AC, isHol, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, AC_K, AC_KM, typicalDay, MM_ERA, mmEra, MM_WIN, MM_ADJ, mmAdj0, mmPeople, mmSurf, mmLoss, mmYear, mmPlanRooms, mmExtLen, mmNbr, MM_HUM, MM_VAP, airPath, airShare } from './rooms.js?v=639';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=639';
-import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, roadWidth, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, partsBox, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, clearRate, SUNSHINE_W, ringDistance, windowSunlit, rectRing, wallList, azDiff, wallRun, recessRing, recessPartitions, splitStrip, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=639';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=640';
+import { ventFlows, exhOn, exhOk, supOn, stoveRoom, VENT_KIND, ventMarks, ventPut, ventDel, briCook, briHood, hoodOf, acCaps, BRI_PEOPLE, BRI_COOK_VAPOR, BRI_APP, BRI_LIGHT, briRow, briRooms, briHouseGain, psnS, psnL, PSN_TOTAL, DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, STD_AC, isHol, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, AC_K, AC_KM, typicalDay, MM_ERA, mmEra, MM_WIN, MM_ADJ, mmAdj0, mmPeople, mmSurf, mmLoss, mmYear, mmPlanRooms, mmExtLen, mmNbr, MM_HUM, MM_VAP, airPath, airShare } from './rooms.js?v=640';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=640';
+import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, roadWidth, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, partsBox, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, clearRate, SUNSHINE_W, ringDistance, windowSunlit, rectRing, wallList, azDiff, wallRun, recessRing, recessPartitions, splitStrip, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=640';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -614,7 +614,7 @@ export function initFeatures(C) {
   function mmLoad(name) {
     if (name in mmData || !Object.values(MANSIONS).includes(name)) return;
     mmData[name] = null;
-    fetch(`./media/${name}.json?v=639`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => { mmData[name] = d; if (S.target) { C.applyHeights(); C.refreshAll(); } }).catch((e) => { delete mmData[name]; console.error(e); toast('マンションの図面のデータを読み込めませんでした。通信の状態を確かめて、読み込み直してください'); });
+    fetch(`./media/${name}.json?v=640`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => { mmData[name] = d; if (S.target) { C.applyHeights(); C.refreshAll(); } }).catch((e) => { delete mmData[name]; console.error(e); toast('マンションの図面のデータを読み込めませんでした。通信の状態を確かめて、読み込み直してください'); });
   }
   /** 図面の座標（u, v）を平面座標にする関数 */
   const mmXY = (d) => { const o = S.proj.toXY(d.place.lng, d.place.lat), t = (d.place.az * Math.PI) / 180, s = Math.sin(t), c = Math.cos(t); return ([u, v]) => [o[0] + u * s + v * c, o[1] + u * c - v * s]; };
@@ -4755,7 +4755,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=639`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=640`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4768,7 +4768,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=639`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=640`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760), clock = new Float32Array(8760), h24 = new Float32Array(8760); let v = 0;
@@ -5081,19 +5081,22 @@ export function initFeatures(C) {
   /** 窓の向きで決める初期値：南東〜南〜南西向きは昼は開けて夜だけ厚手カーテン、それ以外は昼もレースカーテン、夜は厚手カーテン。
    *  シャッターは掃き出し窓・腰窓で幅1.2m以上のときだけ（夜だけ閉める） */
   const southish = (az) => az != null && ((az % 360) + 360) % 360 >= 112.5 && ((az % 360) + 360) % 360 <= 247.5;
+  /** 夜のシャッター・雨戸（w.sh：'on'／'off'）。決めていない窓は今までの決まり：外側が「シャッター」の窓と、外側を決めていない掃き出し窓・腰窓（幅1.2m以上の引き違い）は閉める */
+  const shSel = (w) => { if (isDoor(w) || !canShutterT(winType(w), winDims(w).w)) return false; if (w.sh === 'on') return true; if (w.sh === 'off') return false; return w.out === 'shutter' ? !w.outOff : w.out == null ? !w.room : false; };
+  /** 外側（昼）やシャッターを変える前に、シャッターの今の状態を書きとめる（片方を変えても、もう片方が勝手に変わらないように）。前の形（外側＝シャッター）は「外側なし＋シャッター」に直す */
+  const shKeep = (w) => { if (w.sh == null) w.sh = shSel(w) ? 'on' : 'off'; if (w.out === 'shutter') { w.out = 'none'; delete w.outOff; } };
+  const OUT_DAY = ['none', 'sudare', 'eblind'], SH_T = { off: { name: '閉めない' }, on: { name: '閉める（夜だけ）' } };
   const accOf = (w, az) => {
     const door = isDoor(w);
     const defDay = southish(az) ? 'none' : 'lace', defNight = 'thick';
     const t = winType(w), dims = winDims(w);
-    const defOut = !door && !w.room && canShutterT(t, dims.w) ? 'shutter' : 'none';
     const dk = door ? 'none' : INNER[w.innDay] ? w.innDay : defDay;
     const nk = door ? 'none' : INNER[w.innNight] ? w.innNight : defNight;
-    let ok = door ? 'none' : OUTER[w.out] ? w.out : defOut;
-    if (ok === 'shutter' && !canShutterT(t, dims.w)) ok = 'none'; // シャッターは幅1.2m以上の引き違いの窓（掃き出し窓・腰窓など）だけ
+    const ok = door || !OUT_DAY.includes(w.out) ? 'none' : w.out, sOn = shSel(w); // ok：外側（昼）。sOn：夜のシャッター（幅1.2m以上の引き違いの窓だけ）
     const okF = (v) => Number.isFinite(v) && v > 0 && v <= 1, uI = (k) => (INNER[k].dR ? 1 / (1 + winU(w) * INNER[k].dR) : INNER[k].u);
     const iOn = !w.innOff && (dk !== 'none' || nk !== 'none'), oOn = ok !== 'none' && !w.outOff; // 「使う」のチェックを外すと、選んだ種類と倍率は残したまま計算から外す
-    const dF = okF(w.innF) ? w.innF : INNER[dk].f, oF = ok === 'shutter' ? 1 : okF(w.outF) ? w.outF : OUTER[ok].f;
-    return { dk, nk, ok, iOn, oOn, dFv: dF, oFv: oF, dF: iOn ? dF : 1, oF: oOn ? oF : 1, dU: iOn ? uI(dk) : 1, nU: iOn ? uI(nk) : 1, oU: oOn ? (OUTER[ok].dR ? 1 / (1 + winU(w) * OUTER[ok].dR) : OUTER[ok].u) : 1, iU: iOn ? Math.min(uI(dk), uI(nk)) : 1 };
+    const dF = okF(w.innF) ? w.innF : INNER[dk].f, oF = okF(w.outF) ? w.outF : OUTER[ok].f;
+    return { dk, nk, ok, iOn, oOn, sOn, sU: sOn ? 1 / (1 + winU(w) * OUTER.shutter.dR) : 1, dFv: dF, oFv: oF, dF: iOn ? dF : 1, oF: oOn ? oF : 1, dU: iOn ? uI(dk) : 1, nU: iOn ? uI(nk) : 1, oU: oOn ? (OUTER[ok].dR ? 1 / (1 + winU(w) * OUTER[ok].dR) : OUTER[ok].u) : 1, iU: iOn ? Math.min(uI(dk), uI(nk)) : 1 };
   };
   const isCoolM = (m) => inMonths(m, season.c1, season.c2) && !inMonths(m, season.h1, season.h2);
   const isNight = (hr, i) => hr.dir[i] + hr.dif[i] <= 0;
@@ -5135,14 +5138,14 @@ export function initFeatures(C) {
     if (isNight(hr, i)) return 1;
     const m = DOY_MONTH[Math.floor(i / 24)];
     let f = a.dF * (a.wF ?? 1); // wF・wU：マンションの部屋の内窓（一戸建ては winEta・winU に入っている）
-    if (isCoolM(m) && a.ok !== 'shutter') f *= a.oF;
+    if (isCoolM(m)) f *= a.oF;
     return f;
   };
   /** その時間のU値の倍率：昼は昼の内側、夜は夜の内側。外側はシャッターが夜だけ、すだれ等は冷房期の昼だけ */
   const uF = (hr, i, a) => {
     const m = DOY_MONTH[Math.floor(i / 24)], night = isNight(hr, i), coolDay = !night && isCoolM(m);
     const inner = night ? a.nU : a.dU;
-    const outer = (a.ok === 'shutter' ? night : coolDay) ? a.oU : 1;
+    const outer = (coolDay ? a.oU : 1) * (night ? a.sU ?? 1 : 1); // すだれ等は冷房期の昼、シャッターは夜
     return inner * outer * (a.wU ?? 1);
   };
   const winOpen = new Set(); // 開いている窓のカード（窓のID）
@@ -5217,16 +5220,17 @@ export function initFeatures(C) {
     const acc0 = accOf(w, g.normalAz);
     const accSel = (tbl, cur, skip) => { const sl = el('select'); for (const [k, v] of Object.entries(tbl)) { if (skip?.(k)) continue; const o = el('option', null, v.name); o.value = k; sl.append(o); } sl.value = cur; return sl; };
     const canShutter = canShutterT(winType(w), winDims(w).w);
-    const dsel = accSel(INNER, acc0.dk), nsel = accSel(INNER, acc0.nk), osel = accSel(OUTER, acc0.ok, (k) => k === 'shutter' && !canShutter);
+    const dsel = accSel(INNER, acc0.dk), nsel = accSel(INNER, acc0.nk), osel = accSel(OUTER, acc0.ok, (k) => k === 'shutter'), ssel = accSel(SH_T, acc0.sOn ? 'on' : 'off');
     const iF = num(acc0.dFv.toFixed(2), '0.05', '1', '0.05'), oF = num(acc0.oFv.toFixed(2), '0.05', '1', '0.05');
     // 窓ごとに直した項目は記録しておき、一括設定で上書きしないようにする（day：内側・昼、night：内側・夜、out：外側）
     const man = (...ks) => { w.manAcc = { ...(w.manAcc || {}) }; for (const k of ks) w.manAcc[k] = true; }; // 印は rebuild で付け直す
     const chk = (on, dis, key) => { const c = el('input'); c.type = 'checkbox'; c.checked = on; c.disabled = dis; c.title = '使う（外しても種類と倍率は残ります）'; c.addEventListener('change', () => { if (c.checked) delete w[key]; else w[key] = true; if (key === 'innOff') man('day', 'night'); else man('out'); rebuild(); }); return c; };
     const ic = chk(!w.innOff, acc0.dk === 'none' && acc0.nk === 'none', 'innOff'), oc = chk(!w.outOff, acc0.ok === 'none', 'outOff');
-    oF.disabled = acc0.ok === 'shutter' || acc0.ok === 'none'; iF.disabled = acc0.dk === 'none';
+    oF.disabled = acc0.ok === 'none'; iF.disabled = acc0.dk === 'none';
     dsel.addEventListener('change', () => { w.innDay = dsel.value; delete w.innF; delete w.innOff; man('day'); rebuild(); });
     nsel.addEventListener('change', () => { w.innNight = nsel.value; delete w.innOff; man('night'); rebuild(); });
-    osel.addEventListener('change', () => { w.out = osel.value; delete w.outF; delete w.outOff; man('out'); rebuild(); });
+    osel.addEventListener('change', () => { shKeep(w); w.out = osel.value; delete w.outF; delete w.outOff; man('out'); rebuild(); });
+    ssel.addEventListener('change', () => { shKeep(w); w.sh = ssel.value; man('out'); rebuild(); });
     live(iF, (v) => v > 0 && v <= 1, (v) => { w.innF = v; man('day'); }, '倍率は0.05〜1で入力してください');
     live(oF, (v) => v > 0 && v <= 1, (v) => { w.outF = v; man('out'); }, '倍率は0.05〜1で入力してください');
     const manTag = (k) => (w.manAcc?.[k] ? [el('span', 'u-man-tag', '個別')] : []);
@@ -5234,10 +5238,10 @@ export function initFeatures(C) {
     const useLab = (c) => { const l = el('label', 'inline heat-use'); l.append(c, el('span', null, '使う')); return l; };
     const r2a = el('div', 'row wrap heat-row'), r2b = el('div', 'row wrap heat-row');
     r2a.append(useLab(ic), lab('内側 昼 ', dsel), ...manTag('day'), lab('日射×', iF), lab(' 夜 ', nsel), ...manTag('night'));
-    r2b.append(useLab(oc), lab('外側 ', osel), ...manTag('out'), lab('日射×', oF));
+    r2b.append(useLab(oc), lab('外側（昼） ', osel), ...manTag('out'), lab('日射×', oF), ...(canShutter ? [lab(' 夜のシャッター ', ssel)] : []));
     if (w.innOff) r2a.classList.add('off'); if (w.outOff) r2b.classList.add('off');
     row2.append(r2a, r2b);
-    box.append(row2, el('div', 'heat-sub', `初期値：南東〜南西向きの窓は昼はカーテンを開け、夜は厚手カーテン。それ以外の向きは昼もレースカーテン、夜は厚手カーテン。シャッターは幅1.2m以上の引き違いの窓（掃き出し窓・腰窓など）だけで夜に閉めます。すだれ・外付けブラインドは冷房期の昼だけ閉めます。閉めている間はU値も下がります。倍率は国総研の実験値の比（レースカーテンの日射熱は0.5、ハニカムシェードはニチベイ「レフィーナ」不透明生地の公表値）です。`));
+    box.append(row2, el('div', 'heat-sub', `初期値：南東〜南西向きの窓は昼はカーテンを開け、夜は厚手カーテン。それ以外の向きは昼もレースカーテン、夜は厚手カーテン。シャッターは幅1.2m以上の引き違いの窓（掃き出し窓・腰窓など）だけで夜に閉めます。すだれ・外付けブラインドは冷房期の昼だけ閉めます（昼のすだれと夜のシャッターは、両方選べます）。閉めている間はU値も下がります。倍率は国総研の実験値の比（レースカーテンの日射熱は0.5、ハニカムシェードはニチベイ「レフィーナ」不透明生地の公表値）です。`));
     }
     const res = el('div', 'heat-res'); box.append(res);
     const show = (hr) => {
@@ -5680,7 +5684,7 @@ export function initFeatures(C) {
     part(`昼 ${a.iOn ? ACC_SHORT[a.dk] : 'なし'}`, w.manAcc?.day, 'in');
     part(`夜 ${a.iOn ? ACC_SHORT[a.nk] : 'なし'}`, w.manAcc?.night, 'in');
     if (inwOf(w)) part(INW[w.inw].short, false, 'in');
-    part(`外 ${a.oOn ? ACC_SHORT[a.ok] : 'なし'}`, w.manAcc?.out, 'out');
+    part(`外 ${[a.oOn ? ACC_SHORT[a.ok] : '', a.sOn ? '夜シャッター' : ''].filter(Boolean).join('＋') || 'なし'}`, w.manAcc?.out, 'out');
     card.querySelector(':scope > .win-head')?.after(line);
   }
   /** 窓の付属部材をまとめて設定する欄（玄関ドア以外。対象は向きで絞れる）。窓ごとの設定はあとから個別に直せる */
@@ -5693,19 +5697,19 @@ export function initFeatures(C) {
     const dirOf = (az) => { const a = ((az % 360) + 360) % 360; return a >= 315 || a < 45 ? 'N' : a < 135 ? 'E' : a < 225 ? 'S' : 'W'; };
     const mk = (tbl) => { const sl = el('select'); sl.append(Object.assign(el('option', null, '変えない'), { value: '' }), Object.assign(el('option', null, '初期値（向きで決める）'), { value: 'def' })); for (const [k, v] of Object.entries(tbl)) sl.append(Object.assign(el('option', null, v.name), { value: k })); return sl; };
     const tsel = el('select'); for (const [k, v] of Object.entries(DIRS)) tsel.append(Object.assign(el('option', null, v), { value: k }));
-    const dsel = mk(INNER), nsel = mk(INNER), osel = mk(OUTER), wsel = mk(INW); wsel.querySelector('option[value="def"]').remove();
+    const dsel = mk(INNER), nsel = mk(INNER), osel = mk(Object.fromEntries(OUT_DAY.map((k) => [k, OUTER[k]]))), ssel = mk(SH_T), wsel = mk(INW); wsel.querySelector('option[value="def"]').remove(); osel.querySelector('option[value="def"]').remove(); ssel.querySelector('option[value="def"]').remove();
     const lab = (t, x) => { const l = el('label', 'inline', t); l.append(x); return l; };
     const go = el('button', 'primary', 'まとめて設定'); go.type = 'button';
     go.addEventListener('click', () => {
-      if (!dsel.value && !nsel.value && !osel.value && !wsel.value) { toast('変える付属部材を選んでください'); return; }
+      if (!dsel.value && !nsel.value && !osel.value && !ssel.value && !wsel.value) { toast('変える付属部材を選んでください'); return; }
       const tg = list.filter((w) => { if (isDoor(w)) return false; if (tsel.value === 'all') return true; const g = windowGeom(b, w); return g && dirOf(g.normalAz) === tsel.value; });
       if (!tg.length) { toast(`${DIRS[tsel.value]}の窓がありません`); return; }
       const who = DIRS[tsel.value] === 'すべての窓' ? '玄関ドア以外のすべての窓' : `${DIRS[tsel.value]}の窓`;
-      const manN = tg.filter((w) => (dsel.value && w.manAcc?.day) || (nsel.value && w.manAcc?.night) || (osel.value && w.manAcc?.out)).length;
+      const manN = tg.filter((w) => (dsel.value && w.manAcc?.day) || (nsel.value && w.manAcc?.night) || ((osel.value || ssel.value) && w.manAcc?.out)).length;
       // シャッターは幅1.2m以上の引き違いの窓（掃き出し窓・腰窓など）だけに付く
       const canSh = (w) => canShutterT(winType(w), winDims(w).w);
-      const shOn = osel.value === 'shutter' ? tg.filter(canSh).length : null, shOff = shOn == null ? 0 : tg.length - shOn;
-      const shMsg = shOff ? `うち${shOff}か所は幅1.2m未満の窓（または引き違い以外の窓）のため、シャッターは付きません（外側なしになります）。` : '';
+      const shOn = ssel.value === 'on' ? tg.filter(canSh).length : null, shOff = shOn == null ? 0 : tg.length - shOn;
+      const shMsg = shOff ? `うち${shOff}か所は幅1.2m未満の窓（または引き違い以外の窓）のため、シャッターは付きません。` : '';
       if (!confirm(`${who}（${tg.length}か所）を、選んだ付属部材に戻します。${shMsg}${manN ? `個別に変えていた${manN}か所の窓も、一括の設定に戻ります。` : ''}よろしいですか。`)) return;
       const put = (w, key, v) => { if (v === 'def') delete w[key]; else w[key] = v; };
       const done = (w, k) => { if (w.manAcc) { delete w.manAcc[k]; if (!Object.keys(w.manAcc).length) delete w.manAcc; } };
@@ -5713,36 +5717,38 @@ export function initFeatures(C) {
         if (dsel.value) { put(w, 'innDay', dsel.value); delete w.innF; delete w.innOff; done(w, 'day'); }
         if (nsel.value) { put(w, 'innNight', nsel.value); delete w.innOff; done(w, 'night'); }
         if (wsel.value) { if (wsel.value === 'none') delete w.inw; else w.inw = wsel.value; }
-        if (osel.value) { put(w, 'out', osel.value); delete w.outF; delete w.outOff; done(w, 'out'); }
+        if (osel.value) { shKeep(w); put(w, 'out', osel.value); delete w.outF; delete w.outOff; done(w, 'out'); }
+        if (ssel.value) { shKeep(w); w.sh = ssel.value; done(w, 'out'); }
       }
       saveWin(); renderWindows(); C.scheduleDraw();
       toast(`${tg.length}か所の窓に設定しました${shOn == null ? '' : `（シャッターが付いたのは${shOn}か所）`}。窓ごとの欄で個別に直せます`);
     });
     const r1 = el('div', 'row wrap heat-row'); r1.append(lab('対象 ', tsel));
     const r2 = el('div', 'row wrap heat-row'); r2.append(lab('内側 昼 ', dsel), lab(' 夜 ', nsel));
-    const r3 = el('div', 'row wrap heat-row'); r3.append(lab('外側 ', osel), lab(' 内窓 ', wsel), go);
+    const r3 = el('div', 'row wrap heat-row'); r3.append(lab('外側（昼） ', osel), lab(' 夜のシャッター ', ssel), lab(' 内窓 ', wsel), go);
     const r4 = el('div', 'heat-sub bulk-legend'); r4.append('一括のあとに窓ごとの欄で変えた項目には「個別」の印が付きます。3D表示では窓の上に印を出します：', el('span', 'acc-dot in'), '内側を個別に設定　', el('span', 'acc-dot out'), '外側を個別に設定');
     det.append(r1, r2, r3, r4, el('div', 'heat-sub', 'シャッターは幅1.2m以上の引き違いの窓（掃き出し窓・腰窓など）だけに付きます。すだれ・外付けブラインドは冷房期の昼だけ閉めた扱いです。'));
     return det;
   }
 
   // お客様用の画面：カーテン・シャッターを変えてみる欄。変えた内容は開いている画面だけで、保存も送信もしない
-  const ACC_KEYS = ['innDay', 'innNight', 'innF', 'innOff', 'out', 'outF', 'outOff', 'inw'];
+  const ACC_KEYS = ['innDay', 'innNight', 'innF', 'innOff', 'out', 'outF', 'outOff', 'sh', 'inw'];
   let vaFirst = null, vaOpen = false; // vaFirst：開いたときの設定と電気代（「最初の設定に戻す」用）
   const accDraw = () => C.scheduleDraw(); // 部屋ごとの室温の欄の中では、C は熱容量を指すため
-  const accAt = (x) => { const a = accOf(x.w, x.g.normalAz); return { day: a.iOn ? a.dk : 'none', night: a.iOn ? a.nk : 'none', out: a.oOn ? a.ok : 'none', inw: inwOf(x.w) ? x.w.inw : 'none' }; };
+  const accAt = (x) => { const a = accOf(x.w, x.g.normalAz); return { day: a.iOn ? a.dk : 'none', night: a.iOn ? a.nk : 'none', out: a.oOn ? a.ok : 'none', sh: a.sOn ? 'on' : 'off', inw: inwOf(x.w) ? x.w.inw : 'none' }; };
   const accCanSh = ({ w }) => canShutterT(winType(w), winDims(w).w);
   function accPut(x, k, v) { // 「使う」を外してある窓は、見えている状態（なし）から変える。当社用では「個別」の印を付ける
     const w = x.w, c = accAt(x), man = (...ks) => { if (!S.viewOnly) { w.manAcc = { ...(w.manAcc || {}) }; for (const q of ks) w.manAcc[q] = true; } };
     if (k === 'inw') { if (v === 'none') delete w.inw; else w.inw = v; return; }
-    if (k === 'out') { w.out = v; delete w.outF; delete w.outOff; man('out'); return; }
+    if (k === 'out') { shKeep(w); w.out = v; delete w.outF; delete w.outOff; man('out'); return; }
+    if (k === 'sh') { shKeep(w); w.sh = v; man('out'); return; }
     if (w.innOff) { w.innDay = c.day; w.innNight = c.night; delete w.innOff; delete w.innF; man('day', 'night'); }
     if (k === 'day') { w.innDay = v; delete w.innF; } else w.innNight = v; man(k);
   }
   const accNames = (tbl, ks) => Object.fromEntries((ks || Object.keys(tbl)).map((k) => [k, tbl[k].name]));
   const ACC_OPT = () => (S.viewOnly
-    ? { day: { none: 'カーテンを開ける', lace: 'レースを閉める', thick: 'レースと厚手を閉める', honey: 'ハニカムシェードを閉める' }, night: { none: 'カーテンを開ける', lace: 'レースを閉める', thick: 'レースと厚手を閉める', honey: 'ハニカムシェードを閉める' }, out: { none: '閉めない', shutter: '閉める' } }
-    : { day: accNames(INNER), night: accNames(INNER), out: accNames(OUTER) });
+    ? { day: { none: 'カーテンを開ける', lace: 'レースを閉める', thick: 'レースと厚手を閉める', honey: 'ハニカムシェードを閉める' }, night: { none: 'カーテンを開ける', lace: 'レースを閉める', thick: 'レースと厚手を閉める', honey: 'ハニカムシェードを閉める' }, out: { none: '付けない', sudare: 'すだれ・オーニングを付ける', eblind: '外付けブラインドを閉める' }, sh: { off: '閉めない', on: '閉める' } }
+    : { day: accNames(INNER), night: accNames(INNER), out: accNames(OUTER, OUT_DAY), sh: accNames(SH_T) });
   /** 選ぶ欄。いまの設定が選択肢にないとき（お客様用で、ブラインド・すだれなど）は、その名前も出す。v：null は「窓ごとに違います」 */
   function accSelect(label, opts, v, tbl, f) {
     const s = el('select'); s.setAttribute('aria-label', label); const add = (k, t) => { const o = el('option', null, t); o.value = k; s.append(o); return o; };
@@ -5754,8 +5760,8 @@ export function initFeatures(C) {
   function accWinRows(x, done) {
     const O = ACC_OPT(), c = accAt(x), nm = winLabel(x.w), sh = accCanSh(x), ro = S.viewOnly, put = (k) => (v) => { accPut(x, k, v); done(); };
     const rows = [accRow('昼（内側）', accSelect(`${nm}の昼の内側`, O.day, c.day, INNER, put('day'))), accRow('夜（内側）', accSelect(`${nm}の夜の内側`, O.night, c.night, INNER, put('night')))];
-    const oo = { ...O.out }; if (!sh) delete oo.shutter;
-    if (!ro || sh || c.out !== 'none') rows.push(accRow(ro && (c.out === 'none' || c.out === 'shutter') ? '夜のシャッター' : '外側', accSelect(`${nm}の外側`, ro && !sh ? { none: '外側に何も付けない' } : oo, c.out, OUTER, put('out'))));
+    if (!ro || c.out !== 'none') rows.push(accRow('外側（昼）', accSelect(`${nm}の外側（昼）`, O.out, c.out, OUTER, put('out')))); // お客様用は、すだれ・外付けブラインドを付けてある窓だけ
+    if (sh) rows.push(accRow('夜のシャッター', accSelect(`${nm}の夜のシャッター`, O.sh, c.sh, SH_T, put('sh'))));
     if (!isDoor(x.w)) rows.push(accRow('内窓（樹脂）', accSelect(`${nm}の内窓`, accNames(INW), c.inw, INW, put('inw'))));
     return rows;
   }
@@ -5779,8 +5785,8 @@ export function initFeatures(C) {
     const same = (xs, k) => { const v = new Set(xs.map((x) => at(x)[k])); return v.size === 1 ? [...v][0] : null; };
     box.append(el('b', 'rm-vac-h', 'カーテン・シャッターを変えてみる'), el('b', 'va-sub', `すべての窓（${wins.length}か所）をまとめて`));
     box.append(accRow('昼（内側）', accSelect('すべての窓の昼の内側', O.day, same(wins, 'day'), INNER, all(wins, 'day'))), accRow('夜（内側）', accSelect('すべての窓の夜の内側', O.night, same(wins, 'night'), INNER, all(wins, 'night'))));
-    const sh = wins.filter((x) => accCanSh(x) && ['none', 'shutter'].includes(at(x).out)); // すだれなどを付けた窓は、まとめての対象にしない
-    if (sh.length) box.append(accRow(`夜のシャッター${sh.length < wins.length ? `（付けられる${sh.length}か所）` : ''}`, accSelect('すべての窓の夜のシャッター', O.out, same(sh, 'out'), OUTER, all(sh, 'out'))));
+    const sh = wins.filter(accCanSh);
+    if (sh.length) box.append(accRow(`夜のシャッター${sh.length < wins.length ? `（付けられる${sh.length}か所）` : ''}`, accSelect('すべての窓の夜のシャッター', O.sh, same(sh, 'sh'), SH_T, all(sh, 'sh'))));
     box.append(accRow('内窓（樹脂）', accSelect('すべての窓の内窓', accNames(INW), same(wins, 'inw'), INW, all(wins, 'inw'))));
     const rs = viewAccRes(b, wins, cost, redo); if (rs) box.append(rs);
     const det = el('details', 'va-each'); det.open = vaOpen; det.addEventListener('toggle', () => { vaOpen = det.open; }); det.append(el('summary', null, '窓ごとに変える'));
@@ -6048,7 +6054,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=639`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=640`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -6725,7 +6731,7 @@ export function initFeatures(C) {
         const run = (p) => {
           const keep = data.wins, c0 = cutK.slice(), s0 = solArr, w0 = winP;
           try {
-            data.wins = keep.map((x) => { const w = { ...x.w, ...p }; return { ...x, w, acc: accOf(w, x.g.normalAz) }; }); const L2 = lossOf(null);
+            data.wins = keep.map((x) => { const w = { ...x.w, sh: shSel(x.w) ? 'on' : 'off', ...p }; if (w.out === 'shutter') w.out = 'none'; return { ...x, w, acc: accOf(w, x.g.normalAz) }; }); const L2 = lossOf(null);
             if (byRooms) { const Q = roomSection({ b, cfg, env, data, LS: L2, capNow, capP: capPNow, latM: lat, mS, mV: m, leakM, kWin, OPQ, ro, qOnly: true })?.q; if (Q) return sOf(Q.mon); }
             cutK.fill(0); const t = data.wins.reduce((v, x) => v + winU(x.w) * x.area, 0); if (t > 0) for (const x of data.wins) { const k = (winU(x.w) * x.area) / t; for (let i = 0; i < 8760; i++) cutK[i] += k * (1 - uF(x.hr, i, x.acc)); }
             solArr = new Float32Array(8760); for (const x of data.wins) { const e = winEta(x.w); for (let i = 0; i < 8760; i++) solArr[i] += hrGain(x.hr, i) * e * solarF(x.hr, i, x.acc) * x.area * kWin; }
@@ -6735,7 +6741,8 @@ export function initFeatures(C) {
         const inn = (d, n) => ({ innDay: d, innNight: n, innF: undefined, innOff: undefined }), out = (k) => ({ out: k, outF: undefined, outOff: undefined }), anySh = W0.some(accCanSh);
         return saveTab({ cp: cfg, run, note: 'エアコンは、「エアコンの設定」の時間だけつける場合の計算です（24時間つけっぱなしではありません）。すだれ・外付けブラインドは冷房期の昼だけ、シャッターは付けられる窓だけ1年中の夜に閉めるものとしています。', groups: [
           { name: 'カーテン系', none: inn('none', 'none'), rows: SV_IN.map(([d, n, name]) => ({ name, p: inn(d, n), cur: all((v) => v.day === d && v.night === n) })) },
-          { name: 'すだれ系（外側）', none: out('none'), rows: ['sudare', 'eblind', ...(anySh ? ['shutter'] : [])].map((k) => ({ name: OUTER[k].name, p: out(k), cur: all((v, i) => v.out === k || (k === 'shutter' && v.out === 'none' && !accCanSh(W0[i]))) })) },
+          { name: 'すだれ系（外側・昼）', none: out('none'), rows: ['sudare', 'eblind'].map((k) => ({ name: OUTER[k].name, p: out(k), cur: all((v) => v.out === k) })) },
+          ...(anySh ? [{ name: 'シャッター・雨戸（外側・夜）', none: { sh: 'off' }, rows: [{ name: OUTER.shutter.name, p: { sh: 'on' }, cur: all((v, i) => v.sh === 'on' || !accCanSh(W0[i])) }] }] : []),
           { name: '内窓（樹脂）', none: { inw: undefined }, rows: Object.keys(INW).filter((k) => k !== 'none').map((k) => ({ name: INW[k].name, p: { inw: k }, cur: all((v) => v.inw === k) })) }] });
       };
       // 断熱等級の比較表
@@ -7226,7 +7233,7 @@ export function initFeatures(C) {
         const g = windowGeom(b, w); if (!g) continue;
         const d = winDims(w), cells = [], st = winLight(g, winSamples(g, d), sun, cells);
         const ac = accOf(w, g.normalAz);
-        list.push({ id: w.id, bid, solid: isDoor(w) && !!b.mmodel, x: g.x, y: g.y, z: g.z, normalAz: g.normalAz, ww: d.w, wh: d.h, lit: st === 2, part: st === 1, cells: st === 1 ? cells : null, sel: w.id === selWin, inner: !!g.gar, manIn: !isDoor(w) && !!(w.manAcc?.day || w.manAcc?.night), manOut: !isDoor(w) && !!w.manAcc?.out, outK: ac.oOn ? ac.ok : 'none' });
+        list.push({ id: w.id, bid, solid: isDoor(w) && !!b.mmodel, x: g.x, y: g.y, z: g.z, normalAz: g.normalAz, ww: d.w, wh: d.h, lit: st === 2, part: st === 1, cells: st === 1 ? cells : null, sel: w.id === selWin, inner: !!g.gar, manIn: !isDoor(w) && !!(w.manAcc?.day || w.manAcc?.night), manOut: !isDoor(w) && !!w.manAcc?.out, outK: ac.oOn ? ac.ok : 'none', shK: !!ac.sOn });
       }
     }
     for (const it of list) { const mk = document.querySelector(`.win-marker[data-wid="${it.id}"]`); mk?.classList.toggle('lit', it.lit); mk?.classList.toggle('part', it.part); }
