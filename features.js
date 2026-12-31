@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=644';
-import { ventFlows, exhOn, exhOk, supOn, stoveRoom, VENT_KIND, ventMarks, ventPut, ventDel, briCook, briHood, hoodOf, acCaps, BRI_PEOPLE, BRI_COOK_VAPOR, BRI_APP, BRI_LIGHT, briRow, briRooms, briHouseGain, psnS, psnL, PSN_TOTAL, DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, STD_AC, isHol, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, AC_K, AC_KM, typicalDay, MM_ERA, mmEra, MM_WIN, MM_ADJ, MM_COM, MM_DOOR_U, mmAdj0, mmPeople, mmSurf, mmLoss, mmYear, mmPlanRooms, mmExtLen, mmNbr, MM_HUM, MM_VAP, airPath, airShare } from './rooms.js?v=644';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place } from './a3report.js?v=644';
-import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, roadWidth, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, partsBox, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, clearRate, SUNSHINE_W, ringDistance, windowSunlit, rectRing, wallList, azDiff, wallRun, recessRing, recessPartitions, splitStrip, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=644';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=645';
+import { ventFlows, exhOn, exhOk, supOn, stoveRoom, VENT_KIND, ventMarks, ventPut, ventDel, briCook, briHood, hoodOf, acCaps, BRI_PEOPLE, BRI_COOK_VAPOR, BRI_APP, BRI_LIGHT, briRow, briRooms, briHouseGain, psnS, psnL, PSN_TOTAL, DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, STD_AC, isHol, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, AC_K, AC_KM, typicalDay, MM_ERA, mmEra, MM_WIN, MM_ADJ, MM_COM, MM_DOOR_U, mmAdj0, mmPeople, mmSurf, mmLoss, mmYear, mmPlanRooms, mmExtLen, mmNbr, MM_HUM, MM_VAP, airPath, airShare } from './rooms.js?v=645';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place, RC_UNIT, rcRate } from './a3report.js?v=645';
+import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, roadWidth, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, partsBox, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, clearRate, SUNSHINE_W, ringDistance, windowSunlit, rectRing, wallList, azDiff, wallRun, recessRing, recessPartitions, splitStrip, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=645';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -614,7 +614,7 @@ export function initFeatures(C) {
   function mmLoad(name) {
     if (name in mmData || !Object.values(MANSIONS).includes(name)) return;
     mmData[name] = null;
-    fetch(`./media/${name}.json?v=644`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => { mmData[name] = d; if (S.target) { C.applyHeights(); C.refreshAll(); } }).catch((e) => { delete mmData[name]; console.error(e); toast('マンションの図面のデータを読み込めませんでした。通信の状態を確かめて、読み込み直してください'); });
+    fetch(`./media/${name}.json?v=645`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => { mmData[name] = d; if (S.target) { C.applyHeights(); C.refreshAll(); } }).catch((e) => { delete mmData[name]; console.error(e); toast('マンションの図面のデータを読み込めませんでした。通信の状態を確かめて、読み込み直してください'); });
   }
   /** 図面の座標（u, v）を平面座標にする関数 */
   const mmXY = (d) => { const o = S.proj.toXY(d.place.lng, d.place.lat), t = (d.place.az * Math.PI) / 180, s = Math.sin(t), c = Math.cos(t); return ([u, v]) => [o[0] + u * s + v * c, o[1] + u * c - v * s]; };
@@ -4755,7 +4755,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=644`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=645`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4768,7 +4768,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=644`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=645`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760), clock = new Float32Array(8760), h24 = new Float32Array(8760); let v = 0;
@@ -6054,7 +6054,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=644`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=645`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -7465,10 +7465,11 @@ rw.append(btn('この部屋の電気代・室温へ', () => { C.reveal($('mmCost
   /** 部屋の断熱（UA値。ib）と冷暖房の電気代・室温（cb）の欄 */
   // ---------- マンションの「修繕費・住まいのお金」（A3資料）：専有部分の設備の交換と、管理費・修繕積立金・税金・保険・冷暖房費 ----------
   // 外壁・屋根・足場・防蟻・仕様の欄は出さない（共用部分の修繕は修繕積立金）。固定資産税・保険は年額を手で入れる
+  let mmRepairOpen = false; // 修繕の欄を開いていたか（作り直しても開いたままにする）
   let mmA3Ctx = null; // いま選んでいる住戸の計算の結果（mmEnergy・mmRooms が入れる）：{ no, bid, b, d, k, un, x, q, sf, L, ua, qv, cp, rm, whole: { timed, all }, rooms: { op, a24, cp, tH, tC } }
   function mmA3Form(box, G) {
     const { x, b, un, no } = G, key = `mm:${b.id}:${no}`, all = load(A3_KEY, {}) || {}, unitSaved = load(A3U_KEY, {}) || {}, u = { ...A3_UNIT, ...unitSaved };
-    const v = { customer: '', staff: '山本 亮', water: 'gas', propP: 0, propF: 0, kanri: 0, kanriN: 0, kanriUp: 0, tsumi: 0, tsumiN: 0, tsumiUp: 0, built: x.ym || '', lastWater: 0, lastWet: 0, lastAc: 0, down: 0, loanAmt: 0, rate: 1.5, years: 35, loanCat: 'sho', kosodate: false, propName: '', taxYear: 0, fire: 0, quakeYear: 0, toiletN: 1, ...JSON.parse(JSON.stringify(all[key] || {})) };
+    const v = { customer: '', staff: '山本 亮', water: 'gas', propP: 0, propF: 0, kanri: 0, kanriN: 0, kanriUp: 0, tsumi: 0, tsumiN: 0, tsumiUp: 0, built: x.ym || '', lastWater: 0, lastWet: 0, lastAc: 0, down: 0, loanAmt: 0, rate: 1.5, years: 35, loanCat: 'sho', kosodate: false, propName: '', landArea: 0, rosenka: 0, landVal: 0, bldVal: 0, landValManual: false, bldValManual: false, fire: 0, quakeYear: 0, toiletN: 1, ...JSON.parse(JSON.stringify(all[key] || {})) };
     if (v.acN === undefined) v.acN = G.rooms?.op?.units?.length ?? 1; // エアコンの台数の初期値：間取り図に置いてある台数
     const keep = () => { all[key] = v; save(A3_KEY, all); };
     box.replaceChildren();
@@ -7488,7 +7489,32 @@ rw.append(btn('この部屋の電気代・室温へ', () => { C.reveal($('mmCost
     row().append(inp('rate', '金利 年 ', '%（変動・金利は変わらない前提）', '60px'), inp('years', '　返済期間 ', '年（元利均等）', '50px'));
     row().append(sel('loanCat', '住宅ローン減税の区分 ', Object.entries(LOAN_CAT).map(([k, t]) => [k, t])), chk('kosodate', '　子育て世帯・若者夫婦世帯'));
     row().append(inp('propName', '資料に出す物件名 ', `（空欄は「${x.name} ${no}号室」）`, '16em', 'text'));
-    row().append(inp('taxYear', '固定資産税・都市計画税 年 ', '円（納税通知書の年額）', '7em'));
+    row().append(inp('landArea', '土地の面積（持分） ', '㎡'), inp('rosenka', '　固定資産税路線価 ', '円/㎡', '7em'));
+    { const r2 = row(), a = el('a', null, '路線価図（全国地価マップ・固定資産税路線価）を開く'); a.href = 'https://www.chikamap.jp/chikamap/Agreement?IsPost=False&MapId=226&RequestPage=%2fchikamap%2fPositionSelect%3fmid%3d226'; a.target = '_blank'; a.rel = 'noopener'; r2.append(a); }
+    box.append(el('div', 'heat-sub', '土地の面積は、敷地の面積×持分（登記簿の敷地権の割合）を入れます。'));
+    // 土地・建物の評価額：戸建てと同じ入れ方（自動で入り、書き換えたら手入力。↺自動で戻す）
+    const fa = G.un.area || G.sf.A;
+    const evRow = (k, label, note, flag) => {
+      const lab = inp(k, label, '万円'), i = lab.querySelector('input'), rb = el('button', 'mini', '↺ 自動'), nt = el('div', 'heat-sub');
+      rb.type = 'button'; i.addEventListener('input', () => { v[flag] = true; keep(); mark(); });
+      rb.addEventListener('click', () => { v[flag] = false; recalc(); });
+      const mark = () => { rb.hidden = !v[flag]; nt.textContent = v[flag] ? '手入力の金額で計算します' : note(); };
+      const r2 = row(); r2.append(lab, rb); box.append(nt);
+      return { i, mark };
+    };
+    const autoLand = () => (v.landArea > 0 && v.rosenka > 0 ? Math.ceil((v.landArea * v.rosenka) / 100) * 100 : 0);
+    const autoBld = () => Math.ceil((fa * RC_UNIT * rcRate(ageOf().age + 1)) / rcRate(1) / 1000) * 1000;
+    const LV = evRow('landVal', '土地の評価額 ', () => (autoLand() ? `自動＝土地の面積（持分）${v.landArea}㎡×固定資産税路線価${Number(v.rosenka).toLocaleString()}円（100円未満切り上げ）` : '土地の面積（持分）と固定資産税路線価を入れると自動で入ります'), 'landValManual');
+    const BV = evRow('bldVal', '建物の評価額 ', () => `自動＝専有面積${fa.toFixed(1)}㎡×166,000円×非木造の補正率${rcRate(ageOf().age + 1).toFixed(2)}÷${rcRate(1).toFixed(2)}（購入後1年目＝築${ageOf().age + 1}年。共用部分の持分は含みません）。納税通知書・評価証明書の金額を入れると、その金額で計算します`, 'bldValManual');
+    const fmt = (yen) => Math.round(yen / 1000) / 10; // 万円（0.1万円まで）
+    function recalc() {
+      if (!v.landValManual) { v.landVal = fmt(autoLand()); LV.i.value = v.landVal; }
+      if (!v.bldValManual) { v.bldVal = fmt(autoBld()); BV.i.value = v.bldVal; }
+      LV.mark(); BV.mark(); keep();
+    }
+    box.addEventListener('input', (ev) => { if (ev.target !== LV.i && ev.target !== BV.i) recalc(); });
+    box.addEventListener('change', (ev) => { if (ev.target !== LV.i && ev.target !== BV.i) recalc(); });
+    recalc();
     row().append(inp('fire', '火災保険 年 ', '円', '7em'), inp('quakeYear', '　地震保険 年 ', '円', '7em'));
     row().append(inp('toiletN', 'トイレの台数 ', '台', '50px'), inp('acN', '　エアコンの台数 ', '台（0は入れない）', '50px'));
     { const EQ = [['kitchen', 'キッチン'], ['bath', '浴室'], ['senmen', '洗面化粧台'], ['toilet', 'トイレ（1台）'], ['gas', 'ガス給湯器'], ['eco', 'エコキュート'], ['ac', 'エアコン（1台）']];
@@ -7518,7 +7544,7 @@ rw.append(btn('この部屋の電気代・室温へ', () => { C.reveal($('mmCost
         const elec = monthly.reduce((t, q2) => t + q2.costI, 0), elec24 = monthly.reduce((t, q2) => t + q2.cost, 0);
         const P = C2.L.p, lossRows = [['窓', P.win], ['外壁', P.wall], ['屋上', P.roof], ['床（下が住戸でない所）', P.floor], ['玄関ドア', P.door], ['屋内の共用部との間', P.com], ['隣の住戸との間', P.adj]].filter(([, w]) => w > 0.05);
         const A0 = ageOf(), age0 = A0.age, buy = [{ label: '物件価格', price: v.propP * M, fee: v.propF * M }], tot = buy[0].price + buy[0].fee;
-        const p = { mansion: true, kind: 'used', age0, rebuildAge: 999, toiletN: v.toiletN, acN: v.acN, lastWet: v.lastWet, lastWater: v.lastWater, lastAc: v.lastAc, water: v.water, unit: u, opt: {}, fa: 0, fire: v.fire, taxYear: v.taxYear, quakeYear: v.quakeYear, kanri: v.kanri, kanriN: v.kanriN, kanriUp: v.kanriUp, tsumi: v.tsumi, tsumiN: v.tsumiN, tsumiUp: v.tsumiUp, elec, buy,
+        const p = { mansion: true, kind: 'used', age0, rebuildAge: 999, toiletN: v.toiletN, acN: v.acN, lastWet: v.lastWet, lastWater: v.lastWater, lastAc: v.lastAc, water: v.water, unit: u, opt: {}, fa, fire: v.fire, quakeYear: v.quakeYear, landArea: v.landArea, rosenka: v.rosenka, landVal: v.landValManual ? v.landVal * M : 0, bldVal: v.bldValManual ? v.bldVal * M : 0, kanri: v.kanri, kanriN: v.kanriN, kanriUp: v.kanriUp, tsumi: v.tsumi, tsumiN: v.tsumiN, tsumiUp: v.tsumiUp, elec, buy,
           loan: { amount: v.loanAmt > 0 ? v.loanAmt * M : Math.max(0, tot - v.down * M), rate: v.rate, years: v.years, cat: v.loanCat, kosodate: v.kosodate } };
         const m = computeMoney(p);
         // 冬至12時の地図の画像（いまの視点のまま）
@@ -7537,7 +7563,7 @@ rw.append(btn('この部屋の電気代・室温へ', () => { C.reveal($('mmCost
           condText: `冷暖房費の前提：${R0 ? `エアコンのある部屋を、部屋ごとに決めた時間だけ冷暖房。設定温度は暖房${R0.tH}℃・冷房${R0.tC}℃` : `家全体を冷暖房。設定温度は暖房${season.tH}℃・冷房${season.tC}℃`}、エアコンのCOPは暖房${cp.copH}・冷房${cp.copC}、暖房${season.h1}〜${season.h2}月・冷房${season.c1}〜${season.c2}月。`,
           badges: [age0 ? `築${age0}年${A0.y ? `（${A0.y}年${A0.m ? `${A0.m}月` : ''}築）` : ''}` : '', `${C2.k}階`, `専有面積 約${area.toFixed(1)}㎡`].filter(Boolean),
           perfLine: `${no}号室・${C2.k}階・専有面積 約${area.toFixed(1)}㎡`, gradeName: `断熱材：${C2.q.e.name}・窓：${C2.q.w.name}`, ua: C2.ua, qv: C2.qv,
-          buy, landVal: 0, bldVal: 0, newRed: 0, redWhy: '', bldAuto: false, landAuto: false, fireNote: '', waterName: v.water === 'eco' ? 'エコキュート' : 'ガス給湯器',
+          buy, landVal: m.landVal, bldVal: m.bldVal1, newRed: 0, redWhy: '', bldAuto: !v.bldValManual, landAuto: !v.landValManual, fireNote: '', waterName: v.water === 'eco' ? 'エコキュート' : 'ガス給湯器',
           histNote: `給湯器は${v.lastWater ? `築${v.lastWater}年で交換済み` : '交換なし'}、水回りは${v.lastWet ? `築${v.lastWet}年で交換済み` : '交換なし'}、エアコンは${v.lastAc ? `築${v.lastAc}年で買い替え済み` : '買い替えなし'}`,
           optNote: '', q: { perim: 0, eave: 0, floors: 1 }, kanri: v.kanri, kanriN: v.kanriN, kanriUp: v.kanriUp, tsumi: v.tsumi, tsumiN: v.tsumiN, tsumiUp: v.tsumiUp,
         };
@@ -7566,11 +7592,16 @@ rw.append(btn('この部屋の電気代・室温へ', () => { C.reveal($('mmCost
     const sD = op(el('select'), MM_DOOR_U.map((u) => [String(u), `U ${u.toFixed(2)}${u === q.e.door ? '＝断熱材の年代からの想定' : ''}`]), String(q.sp.door)); sD.addEventListener('change', () => put({ door: Number(sD.value) === q.e.door ? null : Number(sD.value) }));
     ib.replaceChildren(el('div', 'sub-h', `${no}号室の断熱性能（目安）`), ua, el('p', 'hint', `${mmYm(x)}。${x.known.roof ? `${x.known.roof}。` : ''}`), row('断熱材', sE), row('窓', sW), row('玄関ドア', sD), el('p', 'hint', aDoor > 0 ? `玄関ドアは面積${aDoor.toFixed(1)}㎡で、UA値と電気代の計算に入っています（${dr ? '外気に面している想定' : `屋内の共用廊下に面している想定で、逃げる熱を${MM_COM}倍にしています`}）。U値は年代ごとの想定で、1991年までの建物が6.51、それ以降が4.07です。` : '玄関ドアの位置のデータがないため、玄関ドアの分は計算に入っていません。'), rs, el('p', 'hint', '内窓は、「電気代」のタブの間取り図で窓を押すと、1か所ずつ足せます。'),
       el('p', 'hint', `外壁・屋上のU値は、柱・梁・床の端など熱の逃げやすい所も含めた年代ごとの想定で、当社ブログの「マンション Q値・UA値 計算ツール」と同じ値です。図面集に断熱材の厚さは書かれていません。2009年までに建ったマンションの窓は、当時の普及率から単板ガラスとみなしています。UA値は、隣の住戸との壁・床・天井の面積も含めて割る決まりのため、中住戸は小さく出ます（戸建てのUA値とは比べられません）。Q値は、外皮と換気（0.5回/h、天井高は${CEIL_H}mとみなす）で逃げる熱を床面積で割った値です（すき間風は含みません）。${q.a0 ? '外壁と窓が仕様基準以上の想定なので、UA値は隣の住戸との損失を0として出しています。' : `外壁か窓が仕様基準に届かない想定なので、UA値には決まりどおり隣の住戸との損失（係数${MM_ADJ}）を入れています。`}`));
-    const vaBox = el('div'), a3Box = el('div', 'a3-form'); a3Box.append(el('p', 'hint', '電気代の計算が終わると、ここに入力欄が出ます。'));
+    const vaBox = el('div'), a3Box = el('div', 'a3-form'), a3Wait = el('p', 'hint', '電気代の計算が終わると、ここに入力欄が出ます。'); a3Box.append(a3Wait);
+    const rd = el('details', 'heat-box load-box repair-box mm-repair'); rd.open = mmRepairOpen;
+    { const rs = el('summary', 'heat-title load-title'); rs.append(el('span', null, '修繕費・住まいのお金（A3資料）'), el('span', 'load-sumval', `建物：${x.name} ${no}号室`)); rd.append(rs, el('p', 'hint', '設備の交換、税金・保険、管理費・修繕積立金、ローン、冷暖房費（この部屋の電気代の計算を使います）をまとめて、A3資料を作ります。'), a3Box); }
+    const a3Fill = () => { if (rd.open && a3Wait.isConnected && mmA3Ctx && mmA3Ctx.no === no && mmA3Ctx.bid === b.id) try { mmA3Form(a3Box, mmA3Ctx); } catch (e) { console.warn(e); } };
+    rd.addEventListener('toggle', () => { mmRepairOpen = rd.open; a3Fill(); });
     const hasP = mmHasPlan(d, un), wh = el(hasP ? 'details' : 'div', hasP ? 'sub mm-whole' : null); // 間取りがある部屋では、家全体の目安は閉じておく（部屋ごとの計算があるため）
     if (hasP) { wh.open = MR.whole; wh.addEventListener('toggle', () => { MR.whole = wh.open; }); wh.append(el('summary', null, 'ほかの住戸と比べる（家全体を冷暖房した場合の電気代・参考）'), el('p', 'hint', '上の「部屋ごと」とは別の計算です。エアコンのない部屋も含めて家全体を冷暖房し、効率4・平年の気温・共通の設定温度で計算した、ほかの部屋と比べるための目安です。')); } else wh.append(el('div', 'sub-h', '家全体を冷暖房したときの電気代（目安）'));
     wh.append(row('上下左右の住戸へ逃げる熱', sA), ...(hasP ? [] : [row('住む人数', sN)]), row('運転時間', sR), vaBox, out);
-    cb.replaceChildren(rmHost, ...(hasP ? [fold('m-set', '細かい設定（住む人数）', [row('住む人数', sN)])] : []), wh, fold('m-a3', '修繕費・住まいのお金（A3資料）', [a3Box]), el('p', 'hint', `断熱材「${q.e.name}」・窓「${q.w.name}」で計算しています。「断熱性能」のタブで変えられます。`));
+    cb.replaceChildren(rmHost, ...(hasP ? [fold('m-set', '細かい設定（住む人数）', [row('住む人数', sN)])] : []), wh, el('p', 'hint', `断熱材「${q.e.name}」・窓「${q.w.name}」で計算しています。「断熱性能」のタブで変えられます。`));
+    cb.append(rd);
     if (mmHasPlan(d, un)) rmHost.append(el('div', 'sub-h', '部屋ごとの室温・エアコン・電気代（目安）'), el('p', 'hint', '計算しています…')); else rmHost.remove();
     if (!cb.offsetParent) return; // 見えていないときは、タブを開いたときに計算する
     (async () => {
@@ -7609,7 +7640,7 @@ rw.append(btn('この部屋の電気代・室温へ', () => { C.reveal($('mmCost
       out.replaceChildren(big, wr, mmMon(now.mon, cp, `${MM_RUN[rm]}・${q.adj ? '少し逃げる' : '損失0'}`, null, '月ごとの冷暖房負荷と電気代（家全体を冷暖房した場合）'), ...(mmHasPlan(d, un) ? [] : [lazyBox('mm-all', '窓の対策', () => mmSaveTab(q.o, D.W, cp, (o2) => calc(LA[sl], rm, false, scOf(o2)).mon.map((M) => ({ h: M.h, c: M.cs + M.cl })), `${key}|${rm}|${sl}|${JSON.stringify([q.o, n, season])}`))]), el('p', 'hint', '「損失0」は隣も同じように冷暖房しているとき、「少し逃げる」は隣が空室・留守がちのときの目安です。家全体を冷暖房した場合の金額です。エアコンだけで冷暖房している実際の中住戸1戸の電気代（3年分）から推計した冷暖房費は、「損失0・時間を決めて運転」の計算の約1.3倍で、特に冷房が多めでした。断熱材の想定、隣への熱の逃げ方、エアコンの実際の効率で変わるので、少なめに出る目安として見てください。'), el('p', 'hint', `熱の逃げる割合：${sh}（換気・すき間風は別）`), el('p', 'hint', `暖房${season.tH}℃・冷房${season.tC}℃、家全体をエアコンで冷暖房。時間を決めて運転は ${stdTxt(STD_AC.main.h)}。暖房朝夕は7〜9時・16〜21時。エアコンの効率（COP）4、電気代${cp.price}円/kWh、換気0.5回/h、C値${cv}（想定）、カーテン・シェード・内窓は、窓ごとの設定どおり。熱容量は床面積1㎡あたり${MM_CAP}kJ/K（想定）。気象は NEDO METPV-20「${st.name}」。床暖房・給湯などの光熱費は含みません。`));
       mmA3Ctx = { no, bid: b.id, b, d, k, un, x, q, sf, L, ua: ua1, qv: qOf(uaL), cp, rm, whole: { timed: now, all: R[sl][MK.indexOf('all')] }, rooms: null }; // A3資料に使う（間取りがある部屋は、mmRooms が部屋ごとの結果を足す）
       if (mmHasPlan(d, un)) { await breathe(); if (alive()) mmRooms(rmHost, { b, d, k, un, no, q, sf, n, D, W: D.W, L, cv, cp, st, key: `${key}|${JSON.stringify([q.o.era, q.o.win, q.o.adj, n])}`, }); }
-      if (alive()) try { mmA3Form(a3Box, mmA3Ctx); } catch (e) { console.warn(e); }
+      if (alive()) a3Fill();
     })().catch((e) => { if (e?.message === 'stale' || run !== mmRun) return; console.warn(e); out.replaceChildren(el('p', 'hint', '電気代を計算できませんでした。もう一度部屋を選んでください。')); });
   }
   // ---------- マンションの部屋ごとの室温とエアコン（間取りのデータがある部屋だけ。計算は一戸建てと同じ simulateRooms） ----------
