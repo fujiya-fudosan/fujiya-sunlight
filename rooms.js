@@ -514,7 +514,7 @@ export function simulateRooms(M) {
         let Tsup = Tm; if (split) { let ts = 0, ws = 0; for (let r = 0; r < n; r++) if (M.vfM[r] > 0) { ts += T[r] * M.vfM[r]; ws += M.vfM[r]; } if (ws > 0) Tsup = ts / ws; }
         M.links.forEach((L, k) => {
           let g = L.G;
-          if (L.door) { const d = doors[L.door.id], dT = T[L.a] - T[L.b], tm = (T[L.a] + T[L.b]) / 2; g += doorClosed(d, M.rooms, acOn, M.whole) ? U_DOOR * L.door.w * DOOR_H + RHO_CP * 0.01 * L.door.w * 0.2 : doorAir(L.door.w, DOOR_H, dT, tm) * (d.t === 'open' ? 1 : DOOR_OPEN_K); }
+          if (L.door) { const d = doors[L.door.id], dT = T[L.a] - T[L.b], tm = (T[L.a] + T[L.b]) / 2; g += doorClosed(d, M.rooms, acOn, M.whole) ? U_DOOR * L.door.w * DOOR_H + RHO_CP * 0.01 * L.door.w * 0.2 : doorAir(L.door.w, DOOR_H, dT, tm) * (d.t === 'open' ? 1 : M.doorK ?? DOOR_OPEN_K); } // M.doorK：開けている開き戸・引き戸の流れの割合（マンションは1＝全開の式どおり）
           if (L.hole) { const dT = T[L.lo] - T[L.hi], tm = (T[L.lo] + T[L.hi]) / 2; g += holeAir(L.hole, dT, tm); }
           if (fg) g += fg[k];
           Gs[k] = g;
