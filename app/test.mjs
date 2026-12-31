@@ -936,6 +936,8 @@ function convexHullRef(pts) {
   check('マンションの断熱：UA値の手計算（隣との損失0・0.15）', near(a.tot, 9 * 4.65 + 1.8 * 4.07 + 25.2 * 1.25, 1e-6) && near(b.tot - a.tot, 216 * 4.12 * 0.15, 1e-6) && near(b.ua, b.tot / 252, 1e-9), `${a.ua.toFixed(2)}・${b.ua.toFixed(2)}`);
   check('マンションの断熱：築年からの想定と、隣との損失を0にできる条件', R.mmEra('1980-07').win === 'single' && R.mmEra('1980-07').wall === 2.8 && R.mmEra('1998-07').wall === 1.25 && R.mmEra('2006-02').win === 'single' && R.mmEra('2014-04').wall === 0.85 && R.mmAdj0({ wall: 0.85, winU: 4.07 }) && !R.mmAdj0({ wall: 1.25, winU: 4.07 }) && !R.mmAdj0({ wall: 0.85, winU: 6.51 }));
   const z = new Float32Array(8760), k0 = Array(24).fill(0), base = { H: 100, winH: 0, cutK: z, sol: z, opq: z, inS: [k0, k0, k0], inL: [k0, k0, k0], temp: z.map(() => 2), hum: z, V: 0, ach: 0, leak: () => 0, C: 8000, month: () => 1, tr: () => 22, cool: () => false, tH: 22, tC: 24, xC: 10, on: () => true, tUp: 25 };
+  { const hd = R.briHood(4).map((q) => q / 0.83), add = (hd.reduce((x, y) => x + y, 0) * 1.006 * 20 * 365) / 3600; // レンジフードの分：1日の合計 kg × 比熱 × 温度差
+    check('マンションの冷暖房：レンジフードを入れると、暖房はその外気を暖める分だけ増える', near(R.mmYear({ ...base, hood: hd }).heat - R.mmYear(base).heat, add, add * 0.02), `＋${add.toFixed(0)}kWh/年`); }
   check('マンションの冷暖房：外が2℃で一定なら、暖房は 100W/K×20℃×8760時間', near(R.mmYear(base).heat, 17520, 5) && R.mmYear({ ...base, on: (i) => i % 24 >= 16 }).heat < 17520);
   const bad = [];
   { // 603号室（Cタイプ）の間取り：部屋の広さが図面の畳数に近い・窓とドアの部屋・外壁の長さの合計

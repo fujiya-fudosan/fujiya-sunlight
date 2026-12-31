@@ -679,13 +679,13 @@ export function mmLoss(sf, sp, adj, aWin, aDoor, doorIn) {
 }
 /**
  * 1年分の冷暖房を1時間ずつ計算する（一戸建ての冷暖房負荷と同じ式・同じ条件）。
- * o：{ H（W/K）, winH（そのうち窓）, cutK（カーテンで減る割合）, sol・opq（W）, inS・inL（内部発熱 W。[暖房期,冷房期,その他][時]）, temp, hum, V（気積）, ach, leak(温度差,月)→kg/h, C（kJ/K）, month(i), tr(月), cool(月), tH, tC, xH, xC（室内の絶対湿度 g/kg）, on(i)（運転しているか）, tUp }
+ * o：{ H（W/K）, winH（そのうち窓）, cutK（カーテンで減る割合）, sol・opq（W）, inS・inL（内部発熱 W。[暖房期,冷房期,その他][時]）, temp, hum, V（気積）, ach, hood?（レンジフードの排気 kg/h。時刻ごと24個）, leak(温度差,月)→kg/h, C（kJ/K）, month(i), tr(月), cool(月), tH, tC, xH, xC（室内の絶対湿度 g/kg）, on(i)（運転しているか）, tUp }
  * 返り値：heat・coolS・coolL（kWh）、mon：月ごとの暖房 h・冷房 c（kWh）
  */
 export function mmYear(o) {
   const Cj = o.C * 1000, m = (o.ach * o.V) / 0.83; let T = o.tH, heat = 0, coolS = 0, coolL = 0; const mon = Array.from({ length: 12 }, () => ({ h: 0, c: 0 }));
   for (let pass = 0; pass < 2; pass++) for (let i = 0; i < 8760; i++) {
-    const mo = o.month(i), tr = o.tr(mo), cool = tr != null && o.cool(mo), to = o.temp[i], s = tr == null ? 2 : cool ? 1 : 0, mv = m + o.leak(T - to, mo);
+    const mo = o.month(i), tr = o.tr(mo), cool = tr != null && o.cool(mo), to = o.temp[i], s = tr == null ? 2 : cool ? 1 : 0, mv = m + (o.hood ? o.hood[i % 24] : 0) + o.leak(T - to, mo); // hood：レンジフードで余分に入る外気 kg/h
     const Ht = o.H - o.winH * o.cutK[i] + (mv * 1.006) / 3.6, Teq = to + (o.sol[i] + o.opq[i] + o.inS[s][i % 24]) / Ht, Tf = Teq + (T - Teq) * Math.exp((-3600 * Ht) / Cj), on = o.on(i, cool);
     let h = 0, cs = 0, cl = 0;
     if (tr != null && !cool) { if (on && Tf < o.tH) { h = Math.max(0, Ht * (o.tH - Teq) + (Cj * (o.tH - T)) / 3600); T = o.tH; } else T = Math.min(Tf, Math.max(o.tH, o.tUp)); }
