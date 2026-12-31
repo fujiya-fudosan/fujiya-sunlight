@@ -86,6 +86,8 @@ export const RC_UNIT = 200000;
 export const rcRate = (age) => { const a = Math.max(1, age); return Math.round((a <= 10 ? 0.8 - ((0.8 - 0.6386) * (a - 1)) / 9 : a < 60 ? 0.6386 - ((0.6386 - 0.2) * (a - 10)) / 50 : 0.2) * 10000) / 10000; };
 // マンションの火災・地震保険（各5年）＋家財保険（当社の資金計画シミュレーションと同じ）：専有面積×3,000円（新耐震）／3,500円（旧耐震：昭和56年5月以前の新築）。1年あたりは5で割る
 export const MM_INS5 = { shin: 3000, kyu: 3500 };
+// 一戸建ての火災・地震保険（各5年）＋家財保険（当社の資金計画シミュレーションと同じ）：建物面積×4,500円。1年あたりは5で割る
+export const HOUSE_INS5 = 4500;
 const ce100 = (v) => 100 * Math.ceil(Math.round(v) / 100); // 資金計画シミュレーションと同じ（100円未満切り上げ）
 /** 土地：小規模住宅用地（200㎡まで）固定1/6・都計1/3、それを超える部分は固定1/3・都計2/3。23区は小規模住宅用地の都市計画税をさらに1/2 */
 export function landTaxOf(val, area) {
@@ -274,7 +276,7 @@ export function computeMoney(p) {
   const valAt = (y) => (p.bldVal > 0 ? Math.ceil((p.bldVal * rateOf(ageY(y))) / rateOf(ageY(1)) / 1000) * 1000 : auto(ageY(y)));
   const bt = []; for (let y = 1; y <= Y; y++) bt.push(bldTaxOf(valAt(y), y <= red, p.fa));
   const bldVal1 = valAt(1), bt0 = bldTaxOf(valAt(1), false, p.fa); // bt0：1年目の軽減がない場合の税額
-  const quake = mm ? { amt: 0, rate: 0, disc: 0, discName: '', year: Math.round(p.quakeYear || 0) } : quakeOf({ ...p, used });
+  const quake = mm ? { amt: 0, rate: 0, disc: 0, discName: '', year: Math.round(p.quakeYear || 0) } : p.insAll ? { amt: 0, rate: 0, disc: 0, discName: '', year: 0 } : quakeOf({ ...p, used }); // insAll：火災・地震保険＋家財保険をまとめた年額を fire に入れている
   // 管理費・修繕積立金：月額×12。「n年ごとに pc% 上がる」を入れたときは、n年たつごとに上げる（複利）
   const stepUp = (mo, n, pc) => Array.from({ length: Y }, (_, i) => Math.round((mo || 0) * 12 * Math.pow(1 + (pc || 0) / 100, n > 0 ? Math.floor(i / n) : 0)));
   const kanri = stepUp(p.kanri, p.kanriN, p.kanriUp), tsumi = stepUp(p.tsumi, p.tsumiN, p.tsumiUp), mg = kanri.map((v, i) => v + tsumi[i]);
@@ -473,8 +475,10 @@ export function buildA3Html(d, m) {
   ] : [
     ['固定資産税・都市計画税（土地）', `評価額${man(m.landVal)}万円${d.landAuto && m.rosenka ? `（${m.landArea}㎡×路線価${m.rosenka.toLocaleString()}円）` : m.landArea ? `・${m.landArea}㎡` : ''}×特例（1/6・1/3×1/2）×税率`, new Array(m.Y).fill(m.landTax)],
     ['固定資産税・都市計画税（建物）', `評価額${man(m.bldVal1)}万円${d.bldAuto ? '（延床×10.7万円×補正率÷0.8）' : ''}×税率（${!m.used && d.newRed ? `新築${d.newRed}年は固定資産税1/2〈${esc(d.redWhy || '')}・120㎡まで〉、` : ''}築年数で下がる）`, m.bt, !m.used && m.red && m.bt0 > m.bt[0] ? `（軽減なし ${yen(m.bt0)}）` : ''],
+    ...(d.insAll ? [['火災・地震保険＋家財保険', `年 ${yen(m.fire)}（${esc(d.fireNote)}）`, new Array(m.Y).fill(m.fire)]] : [
     ['火災保険', `年 ${yen(m.fire)}（${esc(d.fireNote)}）`, new Array(m.Y).fill(m.fire)],
     ['地震保険（建物）', `${man(q.amt)}万円×${q.rate === QUAKE_RATE.i ? 'イ構造' : 'ロ構造'}${q.rate.toLocaleString()}円/千万円${q.disc ? `×（1−${q.disc * 100}%${q.discName.replace('割引', '').replace(/（.*）/, '')}）` : ''}`, new Array(m.Y).fill(q.year)],
+    ]),
     ['冷暖房費の目安', `エアコンの電気代（${d.opL ? `時間を決めて運転：${esc(d.opL)}、` : ''}${Number(d.price) || 32}円/kWh）。ガス代は含まない`, new Array(m.Y).fill(m.elec)],
   ];
   const sTo = (a, n) => a.slice(0, n).reduce((t, v) => t + v, 0);
