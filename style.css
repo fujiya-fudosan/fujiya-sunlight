@@ -1055,3 +1055,7 @@ body:not(.mansion) :is(#mmListBox, #mmInsSection, #mmCostSection), body.viewer :
 .lazy-box > button { min-height: 40px; }
 .lazy-body[hidden] { display: none; }
 .lazy-body { margin-top: 6px; }
+
+/* 閉じておく欄（細かい設定・詳しい内訳・計算のしかた）：結果を先に見せる */
+details.fold { margin-top: 8px; border-top: 1px solid rgba(0, 0, 0, .1); }
+details.fold > summary { font-size: 14px; font-weight: 700; padding: 10px 0 6px; margin-top: 0; }
