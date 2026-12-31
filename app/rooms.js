@@ -434,7 +434,7 @@ export function doorAutoText(d, rooms, whole = false) {
   return '開ける';
 }
 
-export const DOOR_OPEN_K = 0.5; // 開けている開き戸・引き戸：半開きや家具・洗面台などで流れがさえぎられる分を見込んで、全開の出入口の式の半分にする（開口〈建具なし〉は全開の式のまま）
+export const DOOR_OPEN_K = 1; // 開けている開き戸・引き戸：全開の出入口の式どおり（2026年12月31日。それまでは半分。戸建て・マンション共通）
 const G = 9.8, RHO_CP = 1200; // 重力加速度、空気の容積比熱 J/(㎥K)
 /** 開いた出入口を通る空気の入れ替わり（温度差による両方向の流れ）W/K。w：幅 m、h：高さ m */
 const doorAir = (w, h, dT, Tm) => RHO_CP * ((0.6 / 3) * w * Math.sqrt((G * h ** 3 * Math.abs(dT)) / (Tm + 273.15)) + 0.01 * w);
