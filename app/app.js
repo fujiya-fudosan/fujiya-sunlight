@@ -1,9 +1,9 @@
 // 富士屋不動産 日当たり・日影シミュレーター（第2段階）
-import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=648';
-import { decodeRoof, makeProjector, buildingShadow, isSunlit, dayTimeline, minRect, ringArea } from './shadow.js?v=648';
-import { initFeatures, noteSaved } from './features.js?v=648';
-import { initFlood } from './flood.js?v=648';
-import { createView3D, RADIUS_3D, in3d } from './view3d.js?v=648';
+import { sunPosition, sunTimes, seasonalPoints, jstDate, toJst, fmtTime, sunLight } from './sun.js?v=649';
+import { decodeRoof, makeProjector, buildingShadow, isSunlit, dayTimeline, minRect, ringArea } from './shadow.js?v=649';
+import { initFeatures, noteSaved } from './features.js?v=649';
+import { initFlood } from './flood.js?v=649';
+import { createView3D, RADIUS_3D, in3d } from './view3d.js?v=649';
 // お客様用URLの圧縮・復元（ブラウザの圧縮機能がない古いスマートフォンでも同じように動くよう、ライブラリを使う）
 import { deflateSync, inflateSync } from 'https://unpkg.com/fflate@0.8.2/esm/browser.js';
 
@@ -350,7 +350,7 @@ function meshDistance(m) { // 対象地点から区画の外接矩形までの�
 
 /** 首都高の高架（media/shutoko.json）：路面の板と側壁。東京都の点群から作ったもの。読めなくても、ほかの計算は続ける */
 let roadWait = null;
-const loadRoad = () => (roadWait ||= fetch('./media/shutoko.json?v=648').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => { S.road = d; }).catch((e) => { roadWait = null; console.error(e); toast('首都高の高架のデータを読み込めませんでした。高架の影は入っていません。通信の状態を確かめて、読み込み直してください'); }));
+const loadRoad = () => (roadWait ||= fetch('./media/shutoko.json?v=649').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => { S.road = d; }).catch((e) => { roadWait = null; console.error(e); toast('首都高の高架のデータを読み込めませんでした。高架の影は入っていません。通信の状態を確かめて、読み込み直してください'); }));
 
 /** 点群とLOD2から作った屋根（roof/区画.json）を読む範囲：対象地点からこの距離まで */
 const ROOF_R = 400;
@@ -370,7 +370,7 @@ async function loadBuildings() {
   }
   // 近くの区画の屋根（点群・LOD2）。読めない区画は、今までの箱の形で計算する
   await Promise.all(need.filter((m) => meshDistance(m) <= ROOF_R && !S.roofCache.has(m.m)).map(async (m) => {
-    try { const r = await fetch(`${DATA}roof/${m.m}.json?v=648`); S.roofCache.set(m.m, r.ok ? await r.json() : null); } catch { /* 次に読むときにやり直す */ }
+    try { const r = await fetch(`${DATA}roof/${m.m}.json?v=649`); S.roofCache.set(m.m, r.ok ? await r.json() : null); } catch { /* 次に読むときにやり直す */ }
   }));
   S.baseList = []; const seen = new Set();
   // 手で修正した建物・検討プランで変えた建物・窓のある建物は、遠くても必ず残す
