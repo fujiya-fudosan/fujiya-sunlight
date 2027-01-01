@@ -709,6 +709,7 @@ export function mmYear(o) {
 
 // ---------- マンションの住戸の間取り（図面データの plans）と、部屋ごとの室温 ----------
 /** 住戸の間取りを部屋に切り分ける。d：図面のデータ、un：住戸、k：階（1から）、P：図面の座標→平面座標。間取りのデータがなければ null */
+const MM_DOOR_T = { s: 'slide', o: 'open' };
 export function mmPlanRooms(d, un, k, P, h) {
   let pl = d.plans?.[un.plan || un.type]; if (pl?.same) pl = d.plans[pl.same]; if (!pl) return null;
   const p0 = P(un.poly[pl.o]), p1 = P(un.poly[pl.x]), L = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), ux = (p1[0] - p0[0]) / L, uy = (p1[1] - p0[1]) / L;
@@ -718,7 +719,9 @@ export function mmPlanRooms(d, un, k, P, h) {
     const c = toR(...P(w.p)); let b = null; xy.forEach((q, j) => { const e = xy[(j + 1) % xy.length], ex = e[0] - q[0], ey = e[1] - q[1], l = Math.hypot(ex, ey), t = Math.max(0, Math.min(l, ((c[0] - q[0]) * ex + (c[1] - q[1]) * ey) / l)), D = Math.hypot(q[0] + (ex * t) / l - c[0], q[1] + (ey * t) / l - c[1]); if (!b || D < b.D) b = { D, ax: -ey / l, ay: ex / l }; });
     const s = mmIn(c[0] + b.ax * (b.D + 0.3), c[1] + b.ay * (b.D + 0.3), xy) ? 1 : -1; return { id: `m${i}`, i, k: k0, x: c[0], y: c[1], ax: b.ax * s, ay: b.ay * s, door: w.t === 'door', wd: w.w };
   });
-  const floors = [{ k: k0, xy, parts: pl.parts.map(seg), mdoors: pl.doors.map(seg), h, holes: [], gars: [], deads: [] }], R = detectRooms(floors, { names, doors: [], wins });
+  // ドアの種類：データの5つ目（'s' 引き戸、'o' 開口〈建具なし〉。なければ開き戸）
+  const dts = pl.doors.filter((q) => MM_DOOR_T[q[4]]).map((q) => { const [a, b] = seg(q); return { k: k0, x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, t: MM_DOOR_T[q[4]], st: 'auto' }; });
+  const floors = [{ k: k0, xy, parts: pl.parts.map(seg), mdoors: pl.doors.map(seg), h, holes: [], gars: [], deads: [] }], R = detectRooms(floors, { names, doors: dts, wins });
   for (const r of R.rooms) { const n = names.find((q) => q.name === r.name && roomAtPoint(R, k0, q.x, q.y) === r.id); if (n) r.label = n.label; }
   R.src = { floors, names }; R.toR = toR; R.fromR = fromR; R.plan = pl; return R;
 }

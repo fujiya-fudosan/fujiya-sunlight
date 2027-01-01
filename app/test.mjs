@@ -955,11 +955,18 @@ function convexHullRef(pts) {
       const dist = (z, [p, q]) => { const L = len([p, q]), t = Math.max(0, Math.min(1, ((z[0] - p[0]) * (q[0] - p[0]) + (z[1] - p[1]) * (q[1] - p[1])) / (L * L))); return Math.hypot(p[0] + (q[0] - p[0]) * t - z[0], p[1] + (q[1] - p[1]) * t - z[1]); };
       const mid = (v) => [(v.p[0] + v.q[0]) / 2, (v.p[1] + v.q[1]) / 2];
       check('マンションの室内の間仕切り：ドア11か所の幅だけ壁が抜ける', Wl.doors.length === 11 && Math.abs(sum(Wl.parts.map(len)) - (sum(pl.parts.map(l4)) - sum(pl.doors.map(l4)))) < 0.05 && Wl.doors.every((v) => Wl.parts.every((w) => dist(mid(v), w) > 0.3)), `壁 ${sum(Wl.parts.map(len)).toFixed(2)}m`);
+      { const ty = (n) => { const x = M.allDoors.find((q) => [M.rooms[q.r1].label, M.rooms[q.r2].label].sort().join() === n.split('・').sort().join()); return x?.t; }, cnt = (t) => M.allDoors.filter((q) => q.t === t).length;
+        check('マンションの室内ドア：引き戸は洋室1・洋室2・洗面室と洋室3の2か所、ほかは開き戸', cnt('slide') === 5 && cnt('swing') === 6 && ty('洋室1・玄関・廊下') === 'slide' && ty('洋室2・玄関・廊下') === 'slide' && ty('洗面室・玄関・廊下') === 'slide' && ty('トイレ・玄関・廊下') === 'swing' && ty('浴室・洗面室') === 'swing'); }
       check('マンションの室内の間仕切り：住戸の中に収まっている', Wl.parts.length >= pl.parts.length && Wl.parts.every((w) => inP([(w[0][0] + w[1][0]) / 2, (w[0][1] + w[1][1]) / 2])) && Wl.doors.every((v) => inP(mid(v))));
     }
     const N = R.mmNbr(M, d, u, 6), nm = (v) => d.units.indexOf(v.u) >= 0 && v.u.no;
     check('マンションの隣の住戸：602・604と、上下の住戸', N.side.map(nm).sort().join() === '2,4' && Math.abs(sum(N.up[0].A) - 69.4) < 1.5 && Math.abs(sum(N.dn[0].A) - 69.4) < 1.5 && N.side.find((v) => v.u.no === 4).L[M.rooms.find((r) => r.label === '洋室1').id] > 3 && N.cor[M.rooms.find((r) => r.label === '洋室1').id] && !N.cor[M.rooms.find((r) => r.label === 'LDK').id]);
     check('マンションの間取り：データのない部屋は null', R.mmPlanRooms(d, d.units.find((q) => q.type === 'A'), 6, P, 2.4) === null);
+  }
+  { // 板橋ハイタウン：Gタイプ（襖は引き戸、洗面所の入口は開口）と1007号室（トイレは引き戸）
+    const d = rd('itabashi-hightown'), t = (d.place.az * Math.PI) / 180, P = ([u, v]) => [u * Math.sin(t) + v * Math.cos(t), u * Math.cos(t) - v * Math.sin(t)], cnt = (M, t2) => M.allDoors.filter((q) => q.t === t2).length;
+    const G = R.mmPlanRooms(d, d.units.find((q) => q.type === 'G' && !q.plan && q.f[0] <= 5 && q.f[1] >= 5), 5, P, 2.4), X = R.mmPlanRooms(d, d.units.find((q) => q.plan === '1007'), 10, P, 2.4);
+    check('マンションの室内ドア：板橋ハイタウンのGタイプと1007号室の種類', cnt(G, 'slide') === 4 && cnt(G, 'open') === 1 && cnt(G, 'swing') === 4 && cnt(X, 'slide') === 1 && cnt(X, 'swing') === 6, `G 引き戸${cnt(G, 'slide')}・開口${cnt(G, 'open')}／1007 引き戸${cnt(X, 'slide')}`);
   }
   { // 板橋ハイタウン1007号室（Gタイプ・10階だけ販売図面の間取り）：部屋の広さがチラシの畳数に近い・窓とドアの部屋・ほかの階は間取りなし
     const d = rd('itabashi-hightown'), t = (d.place.az * Math.PI) / 180, P = ([u, v]) => [u * Math.sin(t) + v * Math.cos(t), u * Math.cos(t) - v * Math.sin(t)], at = (k) => d.units.filter((q) => q.no === 7 && q.f[0] <= k && q.f[1] >= k), u = at(10)[0], sf = R.mmSurf(d, u, 10), M = R.mmPlanRooms(d, u, 10, P, 2.4), rm = (n) => M.rooms.find((r) => r.label === n), jo = (n) => rm(n).area / 1.62, sum = (a) => a.reduce((x, y) => x + y, 0), wn = (n) => rm(n).wins.map((w) => u.win[w.i].name).join();
