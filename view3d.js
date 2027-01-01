@@ -1,8 +1,8 @@
 // 3D表示：three.js で建物を立体にし、太陽を光源とした影（シャドウマップ）を描く。
 // 壁・屋根・地面のうち、ほかの建物の影に入っている部分が暗くなる。MapLibre の地図に重ねて表示する。
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
-import { roofFacets, planeZ, roofZ, seenFromInside, ringDistance } from './shadow.js?v=651';
-import { sunLight } from './sun.js?v=651';
+import { roofFacets, planeZ, roofZ, seenFromInside, ringDistance } from './shadow.js?v=652';
+import { sunLight } from './sun.js?v=652';
 
 const SUN_DAY = new THREE.Color(0xfff1d6), SUN_DUSK = new THREE.Color(0xffa860); // 昼と夕方の日光の色
 const COLORS = { plateau: '#ece6d8', est: '#e2e2de', edit: '#f8cf8f', scen: '#bcd5f0', plan: '#f6c9cf', added: '#f3cc9c', target: '#f0a8b0', attach: '#d6cfbf', road: '#c3c6c9' };
@@ -412,12 +412,12 @@ export function createView3D(C) {
       const [p, q] = [d.p, d.q], ex = q[0] - p[0], ey = q[1] - p[1], L = Math.hypot(ex, ey); if (L < 0.2) continue;
       if (wm && (typeof zc === 'function' ? zc((p[0] + q[0]) / 2, (p[1] + q[1]) / 2) : zc) > z0 + DOOR_HT + 0.02) { const [la, lb] = partGeo([[p, q]], z0 + DOOR_HT, zc); if (la) add(la, wm[0]); if (lb) add(lb, wm[1]); }
       if (d.t === 'open') continue; // 開口（建具なし）は板を描かない
-      const ux = ex / L, uy = ey / L, nx = -uy, ny = ux, z1 = z0 + DOOR_HT, lines = [];
+      const sw = d.sw === -1 ? -1 : 1, ux = ex / L, uy = ey / L, nx = -uy * sw, ny = ux * sw, z1 = z0 + DOOR_HT, lines = []; // sw：開く向き、d.hg：つり元（q側）。引き戸は引き込む側
       if (d.closed) lines.push([p, q]);
       else if (d.t === 'slide' && d.sl) lines.push(d.sl); // 引き込む先が決まっている引き戸（マンションの間取り：壁のある側へ、壁の長さまで）
-      else if (d.t === 'slide') { const o = 0.06; lines.push([[q[0] + nx * o - ux * 0.05, q[1] + ny * o - uy * 0.05], [q[0] + ex + nx * o, q[1] + ey + ny * o]]); } // 横の壁に重ねて引き込む
+      else if (d.t === 'slide') { const o = 0.06; lines.push(d.hg ? [[p[0] + nx * o + ux * 0.05, p[1] + ny * o + uy * 0.05], [p[0] - ex + nx * o, p[1] - ey + ny * o]] : [[q[0] + nx * o - ux * 0.05, q[1] + ny * o - uy * 0.05], [q[0] + ex + nx * o, q[1] + ey + ny * o]]); } // 横の壁に重ねて引き込む
       else if (L > 1.0) { const h = L / 2; lines.push([p, [p[0] + nx * h, p[1] + ny * h]], [q, [q[0] + nx * h, q[1] + ny * h]]); } // 両開き
-      else lines.push([p, [p[0] + nx * L, p[1] + ny * L]]); // 片開き：直角に開いた形
+      else { const o = d.hg ? q : p; lines.push([o, [o[0] + nx * L, o[1] + ny * L]]); } // 片開き：つり元から直角に開いた形
       const [ga, gb] = partGeo(lines, z0, z1, DOOR_T), mats = doorMats[d.t === 'slide' ? 'slide' : 'swing'];
       if (ga) add(ga, mats[0]); if (gb) add(gb, mats[1]);
     }
