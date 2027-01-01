@@ -955,8 +955,8 @@ function convexHullRef(pts) {
       const dist = (z, [p, q]) => { const L = len([p, q]), t = Math.max(0, Math.min(1, ((z[0] - p[0]) * (q[0] - p[0]) + (z[1] - p[1]) * (q[1] - p[1])) / (L * L))); return Math.hypot(p[0] + (q[0] - p[0]) * t - z[0], p[1] + (q[1] - p[1]) * t - z[1]); };
       const mid = (v) => [(v.p[0] + v.q[0]) / 2, (v.p[1] + v.q[1]) / 2];
       check('マンションの室内の間仕切り：ドア11か所の幅だけ壁が抜ける', Wl.doors.length === 11 && Math.abs(sum(Wl.parts.map(len)) - (sum(pl.parts.map(l4)) - sum(pl.doors.map(l4)))) < 0.05 && Wl.doors.every((v) => Wl.parts.every((w) => dist(mid(v), w) > 0.3)), `壁 ${sum(Wl.parts.map(len)).toFixed(2)}m`);
-      { const ty = (n) => { const x = M.allDoors.find((q) => [M.rooms[q.r1].label, M.rooms[q.r2].label].sort().join() === n.split('・').sort().join()); return x?.t; }, cnt = (t) => M.allDoors.filter((q) => q.t === t).length;
-        check('マンションの室内ドア：引き戸は洋室1・洋室2・洗面室と洋室3の2か所、ほかは開き戸', cnt('slide') === 5 && cnt('swing') === 6 && ty('洋室1・玄関・廊下') === 'slide' && ty('洋室2・玄関・廊下') === 'slide' && ty('洗面室・玄関・廊下') === 'slide' && ty('トイレ・玄関・廊下') === 'swing' && ty('浴室・洗面室') === 'swing'); }
+      { const ty = (n) => { const x = M.allDoors.find((q) => [M.rooms[q.r1].label, M.rooms[q.r2].label].sort().join() === n.split('|').sort().join()); return x?.t; }, cnt = (t) => M.allDoors.filter((q) => q.t === t).length;
+        check('マンションの室内ドア：引き戸は洋室1・洋室2・洗面室と洋室3の2か所、ほかは開き戸', cnt('slide') === 5 && cnt('swing') === 6 && ty('洋室1|玄関・廊下') === 'slide' && ty('洋室2|玄関・廊下') === 'slide' && ty('洗面室|玄関・廊下') === 'slide' && ty('トイレ|玄関・廊下') === 'swing' && ty('浴室|洗面室') === 'swing'); }
       check('マンションの室内の間仕切り：住戸の中に収まっている', Wl.parts.length >= pl.parts.length && Wl.parts.every((w) => inP([(w[0][0] + w[1][0]) / 2, (w[0][1] + w[1][1]) / 2])) && Wl.doors.every((v) => inP(mid(v))));
     }
     const N = R.mmNbr(M, d, u, 6), nm = (v) => d.units.indexOf(v.u) >= 0 && v.u.no;
