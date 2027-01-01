@@ -949,6 +949,14 @@ function convexHullRef(pts) {
     check('マンションの間取り：部屋の広さが図面の畳数に近い', M.rooms.length === 11 && Math.abs(jo('洋室1') - 6) < 0.4 && Math.abs(jo('洋室2') - 5) < 0.4 && Math.abs(jo('洋室3') - 4.6) < 0.4 && Math.abs(jo('LDK') - 15.2) < 1.2);
     check('マンションの間取り：ドア11か所と窓の部屋', M.doors.length === 11 && M.rooms.find((r) => r.label === 'LDK').wins.length === 1 && M.rooms.find((r) => r.label === '洋室1').wins.length === 1 && M.rooms.find((r) => r.label === '玄関・廊下').wins[0]?.door);
     check('マンションの間取り：外壁の長さの合計が住戸の外壁と同じ', Math.abs(sum(R.mmExtLen(M, u, sf.faces)) - sum(sf.faces.map((f) => f.L))) < 0.1);
+    { // 窓から眺めるときの室内に出す間仕切り：ドアの幅だけ抜けている・住戸の中に収まっている
+      const Wl = R.mmPlanWalls(M), pl = d.plans.C, len = (v) => Math.hypot(v[1][0] - v[0][0], v[1][1] - v[0][1]), l4 = (q) => Math.hypot(q[2] - q[0], q[3] - q[1]), poly = u.poly.map(P);
+      const inP = ([x, y]) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; };
+      const dist = (z, [p, q]) => { const L = len([p, q]), t = Math.max(0, Math.min(1, ((z[0] - p[0]) * (q[0] - p[0]) + (z[1] - p[1]) * (q[1] - p[1])) / (L * L))); return Math.hypot(p[0] + (q[0] - p[0]) * t - z[0], p[1] + (q[1] - p[1]) * t - z[1]); };
+      const mid = (v) => [(v.p[0] + v.q[0]) / 2, (v.p[1] + v.q[1]) / 2];
+      check('マンションの室内の間仕切り：ドア11か所の幅だけ壁が抜ける', Wl.doors.length === 11 && Math.abs(sum(Wl.parts.map(len)) - (sum(pl.parts.map(l4)) - sum(pl.doors.map(l4)))) < 0.05 && Wl.doors.every((v) => Wl.parts.every((w) => dist(mid(v), w) > 0.3)), `壁 ${sum(Wl.parts.map(len)).toFixed(2)}m`);
+      check('マンションの室内の間仕切り：住戸の中に収まっている', Wl.parts.length >= pl.parts.length && Wl.parts.every((w) => inP([(w[0][0] + w[1][0]) / 2, (w[0][1] + w[1][1]) / 2])) && Wl.doors.every((v) => inP(mid(v))));
+    }
     const N = R.mmNbr(M, d, u, 6), nm = (v) => d.units.indexOf(v.u) >= 0 && v.u.no;
     check('マンションの隣の住戸：602・604と、上下の住戸', N.side.map(nm).sort().join() === '2,4' && Math.abs(sum(N.up[0].A) - 69.4) < 1.5 && Math.abs(sum(N.dn[0].A) - 69.4) < 1.5 && N.side.find((v) => v.u.no === 4).L[M.rooms.find((r) => r.label === '洋室1').id] > 3 && N.cor[M.rooms.find((r) => r.label === '洋室1').id] && !N.cor[M.rooms.find((r) => r.label === 'LDK').id]);
     check('マンションの間取り：データのない部屋は null', R.mmPlanRooms(d, d.units.find((q) => q.type === 'A'), 6, P, 2.4) === null);

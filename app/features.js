@@ -1,8 +1,8 @@
 // 第3段階の機能：検討プラン、新築建物の配置、窓の日照時間、累積日影図、画像保存
-import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=649';
-import { ventFlows, exhOn, exhOk, supOn, stoveRoom, VENT_KIND, ventMarks, ventPut, ventDel, briCook, briHood, hoodOf, acCaps, BRI_PEOPLE, BRI_COOK_VAPOR, BRI_APP, BRI_LIGHT, briRow, briRooms, briHouseGain, psnS, psnL, PSN_TOTAL, DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, STD_AC, isHol, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, AC_K, AC_KM, typicalDay, MM_ERA, mmEra, MM_WIN, MM_ADJ, MM_COM, MM_DOOR_U, mmAdj0, mmPeople, mmSurf, mmLoss, mmYear, mmPlanRooms, mmExtLen, mmNbr, MM_HUM, MM_VAP, airPath, airShare } from './rooms.js?v=649';
-import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place, RC_UNIT, rcRate, MM_INS5, HOUSE_INS5, quakeOf } from './a3report.js?v=649';
-import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, roadWidth, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, partsBox, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, clearRate, SUNSHINE_W, ringDistance, windowSunlit, rectRing, wallList, azDiff, wallRun, recessRing, recessPartitions, splitStrip, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=649';
+import { sunPosition, jstDate, fmtTime, seasonalPoints, sunTimes, glassAngle, GLASS_DIFFUSE } from './sun.js?v=650';
+import { ventFlows, exhOn, exhOk, supOn, stoveRoom, VENT_KIND, ventMarks, ventPut, ventDel, briCook, briHood, hoodOf, acCaps, BRI_PEOPLE, BRI_COOK_VAPOR, BRI_APP, BRI_LIGHT, briRow, briRooms, briHouseGain, psnS, psnL, PSN_TOTAL, DEAD, sameDoor, MDOOR_MIN, MDOOR_MAX, ROOM_NAMES, TATAMI, AC_SIZES, SCHED_DEF, STD_AC, isHol, U_PART, U_DOOR, U_FLOOR, roomKind, isLiving, nameFromLabel, detectRooms, moveAcKeys, roomAtPoint, okFan, fanRuns, fanG, FAN_DEF, stairRings, fitDoors, roomEdges, acSpot, acFor, opOn as rmOpOn, doorClosed, doorAutoText, simulateRooms, AC_K, AC_KM, typicalDay, MM_ERA, mmEra, MM_WIN, MM_ADJ, MM_COM, MM_DOOR_U, mmAdj0, mmPeople, mmSurf, mmLoss, mmYear, mmPlanRooms, mmPlanWalls, mmExtLen, mmNbr, MM_HUM, MM_VAP, airPath, airShare } from './rooms.js?v=650';
+import { A3_UNIT, WALL_MAT, ROOF_MAT, LOAN_CAT, NEW_UNIT, woodRate, computeMoney, buildA3Html, a3FileName, a3Place, RC_UNIT, rcRate, MM_INS5, HOUSE_INS5, quakeOf } from './a3report.js?v=650';
+import { planeZ, roofFacets, clipLinear, snapWall, readOutline, readOpenings, readPartitions, snapMasu, masuArea, editRing, fitScale, parsePlan, planToXY, alignUp, roadBearing, roadWidth, pinCenter, pinPlace, boxOnWall, lineOnWall, wallAt, planArea, buildingShadow, slopePlanes, slopeLayers, capLevel, northWalls, roofZ, splitByConvex, isSunlit, pointInShadow, sunBlocker, partsBox, dayTimeline, pointInRing, placeWindow, facingWall, walkWall, sunPatch, clearRate, SUNSHINE_W, ringDistance, windowSunlit, rectRing, wallList, azDiff, wallRun, recessRing, recessPartitions, splitStrip, minRect, fitSite, attachPieces, roofPlanes, gableAsym, annexRect, shedFromWalls, depthFromWalls, shedPieces } from './shadow.js?v=650';
 
 const SCEN_KEY = 'fujiya-sunlight-scenarios-v1';
 const WIN_KEY = 'fujiya-sunlight-windows-v1';
@@ -614,7 +614,7 @@ export function initFeatures(C) {
   function mmLoad(name) {
     if (name in mmData || !Object.values(MANSIONS).includes(name)) return;
     mmData[name] = null;
-    fetch(`./media/${name}.json?v=649`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => { mmData[name] = d; if (S.target) { C.applyHeights(); C.refreshAll(); } }).catch((e) => { delete mmData[name]; console.error(e); toast('マンションの図面のデータを読み込めませんでした。通信の状態を確かめて、読み込み直してください'); });
+    fetch(`./media/${name}.json?v=650`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => { mmData[name] = d; if (S.target) { C.applyHeights(); C.refreshAll(); } }).catch((e) => { delete mmData[name]; console.error(e); toast('マンションの図面のデータを読み込めませんでした。通信の状態を確かめて、読み込み直してください'); });
   }
   /** 図面の座標（u, v）を平面座標にする関数 */
   const mmXY = (d) => { const o = S.proj.toXY(d.place.lng, d.place.lat), t = (d.place.az * Math.PI) / 180, s = Math.sin(t), c = Math.cos(t); return ([u, v]) => [o[0] + u * s + v * c, o[1] + u * c - v * s]; };
@@ -4755,7 +4755,7 @@ export function initFeatures(C) {
   function loadMetpv(code) {
     if (!metpvData.has(code)) {
       metpvData.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/${code}.b64?v=649`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/${code}.b64?v=650`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const ab = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         return new Uint16Array(ab);
@@ -4768,7 +4768,7 @@ export function initFeatures(C) {
   function loadTemp(code) {
     if (!metpvTemp.has(code)) {
       metpvTemp.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/t${code}.b64?v=649`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/t${code}.b64?v=650`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const t = new Float32Array(8760), clock = new Float32Array(8760), h24 = new Float32Array(8760); let v = 0;
@@ -6054,7 +6054,7 @@ export function initFeatures(C) {
   function loadHum(code) {
     if (!metpvHum.has(code)) {
       metpvHum.set(code, (async () => {
-        const txt = (await (await fetch(`./metpv/h${code}.b64?v=649`)).text()).trim();
+        const txt = (await (await fetch(`./metpv/h${code}.b64?v=650`)).text()).trim();
         const bin = Uint8Array.from(atob(txt), (c) => c.charCodeAt(0));
         const dl = new Int8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const x = new Float32Array(8760); let v = 0;
@@ -9029,7 +9029,7 @@ rw.append(btn('この部屋の電気代・室温へ', () => { C.reveal($('mmCost
    * 開け閉めは「部屋とドア」の設定（自動は部屋ごとの室温と同じ決まり：その時間にエアコンを使っているか）
    */
   function doorsXY(b, k) {
-    if (b?.mmodel) return S.proj ? mmDoors(b, k) : [];
+    if (b?.mmodel) return S.proj ? mmDoors(b, k).concat(mmInDoors(b, k)) : [];
     let R = null; try { R = b?.kind === 'plan' && partsOf(b).length ? roomsOf(b) : null; } catch (e) { R = null; }
     const ds = (R?.allDoors || []).filter((d) => d.k === k && (d.t === 'swing' || d.t === 'slide' || d.t === 'open')); // 開口は垂れ壁だけ描く
     if (!ds.length) return [];
@@ -9053,8 +9053,38 @@ rw.append(btn('この部屋の電気代・室温へ', () => { C.reveal($('mmCost
   }
   /** 共用部の中にある玄関ドア（外壁の上にないので、窓の一覧ではなく室内の壁のドアとして出す） */
   const mmDoors = (b, k) => { const P = mmXY(b.mmodel); return b.mmodel.units.filter((u) => u.door && u.f[0] <= k + 1 && k + 1 <= u.f[1]).map((u) => ({ p: P([u.door[0], u.door[1]]), q: P([u.door[2], u.door[3]]), t: 'swing', closed: true })); };
+  /** 図面から作ったマンションで、間取り図が入っている住戸の間仕切りと室内ドア（階 k、0始まり）：[{ R（部屋の切り分け）, un（住戸）, parts, doors }]。窓から眺めるときの室内と、室内の日差しに使う */
+  const mmInCache = new Map(); let mmInProj = null;
+  function mmInner(b, k) {
+    const d = b.mmodel; if (!d?.plans || !S.proj) return [];
+    if (mmInProj !== S.proj) { mmInCache.clear(); mmInProj = S.proj; }
+    const out = [];
+    d.units.forEach((un, ui) => {
+      if (!(un.f[0] <= k + 1 && k + 1 <= un.f[1]) || !mmHasPlan(d, un)) return;
+      const key = `${d.id}|${ui}|${k}`;
+      if (!mmInCache.has(key)) { let v = null; try { const R = mmPlanRooms(d, un, k + 1, mmXY(d), CEIL_H); v = R && { R, un, ...mmPlanWalls(R) }; } catch (e) { console.warn(e); } mmInCache.set(key, v); }
+      const v = mmInCache.get(key); if (v) out.push(v);
+    });
+    return out;
+  }
+  /** その住戸の室内ドアと、いま（画面の日付・時刻）閉めているか。開け閉めは間取り図の「扉の開閉」の設定（自動は、その時間にエアコンを使っている部屋は閉める） */
+  function mmInDoors(b, k) {
+    const out = [];
+    for (const { R, un, doors } of mmInner(b, k)) {
+      const o = mmOwn(mmNo2(k + 1, un)), acOn = new Uint8Array(R.rooms.length);
+      try {
+        const mo = Number(String(S.ymd || '').slice(5, 7)) || 1, h = Math.floor((S.minutes || 0) / 60) % 24, t0 = roomTemp(mo), cool = isCoolM(mo), hol = isHol(ymdDoy(S.ymd) * 24);
+        if (t0 != null) for (const r of R.rooms) { const a = mrAC(R, o, r); if (a.on && (!cool || acMo(a, mo)) && mrOn(r, cool ? a.c : a.h, h, cool, hol)) acOn[r.id] = 1; }
+      } catch (e) { console.warn(e); }
+      for (const { d, p, q } of doors) {
+        const ok = d.r1 >= 0 && d.r2 >= 0 && d.r1 !== d.r2, st = ok ? mrSt(R, o, d) : 'auto';
+        out.push({ p, q, t: d.t, closed: st === 'closed' || (st !== 'open' && ok && doorClosed({ ...d, st }, R.rooms, acOn, false)) });
+      }
+    }
+    return out;
+  }
   function partsXY(b, k) {
-    if (b?.mmodel) return S.proj ? mmWalls(b, k) : [];
+    if (b?.mmodel) return S.proj ? mmWalls(b, k).concat(mmInner(b, k).flatMap((v) => v.parts)) : [];
     const all0 = b?.userItem?.parts, dead = deadRings(b, k).flatMap((r) => r.map((p, i) => [p, r[(i + 1) % r.length]])); if (!S.proj || (!Array.isArray(all0) && !dead.length)) return [];
     const all = (Array.isArray(all0) ? all0 : []).concat(dead.map((xy) => ({ xy }))); // dead：デッドスペースのまわりの壁（保存の番号 i は付けない）
     const out = [], ring = ringAt(b, flAt(b, k) + 1.0) || [];

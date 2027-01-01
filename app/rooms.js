@@ -722,6 +722,21 @@ export function mmPlanRooms(d, un, k, P, h) {
   for (const r of R.rooms) { const n = names.find((q) => q.name === r.name && roomAtPoint(R, k0, q.x, q.y) === r.id); if (n) r.label = n.label; }
   R.src = { floors, names }; R.toR = toR; R.fromR = fromR; R.plan = pl; return R;
 }
+/**
+ * 住戸の間取りの壁（3Dの室内に出す分）。R：mmPlanRooms の結果。
+ * 返り値：{ parts：間仕切り（ドアの幅を抜いた線。平面座標の [[x,y],[x,y]]）, doors：[{ d（R.allDoors のドア）, p, q（切れ目の両端。平面座標） }] }
+ */
+export function mmPlanWalls(R) {
+  const F = R.src.floors[0], ds = R.allDoors.filter((d) => d.man && d.k === F.k), parts = [];
+  for (const [P, Q] of F.parts) {
+    const L = Math.hypot(Q[0] - P[0], Q[1] - P[1]); if (L < 0.05) continue;
+    const ux = (Q[0] - P[0]) / L, uy = (Q[1] - P[1]) / L, off = (z) => Math.abs((z[0] - P[0]) * uy - (z[1] - P[1]) * ux), T = (z) => (z[0] - P[0]) * ux + (z[1] - P[1]) * uy;
+    const cut = ds.filter((d) => off(d.a) < 0.1 && off(d.b) < 0.1).map((d) => [T(d.a), T(d.b)].sort((x, y) => x - y)).filter(([x, y]) => y > 0.02 && x < L - 0.02).sort((x, y) => x[0] - y[0]);
+    const add = (t0, t1) => { if (t1 - t0 >= 0.05) parts.push([t0, t1].map((t) => R.fromR(P[0] + ux * t, P[1] + uy * t))); };
+    let t = 0; for (const [x, y] of cut) { add(t, Math.min(x, L)); t = Math.max(t, y); } add(t, L);
+  }
+  return { parts, doors: ds.filter((d) => d.t === 'swing' || d.t === 'slide' || d.t === 'open').map((d) => ({ d, p: R.fromR(d.a[0], d.a[1]), q: R.fromR(d.b[0], d.b[1]) })) };
+}
 /** 部屋ごとに、外気に面した外壁の長さ（m）。faces：mmSurf の外壁の面（図面の座標の外向きの向き） */
 export function mmExtLen(R, un, faces) {
   const out = new Array(R.rooms.length).fill(0), Q = un.poly, xy = R.floors[0].xy, sg = mmArea(Q) > 0 ? 1 : -1;
