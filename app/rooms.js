@@ -114,7 +114,7 @@ export function detectRooms(floors, opt = {}) {
     for (const g of gaps) {
       if (g.kind !== 'door') continue;
       const ov = (opt.doors || []).find((d) => d.k === f.k && Math.hypot(d.x - g.m[0], d.y - g.m[1]) < 0.4);
-      fdoors.push({ k: f.k, a: g.a, b: g.b, m: g.m, w: g.w, t: ov?.t || 'swing', st: ov?.st || 'auto', fan: okFan(ov?.fan) });
+      fdoors.push({ k: f.k, a: g.a, b: g.b, m: g.m, w: g.w, t: ov?.t || 'swing', st: ov?.st || 'auto', fan: okFan(ov?.fan), hg: ov?.hg ? 1 : 0, sw: ov?.sw === -1 ? -1 : 1 }); // hg：つり元（0 a側・1 b側。引き戸は引き込む側）、sw：開く向き（1・-1）
     }
     // 手で描いたドア（切れ目のない壁の途中や、1.3mより広い切れ目）。同じ所に自動で読んだ切れ目があれば、描いたほうを使う
     for (const [a, b] of f.mdoors || []) {
@@ -123,7 +123,7 @@ export function detectRooms(floors, opt = {}) {
       if (fdoors.some((q) => q.man && sameDoor(q.m, q.w, m, w))) continue; // 同じ場所に二重に描いたドアは1つにまとめる
       for (let i = fdoors.length - 1; i >= 0; i--) if (!fdoors[i].man && Math.hypot(fdoors[i].m[0] - m[0], fdoors[i].m[1] - m[1]) < 0.4) fdoors.splice(i, 1);
       const ov = (opt.doors || []).find((d) => d.k === f.k && Math.hypot(d.x - m[0], d.y - m[1]) < 0.4);
-      fdoors.push({ k: f.k, a, b, m, w, t: ov?.t || 'swing', st: ov?.st || 'auto', fan: okFan(ov?.fan), man: true });
+      fdoors.push({ k: f.k, a, b, m, w, t: ov?.t || 'swing', st: ov?.st || 'auto', fan: okFan(ov?.fan), hg: ov?.hg ? 1 : 0, sw: ov?.sw === -1 ? -1 : 1, man: true });
     }
     const walls = (f.parts || []).concat(gaps.filter((g) => g.kind === 'close').map((g) => [g.a, g.b]), fdoors.filter((d) => d.t !== 'none').map((d) => [d.a, d.b]));
     const r0 = c * 0.75;
