@@ -1052,7 +1052,10 @@ body:not(.mansion) :is(#mmListBox, #mmInsSection, #mmCostSection), body.viewer :
 .bal-table th, .bal-table td { padding: 3px 4px; }
 
 .lazy-box { margin: 10px 0; }
-.lazy-box > button { min-height: 40px; }
+/* 「押したときだけ計算する」ボタン：ほかのボタンと見分けがつくように、青い枠・太字・横いっぱい */
+button.lazy-go { display: block; width: 100%; min-height: 44px; margin: 8px 0 4px; padding: 8px 12px; font-size: 14px; font-weight: 700; line-height: 1.4; text-align: left; color: #0b5cad; background: #eaf3ff; border: 2px solid #1e7bd6; border-radius: 8px; cursor: pointer; }
+button.lazy-go:hover { background: #d9eaff; }
+button.lazy-go.on { color: #333; background: #fff; border-color: #9bb8d8; font-weight: 600; }
 .lazy-body[hidden] { display: none; }
 .lazy-body { margin-top: 6px; }
 
